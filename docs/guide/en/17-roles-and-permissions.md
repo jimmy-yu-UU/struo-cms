@@ -93,7 +93,9 @@ Every write point runs the ordinary collection permission check first, with the 
 right after it. Create, update, and revert check the write grant and fail with
 `Write not permitted.`; delete and restore check the delete grant and fail with
 `Delete not permitted.`. A create or an update that names a link also needs a read grant on the
-link's target ([Chapter 8](08-relations.md#what-a-link-write-requires)).
+link's target ([Chapter 8](08-relations.md#what-a-link-write-requires)). A write grant is not a
+read grant: without one, the response of a REST write carries only the id and the version
+([Chapter 13](13-rest-endpoints.md)).
 
 A caller with no grant at all on the collection sees one of those two ordinary messages. Only a
 caller that already holds the relevant grant, but isn't a super-admin, sees the dedicated message

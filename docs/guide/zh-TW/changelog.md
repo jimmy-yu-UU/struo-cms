@@ -81,6 +81,11 @@
   這個呼叫端的多：呼叫端讀不到目標時，多對多關聯與不是宣告欄位的多對一外鍵不在回應裡；讀不到
   junction 集合時，帶 payload 的關聯縮成純 id。原本快照整份回傳。會檢視版本紀錄的角色要補上目標的
   讀取授權（[第 9 章](09-revisions-and-trash.md)）。
+- `api/items/{collection}` 的 `POST`、`PUT`、`restore` 與 `revert`，回應只有在呼叫端讀得到這個集合時
+  才帶項目內容。只有寫入授權（復原是刪除授權）、沒有讀取授權的呼叫端拿到 `{ id, version }`，集合沒有
+  `version` 時只有 `{ id }`；狀態碼與 `Location` 標頭不變。這些寫入先前一律回項目自己的欄位，body 是
+  空物件的更新也一樣，所以光有寫入授權就讀得到集合裡的任何一筆。從寫入回應讀欄位的用戶端需要讀取
+  授權（[第 13 章](13-rest-endpoints.md)）。
 :::
 
 ### 新增
@@ -91,6 +96,8 @@
   集合的兩個鍵，以及各自所指的集合。介面成員有預設實作，回傳空清單。
 - `RelationTargetReadGuard`（`Require`、`ReadDenied`）：連結寫入要通過的讀取檢查
   （[第 8 章](08-relations.md#連結的寫入要求)），以及常數 `FileCollection.FolderName`。
+- `WriteResponse.ForCaller`（`Struo.Application.Query`）把項目寫入的結果，對讀不到這個集合的呼叫端
+  縮成 id 與 version。fork 自己的控制器若回傳 `IItemUseCases` 寫入的結果，要經過這個方法。
 
 ### 變更
 

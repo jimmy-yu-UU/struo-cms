@@ -311,7 +311,8 @@ Restore needs the collection's delete permission, not its write permission.
 
 Trashing something twice never errors: trashing an already-trashed item again still counts as
 success, because the row does exist — only an unknown id is a 404. `DELETE` returns 204 on
-success and 404 otherwise; `restore` returns the projected item on success and 404 otherwise.
+success and 404 otherwise; `restore` returns the projected item on success (the id and the version
+only, for a caller without the read grant) and 404 otherwise.
 
 A trash listing is just the ordinary list with `?deleted=only`, and a purge is just that
 parameter on `DELETE` — neither needs a separate endpoint. Restore touches only those two fields

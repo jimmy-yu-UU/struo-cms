@@ -109,6 +109,13 @@
   relation is reduced to ids when the caller cannot read the junction collection. The snapshot was
   returned whole. Give read on the target to a role that reviews revisions
   ([Chapter 9](09-revisions-and-trash.md)).
+- The response of `POST`, `PUT`, `restore` and `revert` on `api/items/{collection}` carries the
+  item only for a caller who can read the collection. A caller with the write grant (the delete
+  grant for a restore) and no read grant gets `{ id, version }`, or `{ id }` on a collection with
+  no `version`; the status code and the `Location` header are unchanged. Each of those writes
+  answered the item's own fields, an update with an empty body included, so the write grant alone
+  read any item of the collection. A client that reads fields from the response of a write needs
+  the read grant ([Chapter 13](13-rest-endpoints.md)).
 :::
 
 ### Added
@@ -121,6 +128,9 @@
 - `RelationTargetReadGuard` (`Require`, `ReadDenied`), the read check a link write goes through
   ([Chapter 8](08-relations.md#what-a-link-write-requires)), and the constant
   `FileCollection.FolderName`.
+- `WriteResponse.ForCaller` (`Struo.Application.Query`) narrows the result of an item write to the
+  id and the version for a caller who cannot read the collection. A fork's own controller that
+  returns the result of an `IItemUseCases` write passes it through this method.
 
 ### Changed
 
