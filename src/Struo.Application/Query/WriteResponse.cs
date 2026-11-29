@@ -9,6 +9,7 @@ namespace Struo.Application.Query;
 /// caller gets the id and the version. The write itself, its revision and its change notification
 /// always see the full item: this applies to what is returned to the caller, not to what
 /// <see cref="IItemUseCases"/> hands to its consumers.
+/// Why: docs/ai/decisions/a-write-response-needs-read-on-the-collection.md
 /// </summary>
 public static class WriteResponse
 {

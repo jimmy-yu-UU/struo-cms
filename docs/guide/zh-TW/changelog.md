@@ -101,8 +101,10 @@
 - `api/items/{collection}` 的 `POST`、`PUT`、`restore` 與 `revert`，回應只有在呼叫端讀得到這個集合時
   才帶項目內容。只有寫入授權（復原是刪除授權）、沒有讀取授權的呼叫端拿到 `{ id, version }`，集合沒有
   `version` 時只有 `{ id }`；狀態碼與 `Location` 標頭不變。這些寫入先前一律回項目自己的欄位，body 是
-  空物件的更新也一樣，所以光有寫入授權就讀得到集合裡的任何一筆。從寫入回應讀欄位的用戶端需要讀取
-  授權（[第 13 章](13-rest-endpoints.md)）。
+  空物件的更新也一樣，所以光有寫入授權就讀得到集合裡的任何一筆。GraphQL 的 `create<X>`、
+  `update<X>`、`restore<X>` 與 `revert<X>` 對這種呼叫端回 `id` 與 `version`，其他欄位一律是
+  `null`，不帶 `errors`；先前會回項目的純量欄位。從寫入回應讀欄位的用戶端需要讀取授權
+  （[第 13 章](13-rest-endpoints.md)、[第 14 章](14-graphql.md)）。
 :::
 
 ### 新增

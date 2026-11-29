@@ -135,8 +135,11 @@
   grant for a restore) and no read grant gets `{ id, version }`, or `{ id }` on a collection with
   no `version`; the status code and the `Location` header are unchanged. Each of those writes
   answered the item's own fields, an update with an empty body included, so the write grant alone
-  read any item of the collection. A client that reads fields from the response of a write needs
-  the read grant ([Chapter 13](13-rest-endpoints.md)).
+  read any item of the collection. The GraphQL mutations `create<X>`, `update<X>`, `restore<X>`
+  and `revert<X>` answer that caller `id` and `version`, and `null` for every other field, with no
+  `errors`; they answered the item's scalar fields. A client that reads fields from the response of
+  a write needs the read grant ([Chapter 13](13-rest-endpoints.md),
+  [Chapter 14](14-graphql.md)).
 :::
 
 ### Added

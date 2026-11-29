@@ -10,6 +10,7 @@ namespace Struo.Api.GraphQl;
 /// version only (<see cref="WriteResponse.ForCaller"/>). Every other field resolves to null, a list field
 /// included, and no resolver queries for it. A resolver that would otherwise answer an empty list for a
 /// parent without the key asks <see cref="Is"/> first.
+/// Why: docs/ai/decisions/a-write-response-needs-read-on-the-collection.md
 /// </summary>
 internal sealed class ReducedItem(IReadOnlyDictionary<string, object?> identity) : IReadOnlyDictionary<string, object?>
 {
