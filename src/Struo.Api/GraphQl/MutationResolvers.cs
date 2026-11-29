@@ -5,6 +5,7 @@ using HotChocolate.Types.Descriptors;
 using HotChocolate.Types.Descriptors.Configurations;
 using Struo.Application.Metadata;
 using Struo.Application.Query;
+using Struo.Application.Security;
 using Struo.Domain.Query;
 
 namespace Struo.Api.GraphQl;
@@ -13,8 +14,10 @@ namespace Struo.Api.GraphQl;
 /// Root mutation field configs + resolvers, one create/update/delete per collection. Mirrors
 /// <see cref="CollectionResolvers"/> (queries). Resolvers convert the typed input to a JsonElement
 /// and delegate to <see cref="IGraphQlDataSource"/> (which forwards to
-/// <see cref="Struo.Application.Query.IItemUseCases"/>); create/update re-read
-/// the row so the returned node matches a query result.
+/// <see cref="Struo.Application.Query.IItemUseCases"/>). A caller who can read the collection gets the
+/// item back: create/update re-read the row so the node matches a query result, restore/revert answer the
+/// write result. A caller who cannot read it gets a <see cref="ReducedItem"/>: the id and the version, with
+/// every other field null.
 /// </summary>
 internal static class MutationResolvers
 {
@@ -44,22 +47,26 @@ internal static class MutationResolvers
         var source = ctx.Service<IGraphQlDataSource>();
         var created = await source.CreateAsync(collection, body, ctx.RequestAborted);
 
+        // A caller who cannot read the collection is answered the id and the version only.
+        var answer = AnswerFor(ctx, collection, created);
+        if (answer is ReducedItem) return answer;
+
         // Re-read so the returned node matches a query result (relations/translations resolvable).
         var id = created.GetValueOrDefault("id")?.ToString();
         if (id is null) return created;
         var deep = CollectionResolvers.SelectionDeepSpec(
             ctx, collection, ctx.Service<IMetadataProvider>(), elementIsDirect: true);
 
-        // Best-effort re-read: the write already committed, so a denied/absent re-read must not
-        // surface as FORBIDDEN and hide a successful create (that would invite duplicate-create
-        // retries from the caller). Fall back to the write result rather than the re-read.
+        // The write is committed, so a refused or absent re-read must not surface as FORBIDDEN and hide a
+        // successful create (that invites a duplicate-create retry). An absent row answers the write result;
+        // a refused read answers what a caller who cannot read the collection gets.
         try
         {
             return await source.GetAsync(collection, id, deep, locale, ctx.RequestAborted) ?? created;
         }
         catch (PermissionDeniedException)
         {
-            return created;
+            return ReducedItem.Of(created);
         }
     }
 
@@ -89,18 +96,20 @@ internal static class MutationResolvers
         var updated = await source.UpdateAsync(collection, id, body, ctx.RequestAborted);
         if (updated is null) return null; // unknown id -> null (REST 404 parity)
 
+        var answer = AnswerFor(ctx, collection, updated);
+        if (answer is ReducedItem) return answer;
+
         var deep = CollectionResolvers.SelectionDeepSpec(
             ctx, collection, ctx.Service<IMetadataProvider>(), elementIsDirect: true);
 
-        // Best-effort re-read: the write already committed, so a denied/absent re-read must not
-        // surface as FORBIDDEN and hide a successful update. Fall back to the write result.
+        // As for create: an absent row answers the write result, a refused read the reduced node.
         try
         {
             return await source.GetAsync(collection, id, deep, locale, ctx.RequestAborted) ?? updated;
         }
         catch (PermissionDeniedException)
         {
-            return updated;
+            return ReducedItem.Of(updated);
         }
     }
 
@@ -275,7 +284,7 @@ internal static class MutationResolvers
     {
         var id = ctx.ArgumentValue<string>("id");
         var restored = await ctx.Service<IGraphQlDataSource>().RestoreAsync(collection, id, ctx.RequestAborted);
-        return restored;   // null -> GraphQL null (REST 404 parity); shape already matches a query node
+        return restored is null ? null : AnswerFor(ctx, collection, restored);   // null -> GraphQL null (REST 404 parity)
     }
 
     internal static ObjectFieldConfiguration RevertField(string collection)
@@ -296,6 +305,12 @@ internal static class MutationResolvers
         var n = (long)ctx.ArgumentValue<int>("revisionNumber");
         var version = ctx.ArgumentValue<long?>("version");
         var reverted = await ctx.Service<IGraphQlDataSource>().RevertAsync(collection, id, n, version, ctx.RequestAborted);
-        return reverted;   // null -> GraphQL null (REST 404 parity); shape already matches a query node
+        return reverted is null ? null : AnswerFor(ctx, collection, reverted);   // null -> GraphQL null (REST 404 parity)
     }
+
+    // The write result as the caller may see it: itself for a caller who can read the collection, otherwise
+    // the reduced node whose every field but id and version resolves to null.
+    private static IReadOnlyDictionary<string, object?> AnswerFor(
+        IResolverContext ctx, string collection, IReadOnlyDictionary<string, object?> written)
+        => ReducedItem.ForCaller(ctx.Service<IPermissionService>(), collection, written);
 }

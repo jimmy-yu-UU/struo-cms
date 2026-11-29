@@ -40,6 +40,10 @@ false；檔案端點的 `purge` 是繫結的布林值，拼錯直接是 `VALIDAT
 | `GET api/items/{collection}/{id}/revisions/{n}` | 讀 | 讀一筆版本快照 |
 | `POST api/items/{collection}/{id}/revisions/{n}/revert` | 寫 | 還原到指定版本 |
 
+建立、更新、復原與版本還原的回應，只有在呼叫端讀得到這個集合時才帶項目內容。只有寫入授權（復原是
+刪除授權）、沒有讀取授權的呼叫端，拿到的是 `{ id, version }`；集合沒有 `version` 時只有 `{ id }`。
+兩種呼叫端的狀態碼與 `Location` 標頭相同。
+
 帶 `version` 的集合，更新 body 的 `version` 必須是整數、整數字串、`null`，或不帶；其他任何值，或以兩種不同
 大小寫各帶一次這個鍵，都是 `400` `INVALID_VERSION`（[第 12 章](12-rest-conventions.md)）；完全相同的名稱出現兩次，跟
 任何重複的鍵一樣是 `400` `BAD_USER_INPUT`。

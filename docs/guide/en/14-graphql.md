@@ -297,9 +297,14 @@ own rules, so read the code, not the status.
 
 `create` and `update` convert the typed input back into the JSON body the item service already
 consumes, then re-read that row after writing, so the returned node's shape matches what a query
-would produce; when that re-read is blocked by RBAC, it falls back to the original write result
-instead — a successful write is never blocked by a subsequent read-permission check that would
-otherwise force the caller to misread it as a failure and retry.
+would produce.
+
+The node a mutation returns carries the item only for a caller who can read the collection. A caller
+who holds the write grant (the delete grant for `restore<X>`) and no read grant gets `id` and
+`version`. Every other field of the node is `null`, a list field included, and the response has no
+`errors`: the write is applied, and an error would read as a failure. A `null` there does not say
+the field is empty. REST answers the same caller `{ id, version }`
+([Chapter 13](13-rest-endpoints.md)).
 
 HotChocolate fills every declared input field with `null` regardless of whether the caller sent
 it, which would make a partial update indistinguishable from "clear everything else." So both

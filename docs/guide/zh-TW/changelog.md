@@ -98,6 +98,13 @@
   `The following field ... is declared multiple times` 而停下；關聯用別的名稱、或欄位標了
   `Hidden = true` 時，主機起得來（在 SQLite 上量到的）。拿掉關聯（這種欄位本身就會解析成檔案），
   或把鍵改成非檔案的介面（[第 8 章](08-relations.md)）。
+- `api/items/{collection}` 的 `POST`、`PUT`、`restore` 與 `revert`，回應只有在呼叫端讀得到這個集合時
+  才帶項目內容。只有寫入授權（復原是刪除授權）、沒有讀取授權的呼叫端拿到 `{ id, version }`，集合沒有
+  `version` 時只有 `{ id }`；狀態碼與 `Location` 標頭不變。這些寫入先前一律回項目自己的欄位，body 是
+  空物件的更新也一樣，所以光有寫入授權就讀得到集合裡的任何一筆。GraphQL 的 `create<X>`、
+  `update<X>`、`restore<X>` 與 `revert<X>` 對這種呼叫端回 `id` 與 `version`，其他欄位一律是
+  `null`，不帶 `errors`；先前會回項目的純量欄位。從寫入回應讀欄位的用戶端需要讀取授權
+  （[第 13 章](13-rest-endpoints.md)、[第 14 章](14-graphql.md)）。
 - 資料庫沒辦法處理的請求回 `503`，代碼 `DATABASE_UNAVAILABLE`，訊息
   `The database is temporarily unavailable.`，並帶 `Retry-After` 標頭；REST 與 `/graphql` 都一樣。
   這些請求原本回 `500` 與 `INTERNAL_SERVER_ERROR`。涵蓋的情形是開不了連線、命令執行到一半連線
@@ -110,13 +117,6 @@
 
 ### 新增
 
-- `Database:CommandTimeoutSeconds`（預設 `300`，範圍 1 到 86400）是一個資料庫命令最多能跑多久；
-  `Database:UnavailableRetryAfterSeconds`（預設 `5`，範圍 1 到 3600）是 `503`
-  `DATABASE_UNAVAILABLE` 回應的 `Retry-After`。設在範圍外會讓啟動失敗
-  （[第 4 章](04-configuration.md)）。
-- `DatabaseUnavailableException`、`DatabaseUnavailable.IsMatch(exception)`、
-  `ErrorCodes.DatabaseUnavailable`、`DomainErrorMap.DatabaseUnavailableMessage` 與
-  `DomainErrorMap.IsDatabaseUnavailable(exception)`。
 - `CollectionMetadata.ServerOwnedKeyNames()`：請求的 body 永遠設定不了的名稱，也就是系統欄位與
   `ReadOnly` 欄位，以及可軟刪除集合的 `deletedAt` 與 `deletedBy`。
 - `IM2MDescriptorSource.JunctionKeyLinks(junctionCollection)` 與 record `JunctionKeyLink`：junction
@@ -125,6 +125,16 @@
   （[第 8 章](08-relations.md#連結的寫入要求)），以及常數 `FileCollection.FolderName`。
 - `CollectionMetadata.OffersForeignKey(relation)`：讀取端能不能用名稱指到多對一關聯的外鍵；有
   `Hidden = true` 的欄位用這個名稱時不能。
+- `WriteResponse.ForCaller`（`Struo.Application.Query`）把項目寫入的結果，對讀不到這個集合的呼叫端
+  縮成 id 與 version；`WriteResponse.Identity` 是縮減後的形式本身。fork 自己的控制器若回傳
+  `IItemUseCases` 寫入的結果，要經過 `ForCaller`。
+- `Database:CommandTimeoutSeconds`（預設 `300`，範圍 1 到 86400）是一個資料庫命令最多能跑多久；
+  `Database:UnavailableRetryAfterSeconds`（預設 `5`，範圍 1 到 3600）是 `503`
+  `DATABASE_UNAVAILABLE` 回應的 `Retry-After`。設在範圍外會讓啟動失敗
+  （[第 4 章](04-configuration.md)）。
+- `DatabaseUnavailableException`、`DatabaseUnavailable.IsMatch(exception)`、
+  `ErrorCodes.DatabaseUnavailable`、`DomainErrorMap.DatabaseUnavailableMessage` 與
+  `DomainErrorMap.IsDatabaseUnavailable(exception)`。
 
 ### 變更
 
