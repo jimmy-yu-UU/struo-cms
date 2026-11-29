@@ -8,9 +8,10 @@ using Struo.Api.Http;
 namespace Struo.Api.GraphQl;
 
 /// <summary>
-/// The HTTP response formatter of <c>/graphql</c>. A result whose errors carry
+/// The HTTP response formatter of <c>/graphql</c>. A single result whose errors carry
 /// <see cref="Struo.Api.Http.ErrorCodes.DatabaseUnavailable"/> is answered 503 with a <c>Retry-After</c> header, also
-/// when the result holds partial data; every other result keeps the status HotChocolate proposes.
+/// when the result holds partial data; every other result keeps the status HotChocolate proposes, and
+/// so does an incremental or a batched response.
 /// </summary>
 internal sealed class DatabaseUnavailableResponseFormatter(int retryAfterSeconds, ITimeProvider timeProvider)
     : DefaultHttpResponseFormatter(

@@ -68,6 +68,8 @@
 | `Database:MigrateOnStartup` | 布林 | `false` |
 | `Database:MigrationLockTimeoutSeconds` | 整數（秒） | `60` |
 | `Database:ReadinessTimeoutSeconds` | 整數（秒） | `3` |
+| `Database:CommandTimeoutSeconds` | 整數（秒） | `300` |
+| `Database:UnavailableRetryAfterSeconds` | 整數（秒） | `5` |
 
 以下是實際值，不是 `appsettings.json` 的巢狀寫法：
 ```text
@@ -80,6 +82,13 @@ Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REP
 
 `ReadinessTimeoutSeconds` 是 `/health/ready` 等資料庫回應的秒數，逾時就回 503。範圍 1-60。
 請設得比負載平衡器的探測逾時短。
+
+`CommandTimeoutSeconds` 是一個資料庫命令最多能跑幾秒，超過就由驅動程式放棄。範圍 1-86400。它套用在
+請求執行的命令上；`/health/ready` 與 migration 各有自己的逾時。資料庫不再回應時，等待中的請求大約會
+被卡這麼久，實測數字見[第 20 章](20-deployment.md)。
+
+`UnavailableRetryAfterSeconds` 是 `503` `DATABASE_UNAVAILABLE` 回應的 `Retry-After` 標頭秒數
+（[第 12 章](12-rest-conventions.md)）。範圍 1-3600。兩個鍵設在範圍外都會讓啟動失敗。
 
 `TablePrefix` 接在框架自帶 13 張資料表的基底名前面（`FrameworkEntityTypes.All` 的 12 個 entity 加上
 版本表 `schema_versions`），只能是小寫字母、數字與底線，首字必須是字母，最長 16 字元；空字串就是

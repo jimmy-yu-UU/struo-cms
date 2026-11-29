@@ -98,10 +98,25 @@
   `The following field ... is declared multiple times` 而停下；關聯用別的名稱、或欄位標了
   `Hidden = true` 時，主機起得來（在 SQLite 上量到的）。拿掉關聯（這種欄位本身就會解析成檔案），
   或把鍵改成非檔案的介面（[第 8 章](08-relations.md)）。
+- 資料庫沒辦法處理的請求回 `503`，代碼 `DATABASE_UNAVAILABLE`，訊息
+  `The database is temporarily unavailable.`，並帶 `Retry-After` 標頭；REST 與 `/graphql` 都一樣。
+  這些請求原本回 `500` 與 `INTERNAL_SERVER_ERROR`。涵蓋的情形是開不了連線、命令執行到一半連線
+  斷掉，以及驅動程式標成暫時性的錯誤（在 PostgreSQL 上包含命令逾時）。只計算 `500` 的告警不會再
+  看到這些，`503` 也要算進去。遇到 `503` 會重試的用戶端要等 `Retry-After`；回 `503` 的寫入可能
+  已經生效（[第 12 章](12-rest-conventions.md)、[第 20 章](20-deployment.md#資料庫不可用時)）。
+- `StruoExceptionHandler` 的建構式多收一個 `IOptions<DatabaseOptions>`。自己建構這個 handler 的
+  fork 要傳進去；容器的註冊不用改。
 :::
 
 ### 新增
 
+- `Database:CommandTimeoutSeconds`（預設 `300`，範圍 1 到 86400）是一個資料庫命令最多能跑多久；
+  `Database:UnavailableRetryAfterSeconds`（預設 `5`，範圍 1 到 3600）是 `503`
+  `DATABASE_UNAVAILABLE` 回應的 `Retry-After`。設在範圍外會讓啟動失敗
+  （[第 4 章](04-configuration.md)）。
+- `DatabaseUnavailableException`、`DatabaseUnavailable.IsMatch(exception)`、
+  `ErrorCodes.DatabaseUnavailable`、`DomainErrorMap.DatabaseUnavailableMessage` 與
+  `DomainErrorMap.IsDatabaseUnavailable(exception)`。
 - `CollectionMetadata.ServerOwnedKeyNames()`：請求的 body 永遠設定不了的名稱，也就是系統欄位與
   `ReadOnly` 欄位，以及可軟刪除集合的 `deletedAt` 與 `deletedBy`。
 - `IM2MDescriptorSource.JunctionKeyLinks(junctionCollection)` 與 record `JunctionKeyLink`：junction

@@ -61,7 +61,7 @@ public static class ErrorCodes
     public const string SearchUnavailable = "SEARCH_UNAVAILABLE";
 
     // The database could not be reached or the connection was lost while a command ran
-    // (DatabaseUnavailableException, or a provider exception that reports itself transient). 503 with a
+    // (DatabaseUnavailableException, or a provider exception DatabaseUnavailable.IsMatch recognises). 503 with a
     // Retry-After header (Database:UnavailableRetryAfterSeconds); the response message is a FIXED string
     // (DomainErrorMap.DatabaseUnavailableMessage) — the provider's own message only goes to the Warning log.
     public const string DatabaseUnavailable = "DATABASE_UNAVAILABLE";

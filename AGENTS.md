@@ -149,10 +149,12 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
   `docs/ai/decisions/query-values-are-parsed-and-bound.md`.
 - **`ISqlSugarClient` is one process-wide `SqlSugarScope`.** Database work runs in async methods: no
   DB access from a sync lambda in `Task.Run`, a timer callback or a sync job, because SqlSugar then
-  parks a client on the pool thread for unrelated work. `CopyNew()` drops the configure action (no
-  audit stamping, no SQL Server cancellation translation, a shared soft-delete filter provider), so use it
-  only for AOP-free work such as `DbReadinessCheck`'s one-row read. A fork's `ICurrentUserAccessor`
-  must not be scoped and must read the user on each call; startup fails otherwise.
+  parks a client on the pool thread for unrelated work. `CopyNew()` does not run the configure
+  action: the copy takes the hooks of the inner client it is copied from, still bound to that client,
+  has SqlSugar's own command timeout and shares the soft-delete filter provider. Use it only for work
+  that relies on none of those, such as `DbReadinessCheck`'s one-row read. A fork's
+  `ICurrentUserAccessor` must not be scoped and must read the user on each call; startup fails
+  otherwise.
   See `docs/ai/decisions/sqlsugarscope-per-request-cost.md`.
 - **Schema changes are FluentMigrator migrations** (`src/Struo.Infrastructure/Migrations/`).
   `MigrationHost` runs them and records them in `{TablePrefix}schema_versions`. The commands are
@@ -364,7 +366,9 @@ any statement runs. The other documented divergences each have a decision file:
 - UTC instants in `TimestampWithTimeZone` columns on PostgreSQL and SQL Server —
   `docs/ai/decisions/timestamptz-columns-are-utc-instants.md`;
 - `READ_COMMITTED_SNAPSHOT` on SQL Server databases —
-  `docs/ai/decisions/sqlserver-requires-read-committed-snapshot.md`.
+  `docs/ai/decisions/sqlserver-requires-read-committed-snapshot.md`;
+- which database failures answer `503 DATABASE_UNAVAILABLE` on each backend —
+  `docs/ai/decisions/a-database-that-cannot-serve-answers-503.md`.
 
 Configure `Testing:PostgresConnection` to a disposable database whose name contains `test`: the migration
 tests write into it directly, and the other live suites use its server and login to create their own

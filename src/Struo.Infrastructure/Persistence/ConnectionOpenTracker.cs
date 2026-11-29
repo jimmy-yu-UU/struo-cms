@@ -5,9 +5,10 @@ namespace Struo.Infrastructure.Persistence;
 
 /// <summary>
 /// Follows, for one inner client, whether the command running now tried to open its connection and
-/// whether the open succeeded. The drivers report an open differently: PostgreSQL, SQL Server and SQLite
-/// call the connection check hooks around it, MySqlConnector's async commands open the connection without
-/// them and only raise <see cref="DbConnection.StateChange"/>. Both signals feed the same two flags.
+/// whether the open succeeded. An open is reported in two ways: SqlSugar calls the connection check hooks
+/// around it on PostgreSQL, SQL Server and SQLite, and opens the connection of an async MySQL or MariaDB
+/// command without them, where only the connection's <see cref="DbConnection.StateChange"/> shows it.
+/// Both signals feed the same two flags.
 /// </summary>
 internal sealed class ConnectionOpenTracker
 {

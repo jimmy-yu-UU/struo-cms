@@ -59,10 +59,10 @@ public static class SqlSugarClientFactory
         // - Database work runs in async methods. A member access with no async frame on the stack (a
         //   sync lambda in Task.Run, a timer callback) falls back to a thread-local client that
         //   outlives the request.
-        // - CopyNew() builds a bare client without this configure action: no audit stamping, no
-        //   unavailable-database or cancellation translation, no command timeout, and the soft-delete
-        //   filter provider is shared. Use it only for work that needs none of those, such as the
-        //   one-row readiness read.
+        // - CopyNew() does not run this configure action. The copy takes the hooks of the inner client it
+        //   is copied from, still bound to that client (its cancellation token, its connection tracking),
+        //   has SqlSugar's own command timeout, and shares the soft-delete filter provider. Use it only
+        //   for work that relies on none of those, such as the one-row readiness read.
         //
         // The soft-delete query filter and the AuditAop stamping must be attached via the ctor's configure
         // action, NOT via `client.QueryFilter.AddTableFilter(...)` / `AuditAop.Register(client, ...)`

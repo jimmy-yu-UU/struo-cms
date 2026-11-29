@@ -458,9 +458,11 @@ parts of this section. The examples here leave it out.
 
 GraphQL's error filter is the counterpart of REST's exception handler: it folds whatever exception a
 resolver throws into the same lookup table, stamping on the identical stable code string; the
-transport-layer status of an exception a resolver throws is always `200`, and failures before any
-resolver runs are described in the next paragraphs. `SEARCH_UNAVAILABLE` works the same way — REST
-maps it to 503, and here it is `200` paired with this code.
+transport-layer status of an exception a resolver throws is `200`, with one exception, and
+failures before any resolver runs are described in the next paragraphs. `SEARCH_UNAVAILABLE` works
+the same way — REST maps it to 503, and here it is `200` paired with this code. The exception is
+`DATABASE_UNAVAILABLE`: a response with that code in `errors` is sent as `503` with the
+`Retry-After` header, as on REST, even when other root fields resolved and `data` carries them.
 
 An exception with no entry in the lookup table is masked to a fixed, generic message, still fully
 logged server-side; a search-provider failure is masked the same way.

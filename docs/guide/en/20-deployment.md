@@ -835,6 +835,58 @@ Healthy
 `/health/ready` returns exactly the same thing when it passes: `200`, body `Healthy`, the same set
 of headers; the difference is that it only responds this way once both checks succeed.
 
+## When the database is unavailable
+
+A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE` and a
+`Retry-After` header ([Chapter 12](12-rest-conventions.md)); `/graphql` answers the same status.
+Each one writes a Warning, `The database is unavailable`, with the driver's own error.
+`/health/ready` reports the database through its own check and sends no `Retry-After`.
+
+Which failures count differs by database, because part of the decision is the driver's own mark of
+an error as transient. Measured through the API on PostgreSQL 17, MySQL 8.4, MariaDB 11.8 and
+SQL Server 2025:
+
+| Situation | PostgreSQL | MySQL, MariaDB | SQL Server |
+|---|---|---|---|
+| Server stopped or refusing connections | 503 | 503 | 503 |
+| Connection limit of the server reached | 503 | 503 | 503 |
+| Session ended by the server during a command | 503 | 503 | 503 |
+| First request after a restart | 503 | 200 | 200 |
+| Command reaches `Database:CommandTimeoutSeconds` | 503 | 500 | 500 |
+| Frozen server, request on a pooled connection | 503 | 503 | 500 |
+| Frozen server, request on a new connection | 503 | 503 | 503 |
+| Missing table or column, refused permission | 500 | 500 | 500 |
+| Unique-key violation, deadlock | 409 | 409 | 409 |
+
+PostgreSQL's driver hands a request a pooled connection the server has already ended, so the first
+request after a restart answers `503` and the ones after it `200`. The same happens after the
+server drops idle sessions. The other drivers replace such a connection themselves.
+
+Only PostgreSQL's driver marks its own command timeout as transient. On MySQL and MariaDB, a
+row-lock wait the server itself gives up on (error 1205) carries that mark and answers `503`; the
+command timeout does not.
+
+A frozen server is one that stops answering without closing its connections: a paused container, a
+network partition. A request on a pooled connection is held for the command timeout plus the
+driver's own margin, 30 seconds on PostgreSQL and 5 on SQL Server. A request that needs a new
+connection waits for the driver's connect timeout, 15 seconds by default; on MySQL and MariaDB
+every request takes that path. With `Database:CommandTimeoutSeconds` at its default of `300`,
+requests are held for minutes. A lower value shortens that, and also ends any command that runs
+longer for a good reason ([Chapter 4](04-configuration.md)).
+
+On SQL Server, the driver fails new connection attempts at once for about five seconds after a
+failed one, so requests can answer `503` for a few seconds after the server is back.
+`Pool Blocking Period=NeverBlock` in the connection string makes it try each time.
+
+On SQLite, a database file that cannot be opened answers `503`. A database locked by another
+process answers `500` when the command timeout passes.
+
+A session the server ends during one request does not affect the next: the requests after it
+answer `200` on all four databases.
+
+An alert that counts `500` responses does not see an outage of the database. Count `503` with
+`DATABASE_UNAVAILABLE` as well.
+
 ## Redeploying with tabs still open
 
 After the admin SPA redeploys, a tab still open from before is running an `index.html` that still

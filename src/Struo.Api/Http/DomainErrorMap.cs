@@ -95,9 +95,9 @@ public static class DomainErrorMap
 
     /// <summary>
     /// True when <paramref name="exception"/> shows the database to be unavailable: a
-    /// <see cref="DatabaseUnavailableException"/> or a transient provider exception in its chain. Asked after
-    /// <see cref="IsUniqueViolation"/> and <see cref="IsDeadlockVictim"/>, which a transient provider
-    /// exception can also satisfy.
+    /// <see cref="DatabaseUnavailableException"/>, or a provider exception in its chain that
+    /// <see cref="DatabaseUnavailable.IsMatch"/> recognises. Asked after <see cref="IsUniqueViolation"/> and
+    /// <see cref="IsDeadlockVictim"/>, which a transient provider exception can also satisfy.
     /// </summary>
     public static bool IsDatabaseUnavailable(Exception exception) => DatabaseUnavailable.IsMatch(exception);
 

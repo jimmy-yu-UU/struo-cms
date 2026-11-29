@@ -79,6 +79,8 @@ too.
 | `Database:MigrateOnStartup` | bool | `false` |
 | `Database:MigrationLockTimeoutSeconds` | integer (seconds) | `60` |
 | `Database:ReadinessTimeoutSeconds` | integer (seconds) | `3` |
+| `Database:CommandTimeoutSeconds` | integer (seconds) | `300` |
+| `Database:UnavailableRetryAfterSeconds` | integer (seconds) | `5` |
 
 This is the actual value, not the nested form used in `appsettings.json`:
 ```text
@@ -91,6 +93,15 @@ is `true` — see [Chapter 21: Schema Management and Upgrades](21-schema-and-upg
 
 `ReadinessTimeoutSeconds` is how long `/health/ready` waits for the database before it answers 503.
 Range 1-60. Keep it below the timeout your load balancer's probe uses.
+
+`CommandTimeoutSeconds` is how long one database command may run before the driver gives up on
+it. Range 1-86400. It applies to the commands a request runs; `/health/ready` and the migrations
+keep their own timeouts. A request waiting on a database that has stopped answering is held for
+about this long; [Chapter 20](20-deployment.md) has the measured figures.
+
+`UnavailableRetryAfterSeconds` is the number of seconds in the `Retry-After` header of a `503`
+`DATABASE_UNAVAILABLE` response ([Chapter 12](12-rest-conventions.md)). Range 1-3600. A value
+outside either range fails startup.
 
 `TablePrefix` is prepended to the base name of the framework's 13 tables (the 12 entities in
 `FrameworkEntityTypes.All` plus the version table, `schema_versions`). Lower-case letters, digits and

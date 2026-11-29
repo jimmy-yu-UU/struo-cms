@@ -3,7 +3,7 @@
 ## Decision
 
 `ISqlSugarClient` is registered as a singleton. `SqlSugarClientFactory.Create` builds one
-`SqlSugarScope` at first resolution, with the soft-delete filter, `AuditAop` and `CancellationAop`
+`SqlSugarScope` at first resolution, with the soft-delete filter, `AuditAop` and `DatabaseErrorAop`
 attached in the configure action. This is SqlSugar's documented pattern for `SqlSugarScope`.
 
 Database work therefore follows two rules, also stated in `AGENTS.md`:
@@ -11,9 +11,10 @@ Database work therefore follows two rules, also stated in `AGENTS.md`:
 - It runs in async methods. SqlSugar picks a scope's inner client from the call stack: with an async
   frame it uses an `AsyncLocal`, without one a `ThreadLocal`. A sync lambda in `Task.Run`, a timer
   callback or a sync job gets a client that stays on the pool thread and is reused by unrelated work.
-- `CopyNew()` is only for work that needs no configure action. The copy has no audit stamping, no SQL
-  Server cancellation translation, and shares the parent's soft-delete filter provider.
-  `DbReadinessCheck` uses it for its one-row read of the `struo_languages` table.
+- `CopyNew()` is only for work that relies on nothing the configure action sets up. The copy takes
+  the hooks of the inner client it is copied from, still bound to that client, has SqlSugar's own
+  command timeout, and shares the parent's soft-delete filter provider. `DbReadinessCheck` uses it
+  for its one-row read of the `struo_languages` table.
 
 Further constraints:
 
@@ -44,7 +45,7 @@ adds another.
 
 A singleton scope also keeps the per-flow isolation that parallel GraphQL root fields rely on: each
 logical async flow still gets its own inner client, connection and transaction. The configure action
-runs for every inner client, so the filter and the audit and cancellation hooks apply to all of them.
+runs for every inner client, so the filter, the audit hook and the error hook apply to all of them.
 `AuditAop` reads the current user on each call, from the singleton `ICurrentUserAccessor`, so no scoped
 state is captured.
 

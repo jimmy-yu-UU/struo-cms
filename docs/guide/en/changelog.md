@@ -130,10 +130,28 @@
   `The following field ... is declared multiple times`; under another name, or with `Hidden = true`
   on the field, the host started (measured on SQLite). Remove the relation, since the field already
   resolves to the file, or give the key a non-file interface ([Chapter 8](08-relations.md)).
+- A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE`, the
+  message `The database is temporarily unavailable.` and a `Retry-After` header, on REST and on
+  `/graphql`. These requests answered `500` with `INTERNAL_SERVER_ERROR`. It covers a connection
+  that cannot be opened, a connection lost while a command runs, and an error the driver marks as
+  transient, which on PostgreSQL includes the command timeout. An alert that counts `500` no
+  longer sees these, so count `503` as well. A client that retries on `503` should wait for
+  `Retry-After`, and a write that answered `503` may have been applied
+  ([Chapter 12](12-rest-conventions.md),
+  [Chapter 20](20-deployment.md#when-the-database-is-unavailable)).
+- The constructor of `StruoExceptionHandler` takes an `IOptions<DatabaseOptions>`. A fork that
+  constructs the handler itself passes it; the container registration needs no change.
 :::
 
 ### Added
 
+- `Database:CommandTimeoutSeconds` (default `300`, 1 to 86400), how long one database command may
+  run, and `Database:UnavailableRetryAfterSeconds` (default `5`, 1 to 3600), the `Retry-After` of
+  a `503` `DATABASE_UNAVAILABLE` response. A value outside the range fails startup
+  ([Chapter 4](04-configuration.md)).
+- `DatabaseUnavailableException`, `DatabaseUnavailable.IsMatch(exception)`,
+  `ErrorCodes.DatabaseUnavailable`, `DomainErrorMap.DatabaseUnavailableMessage` and
+  `DomainErrorMap.IsDatabaseUnavailable(exception)`.
 - `CollectionMetadata.ServerOwnedKeyNames()`: the names a request body never sets, which are the
   system and `ReadOnly` fields, and `deletedAt` and `deletedBy` on a soft-deletable collection.
 - `IM2MDescriptorSource.JunctionKeyLinks(junctionCollection)` and the record `JunctionKeyLink`: the

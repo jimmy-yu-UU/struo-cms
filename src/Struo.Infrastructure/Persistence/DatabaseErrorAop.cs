@@ -17,6 +17,9 @@ namespace Struo.Infrastructure.Persistence;
 /// close the connection themselves when such a command fails, and a missing table would look like an
 /// outage. A connection lost while a command runs reaches the caller as a provider exception that
 /// <see cref="DatabaseUnavailable"/> recognises. Never reads message text or provider error codes.
+/// Assigning <c>OnError</c>, <c>OnLogExecuting</c>, <c>OnLogExecuted</c> or a connection check hook on a
+/// built client replaces this registration on that inner client.
+/// Why: docs/ai/decisions/a-database-that-cannot-serve-answers-503.md
 /// </summary>
 internal static class DatabaseErrorAop
 {
@@ -57,8 +60,7 @@ internal static class DatabaseErrorAop
             loggedStatement?.Invoke(sql, parameters);
         };
 
-        // OnError runs inside the catch of every Ado command, before SqlSugar closes the connection;
-        // throwing here replaces the rethrow.
+        // OnError runs inside the catch of the Ado command that failed; throwing here replaces the rethrow.
         client.Aop.OnError = error =>
         {
             if (Translate(error, dbType, tracker.TakeOpenFailed(), client.Ado.CancellationToken) is { } replacement)

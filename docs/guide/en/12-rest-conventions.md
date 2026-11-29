@@ -116,6 +116,7 @@ means the same thing on both protocols:
 | `NO_LOCAL_PASSWORD` | 400 | External OIDC account, no local password |
 | `ACCOUNT_INACTIVE` | 401 | Correct password, deactivated account |
 | `SESSION_REVOCATION_FAILED` | 500 | Revocation failure after password change or user delete |
+| `DATABASE_UNAVAILABLE` | 503 | The database cannot serve the request right now |
 | `SEARCH_UNAVAILABLE` | 503 | The registered search provider's own failure to respond |
 | `IMAGE_TRANSFORM_BUSY` | 503 | No image-transform slot freed within the queue timeout |
 
@@ -134,6 +135,23 @@ means the same thing on both protocols:
 - `TOO_MANY_REQUESTS` is written directly at three sites rather than going through the error
   mapping above: the per-account login throttle, the per-caller-IP login throttle, and the
   password-change throttle.
+- `DATABASE_UNAVAILABLE` means the database could not be reached, or the connection was lost
+  while the request ran. The message is fixed, `The database is temporarily unavailable.`; the
+  driver's own error goes to the server log only, at Warning. The response carries a
+  `Retry-After` header holding `Database:UnavailableRetryAfterSeconds` (default `5`), and the
+  API does not retry by itself.
+  - A connection that cannot be opened answers it on every database: the server is down or
+    refuses the connection, its connection limit is reached, or the credentials are refused.
+  - So does a connection lost while a command runs.
+  - So does an error the driver marks as transient, and which errors those are differs by
+    database: a command that runs into `Database:CommandTimeoutSeconds` answers `503` on
+    PostgreSQL and `500` on MySQL, MariaDB and SQL Server.
+    [Chapter 20](20-deployment.md) has what each database answers.
+  - A missing table or column and a refused permission answer `500`. A unique-key violation and
+    a deadlock answer `409`.
+  - A write that answers `503` may have been applied: the connection can drop while the commit
+    is under way, and work after the commit (a write interceptor's `AfterCommitAsync`) can fail
+    by itself. Check before sending it again.
 - `SESSION_REVOCATION_FAILED` means the password change or user deletion itself already
   succeeded — only the follow-up step of revoking that user's other sessions failed, so some
   sessions may still be alive. It has no status code of its own, so it falls to 500, but the code

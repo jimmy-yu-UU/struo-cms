@@ -25,7 +25,7 @@ internal sealed class TransactionRunner(ISqlSugarClient db)
         {
             // BeginTranAsync/CommitTranAsync/RollbackTranAsync have no CancellationToken overloads
             // (SqlSugar 5.1.4.221); the token is honored by the awaited ORM calls inside body(). A begin or
-            // commit on a connection that is not open throws DatabaseUnavailableException.
+            // commit that fails and leaves the connection not open throws DatabaseUnavailableException.
             await DatabaseTransaction.BeginAsync(db, ct);
             var result = await body();
             await DatabaseTransaction.CommitAsync(db, ct);

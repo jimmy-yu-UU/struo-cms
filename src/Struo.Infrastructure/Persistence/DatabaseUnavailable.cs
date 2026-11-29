@@ -17,6 +17,7 @@ namespace Struo.Infrastructure.Persistence;
 /// outermost type is <see cref="OperationCanceledException"/> never matches. Never reads message text.
 /// A caller that also checks <see cref="DeadlockVictim"/> or <see cref="UniqueViolation"/> asks those first:
 /// a deadlock victim is transient on some providers and is a conflict, not an outage.
+/// Why: docs/ai/decisions/a-database-that-cannot-serve-answers-503.md
 /// </summary>
 public static class DatabaseUnavailable
 {
