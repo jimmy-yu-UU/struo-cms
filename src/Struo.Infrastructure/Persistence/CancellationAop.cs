@@ -5,7 +5,7 @@ namespace Struo.Infrastructure.Persistence;
 /// <summary>
 /// Makes a cancelled token surface as <see cref="OperationCanceledException"/> on SQL Server, where
 /// SqlSugar wraps the cancelled connection open in a <see cref="SqlSugarException"/>.
-/// <see cref="DatabaseErrorAop"/> registers it. See
+/// <see cref="DatabaseErrorAop"/> applies it from its <c>Aop.OnError</c>. See
 /// <c>docs/ai/decisions/sqlserver-cancellation-surfaces-as-sqlsugar-exception.md</c>.
 /// </summary>
 internal static class CancellationAop

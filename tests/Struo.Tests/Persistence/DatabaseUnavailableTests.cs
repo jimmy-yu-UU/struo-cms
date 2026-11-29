@@ -1,94 +1,172 @@
 using System.Data;
-using DbType = SqlSugar.DbType;
 using System.Data.Common;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using AwesomeAssertions;
+using Microsoft.Data.SqlClient;
 using SqlSugar;
-using Struo.Application.Configuration;
 using Struo.Domain.Query;
-using Struo.Infrastructure.Identity;
 using Struo.Infrastructure.Persistence;
-using Struo.Infrastructure.Query;
-using Struo.Tests.Support;
 using Xunit;
+using DbType = SqlSugar.DbType;
 
 namespace Struo.Tests.Persistence;
 
-/// <summary>Detection of a database that cannot serve a request, on the pure functions and on real SQLite.</summary>
-public sealed class DatabaseUnavailableTests : IDisposable
+/// <summary>The pure decisions of unavailable-database detection: the exception matcher, the OnError rule and the open tracker.</summary>
+public sealed class DatabaseUnavailableTests
 {
-    private readonly List<string> _files = [];
-
-    private sealed class FakeDbException(bool transient) : DbException("fake")
+    private sealed class FakeDbException(bool transient, Exception? inner = null) : DbException("fake", inner)
     {
         public override bool IsTransient { get; } = transient;
     }
 
-    public void Dispose()
+    private sealed class FakeConnection : DbConnection
     {
-        foreach (var file in _files.Where(File.Exists))
+        private ConnectionState _state = ConnectionState.Closed;
+
+        [System.Diagnostics.CodeAnalysis.AllowNull]
+        public override string ConnectionString { get; set; } = "";
+
+        public override string Database => "fake";
+
+        public override string DataSource => "fake";
+
+        public override string ServerVersion => "0";
+
+        public override ConnectionState State => _state;
+
+        public void Raise(ConnectionState next)
         {
-            try { File.Delete(file); }
-            catch (IOException) { continue; }
+            var original = _state;
+            _state = next;
+            OnStateChange(new StateChangeEventArgs(original, next));
         }
+
+        public override void ChangeDatabase(string databaseName) { }
+
+        public override void Close() => _state = ConnectionState.Closed;
+
+        public override void Open() => _state = ConnectionState.Open;
+
+        protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => throw new NotSupportedException();
+
+        protected override DbCommand CreateDbCommand() => throw new NotSupportedException();
     }
 
-    private static ISqlSugarClient Create(string connectionString) => SqlSugarClientFactory.Create(
-        new DatabaseOptions { DbType = StruoDbType.Sqlite, ConnectionString = connectionString },
-        new TestCurrentUserAccessor(null));
-
-    private static string UnreachableConnectionString() =>
-        "Data Source=" + Path.Combine(Path.GetTempPath(), "struo-no-such-dir-" + Guid.NewGuid().ToString("N"), "x.db");
-
-    private string FileConnectionString()
+    // SqlException has no public constructor; build one whose first error carries the severity class.
+    private static SqlException SqlServerOfClass(byte errorClass)
     {
-        var file = Path.Combine(Path.GetTempPath(), "struo-unavail-" + Guid.NewGuid().ToString("N") + ".db");
-        _files.Add(file);
-        return "Data Source=" + file;
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        var error = (SqlError)RuntimeHelpers.GetUninitializedObject(typeof(SqlError));
+        typeof(SqlError).GetField("_errorClass", all)!.SetValue(error, errorClass);
+        var errors = (SqlErrorCollection)RuntimeHelpers.GetUninitializedObject(typeof(SqlErrorCollection));
+        typeof(SqlErrorCollection).GetField("_errors", all)!.SetValue(errors, new List<object> { error });
+        var ex = (SqlException)RuntimeHelpers.GetUninitializedObject(typeof(SqlException));
+        typeof(SqlException).GetField("_errors", all)!.SetValue(ex, errors);
+        return ex;
     }
 
     [Fact]
-    public void IsMatch_finds_the_exception_and_a_transient_DbException_along_the_chain()
+    public void A_DatabaseUnavailableException_matches()
     {
-        var transient = new FakeDbException(transient: true);
-
         DatabaseUnavailable.IsMatch(new DatabaseUnavailableException("down", new InvalidOperationException())).Should().BeTrue();
-        DatabaseUnavailable.IsMatch(transient).Should().BeTrue();
-        DatabaseUnavailable.IsMatch(new InvalidOperationException("wrapped", transient)).Should().BeTrue();
-        DatabaseUnavailable.IsMatch(new FakeDbException(transient: false)).Should().BeFalse();
-        DatabaseUnavailable.IsMatch(new InvalidOperationException("plain")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_transient_DbException_matches()
+    {
+        DatabaseUnavailable.IsMatch(new FakeDbException(transient: true)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_DbException_caused_by_an_IOException_matches()
+    {
+        DatabaseUnavailable.IsMatch(new FakeDbException(false, new IOException("reset"))).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_DbException_caused_by_a_SocketException_below_other_exceptions_matches()
+    {
+        var cause = new Exception("mid", new SocketException());
+
+        DatabaseUnavailable.IsMatch(new FakeDbException(false, cause)).Should().BeTrue();
     }
 
     [Theory]
-    [InlineData(ConnectionState.Closed)]
-    [InlineData(ConnectionState.Broken)]
-    [InlineData(ConnectionState.Connecting)]
-    public void A_connection_that_is_not_open_becomes_DatabaseUnavailableException(ConnectionState state)
+    [InlineData((byte)20, true)]
+    [InlineData((byte)21, true)]
+    [InlineData((byte)19, false)]
+    [InlineData((byte)11, false)]
+    public void A_SQL_Server_error_matches_from_severity_class_20(byte errorClass, bool expected)
+    {
+        DatabaseUnavailable.IsMatch(SqlServerOfClass(errorClass)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_match_is_found_below_a_wrapping_exception()
+    {
+        var wrapped = new InvalidOperationException("outer", new Exception("mid", new FakeDbException(transient: true)));
+
+        DatabaseUnavailable.IsMatch(wrapped).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_DbException_that_is_not_transient_and_has_no_transport_cause_does_not_match()
+    {
+        DatabaseUnavailable.IsMatch(new FakeDbException(transient: false)).Should().BeFalse();
+        DatabaseUnavailable.IsMatch(new FakeDbException(false, new InvalidOperationException("other"))).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_IOException_that_is_not_below_a_DbException_does_not_match()
+    {
+        DatabaseUnavailable.IsMatch(new IOException("disk")).Should().BeFalse();
+        DatabaseUnavailable.IsMatch(new InvalidOperationException("wrapped", new IOException("disk"))).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_ordinary_exception_does_not_match()
+    {
+        DatabaseUnavailable.IsMatch(new InvalidOperationException("plain")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_outermost_OperationCanceledException_never_matches()
+    {
+        var cancelled = new OperationCanceledException("cancelled", new FakeDbException(transient: true));
+
+        DatabaseUnavailable.IsMatch(cancelled).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_command_that_tried_to_open_without_success_becomes_DatabaseUnavailableException()
     {
         var error = new SqlSugarException("connection lost");
 
-        var result = DatabaseErrorAop.Translate(error, DbType.PostgreSQL, state, CancellationToken.None);
+        var result = DatabaseErrorAop.Translate(error, DbType.PostgreSQL, openFailed: true, CancellationToken.None);
 
         result.Should().BeOfType<DatabaseUnavailableException>().Which.InnerException.Should().BeSameAs(error);
     }
 
-    [Theory]
-    [InlineData(ConnectionState.Open)]
-    [InlineData(ConnectionState.Executing)]
-    [InlineData(ConnectionState.Fetching)]
-    public void A_usable_connection_leaves_the_error_alone(ConnectionState state)
+    [Fact]
+    public void Any_other_error_is_left_alone()
     {
-        DatabaseErrorAop.Translate(new SqlSugarException("bad sql"), DbType.PostgreSQL, state, null).Should().BeNull();
+        DatabaseErrorAop.Translate(new SqlSugarException("bad sql"), DbType.PostgreSQL, openFailed: false, null).Should().BeNull();
     }
 
     [Theory]
-    [InlineData(DbType.PostgreSQL)]
-    [InlineData(DbType.Sqlite)]
-    public void A_cancelled_token_is_never_reported_as_unavailable(DbType dbType)
+    [InlineData(DbType.PostgreSQL, true)]
+    [InlineData(DbType.PostgreSQL, false)]
+    [InlineData(DbType.Sqlite, true)]
+    [InlineData(DbType.Sqlite, false)]
+    [InlineData(DbType.MySql, true)]
+    public void A_cancelled_token_is_never_reported_as_unavailable(DbType dbType, bool openFailed)
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        DatabaseErrorAop.Translate(new SqlSugarException("x"), dbType, ConnectionState.Closed, cts.Token).Should().BeNull();
+        DatabaseErrorAop.Translate(new SqlSugarException("x"), dbType, openFailed, cts.Token).Should().BeNull();
     }
 
     [Fact]
@@ -96,100 +174,141 @@ public sealed class DatabaseUnavailableTests : IDisposable
     {
         var error = new InvalidOperationException("x", new OperationCanceledException());
 
-        DatabaseErrorAop.Translate(error, DbType.PostgreSQL, ConnectionState.Closed, null).Should().BeNull();
+        DatabaseErrorAop.Translate(error, DbType.PostgreSQL, openFailed: true, null).Should().BeNull();
     }
 
-    [Fact]
-    public void SqlServer_keeps_translating_cancellation_into_OperationCanceledException()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SqlServer_keeps_translating_cancellation_into_OperationCanceledException(bool openFailed)
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        DatabaseErrorAop.Translate(new SqlSugarException("x"), DbType.SqlServer, ConnectionState.Closed, cts.Token)
+        DatabaseErrorAop.Translate(new SqlSugarException("x"), DbType.SqlServer, openFailed, cts.Token)
             .Should().BeOfType<OperationCanceledException>();
     }
 
     [Fact]
-    public async Task A_query_on_a_database_that_cannot_be_opened_throws_DatabaseUnavailableException()
+    public void SqlServer_without_a_cancellation_follows_the_open_flag()
     {
-        var db = Create(UnreachableConnectionString());
-        _ = db.Ado.CommandTimeOut;
-
-        var thrown = await Assert.ThrowsAsync<DatabaseUnavailableException>(() => db.Queryable<Role>().ToListAsync());
-
-        thrown.InnerException.Should().NotBeNull();
+        DatabaseErrorAop.Translate(new SqlSugarException("x"), DbType.SqlServer, openFailed: true, null)
+            .Should().BeOfType<DatabaseUnavailableException>();
+        DatabaseErrorAop.Translate(new SqlSugarException("x"), DbType.SqlServer, openFailed: false, null).Should().BeNull();
     }
 
     [Fact]
-    public async Task A_transaction_on_a_database_that_cannot_be_opened_throws_DatabaseUnavailableException_and_leaves_no_transaction()
+    public void A_command_with_no_open_attempt_did_not_fail_to_open()
     {
-        var db = Create(UnreachableConnectionString());
-        _ = db.Ado.CommandTimeOut;
-        var bodyRan = false;
+        var tracker = new ConnectionOpenTracker();
 
-        var act = () => new TransactionRunner(db).InTransactionAsync(() =>
-        {
-            bodyRan = true;
-            return Task.CompletedTask;
-        });
+        tracker.CommandStarting(null);
 
-        await Assert.ThrowsAsync<DatabaseUnavailableException>(act);
-        bodyRan.Should().BeFalse();
-        db.Ado.Transaction.Should().BeNull();
+        tracker.TakeOpenFailed().Should().BeFalse();
     }
 
     [Fact]
-    public async Task A_commit_that_fails_on_a_lost_connection_throws_DatabaseUnavailableException_and_leaves_no_transaction()
+    public void An_open_that_started_and_did_not_succeed_failed()
     {
-        var db = Create(FileConnectionString());
-        _ = db.Ado.CommandTimeOut;
-        db.CodeFirst.InitTables<Role>();
+        var tracker = new ConnectionOpenTracker();
+        tracker.CommandStarting(null);
 
-        var act = () => new TransactionRunner(db).InTransactionAsync(() =>
-        {
-            db.Ado.Connection.Close();
-            return Task.CompletedTask;
-        });
+        tracker.OpenStarting(null);
 
-        await Assert.ThrowsAsync<DatabaseUnavailableException>(act);
-        db.Ado.Transaction.Should().BeNull();
+        tracker.TakeOpenFailed().Should().BeTrue();
     }
 
     [Fact]
-    public async Task A_body_failure_on_a_lost_connection_is_not_hidden_by_the_rollback_failure()
+    public void An_open_that_succeeded_did_not_fail()
     {
-        var db = Create(FileConnectionString());
-        _ = db.Ado.CommandTimeOut;
-        db.CodeFirst.InitTables<Role>();
+        var tracker = new ConnectionOpenTracker();
+        tracker.CommandStarting(null);
+        tracker.OpenStarting(null);
 
-        var act = () => new TransactionRunner(db).InTransactionAsync(() =>
-        {
-            db.Ado.Connection.Close();
-            throw new InvalidOperationException("body failed");
-        });
+        tracker.OpenSucceeded();
 
-        (await Assert.ThrowsAsync<InvalidOperationException>(act)).Message.Should().Be("body failed");
-        db.Ado.Transaction.Should().BeNull();
+        tracker.TakeOpenFailed().Should().BeFalse();
     }
 
     [Fact]
-    public async Task Ordinary_command_errors_on_an_open_connection_are_not_unavailable()
+    public void Taking_the_result_clears_it()
     {
-        var db = Create(FileConnectionString());
-        _ = db.Ado.CommandTimeOut;
+        var tracker = new ConnectionOpenTracker();
+        tracker.OpenStarting(null);
+        tracker.TakeOpenFailed().Should().BeTrue();
 
-        var missingTable = await Record.ExceptionAsync(() => db.Queryable<Role>().ToListAsync());
-        missingTable.Should().NotBeNull().And.NotBeOfType<DatabaseUnavailableException>();
-        DatabaseUnavailable.IsMatch(missingTable!).Should().BeFalse();
+        tracker.TakeOpenFailed().Should().BeFalse();
+    }
 
-        db.CodeFirst.InitTables<Role>();
-        var id = Guid.NewGuid();
-        await db.Insertable(new Role { Id = id, Name = "first-" + id.ToString("N") }).ExecuteCommandAsync();
-        var duplicate = await Record.ExceptionAsync(() =>
-            db.Insertable(new Role { Id = id, Name = "second-" + id.ToString("N") }).ExecuteCommandAsync());
+    [Fact]
+    public void A_new_command_and_a_finished_command_start_clear()
+    {
+        var tracker = new ConnectionOpenTracker();
+        tracker.OpenStarting(null);
+        tracker.CommandStarting(null);
+        tracker.TakeOpenFailed().Should().BeFalse();
 
-        duplicate.Should().NotBeNull().And.NotBeOfType<DatabaseUnavailableException>();
-        UniqueViolation.IsMatch(duplicate!).Should().BeTrue();
-        DatabaseUnavailable.IsMatch(duplicate!).Should().BeFalse();
+        tracker.OpenStarting(null);
+        tracker.CommandFinished();
+
+        tracker.TakeOpenFailed().Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_connecting_state_change_without_a_following_open_is_a_failed_open()
+    {
+        var tracker = new ConnectionOpenTracker();
+        using var connection = new FakeConnection();
+        tracker.CommandStarting(connection);
+
+        connection.Raise(ConnectionState.Connecting);
+        connection.Raise(ConnectionState.Closed);
+
+        tracker.TakeOpenFailed().Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_open_state_change_is_a_successful_open_and_a_later_close_does_not_undo_it()
+    {
+        var tracker = new ConnectionOpenTracker();
+        using var connection = new FakeConnection();
+        tracker.CommandStarting(connection);
+
+        connection.Raise(ConnectionState.Connecting);
+        connection.Raise(ConnectionState.Open);
+        connection.Raise(ConnectionState.Closed);
+
+        tracker.TakeOpenFailed().Should().BeFalse();
+    }
+
+    [Fact]
+    public void Other_state_changes_are_not_an_open_attempt()
+    {
+        var tracker = new ConnectionOpenTracker();
+        using var connection = new FakeConnection();
+        tracker.CommandStarting(connection);
+
+        connection.Raise(ConnectionState.Executing);
+        connection.Raise(ConnectionState.Fetching);
+        connection.Raise(ConnectionState.Broken);
+
+        tracker.TakeOpenFailed().Should().BeFalse();
+    }
+
+    [Fact]
+    public void The_tracker_follows_the_current_connection_and_lets_go_of_the_replaced_one()
+    {
+        var tracker = new ConnectionOpenTracker();
+        using var first = new FakeConnection();
+        using var second = new FakeConnection();
+        tracker.CommandStarting(first);
+        tracker.CommandStarting(first);
+        tracker.CommandStarting(second);
+
+        first.Raise(ConnectionState.Connecting);
+        tracker.TakeOpenFailed().Should().BeFalse();
+
+        second.Raise(ConnectionState.Connecting);
+        tracker.TakeOpenFailed().Should().BeTrue();
     }
 }
