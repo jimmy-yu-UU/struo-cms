@@ -26,6 +26,8 @@ const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void
   (e: 'reverted', item: Record<string, unknown>): void
   (e: 'conflict'): void
+  // The sheet has finished closing after a revert conflict; the page may now place focus.
+  (e: 'conflictClosed'): void
 }>()
 
 const confirm = useConfirm()
@@ -91,8 +93,8 @@ async function select(rev: RevisionInfo): Promise<void> {
   }
 }
 
-// The sheet returns focus to its trigger when it closes. After a revert conflict the page moves focus to its
-// conflict notice, so that return is cancelled for that one close.
+// The sheet returns focus to its trigger when its close animation ends. After a revert conflict that return is
+// cancelled for that one close and the page is told, so it moves focus to its conflict notice afterwards.
 let closedByConflict = false
 
 async function onRevert(n: number): Promise<void> {
@@ -126,6 +128,7 @@ function onCloseAutoFocus(e: Event): void {
   if (!closedByConflict) return
   closedByConflict = false
   e.preventDefault()
+  emit('conflictClosed')
 }
 
 watch(

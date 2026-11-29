@@ -555,6 +555,9 @@ async function onReverted(): Promise<void> {
 
 function onRevertConflict(): void {
   revertConflict.value = true
+}
+// The confirmation and the drawer hand focus back as their close animations end, so the notice takes it after.
+function onRevertConflictClosed(): void {
   void focusBannerEl(revertConflictBanner)
 }
 
@@ -768,6 +771,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
         :kept-fields="revertKeptFields"
         @reverted="onReverted"
         @conflict="onRevertConflict"
+        @conflict-closed="onRevertConflictClosed"
       />
     </template>
   </section>

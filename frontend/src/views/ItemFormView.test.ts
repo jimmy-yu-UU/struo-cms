@@ -1320,10 +1320,31 @@ describe('ItemFormView', () => {
       expect(w.find('.conflict-banner').exists()).toBe(false)
     })
 
-    it('moves focus to the revert banner', async () => {
+    it('moves focus to the revert banner once the drawer has closed, not before', async () => {
       const { w } = await mountWithRevertConflict(document.body)
+      expect(w.find('.revert-conflict-banner').exists()).toBe(true)
+      expect(document.activeElement).not.toBe(w.get('.revert-conflict-banner').element)
+      await w.findComponent({ name: 'RevisionHistoryDrawer' }).vm.$emit('conflictClosed')
+      await flushPromises()
       expect(document.activeElement).toBe(w.get('.revert-conflict-banner').element)
       w.unmount()
+    })
+
+    it('shows the banner without the drawer ever announcing its close', async () => {
+      const { w } = await mountWithRevertConflict()
+      expect(w.get('.revert-conflict-banner').text()).toContain('Revert failed')
+    })
+
+    it('a close announcement with no banner on the page does nothing', async () => {
+      routeParams = { name: 'article', id: '5' }
+      setupTwoLocales()
+      vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: '5', status: 'x', translations: twoLocales, version: 3 })
+      const w = mountView()
+      await w.vm.init()
+      await flushPromises()
+      await w.findComponent({ name: 'RevisionHistoryDrawer' }).vm.$emit('conflictClosed')
+      await flushPromises()
+      expect(w.find('.revert-conflict-banner').exists()).toBe(false)
     })
 
     it('Reload loads the server copy and clears the notice', async () => {
