@@ -162,7 +162,7 @@ public sealed class WriteResponseNeedsReadTests : IClassFixture<NoPublicReadFixt
     [InlineData(EmptyUpdate)]
     [InlineData(Revert)]
     [InlineData(Restore)]
-    public async Task A_write_with_read_answers_the_content_it_always_did(string op)
+    public async Task A_write_with_read_answers_the_content(string op)
     {
         var client = op == Restore ? await DeleterAsync(factory, true) : await WriterAsync(reads: true);
 
@@ -199,7 +199,7 @@ public sealed class WriteResponseNeedsReadTests : IClassFixture<NoPublicReadFixt
     }
 
     [Fact]
-    public async Task A_missing_item_and_a_bad_body_answer_as_before_to_a_caller_without_read()
+    public async Task A_missing_item_answers_404_and_a_bad_body_400_to_a_caller_without_read()
     {
         var client = await WriterAsync(reads: false);
 

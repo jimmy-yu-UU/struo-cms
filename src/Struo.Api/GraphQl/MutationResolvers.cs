@@ -57,16 +57,16 @@ internal static class MutationResolvers
         var deep = CollectionResolvers.SelectionDeepSpec(
             ctx, collection, ctx.Service<IMetadataProvider>(), elementIsDirect: true);
 
-        // Best-effort re-read: the write already committed, so a denied/absent re-read must not
-        // surface as FORBIDDEN and hide a successful create (that would invite duplicate-create
-        // retries from the caller). Fall back to the write result rather than the re-read.
+        // The write is committed, so a refused or absent re-read must not surface as FORBIDDEN and hide a
+        // successful create (that invites a duplicate-create retry). An absent row answers the write result;
+        // a refused read answers what a caller who cannot read the collection gets.
         try
         {
             return await source.GetAsync(collection, id, deep, locale, ctx.RequestAborted) ?? created;
         }
         catch (PermissionDeniedException)
         {
-            return created;
+            return ReducedItem.Of(created);
         }
     }
 
@@ -102,15 +102,14 @@ internal static class MutationResolvers
         var deep = CollectionResolvers.SelectionDeepSpec(
             ctx, collection, ctx.Service<IMetadataProvider>(), elementIsDirect: true);
 
-        // Best-effort re-read: the write already committed, so a denied/absent re-read must not
-        // surface as FORBIDDEN and hide a successful update. Fall back to the write result.
+        // As for create: an absent row answers the write result, a refused read the reduced node.
         try
         {
             return await source.GetAsync(collection, id, deep, locale, ctx.RequestAborted) ?? updated;
         }
         catch (PermissionDeniedException)
         {
-            return updated;
+            return ReducedItem.Of(updated);
         }
     }
 

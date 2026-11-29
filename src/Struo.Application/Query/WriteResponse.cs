@@ -21,11 +21,13 @@ public static class WriteResponse
     /// <c>version</c> key, so only the id).
     /// </summary>
     public static IReadOnlyDictionary<string, object?> ForCaller(
-        IPermissionService permissions, string collection, IReadOnlyDictionary<string, object?> written)
-    {
-        if (permissions.CanRead(collection)) return written;
-        return IdentityKeys
-            .Where(written.ContainsKey)
-            .ToDictionary(key => key, key => written[key]);
-    }
+        IPermissionService permissions, string collection, IReadOnlyDictionary<string, object?> written) =>
+        permissions.CanRead(collection) ? written : Identity(written);
+
+    /// <summary>
+    /// A new dictionary holding only the <c>id</c> and the <c>version</c> of <paramref name="written"/>: what a
+    /// caller who cannot read the collection is answered.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object?> Identity(IReadOnlyDictionary<string, object?> written) =>
+        IdentityKeys.Where(written.ContainsKey).ToDictionary(key => key, key => written[key]);
 }

@@ -18,6 +18,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     private const string Restore = "restore";
     private const string Category = "fxCategory";
     private const string ArticleTag = "fxArticleTag";
+    private const string Id = "id";
+    private const string Version = "version";
 
     // One selection per kind of field a collection node carries: scalar, to-one and to-many relation, junction
     // links, file field and file list (with the objects they resolve to), translations, tags and a repeater.
@@ -33,7 +35,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
 
     // A write answers the fields of its own row, and the objects the file ids resolve to, whatever the operation.
     // Relations and translations are answered where the mutation reads the item again (create and update).
-    private static readonly string[] RowFields = ["status", "heroImageId", "heroImage", "gallery", "galleryFiles", "faqs"];
+    private static readonly string[] RowFields =
+        ["status", "regions", "keywords", "heroImageId", "heroImage", "gallery", "galleryFiles", "faqs"];
     private static readonly string[] ReReadFields = ["category", "tags", "tagsLinks", "translations"];
 
     private readonly NoPublicReadApiFactory factory;
@@ -80,7 +83,7 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
         });
         created.EnsureSuccessStatusCode();
         var root = await created.Content.ReadFromJsonAsync<JsonElement>();
-        var id = Guid.Parse(root.GetProperty("data").GetProperty("id").GetString()!);
+        var id = Guid.Parse(root.GetProperty("data").GetProperty(Id).GetString()!);
         using var second = await admin.PutAsJsonAsync($"{ItemsArticle}/{id}", new { status = "published" });
         second.EnsureSuccessStatusCode();
         return id;
@@ -130,8 +133,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     {
         var (created, _) = await MutateArticleAsync(Create, reads: false, "id version status");
 
-        created.GetProperty("id").GetString().Should().NotBeNullOrEmpty();
-        created.GetProperty("version").GetInt64().Should().Be(0);
+        created.GetProperty(Id).GetString().Should().NotBeNullOrEmpty();
+        created.GetProperty(Version).GetInt64().Should().Be(0);
         created.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
@@ -140,8 +143,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     {
         var (updated, id) = await MutateArticleAsync(Update, reads: false, "id version status");
 
-        updated.GetProperty("id").GetString().Should().Be(id.ToString());
-        updated.GetProperty("version").GetInt64().Should().Be(2);
+        updated.GetProperty(Id).GetString().Should().Be(id.ToString());
+        updated.GetProperty(Version).GetInt64().Should().Be(2);
         updated.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
@@ -150,8 +153,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     {
         var (reverted, id) = await MutateArticleAsync(Revert, reads: false, "id version status");
 
-        reverted.GetProperty("id").GetString().Should().Be(id.ToString());
-        reverted.GetProperty("version").GetInt64().Should().Be(2);
+        reverted.GetProperty(Id).GetString().Should().Be(id.ToString());
+        reverted.GetProperty(Version).GetInt64().Should().Be(2);
         reverted.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
@@ -160,8 +163,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     {
         var (restored, id) = await MutateArticleAsync(Restore, reads: false, "id version status");
 
-        restored.GetProperty("id").GetString().Should().Be(id.ToString());
-        restored.GetProperty("version").GetInt64().Should().BeGreaterThan(0);
+        restored.GetProperty(Id).GetString().Should().Be(id.ToString());
+        restored.GetProperty(Version).GetInt64().Should().BeGreaterThan(0);
         restored.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
@@ -171,8 +174,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     {
         var (node, _) = await MutateArticleAsync(op, reads: false, FullSelection);
 
-        node.GetProperty("id").GetString().Should().NotBeNullOrEmpty();
-        node.GetProperty("version").GetInt64().Should().BeGreaterThanOrEqualTo(0);
+        node.GetProperty(Id).GetString().Should().NotBeNullOrEmpty();
+        node.GetProperty(Version).GetInt64().Should().BeGreaterThanOrEqualTo(0);
         foreach (var field in ContentFields)
             node.GetProperty(field).ValueKind.Should().Be(JsonValueKind.Null, $"{op}: {field} is not answered without read");
     }
@@ -187,19 +190,19 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
         foreach (var field in fields)
             node.GetProperty(field).ValueKind.Should().NotBe(JsonValueKind.Null, $"{op}: {field} is answered to a reader");
         node.GetProperty("galleryFiles").GetArrayLength().Should().Be(1);
-        node.GetProperty("heroImage").GetProperty("id").GetString().Should().NotBeNullOrEmpty();
+        node.GetProperty("heroImage").GetProperty(Id).GetString().Should().NotBeNullOrEmpty();
     }
 
     [Fact]
     public async Task An_update_without_read_changes_the_article()
     {
-        var (updated, id) = await MutateArticleAsync(Update, reads: false, "id");
-        updated.GetProperty("id").GetString().Should().Be(id.ToString());
+        var (updated, id) = await MutateArticleAsync(Update, reads: false, Id);
+        updated.GetProperty(Id).GetString().Should().Be(id.ToString());
 
         var admin = await factory.CreateAuthenticatedClientAsync();
         var read = await RelationWriteHarness.ReadItemAsync(admin, Article, id);
         read.GetProperty("status").GetString().Should().Be("draft");
-        read.GetProperty("version").GetInt64().Should().Be(2);
+        read.GetProperty(Version).GetInt64().Should().Be(2);
     }
 
     [Fact]
@@ -214,8 +217,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
             $"mutation {{ createFxArticleTag(input: {{ articleId: \"{article}\", tagId: \"{tag}\", note: \"n\", sort: 3 }}) {{ id version note sort }} }}",
             "createFxArticleTag");
 
-        link.GetProperty("id").GetString().Should().NotBeNullOrEmpty();
-        foreach (var field in new[] { "version", "note", "sort" })
+        link.GetProperty(Id).GetString().Should().NotBeNullOrEmpty();
+        foreach (var field in new[] { Version, "note", "sort" })
             link.GetProperty(field).ValueKind.Should().Be(JsonValueKind.Null, field);
     }
 
@@ -231,7 +234,7 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
             .ToList();
         var offenders = collectionTypes
             .SelectMany(t => t.GetProperty("fields").EnumerateArray()
-                .Where(f => f.GetProperty("name").GetString() != "id" && f.GetProperty("type").GetProperty("kind").GetString() == "NON_NULL")
+                .Where(f => f.GetProperty("name").GetString() != Id && f.GetProperty("type").GetProperty("kind").GetString() == "NON_NULL")
                 .Select(f => $"{t.GetProperty("name").GetString()}.{f.GetProperty("name").GetString()}"))
             .ToList();
 
@@ -243,5 +246,5 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     private static bool HasRequiredId(JsonElement type) =>
         type.GetProperty("fields").ValueKind == JsonValueKind.Array
         && type.GetProperty("fields").EnumerateArray().Any(f =>
-            f.GetProperty("name").GetString() == "id" && f.GetProperty("type").GetProperty("kind").GetString() == "NON_NULL");
+            f.GetProperty("name").GetString() == Id && f.GetProperty("type").GetProperty("kind").GetString() == "NON_NULL");
 }

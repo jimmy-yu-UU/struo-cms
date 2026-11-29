@@ -261,12 +261,10 @@ public class GraphQlMutationExecutionTests
     }
 
     [Fact]
-    public async Task Create_returns_write_result_when_reread_is_permission_denied()
+    public async Task Create_answers_the_id_with_null_fields_when_the_reread_is_refused()
     {
-        // The create already committed. If the caller's role can write but not read the
-        // collection, the post-create re-read (GetAsync) throws PermissionDeniedException — that
-        // must NOT surface as a FORBIDDEN error hiding a successful write (which would invite
-        // duplicate-create retries). The resolver falls back to the write result instead.
+        // The create is committed, so a refused re-read must not surface as FORBIDDEN and hide it
+        // (that invites a duplicate-create retry). A caller the read refuses gets the reduced node.
         var ds = new FakeGraphQlDataSource
         {
             OnCreate = (_, _) => new Dictionary<string, object?> { ["id"] = "42", ["status"] = "published" },
@@ -279,14 +277,14 @@ public class GraphQlMutationExecutionTests
 
         var node = data.GetProperty("createArticle");
         node.GetProperty("id").GetString().Should().Be("42");
-        node.GetProperty("status").GetString().Should().Be("published");
+        node.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
+        result.ToJson().Should().NotContain("FORBIDDEN");
     }
 
     [Fact]
-    public async Task Update_returns_write_result_when_reread_is_permission_denied()
+    public async Task Update_answers_the_id_with_null_fields_when_the_reread_is_refused()
     {
-        // Same best-effort fallback as create: the update committed, so a read-denied re-read
-        // must return the write result rather than FORBIDDEN.
+        // As for create: the update is committed, and a caller the read refuses gets the reduced node.
         var ds = new FakeGraphQlDataSource
         {
             OnUpdate = (_, id, _) => new Dictionary<string, object?> { ["id"] = id, ["status"] = "archived" },
@@ -299,7 +297,8 @@ public class GraphQlMutationExecutionTests
 
         var node = data.GetProperty("updateArticle");
         node.GetProperty("id").GetString().Should().Be("5");
-        node.GetProperty("status").GetString().Should().Be("archived");
+        node.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
+        result.ToJson().Should().NotContain("FORBIDDEN");
     }
 
     // Optimistic-lock CAS miss surfaces over the GraphQL pipeline as extensions.code ==
@@ -582,6 +581,29 @@ public class GraphQlMutationExecutionTests
         node.GetProperty("id").GetString().Should().Be("42");
         node.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
         node.GetProperty("translations").ValueKind.Should().Be(JsonValueKind.Null);
+        reads.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Update_by_a_caller_who_cannot_read_answers_the_id_with_null_fields_and_does_not_read_again()
+    {
+        var reads = 0;
+        var ds = new FakeGraphQlDataSource
+        {
+            OnUpdate = (_, id, _) => new Dictionary<string, object?> { ["id"] = id, ["status"] = "archived" },
+            OnGet = (_, _, _, _) =>
+            {
+                reads++;
+                return null;
+            },
+        };
+
+        var result = await (await ExecutorAsync(ds, canRead: false)).ExecuteAsync(
+            "mutation { updateArticle(id: \"5\", input: { status: \"archived\" }) { id status } }");
+
+        var node = ParseData(result).GetProperty("updateArticle");
+        node.GetProperty("id").GetString().Should().Be("5");
+        node.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
         reads.Should().Be(0);
     }
 

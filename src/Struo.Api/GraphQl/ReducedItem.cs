@@ -7,7 +7,7 @@ namespace Struo.Api.GraphQl;
 
 /// <summary>
 /// The node a write mutation answers a caller who cannot read the collection: it holds the id and the
-/// version only (<see cref="WriteResponse.ForCaller"/>). Every other field resolves to null, a list field
+/// version only (<see cref="WriteResponse.Identity"/>). Every other field resolves to null, a list field
 /// included, and no resolver queries for it. A resolver that would otherwise answer an empty list for a
 /// parent without the key asks <see cref="Is"/> first.
 /// Why: docs/ai/decisions/a-write-response-needs-read-on-the-collection.md
@@ -22,11 +22,11 @@ internal sealed class ReducedItem(IReadOnlyDictionary<string, object?> identity)
     /// the reduced node of its id and version.
     /// </summary>
     internal static IReadOnlyDictionary<string, object?> ForCaller(
-        IPermissionService permissions, string collection, IReadOnlyDictionary<string, object?> written)
-    {
-        var shown = WriteResponse.ForCaller(permissions, collection, written);
-        return ReferenceEquals(shown, written) ? written : new ReducedItem(shown);
-    }
+        IPermissionService permissions, string collection, IReadOnlyDictionary<string, object?> written) =>
+        permissions.CanRead(collection) ? written : Of(written);
+
+    /// <summary>The reduced node of <paramref name="written"/>: its id and version.</summary>
+    internal static ReducedItem Of(IReadOnlyDictionary<string, object?> written) => new(WriteResponse.Identity(written));
 
     public object? this[string key] => identity[key];
 
