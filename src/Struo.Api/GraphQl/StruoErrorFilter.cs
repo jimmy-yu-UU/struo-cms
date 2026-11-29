@@ -15,7 +15,9 @@ namespace Struo.Api.GraphQl;
 /// single source the REST <see cref="StruoExceptionHandler"/> uses — so the two protocols can never
 /// drift (notably: an unauthenticated <c>PermissionDeniedException</c> is <c>UNAUTHORIZED</c> on
 /// both). GraphQL stamps the code and message, plus <c>extensions.details</c> when the exception
-/// carries them (HTTP 200 semantics are unchanged); it does not carry an HTTP status. A request the
+/// carries them; it does not carry an HTTP status (the HTTP status of a response whose errors carry
+/// <c>DATABASE_UNAVAILABLE</c> is set by <see cref="DatabaseUnavailableResponseFormatter"/>, every other
+/// one is unchanged). A request the
 /// parser rejects as malformed is <c>BAD_USER_INPUT</c> with the parser's message. Unmapped
 /// exceptions are masked and logged server-side.
 /// </summary>
@@ -68,6 +70,12 @@ public sealed class StruoErrorFilter(
                 .WithMessage(message)
                 .WithCode(code)
                 .WithException(null!); // IError has no RemoveException() in the installed HotChocolate version
+        }
+
+        if (code == Http.ErrorCodes.DatabaseUnavailable)
+        {
+            logger.LogWarning(exception, "The database is unavailable");
+            return error.WithMessage(message).WithCode(code).WithException(null!);
         }
 
         if (code == Http.ErrorCodes.SearchUnavailable)

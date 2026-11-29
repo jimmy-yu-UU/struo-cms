@@ -335,8 +335,10 @@ connection and transaction. Two rules keep that true:
 - Run database work in async methods. SqlSugar picks the inner client from the call stack, and a
   member access with no async frame (a sync lambda in `Task.Run`, a sync timer callback, a sync job)
   gets a thread-local client that unrelated work on the same pool thread reuses.
-- Use `CopyNew()` only for work that needs no audit stamping and no SQL Server cancellation
-  translation: the copy skips the configure action and shares the parent's soft-delete filter provider.
+- Use `CopyNew()` only for work that relies on nothing the configure action sets up. The copy takes
+  the hooks of the inner client it is copied from, still bound to that client's cancellation token
+  and connection tracking, has SqlSugar's own command timeout instead of
+  `Database:CommandTimeoutSeconds`, and shares the parent's soft-delete filter provider.
   `DbReadinessCheck` is the in-repo example.
 
 A fork's `ICurrentUserAccessor` must not be scoped and must read the user on each call: `AuditAop`
@@ -641,6 +643,17 @@ exception `DomainErrorMap.Map` does **not** surface verbatim: it maps to `ErrorC
 exception's own `Message`, since a fork's `ISearchProvider` may put an internal host or endpoint into
 that message — it is logged server-side at `Warning` (both `StruoExceptionHandler` and GraphQL's
 `StruoErrorFilter`) and never reaches the response.
+
+A database that cannot serve the request maps to `ErrorCodes.DatabaseUnavailable`
+(`DATABASE_UNAVAILABLE`/503) with the fixed message `DomainErrorMap.DatabaseUnavailableMessage` and
+a `Retry-After` header of `Database:UnavailableRetryAfterSeconds`. REST and `/graphql` both answer
+503, and the provider's own error is logged at `Warning` only. `DomainErrorMap.Map` asks
+`IsDatabaseUnavailable` after the unique-key and deadlock checks. Code that opens a transaction goes
+through `TransactionRunner` or `DatabaseTransaction`
+(`src/Struo.Infrastructure/Persistence/DatabaseTransaction.cs`), so a begin or a commit that finds
+the connection gone is reported the same way and a rollback leaves no transaction on the client. The
+rules and the per-backend measurements are in
+`docs/ai/decisions/a-database-that-cannot-serve-answers-503.md`.
 
 A registered `IItemChangeListener` (`src/Struo.Application/Changes/IItemChangeListener.cs`) that throws
 follows a different rule from every exception above: it never reaches `DomainErrorMap` or the envelope

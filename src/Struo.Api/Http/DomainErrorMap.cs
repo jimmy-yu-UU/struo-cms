@@ -12,7 +12,8 @@ namespace Struo.Api.Http;
 /// <c>StruoErrorFilter</c> so the two protocols can never drift. Pure and side-effect free:
 /// it never logs (the REST handler owns logging/masking of unmapped exceptions) and it never
 /// touches HTTP — callers layer transport concerns on top (REST derives an HTTP status via
-/// <see cref="StatusFor"/>; GraphQL stamps the code, message and details and keeps HTTP 200 semantics).
+/// <see cref="StatusFor"/>; GraphQL stamps the code, message and details; its HTTP status is 200 except for
+/// <see cref="ErrorCodes.DatabaseUnavailable"/>, which <c>DatabaseUnavailableResponseFormatter</c> answers 503).
 /// </summary>
 public static class DomainErrorMap
 {
@@ -25,12 +26,13 @@ public static class DomainErrorMap
     /// yields <see cref="ErrorCodes.Unauthorized"/> (REST semantics govern); an authenticated one
     /// yields <see cref="ErrorCodes.Forbidden"/>. A <see cref="StruoDomainException"/> (a fork's own error)
     /// is matched first and surfaces its own code and message. Mapped domain exceptions surface their
-    /// client-safe <see cref="System.Exception.Message"/> verbatim. Four cases carry a fixed message
-    /// instead. Three because the exception's own text names internals:
+    /// client-safe <see cref="System.Exception.Message"/> verbatim. Five cases carry a fixed message
+    /// instead. Four because the exception's own text names internals:
     /// <see cref="SearchUnavailableException"/> (<see cref="SearchUnavailableMessage"/>, the provider
     /// host), a database unique-key violation (<see cref="UniqueViolationMessage"/>, the
-    /// constraint, index or column) and a database deadlock victim (<see cref="DeadlockMessage"/>). The
-    /// fourth is Kestrel's <c>BadHttpRequestException</c>: its 413, an over-limit request body, maps
+    /// constraint, index or column), a database deadlock victim (<see cref="DeadlockMessage"/>) and a database
+    /// that cannot serve the request (<see cref="DatabaseUnavailableMessage"/>, the database host). The
+    /// fifth is Kestrel's <c>BadHttpRequestException</c>: its 413, an over-limit request body, maps
     /// to <see cref="ErrorCodes.PayloadTooLarge"/> with a fixed text, and any other 4xx (a request body that
     /// timed out or that the server rejected) maps to <see cref="ErrorCodes.BadUserInput"/> with
     /// <see cref="JsonBodyLimitMiddleware.UnreadableBodyMessage"/>; one whose status is not 4xx is not mapped.
@@ -60,6 +62,7 @@ public static class DomainErrorMap
             SearchUnavailableException => (ErrorCodes.SearchUnavailable, SearchUnavailableMessage),
             _ when IsUniqueViolation(exception) => (ErrorCodes.Conflict, UniqueViolationMessage),
             _ when IsDeadlockVictim(exception) => (ErrorCodes.Conflict, DeadlockMessage),
+            _ when IsDatabaseUnavailable(exception) => (ErrorCodes.DatabaseUnavailable, DatabaseUnavailableMessage),
             _ => (ErrorCodes.Internal, InternalErrorMessage),
         };
 
@@ -83,6 +86,20 @@ public static class DomainErrorMap
     /// host — that detail only ever reaches the Warning-level server log.
     /// </summary>
     public const string SearchUnavailableMessage = "Search is temporarily unavailable.";
+
+    /// <summary>
+    /// Fixed client-facing message for <see cref="ErrorCodes.DatabaseUnavailable"/>. Never the exception's own
+    /// message or its inner exception's, which may name the database host.
+    /// </summary>
+    public const string DatabaseUnavailableMessage = "The database is temporarily unavailable.";
+
+    /// <summary>
+    /// True when <paramref name="exception"/> shows the database to be unavailable: a
+    /// <see cref="DatabaseUnavailableException"/>, or a provider exception in its chain that
+    /// <see cref="DatabaseUnavailable.IsMatch"/> recognises. Asked after <see cref="IsUniqueViolation"/> and
+    /// <see cref="IsDeadlockVictim"/>, which a transient provider exception can also satisfy.
+    /// </summary>
+    public static bool IsDatabaseUnavailable(Exception exception) => DatabaseUnavailable.IsMatch(exception);
 
     /// <summary>True when <paramref name="exception"/> is a database duplicate-key violation.</summary>
     public static bool IsUniqueViolation(Exception exception) => UniqueViolation.IsMatch(exception);
@@ -137,6 +154,7 @@ public static class DomainErrorMap
         ErrorCodes.Validation => StatusCodes.Status400BadRequest,
         ErrorCodes.PayloadTooLarge => StatusCodes.Status413PayloadTooLarge,
         ErrorCodes.SearchUnavailable => StatusCodes.Status503ServiceUnavailable,
+        ErrorCodes.DatabaseUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status500InternalServerError,
     };
 }

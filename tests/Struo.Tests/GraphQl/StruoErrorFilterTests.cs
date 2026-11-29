@@ -106,4 +106,18 @@ public class StruoErrorFilterTests
         e.Exception.Should().BeNull("the raw exception (and its host name) must not leak through GraphQL error details");
         logger.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning);
     }
+
+    [Fact]
+    public void DatabaseUnavailable_maps_to_DATABASE_UNAVAILABLE_with_fixed_message_and_no_exception()
+    {
+        var logger = new ListLogger<StruoErrorFilter>();
+        var filter = new StruoErrorFilter(logger, new HttpContextAccessor { HttpContext = null });
+
+        var e = filter.OnError(Wrap(new DatabaseUnavailableException("down", new InvalidOperationException("10.9.8.7:5432"))));
+
+        e.Code.Should().Be("DATABASE_UNAVAILABLE");
+        e.Message.Should().Be("The database is temporarily unavailable.");
+        e.Exception.Should().BeNull("the raw exception (and its host name) must not leak through GraphQL error details");
+        logger.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning);
+    }
 }

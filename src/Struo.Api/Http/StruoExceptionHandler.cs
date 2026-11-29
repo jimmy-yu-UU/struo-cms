@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Struo.Application.Configuration;
 using Struo.Domain;
 
 namespace Struo.Api.Http;
@@ -11,13 +13,17 @@ namespace Struo.Api.Http;
 /// status, code and message as a GraphQL error, without <c>details</c>. Unmapped exceptions are masked
 /// (no internal detail leaked) and logged server-side.
 /// </summary>
-public sealed class StruoExceptionHandler(ILogger<StruoExceptionHandler> logger) : IExceptionHandler
+public sealed class StruoExceptionHandler(
+    ILogger<StruoExceptionHandler> logger,
+    IOptions<DatabaseOptions> databaseOptions) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         if (httpContext.Response.HasStarted) return false;
         var authenticated = httpContext.User.Identity?.IsAuthenticated == true;
         var (status, body) = Map(exception, authenticated, logger);
+        if (body.Code == ErrorCodes.DatabaseUnavailable)
+            RetryAfter.Set(httpContext.Response, databaseOptions.Value.UnavailableRetryAfterSeconds);
         if (GraphQlTransportError.IsGraphQl(httpContext.Request))
         {
             await GraphQlTransportError.WriteAsync(httpContext, status, body.Code, body.Message);
@@ -51,6 +57,8 @@ public sealed class StruoExceptionHandler(ILogger<StruoExceptionHandler> logger)
     {
         if (code == ErrorCodes.Internal)
             logger?.LogError(exception, "Unhandled API exception");
+        else if (code == ErrorCodes.DatabaseUnavailable)
+            logger?.LogWarning(exception, "The database is unavailable");
         else if (code == ErrorCodes.SearchUnavailable)
             logger?.LogWarning(exception, "Search provider unavailable");
         else if (DomainErrorMap.IsUniqueViolation(exception))

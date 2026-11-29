@@ -100,6 +100,7 @@ GraphQL 形狀（`data`／`errors`），完全不套這個信封。請求還沒�
 | `NO_LOCAL_PASSWORD` | 400 | 帳號是外部 OIDC 建的，沒有本地密碼 |
 | `ACCOUNT_INACTIVE` | 401 | 密碼正確，但帳號已被停用 |
 | `SESSION_REVOCATION_FAILED` | 500 | 密碼變更或刪除使用者後，撤銷工作階段失敗 |
+| `DATABASE_UNAVAILABLE` | 503 | 資料庫這時候沒辦法處理請求 |
 | `SEARCH_UNAVAILABLE` | 503 | 已註冊的搜尋提供者自己回應失敗 |
 | `IMAGE_TRANSFORM_BUSY` | 503 | 在佇列逾時內沒有圖片轉換名額空出來 |
 
@@ -114,6 +115,18 @@ GraphQL 形狀（`data`／`errors`），完全不套這個信封。請求還沒�
   把原因說清楚。
 - `TOO_MANY_REQUESTS` 由三個地方直接寫出，不經過上面這套錯誤對照：登入依帳號的節流、登入依呼叫端
   IP 位址的節流，以及改密碼的節流。
+- `DATABASE_UNAVAILABLE` 代表連不上資料庫，或請求執行到一半連線斷了。訊息固定是
+  `The database is temporarily unavailable.`，驅動程式自己的錯誤只寫進伺服器端的紀錄（Warning）。
+  回應帶 `Retry-After` 標頭，值是 `Database:UnavailableRetryAfterSeconds`（預設 `5`）；API 自己不會
+  重試。
+  - 開不了連線時，每一種資料庫都回這個代碼：伺服器停機或拒絕連線、連線數到了上限、帳密被拒。
+  - 命令執行到一半連線斷掉也是。
+  - 驅動程式自己標成暫時性的錯誤也是，哪些錯誤算暫時性每種資料庫不一樣：撞到
+    `Database:CommandTimeoutSeconds` 的命令在 PostgreSQL 回 `503`，在 MySQL、MariaDB 與 SQL Server
+    回 `500`。各資料庫的實際回應見[第 20 章](20-deployment.md)。
+  - 表或欄位不存在、權限不足回 `500`。唯一鍵衝突與死結回 `409`。
+  - 回 `503` 的寫入可能已經生效：連線可能在提交途中斷掉，提交之後的工作（寫入攔截器的
+    `AfterCommitAsync`）也可能自己失敗。重送前先確認。
 - `SESSION_REVOCATION_FAILED` 代表密碼變更或使用者刪除本身已經成功，只是後續要撤銷該使用者其他
   工作階段時失敗，所以有些工作階段可能還活著；它沒有自己的狀態碼，因此落到 500，但代碼與訊息仍然
   是專屬的。
