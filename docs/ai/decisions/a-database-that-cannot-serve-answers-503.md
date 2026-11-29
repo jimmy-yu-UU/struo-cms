@@ -109,8 +109,8 @@ The `Broken` connection, measured 2026-11-30 below HTTP on MySQL 8.4.13 and Mari
 non-query command outside a transaction whose session the server ended left the connection `Broken`,
 and the next command of the same client failed with `Cannot Open when State is Broken`, 2 of 2 on
 each. With the close in `OnError` the connection is `Closed` and the next command succeeds, 2 of 2
-on each. The same run gave the lines of the run before for every other ended-session case on the four
-network backends and for the missing-table and unique-key cases on all five.
+on each. The same run gave the lines of the run before for every other ended-session case on the
+four network backends and for the missing-table and unique-key cases on all five.
 
 Read from the decompiled assemblies: SqlSugarCore 5.1.4.221 (`AdoProvider.IsAutoClose`,
 `GetDataReaderAsync`, `MySqlProvider.GetCommandAsync`, `SqlSugarScope.CopyNew`) and MySqlConnector
