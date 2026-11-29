@@ -645,9 +645,9 @@ that message — it is logged server-side at `Warning` (both `StruoExceptionHand
 `StruoErrorFilter`) and never reaches the response.
 
 A database that cannot serve the request maps to `ErrorCodes.DatabaseUnavailable`
-(`DATABASE_UNAVAILABLE`/503) with the fixed message `DomainErrorMap.DatabaseUnavailableMessage` and a
-`Retry-After` header of `Database:UnavailableRetryAfterSeconds`. REST and `/graphql` both answer 503,
-and the provider's own error is logged at `Warning` only. `DomainErrorMap.Map` asks
+(`DATABASE_UNAVAILABLE`/503) with the fixed message `DomainErrorMap.DatabaseUnavailableMessage` and
+a `Retry-After` header of `Database:UnavailableRetryAfterSeconds`. REST and `/graphql` both answer
+503, and the provider's own error is logged at `Warning` only. `DomainErrorMap.Map` asks
 `IsDatabaseUnavailable` after the unique-key and deadlock checks. Code that opens a transaction goes
 through `TransactionRunner` or `DatabaseTransaction`
 (`src/Struo.Infrastructure/Persistence/DatabaseTransaction.cs`), so a begin or a commit that finds
