@@ -13,7 +13,7 @@ namespace Struo.Infrastructure.Persistence;
 /// leaves every other error to reach the caller unchanged. A cancelled request is never reported as
 /// unavailable, and on SQL Server it becomes <see cref="OperationCanceledException"/> (see
 /// <see cref="CancellationAop"/>).
-/// The decision never reads the connection state at <c>OnError</c> time: outside a transaction SqlSugar
+/// That decision never reads the connection state at <c>OnError</c> time: outside a transaction SqlSugar
 /// runs readers with <c>CommandBehavior.CloseConnection</c>, so PostgreSQL, MySQL, MariaDB and SQL Server
 /// close the connection themselves when such a command fails, and a missing table would look like an
 /// outage. A connection lost while a command runs reaches the caller as a provider exception that
@@ -77,10 +77,10 @@ internal static class DatabaseErrorAop
     // transaction's connection is released by DatabaseTransaction after the rollback.
     internal static void CloseBrokenConnection(IDbConnection connection, bool hasTransaction)
     {
-        if (hasTransaction || connection.State != ConnectionState.Broken) return;
+        if (hasTransaction) return;
         try
         {
-            connection.Close();
+            if (connection.State == ConnectionState.Broken) connection.Close();
         }
         catch (Exception)
         {
