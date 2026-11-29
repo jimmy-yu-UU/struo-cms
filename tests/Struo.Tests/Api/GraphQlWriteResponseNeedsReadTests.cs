@@ -21,6 +21,8 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
     private const string Id = "id";
     private const string Version = "version";
 
+    private static readonly string[] Apac = ["apac"];
+
     // One selection per kind of field a collection node carries: scalar, to-one and to-many relation, junction
     // links, file field and file list (with the objects they resolve to), translations, tags and a repeater.
     private const string FullSelection =
@@ -76,7 +78,7 @@ public sealed class GraphQlWriteResponseNeedsReadTests : IClassFixture<NoPublicR
         using var created = await admin.PostAsJsonAsync(ItemsArticle, new
         {
             status = "draft", categoryId = category, heroImageId = file, gallery = new[] { file },
-            regions = new[] { "apac" }, keywords = new[] { new { value = "k" } },
+            regions = Apac, keywords = new[] { new { value = "k" } },
             tags = new object[] { new { id = tag, note = "n", sort = 1 } },
             faqs = new[] { new { question = "q", answer = "a" } },
             translations = new { en = new { title = $"full-{Guid.NewGuid():N}", body = "b" } },

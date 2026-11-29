@@ -21,6 +21,9 @@ public sealed class WriteResponseNeedsReadTests : IClassFixture<NoPublicReadFixt
     private const string Id = "id";
     private const string Version = "version";
 
+    private static readonly string[] Apac = ["apac"];
+    private static readonly int[] NotAnObject = [1];
+
     // The keys a write answers a caller who can read, in the order they are emitted.
     private static readonly string[] ContentKeys =
     [
@@ -107,7 +110,7 @@ public sealed class WriteResponseNeedsReadTests : IClassFixture<NoPublicReadFixt
 
         using var resp = await client.PostAsJsonAsync(ItemsArticle, new
         {
-            status = "published", regions = new[] { "apac" }, translations = new { en = new { title = "kept" } },
+            status = "published", regions = Apac, translations = new { en = new { title = "kept" } },
         });
 
         var id = (await DataOfAsync(resp)).GetProperty(Id).GetString();
@@ -205,7 +208,7 @@ public sealed class WriteResponseNeedsReadTests : IClassFixture<NoPublicReadFixt
 
         using var missing = await client.PutAsJsonAsync($"{ItemsArticle}/{Guid.NewGuid()}", new { });
         using var missingRevert = await client.PostAsync($"{ItemsArticle}/{Guid.NewGuid()}/revisions/1/revert", null);
-        using var badBody = await client.PostAsJsonAsync(ItemsArticle, new[] { 1 });
+        using var badBody = await client.PostAsJsonAsync(ItemsArticle, NotAnObject);
 
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
         missingRevert.StatusCode.Should().Be(HttpStatusCode.NotFound);
