@@ -140,6 +140,17 @@
   `errors`; they answered the item's scalar fields. A client that reads fields from the response of
   a write needs the read grant ([Chapter 13](13-rest-endpoints.md),
   [Chapter 14](14-graphql.md)).
+- A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE`, the
+  message `The database is temporarily unavailable.` and a `Retry-After` header, on REST and on
+  `/graphql`. These requests answered `500` with `INTERNAL_SERVER_ERROR`. It covers a connection
+  that cannot be opened, a connection lost while a command runs, and an error the driver marks as
+  transient, which on PostgreSQL includes the command timeout. An alert that counts `500` no
+  longer sees these, so count `503` as well. A client that retries on `503` should wait for
+  `Retry-After`, and a write that answered `503` may have been applied
+  ([Chapter 12](12-rest-conventions.md),
+  [Chapter 20](20-deployment.md#when-the-database-is-unavailable)).
+- The constructor of `StruoExceptionHandler` takes an `IOptions<DatabaseOptions>`. A fork that
+  constructs the handler itself passes it; the container registration needs no change.
 :::
 
 ### Added
@@ -158,6 +169,13 @@
   id and the version for a caller who cannot read the collection; `WriteResponse.Identity` is that
   narrowed form on its own. A fork's own controller that returns the result of an `IItemUseCases`
   write passes it through `ForCaller`.
+- `Database:CommandTimeoutSeconds` (default `300`, 1 to 86400), how long one database command may
+  run, and `Database:UnavailableRetryAfterSeconds` (default `5`, 1 to 3600), the `Retry-After` of
+  a `503` `DATABASE_UNAVAILABLE` response. A value outside the range fails startup
+  ([Chapter 4](04-configuration.md)).
+- `DatabaseUnavailableException`, `DatabaseUnavailable.IsMatch(exception)`,
+  `ErrorCodes.DatabaseUnavailable`, `DomainErrorMap.DatabaseUnavailableMessage` and
+  `DomainErrorMap.IsDatabaseUnavailable(exception)`.
 
 ### Changed
 

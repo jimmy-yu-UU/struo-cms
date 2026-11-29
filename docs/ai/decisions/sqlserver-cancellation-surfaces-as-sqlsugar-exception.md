@@ -2,13 +2,14 @@
 
 ## Decision
 
-A cancelled `CancellationToken` surfaces as `OperationCanceledException` on every backend. On SQL
-Server, `CancellationAop` (registered by `SqlSugarClientFactory` on every inner client of the
-`SqlSugarScope`) sets SqlSugar's `Aop.OnError`. When a command fails and either the token on the
+A cancelled `CancellationToken` surfaces as `OperationCanceledException` on every backend.
+`DatabaseErrorAop` (registered by `SqlSugarClientFactory` on every inner client of the
+`SqlSugarScope`) sets SqlSugar's `Aop.OnError`, and on SQL Server it applies
+`CancellationAop.Translate` there. When a command fails and either the token on the
 client's `Ado` is cancelled or the error's inner exception is an `OperationCanceledException`, it
 throws `OperationCanceledException` with the SqlSugar error as the inner exception, carrying the
-`Ado` token in the first case and the inner exception's token in the second. Other backends do not
-register the hook.
+`Ado` token in the first case and the inner exception's token in the second. On the other backends
+the hook leaves a cancellation as the driver raised it.
 
 Covered: every Ado command a factory-built client runs — queryables, insertables, updateables,
 deleteables and the `Ado` query methods — because SqlSugar invokes `OnError` from the catch block of
@@ -19,8 +20,8 @@ Not covered:
 
 - `Ado.BeginTranAsync` and an explicit `Ado.Open`/`OpenAsync`. They open the connection outside the
   catch that invokes `OnError`, so a cancelled token there still surfaces as `SqlSugarException`.
-  `TransactionRunner`, `SqlSugarPermissionGrantStore` and `SqlSugarSiteSettingsStore` begin
-  transactions this way.
+  `DatabaseTransaction.BeginAsync` begins the transactions of `TransactionRunner` and
+  `SqlSugarSiteSettingsStore` this way.
 - The raw clients `MigrationHost` and `MigrationLock` build with `new SqlSugarClient`; they take no
   request token.
 
