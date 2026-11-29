@@ -279,6 +279,42 @@ describe('RevisionHistoryDrawer', () => {
       emitClose(w, second)
       expect(second.preventDefault).not.toHaveBeenCalled()
     })
+
+    it('announces the end of a conflict close once, after the sheet has closed', async () => {
+      vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
+      vi.spyOn(itemsApi, 'revert').mockRejectedValue(new ApiError(409, 'stale', 'VERSION_CONFLICT'))
+      const w = mountDrawer({ version: 4 })
+      await flushPromises()
+      await (w.vm as unknown as { onRevert: (n: number) => Promise<void> }).onRevert(2)
+      expect(w.emitted('conflictClosed')).toBeUndefined()
+      emitClose(w, closeEvent())
+      expect(w.emitted('conflictClosed')).toHaveLength(1)
+      emitClose(w, closeEvent())
+      expect(w.emitted('conflictClosed')).toHaveLength(1)
+    })
+
+    it('treats the close after a reopen as a normal close', async () => {
+      vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
+      vi.spyOn(itemsApi, 'revert').mockRejectedValue(new ApiError(409, 'stale', 'VERSION_CONFLICT'))
+      const w = mountDrawer({ version: 4 })
+      await flushPromises()
+      await (w.vm as unknown as { onRevert: (n: number) => Promise<void> }).onRevert(2)
+      await w.setProps({ visible: false })
+      await w.setProps({ visible: true })
+      await flushPromises()
+      const ev = closeEvent()
+      emitClose(w, ev)
+      expect(ev.preventDefault).not.toHaveBeenCalled()
+      expect(w.emitted('conflictClosed')).toBeUndefined()
+    })
+
+    it('does not announce a conflict close after a normal close', async () => {
+      vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
+      const w = mountDrawer()
+      await flushPromises()
+      emitClose(w, closeEvent())
+      expect(w.emitted('conflictClosed')).toBeUndefined()
+    })
   })
 
   it('onRevert adds the trace id to the toast of a server fault', async () => {
