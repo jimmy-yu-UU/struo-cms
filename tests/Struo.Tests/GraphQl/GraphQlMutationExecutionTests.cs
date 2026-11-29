@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Struo.Api.GraphQl;
 using Struo.Application.Configuration;
 using Struo.Application.Metadata;
+using Struo.Application.Security;
 using Struo.Domain.Query;
 using Xunit;
 
@@ -19,7 +20,7 @@ public class GraphQlMutationExecutionTests
     // Mirrors GraphQlExecutionTests.ExecutorAsync but adds the Mutation root anchor and registers
     // the error filter (mutations must surface domain-exception codes).
     private static async Task<IRequestExecutor> ExecutorAsync(
-        FakeGraphQlDataSource ds, bool authenticated = true)
+        FakeGraphQlDataSource ds, bool authenticated = true, bool canRead = true)
     {
         var services = new ServiceCollection()
             .AddSingleton<IMetadataProvider>(FakeMetadataFixtures.Provider())
@@ -27,6 +28,7 @@ public class GraphQlMutationExecutionTests
             .AddSingleton<IM2MDescriptorSource>(FakeMetadataFixtures.M2MSource())
             .AddScoped<IGraphQlDataSource>(_ => ds)
             .AddSingleton(new StruoQueryOptions())
+            .AddSingleton<IPermissionService>(new ReadSwitchPermissions(canRead))
             .AddSingleton<StruoTypeModule>()
             .AddSingleton<IHttpContextAccessor>(
                 authenticated ? new AuthenticatedHttpContextAccessor() : new HttpContextAccessor()) // mutations need a signed-in caller; StruoErrorFilter reads it too
@@ -556,5 +558,51 @@ public class GraphQlMutationExecutionTests
         json.Should().Contain("BAD_USER_INPUT");
         json.Should().Contain("Locale 'en' appears more than once in translations.");
         created.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Create_by_a_caller_who_cannot_read_answers_the_id_with_null_fields_and_does_not_read_again()
+    {
+        var reads = 0;
+        var ds = new FakeGraphQlDataSource
+        {
+            OnCreate = (_, _) => new Dictionary<string, object?> { ["id"] = "42", ["status"] = "published", ["translations"] = new Dictionary<string, Dictionary<string, object?>>() },
+            OnGet = (_, _, _, _) =>
+            {
+                reads++;
+                return null;
+            },
+        };
+
+        var result = await (await ExecutorAsync(ds, canRead: false)).ExecuteAsync(
+            "mutation { createArticle(input: { status: \"published\" }) { id status translations { locale } } }");
+        var data = ParseData(result);
+
+        var node = data.GetProperty("createArticle");
+        node.GetProperty("id").GetString().Should().Be("42");
+        node.GetProperty("status").ValueKind.Should().Be(JsonValueKind.Null);
+        node.GetProperty("translations").ValueKind.Should().Be(JsonValueKind.Null);
+        reads.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Update_of_an_unknown_id_by_a_caller_who_cannot_read_is_still_null()
+    {
+        var ds = new FakeGraphQlDataSource { OnUpdate = (_, _, _) => null };
+
+        var result = await (await ExecutorAsync(ds, canRead: false)).ExecuteAsync(
+            "mutation { updateArticle(id: \"nope\", input: { status: \"x\" }) { id } }");
+
+        ParseData(result).GetProperty("updateArticle").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    private sealed class ReadSwitchPermissions(bool canRead) : IPermissionService
+    {
+        public bool CanRead(string collection) => canRead;
+        public bool CanWrite(string collection) => true;
+        public bool CanDelete(string collection) => true;
+        public bool IsSuperAdmin => false;
+        public IReadOnlyCollection<string> ReadableFields(string collection, IEnumerable<string> allFieldNames) =>
+            allFieldNames.ToList();
     }
 }

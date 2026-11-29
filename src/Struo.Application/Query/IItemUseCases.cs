@@ -13,7 +13,7 @@ namespace Struo.Application.Query;
 /// <see cref="QueryAsync"/> or <see cref="GetAsync"/> is given a <see cref="DeletedFilter"/> other than
 /// <see cref="DeletedFilter.Exclude"/>. The write methods return the full projection of the item;
 /// <see cref="WriteResponse"/> narrows it to the id and the version for a caller who cannot read the collection, and
-/// the REST controller applies it to what it sends.
+/// the REST controller and the GraphQL mutations apply it to what they send.
 /// </summary>
 public interface IItemUseCases
 {
