@@ -227,6 +227,10 @@
 - A media thumbnail that has the file name next to it has an empty alternative text, so the name is
   not repeated.
 - Sentences of the Traditional Chinese interface use full-width punctuation throughout (40 strings).
+- When a revert is refused because the item changed (`VERSION_CONFLICT`), keyboard focus stays on
+  the notice the form shows. Focus reached the notice and then, as the confirmation dialog and the
+  revision drawer finished closing, ended on the page body (measured in Chromium, Firefox and
+  WebKit).
 
 ## 0.34.0 — 2026-11-25
 
