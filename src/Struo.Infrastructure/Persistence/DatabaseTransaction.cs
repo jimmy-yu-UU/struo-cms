@@ -69,12 +69,12 @@ internal static class DatabaseTransaction
         try
         {
             if (db.Ado.Transaction is not null) db.Ado.Close();
-            if (db.Ado.Connection.State == ConnectionState.Broken) db.Ado.Connection.Close();
         }
         catch (Exception)
         {
             // Cleanup is best effort: a failure here must not replace the exception being propagated.
         }
+        DatabaseErrorAop.CloseBrokenConnection(db.Ado.Connection, hasTransaction: false);
     }
 
     private static bool IsUnavailable(ISqlSugarClient db, Exception error, CancellationToken ct) =>
