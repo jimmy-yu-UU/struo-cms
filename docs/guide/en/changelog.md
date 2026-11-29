@@ -155,8 +155,9 @@
 - `CollectionMetadata.OffersForeignKey(relation)`: whether a reader may name the foreign key of a
   many-to-one relation, which is not the case when a `Hidden = true` field carries that name.
 - `WriteResponse.ForCaller` (`Struo.Application.Query`) narrows the result of an item write to the
-  id and the version for a caller who cannot read the collection. A fork's own controller that
-  returns the result of an `IItemUseCases` write passes it through this method.
+  id and the version for a caller who cannot read the collection; `WriteResponse.Identity` is that
+  narrowed form on its own. A fork's own controller that returns the result of an `IItemUseCases`
+  write passes it through `ForCaller`.
 
 ### Changed
 

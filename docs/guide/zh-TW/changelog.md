@@ -118,7 +118,8 @@
 - `CollectionMetadata.OffersForeignKey(relation)`：讀取端能不能用名稱指到多對一關聯的外鍵；有
   `Hidden = true` 的欄位用這個名稱時不能。
 - `WriteResponse.ForCaller`（`Struo.Application.Query`）把項目寫入的結果，對讀不到這個集合的呼叫端
-  縮成 id 與 version。fork 自己的控制器若回傳 `IItemUseCases` 寫入的結果，要經過這個方法。
+  縮成 id 與 version；`WriteResponse.Identity` 是縮減後的形式本身。fork 自己的控制器若回傳
+  `IItemUseCases` 寫入的結果，要經過 `ForCaller`。
 
 ### 變更
 

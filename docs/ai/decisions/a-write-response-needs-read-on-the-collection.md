@@ -14,7 +14,8 @@ id and the version, or the id alone on a collection with no `version`.
 
 `WriteResponse.ForCaller` decides it in one place. `ItemsController` applies it to what it sends;
 the GraphQL mutations wrap the narrowed result in `ReducedItem`, the node type the two resolvers
-that answer an empty list for a missing key ask about first. `IItemUseCases` returns the full
+that answer an empty list for a missing key ask about first. A create or an update whose re-read is
+refused answers the same reduced node. `IItemUseCases` returns the full
 projection: the revision snapshot, the change notification and an interceptor see the whole item.
 
 The response of `POST /api/files` is not narrowed. It carries the metadata of the file the caller
