@@ -1,3 +1,4 @@
+using System.Data;
 using DbType = SqlSugar.DbType;
 using SqlSugar;
 using Struo.Domain.Query;
@@ -16,7 +17,9 @@ namespace Struo.Infrastructure.Persistence;
 /// runs readers with <c>CommandBehavior.CloseConnection</c>, so PostgreSQL, MySQL, MariaDB and SQL Server
 /// close the connection themselves when such a command fails, and a missing table would look like an
 /// outage. A connection lost while a command runs reaches the caller as a provider exception that
-/// <see cref="DatabaseUnavailable"/> recognises. Never reads message text or provider error codes.
+/// <see cref="DatabaseUnavailable"/> recognises. A command outside a transaction that leaves its connection
+/// Broken (MySQL and MariaDB do this when the server drops the session) has that connection closed in
+/// <c>OnError</c>, so the client's next command opens a new one. Never reads message text or provider error codes.
 /// Assigning <c>OnError</c>, <c>OnLogExecuting</c>, <c>OnLogExecuted</c> or a connection check hook on a
 /// built client replaces this registration on that inner client.
 /// Why: docs/ai/decisions/a-database-that-cannot-serve-answers-503.md
@@ -63,9 +66,26 @@ internal static class DatabaseErrorAop
         // OnError runs inside the catch of the Ado command that failed; throwing here replaces the rethrow.
         client.Aop.OnError = error =>
         {
+            CloseBrokenConnection(client.Ado.Connection, client.Ado.Transaction is not null);
             if (Translate(error, dbType, tracker.TakeOpenFailed(), client.Ado.CancellationToken) is { } replacement)
                 throw replacement;
         };
+    }
+
+    // Closes a Broken connection that no transaction holds, so the client's next command opens a new one
+    // (MySQL and MariaDB leave the connection Broken when the server drops the session mid-command). A
+    // transaction's connection is released by DatabaseTransaction after the rollback.
+    internal static void CloseBrokenConnection(IDbConnection connection, bool hasTransaction)
+    {
+        if (hasTransaction || connection.State != ConnectionState.Broken) return;
+        try
+        {
+            connection.Close();
+        }
+        catch (Exception)
+        {
+            // Cleanup is best effort: a failure here must not replace the error being reported.
+        }
     }
 
     // The exception to throw in place of `error`, or null when the error is an ordinary failure.
