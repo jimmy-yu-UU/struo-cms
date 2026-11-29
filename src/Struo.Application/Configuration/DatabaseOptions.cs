@@ -34,6 +34,21 @@ public sealed class DatabaseOptions
     public int ReadinessTimeoutSeconds { get; set; } = 3;
 
     /// <summary>
+    /// Seconds a database command may run before the provider cancels it. Applied to every client
+    /// the application builds for requests; the readiness probe and the migrations keep their own
+    /// timeouts. The default equals SqlSugar's own command timeout. Range 1-86400.
+    /// </summary>
+    [Range(1, 86400, ErrorMessage = "Database:CommandTimeoutSeconds must be between 1 and 86400.")]
+    public int CommandTimeoutSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Seconds named by the <c>Retry-After</c> header of a 503 <c>DATABASE_UNAVAILABLE</c> response.
+    /// Range 1-3600.
+    /// </summary>
+    [Range(1, 3600, ErrorMessage = "Database:UnavailableRetryAfterSeconds must be between 1 and 3600.")]
+    public int UnavailableRetryAfterSeconds { get; set; } = 5;
+
+    /// <summary>
     /// Applies pending migrations at startup, under the migration lock, before the host starts serving.
     /// Default <c>false</c>: the host then refuses to start until the <c>migrate</c> command has run.
     /// </summary>

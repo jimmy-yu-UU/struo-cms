@@ -78,6 +78,7 @@ public static class SqlSugarClientFactory
             // trashed rows (?deleted=only|with, restore, purge) clear this filter per-query (see the
             // repository).
             db.QueryFilter.AddTableFilter<ISoftDeletable>(e => e.DeletedAt == null);
+            db.Ado.CommandTimeOut = options.CommandTimeoutSeconds;
 
             AuditAop.Register(db, currentUser);
             CancellationAop.Register(db);
