@@ -19,6 +19,10 @@ is:
   rollback leaves the client without a transaction and without a broken connection, however it
   ends.
 
+A client stays usable after any of these. Outside a transaction, `Aop.OnError` closes a connection
+the failed command left `Broken`, so the client's next command opens a new one; inside a
+transaction the rollback does it.
+
 The response is HTTP 503 on REST and on `/graphql`, with the fixed message
 `DomainErrorMap.DatabaseUnavailableMessage` and a `Retry-After` header of
 `Database:UnavailableRetryAfterSeconds`. The provider's error is logged once at Warning and is not
@@ -101,6 +105,13 @@ first form of the rule, which read the connection state at `OnError`, answered 5
 table, a missing column and a refused permission on the four network backends when measured the same
 day.
 
+The `Broken` connection, measured 2026-11-30 below HTTP on MySQL 8.4.13 and MariaDB 11.8.9: a
+non-query command outside a transaction whose session the server ended left the connection `Broken`,
+and the next command of the same client failed with `Cannot Open when State is Broken`, 2 of 2 on
+each. With the close in `OnError` the connection is `Closed` and the next command succeeds, 2 of 2
+on each. The same run gave the lines of the run before for every other ended-session case on the four
+network backends and for the missing-table and unique-key cases on all five.
+
 Read from the decompiled assemblies: SqlSugarCore 5.1.4.221 (`AdoProvider.IsAutoClose`,
 `GetDataReaderAsync`, `MySqlProvider.GetCommandAsync`, `SqlSugarScope.CopyNew`) and MySqlConnector
 2.6.2 (`SetState` raises `StateChange`; the transient error numbers are 1040, 1042, 1205, 1213 and
@@ -117,10 +128,6 @@ Read from the decompiled assemblies: SqlSugarCore 5.1.4.221 (`AdoProvider.IsAuto
   an ordinary command timeout, so that one request answers 500.
 - SqlClient fails new connection attempts at once for about five seconds after a failed one. That
   it is the pool blocking period is inferred from `Pool Blocking Period=NeverBlock` removing it.
-- On MySQL and MariaDB, a session ended during a non-query command outside a transaction leaves the
-  connection `Broken` on that inner client, and its next command fails. A request has its own inner
-  client, so the next request is not affected; a long-lived flow that keeps one client is not
-  measured.
 - A rollback that fails on a connection that is still open replaces the exception that caused it;
   no case produced one.
 - After a begin that could not open the connection, the tracker keeps its flags until the next

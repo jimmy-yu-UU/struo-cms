@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.36.0
+
+### Fixed
+
+- On MySQL and MariaDB, the `ISqlSugarClient` of an async flow stays usable after the server ends
+  its session during a write outside a transaction. The connection was left broken, and every later
+  command of that flow failed with `Cannot Open when State is Broken` (measured on MySQL 8.4 and
+  MariaDB 11.8). A request has its own flow, so the next request was not affected; work that keeps
+  one flow across many commands, such as a fork's background job, was.
+
 ## 0.35.0 — 2026-11-30
 
 ::: danger Breaking
