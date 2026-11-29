@@ -105,6 +105,16 @@ public sealed class DatabaseUnavailableDriverTests(ITestOutputHelper output)
         db.Ado.Transaction.Should().BeNull();
     }
 
+    [Fact]
+    public async Task A_copy_of_the_client_runs_the_hooks_of_the_inner_client_it_was_copied_from()
+    {
+        using var db = Unreachable(StruoDbType.Sqlite);
+        using var copy = db.CopyNew();
+
+        copy.CurrentConnectionConfig.AopEvents.DataExecuting.Should().NotBeNull();
+        await Assert.ThrowsAsync<DatabaseUnavailableException>(() => copy.Queryable<Role>().ToListAsync());
+    }
+
     [Theory]
     [MemberData(nameof(Drivers))]
     public async Task A_command_that_fails_before_it_asks_for_a_connection_is_not_unavailable(StruoDbType dbType)

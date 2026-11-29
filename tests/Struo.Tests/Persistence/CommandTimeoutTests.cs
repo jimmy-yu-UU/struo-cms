@@ -30,20 +30,33 @@ public class CommandTimeoutTests
             DbType = DbType.Sqlite,
         });
 
+        using var client = Create(null);
+
         new DatabaseOptions().CommandTimeoutSeconds.Should().Be(bare.Ado.CommandTimeOut);
-        Create(null).Ado.CommandTimeOut.Should().Be(bare.Ado.CommandTimeOut);
+        client.Ado.CommandTimeOut.Should().Be(bare.Ado.CommandTimeOut);
     }
 
     [Fact]
     public void Configured_value_reaches_the_client()
     {
-        Create(42).Ado.CommandTimeOut.Should().Be(42);
+        using var client = Create(42);
+
+        client.Ado.CommandTimeOut.Should().Be(42);
+    }
+
+    [Fact]
+    public void A_copy_of_the_client_has_the_command_timeout_of_an_unconfigured_SqlSugar_client()
+    {
+        using var client = Create(42);
+        using var copy = client.CopyNew();
+
+        copy.Ado.CommandTimeOut.Should().Be(new DatabaseOptions().CommandTimeoutSeconds);
     }
 
     [Fact]
     public async Task Inner_client_created_in_a_new_async_flow_carries_the_value()
     {
-        var scope = Create(42);
+        using var scope = Create(42);
 
         var seen = await Task.Run(async () =>
         {

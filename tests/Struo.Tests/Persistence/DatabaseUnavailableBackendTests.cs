@@ -81,6 +81,7 @@ public sealed class DatabaseUnavailableBackendTests
     {
         var (database, db) = NewClient();
         using (database)
+        using (db)
         {
             AssertOrdinaryFailure(await Capture(db, inTransaction, () => Run(db, operation)));
         }
@@ -91,6 +92,7 @@ public sealed class DatabaseUnavailableBackendTests
     {
         var (database, db) = NewClient();
         using (database)
+        using (db)
         {
             db.CodeFirst.InitTables<NarrowProbe>();
 
@@ -106,6 +108,7 @@ public sealed class DatabaseUnavailableBackendTests
     {
         var (database, db) = NewClient();
         using (database)
+        using (db)
         {
             db.CodeFirst.InitTables<Role>();
             var name = "dup-" + Guid.NewGuid().ToString("N");
@@ -124,6 +127,7 @@ public sealed class DatabaseUnavailableBackendTests
     {
         var (database, db) = NewClient();
         using (database)
+        using (db)
         {
             AssertOrdinaryFailure(await Record.ExceptionAsync(() => db.Queryable<Role>().ToListAsync()));
 
