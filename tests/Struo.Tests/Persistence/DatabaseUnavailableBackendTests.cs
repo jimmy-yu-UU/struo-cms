@@ -122,6 +122,55 @@ public sealed class DatabaseUnavailableBackendTests
         }
     }
 
+    // The statement that keeps a session busy (the marker 31 identifies it to the session that kills it), the
+    // query for the ids of the sessions running it, and the statement that ends one session.
+    private static (string Sleep, string FindSessions, Func<int, string> Kill)? SessionKill(TestBackendKind kind) => kind switch
+    {
+        TestBackendKind.PostgreSQL => (
+            "select pg_sleep(31)",
+            "select pid from pg_stat_activity where query like '%pg_sleep(31)%' and pid <> pg_backend_pid()",
+            id => $"select pg_terminate_backend({id})"),
+        TestBackendKind.MySql or TestBackendKind.MariaDb => (
+            "select sleep(31)",
+            "select id from information_schema.processlist where info like '%sleep(31)%' and id <> connection_id()",
+            id => $"kill {id}"),
+        TestBackendKind.SqlServer => (
+            "waitfor delay '00:00:31'",
+            "select r.session_id from sys.dm_exec_requests r cross apply sys.dm_exec_sql_text(r.sql_handle) t " +
+            "where t.text like '%00:00:31%' and r.session_id <> @@spid",
+            id => $"kill {id}"),
+        _ => null,
+    };
+
+    [Fact]
+    public async Task A_command_outside_a_transaction_whose_session_is_killed_leaves_a_client_that_still_works()
+    {
+        if (SessionKill(TestBackend.Current) is not { } plan) return;
+        var (sleep, findSessions, kill) = plan;
+
+        var (database, db) = NewClient();
+        using (database)
+        using (db)
+        using (var killer = InnerClientPinned.To(SqlSugarClientFactory.Create(database.Options(), new TestCurrentUserAccessor(Guid.Empty))))
+        {
+            await db.Ado.SqlQueryAsync<int>("select 1");
+            var running = db.Ado.ExecuteCommandAsync(sleep);
+
+            var sessions = new List<int>();
+            for (var attempt = 0; attempt < 50 && sessions.Count == 0; attempt++)
+            {
+                await Task.Delay(200);
+                sessions = await killer.Ado.SqlQueryAsync<int>(findSessions);
+            }
+            sessions.Should().NotBeEmpty();
+            foreach (var id in sessions) await killer.Ado.ExecuteCommandAsync(kill(id));
+
+            (await Record.ExceptionAsync(() => running)).Should().NotBeNull();
+            (await db.Ado.SqlQueryAsync<int>("select 1")).Should().Equal(1);
+            db.Ado.Transaction.Should().BeNull();
+        }
+    }
+
     [Fact]
     public async Task The_next_command_after_a_failed_one_outside_a_transaction_succeeds()
     {
