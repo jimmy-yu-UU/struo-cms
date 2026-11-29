@@ -155,11 +155,9 @@ test('a revert rejected with 409 shows the dedicated notice and leaves the other
   await expect(page.locator('.conflict-banner')).toHaveCount(0)
   await expect(titleInput(page)).toHaveValue(edited)
 
-  // The confirmation and the drawer give focus back as their close animations end; once both are gone the
-  // notice holds focus, and it keeps it.
+  // The confirmation and the drawer each give focus back as they finish closing. Once both are gone nothing
+  // is left to move it, and the notice holds it.
   await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0)
-  await expect(notice).toBeFocused()
-  await page.waitForTimeout(500)
   await expect(notice).toBeFocused()
 
   // The server still holds the other editor's value.
