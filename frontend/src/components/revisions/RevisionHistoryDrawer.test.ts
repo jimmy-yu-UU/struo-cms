@@ -293,6 +293,21 @@ describe('RevisionHistoryDrawer', () => {
       expect(w.emitted('conflictClosed')).toHaveLength(1)
     })
 
+    it('treats the close after a reopen as a normal close', async () => {
+      vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
+      vi.spyOn(itemsApi, 'revert').mockRejectedValue(new ApiError(409, 'stale', 'VERSION_CONFLICT'))
+      const w = mountDrawer({ version: 4 })
+      await flushPromises()
+      await (w.vm as unknown as { onRevert: (n: number) => Promise<void> }).onRevert(2)
+      await w.setProps({ visible: false })
+      await w.setProps({ visible: true })
+      await flushPromises()
+      const ev = closeEvent()
+      emitClose(w, ev)
+      expect(ev.preventDefault).not.toHaveBeenCalled()
+      expect(w.emitted('conflictClosed')).toBeUndefined()
+    })
+
     it('does not announce a conflict close after a normal close', async () => {
       vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
       const w = mountDrawer()

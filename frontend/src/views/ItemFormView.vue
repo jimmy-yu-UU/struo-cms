@@ -556,7 +556,8 @@ async function onReverted(): Promise<void> {
 function onRevertConflict(): void {
   revertConflict.value = true
 }
-// The confirmation and the drawer hand focus back as their close animations end, so the notice takes it after.
+
+// The confirmation and the drawer each hand focus back as they finish closing, so the notice takes it after both.
 function onRevertConflictClosed(): void {
   void focusBannerEl(revertConflictBanner)
 }

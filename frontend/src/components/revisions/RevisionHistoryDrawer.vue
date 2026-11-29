@@ -93,8 +93,8 @@ async function select(rev: RevisionInfo): Promise<void> {
   }
 }
 
-// The sheet returns focus to its trigger when its close animation ends. After a revert conflict that return is
-// cancelled for that one close and the page is told, so it moves focus to its conflict notice afterwards.
+// The sheet returns focus to its trigger once it has closed. After a revert conflict that return is cancelled
+// for that one close and the page is told, so it moves focus to its conflict notice then.
 let closedByConflict = false
 
 async function onRevert(n: number): Promise<void> {
