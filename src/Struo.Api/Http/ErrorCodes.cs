@@ -60,6 +60,12 @@ public static class ErrorCodes
     // name hosts, only goes to the Warning log.
     public const string SearchUnavailable = "SEARCH_UNAVAILABLE";
 
+    // The database could not be reached or the connection was lost while a command ran
+    // (DatabaseUnavailableException, or a provider exception that reports itself transient). 503 with a
+    // Retry-After header (Database:UnavailableRetryAfterSeconds); the response message is a FIXED string
+    // (DomainErrorMap.DatabaseUnavailableMessage) — the provider's own message only goes to the Warning log.
+    public const string DatabaseUnavailable = "DATABASE_UNAVAILABLE";
+
     // Every image-transform slot stayed busy for the whole queue timeout
     // (Struo:Files:ImageTransform:QueueTimeoutSeconds); retry shortly.
     public const string ImageTransformBusy = "IMAGE_TRANSFORM_BUSY";

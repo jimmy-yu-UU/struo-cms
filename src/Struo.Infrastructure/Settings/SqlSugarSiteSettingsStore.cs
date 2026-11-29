@@ -50,7 +50,7 @@ public sealed class SqlSugarSiteSettingsStore(ISqlSugarClient db) : ISiteSetting
         // transaction early. Mirrors SqlSugarItemRepository.InTransactionAsync's identical nesting guard.
         // No caller nests this today; kept for consistency and to fail safe if one ever does.
         var ownsTransaction = db.Ado.Transaction is null;
-        if (ownsTransaction) await db.Ado.BeginTranAsync();
+        if (ownsTransaction) await DatabaseTransaction.BeginAsync(db, ct);
         try
         {
             await db.Insertable(new SiteSettings
@@ -58,11 +58,11 @@ public sealed class SqlSugarSiteSettingsStore(ISqlSugarClient db) : ISiteSetting
                 Id = SiteSettings.SingletonId, BrandName = brandName, LogoFileId = logoFileId,
                 UpdatedAt = now, UpdatedBy = updatedBy
             }).ExecuteCommandAsync(ct);
-            if (ownsTransaction) await db.Ado.CommitTranAsync();
+            if (ownsTransaction) await DatabaseTransaction.CommitAsync(db, ct);
         }
         catch (Exception ex) when (UniqueViolation.IsMatch(ex))
         {
-            if (ownsTransaction) await db.Ado.RollbackTranAsync();
+            if (ownsTransaction) await DatabaseTransaction.RollbackAsync(db);
             // Lost the insert race to a concurrent first save: the singleton row now exists, so the
             // update this method started with will succeed this time.
             await UpdateRowAsync(db, brandName, logoFileId, updatedBy, now, ct);
@@ -72,7 +72,7 @@ public sealed class SqlSugarSiteSettingsStore(ISqlSugarClient db) : ISiteSetting
             // Any OTHER insert failure (not a duplicate-key race) must still roll back before
             // propagating — otherwise the scoped connection is left with an open (Postgres: aborted)
             // transaction and the next DB call on this request fails with an unrelated 25P02.
-            if (ownsTransaction) await db.Ado.RollbackTranAsync();
+            if (ownsTransaction) await DatabaseTransaction.RollbackAsync(db);
             throw;
         }
     }

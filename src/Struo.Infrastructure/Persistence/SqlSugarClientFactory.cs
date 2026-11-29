@@ -60,8 +60,9 @@ public static class SqlSugarClientFactory
         //   sync lambda in Task.Run, a timer callback) falls back to a thread-local client that
         //   outlives the request.
         // - CopyNew() builds a bare client without this configure action: no audit stamping, no
-        //   cancellation translation, and the soft-delete filter provider is shared. Use it only for
-        //   work that needs none of those, such as the one-row readiness read.
+        //   unavailable-database or cancellation translation, no command timeout, and the soft-delete
+        //   filter provider is shared. Use it only for work that needs none of those, such as the
+        //   one-row readiness read.
         //
         // The soft-delete query filter and the AuditAop stamping must be attached via the ctor's configure
         // action, NOT via `client.QueryFilter.AddTableFilter(...)` / `AuditAop.Register(client, ...)`
@@ -81,7 +82,7 @@ public static class SqlSugarClientFactory
             db.Ado.CommandTimeOut = options.CommandTimeoutSeconds;
 
             AuditAop.Register(db, currentUser);
-            CancellationAop.Register(db);
+            DatabaseErrorAop.Register(db);
         });
 
         return client;

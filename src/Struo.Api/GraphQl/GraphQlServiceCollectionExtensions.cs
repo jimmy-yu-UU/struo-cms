@@ -78,6 +78,10 @@ public static class GraphQlServiceCollectionExtensions
             // Stamps extensions.traceId on every error, including the validation errors the error filter never sees.
             .UseRequest(TraceIdResultMiddleware.Create)
             .UseDefaultPipeline()
+            // 503 + Retry-After for a result whose errors carry DATABASE_UNAVAILABLE; any other status is HotChocolate's.
+            .AddHttpResponseFormatter(schemaServices => new DatabaseUnavailableResponseFormatter(
+                schemaServices.GetRootServiceProvider().GetRequiredService<IOptions<DatabaseOptions>>().Value
+                    .UnavailableRetryAfterSeconds))
             // Static cost analysis is the alias-amplification defense. HotChocolate 16.6.0's
             // validation rule set has no dedicated alias/operation-count rule (checked directly
             // against the HotChocolate.Validation 16.6.0 assembly), so every aliased selection
