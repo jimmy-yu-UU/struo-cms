@@ -12,7 +12,7 @@ namespace Struo.Infrastructure.Persistence;
 /// </summary>
 internal sealed class ConnectionOpenTracker
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private DbConnection? _watched;
     private bool _attempted;
     private bool _opened;
