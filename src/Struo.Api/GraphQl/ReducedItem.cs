@@ -1,6 +1,7 @@
 // src/Struo.Api/GraphQl/ReducedItem.cs
 using System.Collections;
 using Struo.Application.Query;
+using Struo.Application.Security;
 
 namespace Struo.Api.GraphQl;
 
@@ -20,8 +21,7 @@ internal sealed class ReducedItem(IReadOnlyDictionary<string, object?> identity)
     /// the reduced node of its id and version.
     /// </summary>
     internal static IReadOnlyDictionary<string, object?> ForCaller(
-        Struo.Application.Security.IPermissionService permissions, string collection,
-        IReadOnlyDictionary<string, object?> written)
+        IPermissionService permissions, string collection, IReadOnlyDictionary<string, object?> written)
     {
         var shown = WriteResponse.ForCaller(permissions, collection, written);
         return ReferenceEquals(shown, written) ? written : new ReducedItem(shown);
