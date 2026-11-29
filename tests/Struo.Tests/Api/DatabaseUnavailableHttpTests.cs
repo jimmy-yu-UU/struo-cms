@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,9 +7,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Struo.Api.GraphQl;
 using Struo.Application.Search;
 using Struo.Application.Security;
 using Struo.Domain.Query;
+using Struo.Tests.GraphQl;
 using Struo.Tests.Support;
 using Xunit;
 
@@ -50,7 +53,7 @@ public class DatabaseUnavailableHttpTests(ApiFactory factory)
             services(b);
             if (retryAfterSeconds is { } seconds)
                 b.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                    new Dictionary<string, string?> { ["Database:UnavailableRetryAfterSeconds"] = seconds.ToString() }));
+                    new Dictionary<string, string?> { ["Database:UnavailableRetryAfterSeconds"] = seconds.ToString(CultureInfo.InvariantCulture) }));
         });
 
     private static DatabaseUnavailableException Down() => new("down", new InvalidOperationException(Secret));
@@ -152,6 +155,22 @@ public class DatabaseUnavailableHttpTests(ApiFactory factory)
         error.GetProperty("extensions").GetProperty("code").GetString().Should().Be("DATABASE_UNAVAILABLE");
         error.GetProperty("message").GetString().Should().Be(FixedMessage);
         root.GetRawText().Should().NotContain("hunter2");
+    }
+
+    [Fact]
+    public async Task Graphql_result_with_partial_data_and_a_DATABASE_UNAVAILABLE_error_is_still_503_with_Retry_After()
+    {
+        var source = new FakeGraphQlDataSource { OnGet = (_, _, _, _) => throw Down() };
+        using var host = Configure(b => b.ConfigureServices(s => s.AddScoped<IGraphQlDataSource>(_ => source)), null);
+        using var client = host.CreateClient();
+
+        var (response, root) = await PostAsync(client, "{ ok: fxCategories { total } failing: fxCategory(id: \"1\") { id } }");
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable, root.GetRawText());
+        RetryAfter(response).Should().Be("5");
+        root.GetProperty("data").GetProperty("ok").GetProperty("total").GetInt32().Should().Be(0);
+        root.GetProperty("data").GetProperty("failing").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString().Should().Be("DATABASE_UNAVAILABLE");
     }
 
     [Fact]

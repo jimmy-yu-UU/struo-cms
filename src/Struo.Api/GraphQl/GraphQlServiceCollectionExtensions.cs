@@ -1,5 +1,6 @@
 // src/Struo.Api/GraphQl/GraphQlServiceCollectionExtensions.cs
 using HotChocolate.AspNetCore;
+using HotChocolate.Execution;
 using HotChocolate.Execution.Configuration;
 using HotChocolate.Types;
 using Microsoft.AspNetCore.Builder;
@@ -81,7 +82,8 @@ public static class GraphQlServiceCollectionExtensions
             // 503 + Retry-After for a result whose errors carry DATABASE_UNAVAILABLE; any other status is HotChocolate's.
             .AddHttpResponseFormatter(schemaServices => new DatabaseUnavailableResponseFormatter(
                 schemaServices.GetRootServiceProvider().GetRequiredService<IOptions<DatabaseOptions>>().Value
-                    .UnavailableRetryAfterSeconds))
+                    .UnavailableRetryAfterSeconds,
+                schemaServices.GetRequiredService<ITimeProvider>()))
             // Static cost analysis is the alias-amplification defense. HotChocolate 16.6.0's
             // validation rule set has no dedicated alias/operation-count rule (checked directly
             // against the HotChocolate.Validation 16.6.0 assembly), so every aliased selection

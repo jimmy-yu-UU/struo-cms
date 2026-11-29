@@ -12,9 +12,9 @@ namespace Struo.Api.GraphQl;
 /// <see cref="Struo.Api.Http.ErrorCodes.DatabaseUnavailable"/> is answered 503 with a <c>Retry-After</c> header, also
 /// when the result holds partial data; every other result keeps the status HotChocolate proposes.
 /// </summary>
-internal sealed class DatabaseUnavailableResponseFormatter(int retryAfterSeconds)
+internal sealed class DatabaseUnavailableResponseFormatter(int retryAfterSeconds, ITimeProvider timeProvider)
     : DefaultHttpResponseFormatter(
-        indented: false, encoder: null, new DefaultTimeProvider(), IncrementalDeliveryFormat.Version_0_2)
+        indented: false, encoder: null, timeProvider, IncrementalDeliveryFormat.Version_0_2)
 {
     protected override HttpStatusCode OnDetermineStatusCode(
         OperationResult result, FormatInfo format, HttpStatusCode? proposedStatusCode) =>
@@ -26,7 +26,7 @@ internal sealed class DatabaseUnavailableResponseFormatter(int retryAfterSeconds
     {
         base.OnWriteResponseHeaders(result, format, headers);
         if (IsUnavailable(result))
-            headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            headers.RetryAfter = RetryAfter.Format(retryAfterSeconds);
     }
 
     private static bool IsUnavailable(OperationResult result) =>
