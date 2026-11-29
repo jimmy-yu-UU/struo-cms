@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.35.0
+## 0.35.0 — 2026-11-30
 
 ::: danger Breaking
 - A `[CmsField]` on a property that is not public (private, protected, internal, or an explicit
