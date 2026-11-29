@@ -1,6 +1,6 @@
 # 版本紀錄
 
-## 0.35.0
+## 0.35.0 — 2026-11-30
 
 ::: danger 破壞性變更
 - `[CmsField]` 掛在不是 public 的屬性上（private、protected、internal，或明確實作介面的屬性），
