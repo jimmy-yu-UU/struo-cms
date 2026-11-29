@@ -82,7 +82,7 @@ public sealed class ItemsController(IItemUseCases items, IPermissionService perm
     {
         var created = await items.CreateAsync(collection, body, ct);
         var id = created.TryGetValue("id", out var idValue) ? idValue : null;
-        return Created($"/api/items/{collection}/{id}", created);
+        return Created($"/api/items/{collection}/{id}", WriteResponse.ForCaller(permissions, collection, created));
     }
 
     [HttpPut("{id}")]
@@ -90,7 +90,7 @@ public sealed class ItemsController(IItemUseCases items, IPermissionService perm
     public async Task<IActionResult> Update(string collection, string id, [FromBody] JsonElement body, CancellationToken ct)
     {
         var updated = await items.UpdateAsync(collection, id, body, ct);
-        return updated is null ? NotFound() : Ok(updated);
+        return updated is null ? NotFound() : Ok(WriteResponse.ForCaller(permissions, collection, updated));
     }
 
     [HttpDelete("{id}")]
@@ -108,7 +108,7 @@ public sealed class ItemsController(IItemUseCases items, IPermissionService perm
     public async Task<IActionResult> Restore(string collection, string id, CancellationToken ct)
     {
         var restored = await items.RestoreAsync(collection, id, ct);
-        return restored is null ? NotFound() : Ok(restored);
+        return restored is null ? NotFound() : Ok(WriteResponse.ForCaller(permissions, collection, restored));
     }
 
     [HttpGet("{id}/revisions")]
@@ -143,6 +143,6 @@ public sealed class ItemsController(IItemUseCases items, IPermissionService perm
         [FromQuery(Name = "version")] string[]? version, CancellationToken ct)
     {
         var reverted = await items.RevertAsync(collection, id, revisionNumber, VersionQuery.Parse(version), ct);
-        return reverted is null ? NotFound() : Ok(reverted);
+        return reverted is null ? NotFound() : Ok(WriteResponse.ForCaller(permissions, collection, reverted));
     }
 }

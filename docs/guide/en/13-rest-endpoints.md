@@ -47,6 +47,11 @@ The complete semantics of filtering, sorting, projection and pagination are left
 | `GET api/items/{collection}/{id}/revisions/{n}` | Read | Read one revision snapshot |
 | `POST api/items/{collection}/{id}/revisions/{n}/revert` | Write | Revert to a given version |
 
+The response of a create, an update, a restore and a revert carries the item only for a caller who
+can read the collection. A caller who holds the write grant (the delete grant for a restore) and no
+read grant gets `{ id, version }`, or `{ id }` on a collection with no `version`. The status code
+and the `Location` header are the same for both.
+
 On a collection that carries a `version`, an update body's `version` must be an integer, an integer
 string, `null`, or absent; any other value, or the key given in two different casings, is a `400`
 `INVALID_VERSION` ([Chapter 12](12-rest-conventions.md)); the exact same name twice is a `400`

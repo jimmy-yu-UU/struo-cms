@@ -130,6 +130,16 @@
   `The following field ... is declared multiple times`; under another name, or with `Hidden = true`
   on the field, the host started (measured on SQLite). Remove the relation, since the field already
   resolves to the file, or give the key a non-file interface ([Chapter 8](08-relations.md)).
+- The response of `POST`, `PUT`, `restore` and `revert` on `api/items/{collection}` carries the
+  item only for a caller who can read the collection. A caller with the write grant (the delete
+  grant for a restore) and no read grant gets `{ id, version }`, or `{ id }` on a collection with
+  no `version`; the status code and the `Location` header are unchanged. Each of those writes
+  answered the item's own fields, an update with an empty body included, so the write grant alone
+  read any item of the collection. The GraphQL mutations `create<X>`, `update<X>`, `restore<X>`
+  and `revert<X>` answer that caller `id` and `version`, and `null` for every other field, with no
+  `errors`; they answered the item's scalar fields. A client that reads fields from the response of
+  a write needs the read grant ([Chapter 13](13-rest-endpoints.md),
+  [Chapter 14](14-graphql.md)).
 :::
 
 ### Added
@@ -144,6 +154,10 @@
   `FileCollection.FolderName`.
 - `CollectionMetadata.OffersForeignKey(relation)`: whether a reader may name the foreign key of a
   many-to-one relation, which is not the case when a `Hidden = true` field carries that name.
+- `WriteResponse.ForCaller` (`Struo.Application.Query`) narrows the result of an item write to the
+  id and the version for a caller who cannot read the collection; `WriteResponse.Identity` is that
+  narrowed form on its own. A fork's own controller that returns the result of an `IItemUseCases`
+  write passes it through `ForCaller`.
 
 ### Changed
 

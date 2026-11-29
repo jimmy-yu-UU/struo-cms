@@ -11,6 +11,7 @@ using Struo.Api.GraphQl;
 using Struo.Application.Configuration;
 using Struo.Application.Metadata;
 using Struo.Application.Query;
+using Struo.Application.Security;
 using Struo.Domain.Query;
 using Xunit;
 
@@ -61,6 +62,7 @@ public class JunctionPayloadGraphQlTests
             .AddSingleton<IM2MDescriptorSource>(FakeMetadataFixtures.M2MSource())
             .AddScoped<IGraphQlDataSource>(_ => ds)
             .AddSingleton(new StruoQueryOptions())
+            .AddSingleton<IPermissionService, Struo.Tests.Support.AllowAllPermissionService>()
             .AddSingleton<StruoTypeModule>()
             .AddSingleton<IHttpContextAccessor, AuthenticatedHttpContextAccessor>()
             .AddLogging();
@@ -86,6 +88,7 @@ public class JunctionPayloadGraphQlTests
             .AddSingleton<IM2MDescriptorSource>(FakeMetadataFixtures.M2MSource())
             .AddScoped<IGraphQlDataSource>(_ => ds)
             .AddSingleton(new StruoQueryOptions())
+            .AddSingleton<IPermissionService, Struo.Tests.Support.AllowAllPermissionService>()
             .AddSingleton<StruoTypeModule>()
             .AddGraphQLServer()
             .AddQueryType(d => d.Name("Query").Field("_service").Type<StringType>().Resolve(_ => "x"))

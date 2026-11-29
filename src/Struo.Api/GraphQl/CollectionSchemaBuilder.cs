@@ -571,8 +571,10 @@ internal sealed class CollectionSchemaBuilder(
             : null;
     }
 
-    private static List<object> TranslationList(IReadOnlyDictionary<string, object?> parent, IReadOnlyDictionary<string, FieldInterface> kinds)
+    private static List<object>? TranslationList(IReadOnlyDictionary<string, object?> parent, IReadOnlyDictionary<string, FieldInterface> kinds)
     {
+        if (ReducedItem.Is(parent)) return null;
+
         // ItemService.OverlayTranslationsAsync projects translations as the CONCRETE type
         // Dictionary<string, Dictionary<string, object?>> — which does not implement the generic
         // IDictionary<string, object?> (generic dictionary interfaces are not covariant in the

@@ -43,7 +43,10 @@ internal static class FileFieldResolvers
 
     private static async ValueTask<object?> ResolveList(IResolverContext ctx, string listFieldName)
     {
-        var raw = ctx.Parent<IReadOnlyDictionary<string, object?>>().GetValueOrDefault(listFieldName);
+        var parent = ctx.Parent<IReadOnlyDictionary<string, object?>>();
+        if (ReducedItem.Is(parent)) return null;
+
+        var raw = parent.GetValueOrDefault(listFieldName);
         if (raw is not IEnumerable seq) return Array.Empty<object>();
 
         var ids = seq.Cast<object?>().Select(ToGuid).Where(g => g is not null).Select(g => g!.Value).ToArray();
