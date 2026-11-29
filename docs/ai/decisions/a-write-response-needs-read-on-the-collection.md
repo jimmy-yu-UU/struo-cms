@@ -42,8 +42,8 @@ and no read on `fxArticle` on a host with no public read grant (`NoPublicReadApi
 | `GET api/items/fxArticle/{id}` | `403` |
 | `POST`, `PUT`, `PUT` with `{}`, `revert` | the item, 16 keys |
 | `restore` (delete grant, no read) | the item, 16 keys |
-| GraphQL `create`, `update` | the re-read was refused and the write result was answered: the scalar fields resolved |
-| GraphQL `restore`, `revert` | the write result: the scalar fields resolved |
+| GraphQL `create`, `update` | the write result, after a refused re-read: the scalars resolved |
+| GraphQL `restore`, `revert` | the write result: the scalars resolved |
 
 The admin SPA reads only `id` and `version` from the response of a write. No other controller
 answers stored content the caller cannot read: the user, role, permission and settings writes
