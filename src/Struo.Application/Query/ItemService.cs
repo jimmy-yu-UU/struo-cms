@@ -216,7 +216,9 @@ public sealed class ItemService(
             }
         }, ct);
         await AfterCommitAndNotifyAsync(hooks, SingleChange(meta.Name, createdId, ItemChangeKind.Created));
-        return projector.Project(created, meta, null);
+        // The response is the row as stored: the database may hold a timestamp at a coarser precision than the entity built above.
+        var stored = await repository.GetByIdAsync(collection, createdId.ToString()!, ct: ct) ?? created;
+        return projector.Project(stored, meta, null);
     }
 
     public Task<IReadOnlyDictionary<string, object?>?> UpdateAsync(string collection, string id, JsonElement body, CancellationToken ct = default)
