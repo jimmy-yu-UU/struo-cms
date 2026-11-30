@@ -150,7 +150,7 @@ describe('FieldInput', () => {
     const draft = { text: '{', error: 'Unexpected end of JSON input' }
 
     it('hands the draft to a field that owns its input and forwards its reports', async () => {
-      const w = mount(FieldInput, { props: { field: field({ interface: 'json' }), modelValue: null, draft }, global: { stubs } })
+      const w = mount(FieldInput, { props: { field: field({ interface: 'json' }), modelValue: null, draft }, global: { stubs, plugins: [i18n] } })
       const json = w.getComponent(JsonField)
       expect(json.props('draft')).toEqual(draft)
       json.vm.$emit('update:draft', null)

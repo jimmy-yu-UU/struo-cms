@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, afterEach } from 'vitest'
+import { config, mount } from '@vue/test-utils'
+import { i18n } from '../../i18n'
 import JsonField from './JsonField.vue'
 import type { FieldMeta } from '../../types/schema'
 
@@ -8,7 +9,22 @@ function field(over: Partial<FieldMeta> & { interface: string }): FieldMeta {
     readOnly: false, hidden: false, translatable: false, sort: 0, isSystem: false, ...over } as FieldMeta
 }
 
+config.global.plugins = [i18n]
+
 describe('JsonField', () => {
+  afterEach(() => { i18n.global.locale.value = 'en' })
+
+  it('words a malformed buffer from the field label in the interface language, never from the engine', async () => {
+    for (const [locale, expected] of [['en', 'Payload must be valid JSON.'], ['zh-TW', 'Payload不是有效的 JSON。']] as const) {
+      i18n.global.locale.value = locale
+      const w = mount(JsonField, { props: { field: field({ interface: 'json', label: 'Payload' }), modelValue: null } })
+      await w.get('textarea').setValue('{ not json')
+      expect(w.get('.json-error').text()).toBe(expected)
+      expect(w.emitted('update:draft')?.at(-1)).toEqual([{ text: '{ not json', error: expected }])
+    }
+  })
+
+
   it('initialises the textarea from the model value (pretty-printed)', () => {
     const w = mount(JsonField, { props: { field: field({ interface: 'json' }), modelValue: { a: 1 } } })
     const ta = w.find('textarea')

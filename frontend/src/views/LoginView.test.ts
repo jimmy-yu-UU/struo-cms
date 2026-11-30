@@ -188,6 +188,40 @@ describe('LoginView', () => {
     expect(wrapper.text()).not.toContain('Something broke.')
   })
 
+  it('shows the localized sentence for DATABASE_UNAVAILABLE, with the wait when there is one', async () => {
+    const store = useAuthStore()
+    const login = vi.spyOn(store, 'login')
+    login.mockRejectedValue(new ApiError(503, 'The database is temporarily unavailable.', 'DATABASE_UNAVAILABLE', undefined, 7))
+    const wrapper = mountLogin()
+    await wrapper.find('form').trigger('submit.prevent')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(wrapper.find('[role="alert"]').text()).toBe('資料庫暫時無法使用，請於 7 秒後再試。')
+    login.mockRejectedValue(new ApiError(503, 'The database is temporarily unavailable.', 'DATABASE_UNAVAILABLE'))
+    await wrapper.find('form').trigger('submit.prevent')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(wrapper.find('[role="alert"]').text()).toBe('資料庫暫時無法使用，請稍後再試。')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['a refused sign-in', new ApiError(401, 'x', 'UNAUTHORIZED')],
+    ['a rate-limited sign-in', new ApiError(429, 'x', 'TOO_MANY_REQUESTS', undefined, 3)],
+    ['an unavailable database', new ApiError(503, 'x', 'DATABASE_UNAVAILABLE')],
+    ['an unrecognised failure', new Error('boom')],
+  ])('puts the focus on the error message after %s', async (_name, failure) => {
+    vi.spyOn(useAuthStore(), 'login').mockRejectedValue(failure)
+    const wrapper = mount(LoginView, { global: { plugins: [i18n] }, attachTo: document.body })
+    try {
+      await wrapper.find('form').trigger('submit.prevent')
+      await new Promise((r) => setTimeout(r, 0))
+      const alert = wrapper.find('[role="alert"]')
+      expect(alert.attributes('tabindex')).toBe('-1')
+      expect(document.activeElement).toBe(alert.element)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   // ---- external-login failure redirected here by the API as /login?error=<code> ----
 
   it.each([

@@ -54,6 +54,24 @@ describe('AppShell', () => {
     expect(w.find('.stub-confirm').exists()).toBe(true)
   })
 
+  it('names the notification region in the interface language', async () => {
+    const schema = useSchemaStore()
+    vi.spyOn(schema, 'load').mockResolvedValue()
+    const original = i18n.global.locale.value
+    const w = mount(AppShell, { global: { plugins: [i18n], stubs: { ...stubs, Toaster: false } } })
+    try {
+      i18n.global.locale.value = 'zh-TW'
+      await w.vm.$nextTick()
+      expect(w.get('section[aria-label]').attributes('aria-label')).toMatch(/^通知 /)
+      i18n.global.locale.value = 'en'
+      await w.vm.$nextTick()
+      expect(w.get('section[aria-label]').attributes('aria-label')).toMatch(/^Notifications /)
+    } finally {
+      i18n.global.locale.value = original
+      w.unmount()
+    }
+  })
+
   it('loads the schema on mount', () => {
     const schema = useSchemaStore()
     const loadSpy = vi.spyOn(schema, 'load').mockResolvedValue()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, useAttrs, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Textarea } from '@/components/ui/textarea'
 import type { FieldMeta } from '../../types/schema'
 import type { FieldDraft } from '../../lib/fieldDrafts'
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 // keeps them landing on the real control that ItemForm's <FieldLabel :for> pairs with.
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
+const { t } = useI18n()
 const parseErrorId = `${useId()}-json-error`
 
 // The textarea is invalid for a JSON parse failure or for an error ItemForm reports on the field.
@@ -75,8 +77,9 @@ function onInput(v: string) {
     error.value = null
     emit('update:draft', null)
     emit('update:modelValue', parsed)
-  } catch (e) {
-    error.value = (e as Error).message
+  } catch {
+    // The parser's message is English and differs per engine, so the field words the failure itself.
+    error.value = t('validation.invalidJson', { label: props.field.label })
     emit('update:draft', { text: v, error: error.value })
   }
 }

@@ -45,11 +45,14 @@ describe('locale packs', () => {
   // The zh-TW password-change toasts name the API access token; the wording is a maintainer ruling.
   it('pins the zh-TW password-change toast wording to the ruled sentences', () => {
     expect(zhTW.password.changed).toBe('密碼已更新，API 存取權杖已撤銷。')
-    expect(zhTW.password.changedSelf).toBe('密碼已更新，你的 API 存取權杖已撤銷。')
+    expect(zhTW.password.changedSelf).toBe('密碼已更新，您的 API 存取權杖已撤銷。')
   })
 
   // The one name of the credential is 「API 存取權杖」 / "API access token", a maintainer ruling. Every string
   // that names it, in the password section and in the access-token panel, carries the full name.
+  // accessToken.regenerateConfirmMessage, revokeConfirmMessage, issuedDescription and copied are not in
+  // this list on purpose: each says 「權杖」 as a back-reference to a title that already names the credential
+  // in full, a maintainer ruling.
   it('names the credential in full wherever a string names it', () => {
     const keys = [
       'password.sectionDescription', 'password.tokenRevokeNote', 'password.tokenRevokeNoteSelf',
@@ -71,6 +74,25 @@ describe('locale packs', () => {
   it('writes zh-TW punctuation after Chinese text in full width', () => {
     const offenders = stringLeaves(zhTW as unknown as Record<string, unknown>)
       .filter(([, value]) => /[㐀-鿿]/.test(value) && /[㐀-鿿」』）】》}]\s*[,;:?!]/.test(value))
+      .map(([path, value]) => `${path}: ${value}`)
+    expect(offenders).toEqual([])
+  })
+
+  // Half-width parentheses in a string that holds Chinese belong to the full-width forms. The one string
+  // exempt is the link-address hint, which writes the technical literal http(s).
+  it('writes zh-TW parentheses in full width', () => {
+    const exempt = new Set(['fields.richtext.linkUrlInvalid'])
+    const offenders = stringLeaves(zhTW as unknown as Record<string, unknown>)
+      .filter(([path, value]) => /[㐀-鿿]/.test(value) && /[()]/.test(value) && !exempt.has(path))
+      .map(([path, value]) => `${path}: ${value}`)
+    expect(offenders).toEqual([])
+    expect(zhTW.fields.richtext.linkUrlInvalid).toContain('http(s)')
+  })
+
+  // The address is 「您」, never 「你」, in every zh-TW string; a maintainer ruling.
+  it('addresses the reader as 您 in every zh-TW string', () => {
+    const offenders = stringLeaves(zhTW as unknown as Record<string, unknown>)
+      .filter(([, value]) => value.includes('你'))
       .map(([path, value]) => `${path}: ${value}`)
     expect(offenders).toEqual([])
   })

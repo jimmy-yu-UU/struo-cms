@@ -133,8 +133,17 @@ test('an address whose id cannot be an id explains itself and offers the way bac
   await login(page)
   await page.goto('/collections/role/not-an-id')
 
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This item cannot be opened')
   await expect(page.getByText('This item could not be loaded. The address may contain an id that is not valid.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Edit Role' })).toHaveCount(0)
+
+  // The server's own sentence sits in a folded "Details" disclosure, closed until it is opened.
+  const details = page.locator('details', { hasText: 'Details' })
+  const serverSentence = details.getByText("Invalid id 'not-an-id'")
+  await expect(details).toHaveJSProperty('open', false)
+  await expect(serverSentence).toBeHidden()
+  await details.getByText('Details', { exact: true }).click()
+  await expect(serverSentence).toBeVisible()
 
   await page.getByRole('button', { name: 'Back to list' }).click()
   await expect(page).toHaveURL(/\/collections\/role$/)

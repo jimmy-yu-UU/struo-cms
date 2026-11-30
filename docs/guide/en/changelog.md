@@ -11,6 +11,12 @@
 - An upload whose `folderId` is the all-zero GUID lands in the root, as an upload without
   `folderId` does. It was refused with `400` and `Folder '{id}' does not exist.` The read grant on
   `mediaFolder` is still asked first ([Chapter 15](15-files-and-media.md)).
+- In the admin UI, the pages the item form shows in place of a form (an unknown collection, an item
+  that is not found, an address whose id the collection cannot hold, no permission to create) have a
+  page heading. The page for an id the collection cannot hold folds the server's sentence under
+  "Details"; it was printed below the page's own sentence.
+- The Traditional Chinese interface addresses the reader as 您 throughout and uses full-width
+  parentheses.
 
 ### Fixed
 
@@ -18,6 +24,17 @@
   `IItemUseCases.CreateAsync` returns the same. The answer carried `createdAt` with more fractional
   digits than a database other than SQLite keeps, so it did not equal the next read (measured on
   PostgreSQL 17, MySQL 8.4, MariaDB 11.8 and SQL Server 2025).
+- In the admin UI, a request the database or the search index cannot serve shows a sentence in the
+  interface language, with the wait `Retry-After` names. The list, a save and the media library
+  showed the server's English sentence, and the sign-in page a general failure with focus left on
+  the page body; a failed sign-in leaves focus on its message (measured in Chromium, Firefox and
+  WebKit with the database unreachable).
+- A JSON field whose text does not parse shows a sentence in the interface language that names the
+  field. It showed the parser message of the browser, in English.
+- The breadcrumb and the notification region are named in the interface language for assistive
+  technology. They were named "breadcrumb" and "Notifications".
+- Refreshing a media library that already shows files shows a loading status. Only `aria-busy` was
+  set, with nothing to see.
 
 ## 0.36.0 — 2026-11-30
 
