@@ -262,6 +262,11 @@ A field or relation name can't be any of these five words, with or without a lea
 
 Using a reserved word is caught at startup with `MetadataException`.
 
+A field or relation can't be named `id` or `version` either, or `translations` on a collection
+with a translation sidecar. The CMS adds a field of that name to every item, and a name declared
+twice in one GraphQL type stops startup with a `MetadataException` that names both declarations
+([Chapter 14](14-graphql.md)).
+
 ## Field groups and option lists
 
 `[CmsFieldGroup]` sits on the class, and the same class can carry it more than once, one group per

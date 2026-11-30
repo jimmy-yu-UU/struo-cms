@@ -33,8 +33,8 @@ camelCase，清單欄位套一個簡單的英文複數規則——子音後的 `
 `Revision`）、`query`、`mutation`、`string`、`tagItem`。產生名稱是逐字比對的（GraphQL 名稱區分大小
 寫），而集合名稱本身就必須在忽略大小寫後彼此不同。改掉其中一個集合的名稱即可。同一個集合裡，同一個
 型別的欄位名稱宣告了兩次，啟動也會中止，訊息點名集合、型別、欄位名稱與兩個宣告——例如有翻譯 sidecar
-的集合上名為 `Translations` 的屬性、掛在 `Id` 上的 `[CmsField]`，或名稱等於某個 `Image` 欄位去掉
-`Id` 的關聯。`Name` 的規則見[第 5 章：定義集合](05-collections.md)。
+的集合上名為 `Translations` 的屬性、掛在 `Id` 上的 `[CmsField]`、名為 `Version` 的欄位或關聯，
+或名稱等於某個 `Image` 欄位去掉 `Id` 的關聯。`Name` 的規則見[第 5 章：定義集合](05-collections.md)。
 
 物件型別固定帶 `id: ID!` 與 `version: Long`；每個非隱藏、沒被排除的自有欄位各一個欄位，每個關聯也
 各一個，有翻譯 sidecar 的集合再多一個 `translations: [Translation!]`。`version` 在每個型別上都宣

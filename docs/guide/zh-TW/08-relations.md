@@ -306,9 +306,10 @@ junction 列的鍵、以及同時是宣告欄位的多對一外鍵也一樣：�
 外鍵、junction 的鍵、檔案 id 指向不存在的列或垃圾桶裡的列，回 `400`：
 `The id in '{key}' does not exist in '{target}'.`；`Files` 清單則是
 `One or more ids in '{field}' do not exist in 'file'.`。建立時檢查送來的每一個 id；更新時只檢查已存
-的值裡沒有的 id，所以原本就存著懸空 id 的項目仍然存得了檔。全為零的 GUID、空字串，以及不可為
-`null` 的鍵裡的 `0`，都表示「沒有連結」，不檢查。還原也不檢查外鍵、
-junction 的鍵與檔案 id，見[第 9 章](09-revisions-and-trash.md)。
+的值裡沒有的 id，所以原本就存著懸空 id 的項目仍然存得了檔。GUID 鍵裡全為零的 GUID、字串鍵裡的
+空字串，以及不可為 `null` 的數字鍵裡的 `0`，都表示「沒有連結」，不檢查。GUID 鍵裡的空字串不是
+GUID，回 `400`：`Field '{key}' has an invalid value.`。還原也不檢查外鍵、junction 的鍵與檔案 id，
+見[第 9 章](09-revisions-and-trash.md)。
 
 後台表單遇到登入者讀不到目標的關聯或檔案欄位，會顯示停用的輸入框與一句說明，存檔時不送出這個欄位。
 

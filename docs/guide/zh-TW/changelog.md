@@ -86,8 +86,8 @@
   （[第 8 章](08-relations.md#連結的寫入要求)）。
 - 多對一的外鍵、junction 的鍵、檔案 id 指向不存在的列或垃圾桶裡的列，回 `400` `BAD_USER_INPUT`：
   `The id in '{key}' does not exist in '{target}'.`。原本這種 id 照樣存進去。更新時只檢查已存的值裡
-  沒有的 id，還原不檢查。全為零的 GUID、空字串，以及不可為 `null` 的鍵裡的 `0` 表示「沒有連結」，
-  不檢查。會先寫 id、之後才建立那一列的用戶端，要改成先建立那一列
+  沒有的 id，還原不檢查。GUID 鍵裡全為零的 GUID、字串鍵裡的空字串，以及不可為 `null` 的數字鍵
+  裡的 `0` 表示「沒有連結」，不檢查。會先寫 id、之後才建立那一列的用戶端，要改成先建立那一列
   （[第 8 章](08-relations.md#連結的寫入要求)）。
 - `GET /api/items/{collection}/{id}/revisions/{n}` 與 GraphQL 的版本查詢，露出的連結不會比項目讀取給
   這個呼叫端的多：呼叫端讀不到目標時，多對多關聯與不是宣告欄位的多對一外鍵不在回應裡；讀不到
@@ -120,8 +120,9 @@
 - 資料庫沒辦法處理的請求回 `503`，代碼 `DATABASE_UNAVAILABLE`，訊息
   `The database is temporarily unavailable.`，並帶 `Retry-After` 標頭；REST 與 `/graphql` 都一樣。
   這些請求原本回 `500` 與 `INTERNAL_SERVER_ERROR`。涵蓋的情形是開不了連線、命令執行到一半連線
-  斷掉，以及驅動程式標成暫時性的錯誤（在 PostgreSQL 上包含命令逾時）。只計算 `500` 的告警不會再
-  看到這些，`503` 也要算進去。遇到 `503` 會重試的用戶端要等 `Retry-After`；回 `503` 的寫入可能
+  斷掉，以及驅動程式標成暫時性的錯誤（在 PostgreSQL 上包含命令逾時）。在 MySQL、MariaDB 與
+  SQL Server 上，撞到命令逾時的命令仍然回 `500`。只計算 `500` 的告警不會再看到其餘這些，`503`
+  也要算進去。遇到 `503` 會重試的用戶端要等 `Retry-After`；回 `503` 的寫入可能
   已經生效（[第 12 章](12-rest-conventions.md)、[第 20 章](20-deployment.md#資料庫不可用時)）。
 - `StruoExceptionHandler` 的建構式多收一個 `IOptions<DatabaseOptions>`。自己建構這個 handler 的
   fork 要傳進去；容器的註冊不用改。

@@ -361,9 +361,11 @@ described above. A many-to-one foreign key, a junction key or a file id that nam
 row in the trash, is refused with `400`: `The id in '{key}' does not exist in '{target}'.`, and for
 a `Files` list `One or more ids in '{field}' do not exist in 'file'.` On create every id sent is
 checked; on update only an id the stored value does not already hold, so an item that already holds
-a dangling id can still be saved. An all-zero GUID, an empty string, and `0` in a key that cannot
-hold `null` mean "no link" and are not checked. A revert does not check a foreign
-key, a junction key or a file id either; see [Chapter 9](09-revisions-and-trash.md).
+a dangling id can still be saved. An all-zero GUID in a GUID key, an empty string in a string key,
+and `0` in a number key that cannot hold `null` mean "no link" and are not checked. An empty string
+in a GUID key is not a GUID and is refused with `400`: `Field '{key}' has an invalid value.` A
+revert does not check a foreign key, a junction key or a file id either; see
+[Chapter 9](09-revisions-and-trash.md).
 
 The admin form shows a relation or file field whose target the signed-in user cannot read as a
 disabled input with a note, and leaves it out of what it saves.

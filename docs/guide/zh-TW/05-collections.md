@@ -233,6 +233,10 @@ mutation 回 `200` 配 `BAD_USER_INPUT` 錯誤，`/api/schema` 回報 `creatable
 
 用到保留詞，啟動時就會被 `MetadataException` 擋下來。
 
+欄位和關聯也不能叫 `id` 或 `version`；有翻譯 sidecar 的集合還不能叫 `translations`。CMS 自己會
+在每個項目上加這些名稱的欄位，而同一個 GraphQL 型別裡名稱宣告兩次，啟動時就會被
+`MetadataException` 擋下來，訊息點名兩個宣告（見[第 14 章](14-graphql.md)）。
+
 ## 欄位群組與選項清單
 
 `[CmsFieldGroup]` 掛在類別上，同一個類別可以掛多次，一次宣告一個群組。成員是 `Name`（建構子
