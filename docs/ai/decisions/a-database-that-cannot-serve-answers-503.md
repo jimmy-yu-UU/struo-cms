@@ -21,7 +21,10 @@ is:
 
 A client stays usable after any of these. Outside a transaction, `Aop.OnError` closes a connection
 the failed command left `Broken`, so the client's next command opens a new one; inside a
-transaction the rollback does it.
+transaction the rollback does it. This covers the client the command ran on. A copy made with
+`CopyNew()` carries the hooks of its source, and they act on the source's connection;
+`DbReadinessCheck`, the one caller, disposes its copy after the probe. The migration lock holds a
+client of its own, without these hooks.
 
 The response is HTTP 503 on REST and on `/graphql`, with the fixed message
 `DomainErrorMap.DatabaseUnavailableMessage` and a `Retry-After` header of

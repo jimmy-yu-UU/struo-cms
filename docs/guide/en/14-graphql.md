@@ -42,7 +42,8 @@ case-sensitive), and collection names themselves must already differ ignoring ca
 the collections. Inside one collection, a field name declared twice in the same type stops startup
 too, with a message that names the collection, the type, the field and both declarations — for
 example a property named `Translations` on a collection with a translation sidecar, a
-`[CmsField]` on `Id`, or a relation named like an `Image` field without its `Id` suffix. See
+`[CmsField]` on `Id`, a field or relation named `Version`, or a relation named like an `Image`
+field without its `Id` suffix. See
 [Chapter 5: Defining Collections](05-collections.md) for the `Name` rules.
 
 An object type always carries `id: ID!` and `version: Long`, one field for every non-hidden,
