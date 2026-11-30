@@ -168,4 +168,5 @@ test('a revert rejected with 409 shows the dedicated notice and leaves the other
   await expect(notice).toHaveCount(0)
   await expect(titleInput(page)).toHaveValue(remoteTitle)
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.getByText('The latest version has been loaded.')).toBeVisible()
 })

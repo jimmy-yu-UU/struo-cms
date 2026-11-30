@@ -123,3 +123,66 @@ test('upload a file, then save its per-locale Title/Alt and see them persist', a
   await expect(mdField(page, 'Title').locator('input')).toHaveValue(title)
   await expect(mdField(page, 'Alt text').locator('input')).toHaveValue(alt)
 })
+
+// A file whose dialog is open with an edit of ours that is stale: another editor saved the file after the dialog
+// loaded. Returns the file's address pattern, for holding or failing the dialog's own reads.
+async function openStaleEdit(page: Page) {
+  await login(page)
+  await page.goto('/media')
+  const fileName = `e2e-media-focus-${STAMP}-${Date.now()}.png`
+  const id = await uploadOne(page, fileName)
+  await openDetailByName(page, fileName)
+  const current = (await (await page.request.get(`${API}/api/items/file/${id}`)).json()).data as { version: number }
+  const other = await page.request.put(`${API}/api/items/file/${id}`, {
+    headers: { 'X-Struo-CSRF': '1' }, data: { translations: { en: { title: 'remote' } }, version: current.version },
+  })
+  expect(other.ok(), `PUT file -> ${other.status()}`).toBeTruthy()
+  await mdField(page, 'Title').locator('input').fill('local edit')
+  return { notice: detailDialog(page).locator('.md-conflict'), fileUrl: new RegExp(`/api/items/file/${id}`) }
+}
+
+test('a media Save that loses to another editor puts focus on the notice before the latest copy is fetched', async ({ page }) => {
+  const { fileUrl, notice } = await openStaleEdit(page)
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(fileUrl, async (route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  })
+  await detailDialog(page).getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(notice).toBeFocused()
+  release()
+  await expect(notice).toBeFocused()
+})
+
+test('Reload latest in the media dialog keeps focus on the notice while it loads, and on success leaves it in the dialog', async ({ page }) => {
+  const { fileUrl, notice } = await openStaleEdit(page)
+  await detailDialog(page).getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(notice).toBeVisible()
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(fileUrl, async (route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  })
+  await notice.getByRole('button', { name: 'Reload latest' }).click()
+  await expect(notice).toBeFocused()
+  release()
+  await expect(notice).toHaveCount(0)
+  await expect(detailDialog(page)).toBeFocused()
+  await expect(mdField(page, 'Title').locator('input')).toHaveValue('remote')
+})
+
+test('Reload latest in the media dialog that fails puts focus on the error', async ({ page }) => {
+  const { fileUrl, notice } = await openStaleEdit(page)
+  await detailDialog(page).getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(notice).toBeVisible()
+  await page.route(fileUrl, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'INTERNAL', message: 'down' }) })
+    : route.continue())
+  await notice.getByRole('button', { name: 'Reload latest' }).click()
+  const error = detailDialog(page).locator('.md-error')
+  await expect(error).toBeVisible()
+  await expect(error).toBeFocused()
+  await expect(mdField(page, 'Title').locator('input')).toHaveValue('local edit')
+})

@@ -122,8 +122,80 @@ test('Reload latest on the permissions notice re-reads the grants and gives focu
     await banner.getByRole('button', { name: 'Reload latest' }).click()
     await expect(banner).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    await expect(page.getByText('The latest version has been loaded.')).toBeVisible()
     // The grants on screen are the other administrator's, not the unsaved tick.
     await expect(read).not.toBeChecked()
+  } finally {
+    await page.request.delete(`${API}/api/items/role/${roleId}?purge=true`, { headers: CSRF }).catch(() => undefined)
+  }
+})
+
+// A role whose permissions the other administrator changed, with a tick of ours not yet saved: the permissions
+// notice is showing, and the grants can no longer be read when its Reload latest is pressed.
+async function armFailedReread(page: Page, roleId: string) {
+  const permissionsUrl = new RegExp(`/api/roles/${roleId}/permissions`)
+  await page.goto(`/collections/role/${roleId}`)
+  const read = page.getByRole('checkbox', { name: 'Language — Read' })
+  await expect(read).toBeVisible()
+  const other = await page.request.put(`${API}/api/roles/${roleId}/permissions`, {
+    data: [{ collection: 'user', canRead: true, canWrite: false, canDelete: false }], headers: CSRF,
+  })
+  expect(other.ok(), `PUT permissions -> ${other.status()}`).toBeTruthy()
+  await read.click()
+  await page.getByRole('button', { name: SAVE_PERMISSIONS }).click()
+  const banner = page.locator('.matrix-conflict-banner')
+  await expect(banner).toBeVisible()
+
+  await page.route(permissionsUrl, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'INTERNAL', message: 'down' }) })
+    : route.continue())
+  await banner.getByRole('button', { name: 'Reload latest' }).click()
+  await expect(banner).toHaveCount(0)
+  return { read, permissionsUrl, failure: page.locator('.permission-matrix').getByRole('alert') }
+}
+
+async function createRole(page: Page, name: string): Promise<string> {
+  const created = await page.request.post(`${API}/api/items/role`, { data: { name, isSuperAdmin: false }, headers: CSRF })
+  expect(created.status()).toBe(201)
+  return String((await created.json()).data.id)
+}
+
+test('when Reload latest on the permissions notice cannot re-read the grants, the failure takes focus, no status is shown and the form Save sends no permissions', async ({ page }) => {
+  await login(page)
+  const roleId = await createRole(page, `e2e-matrix-reread-fails-${STAMP}`)
+  const permissionPuts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PUT' && r.url().includes(`/api/roles/${roleId}/permissions`)) permissionPuts.push(r.url())
+  })
+  try {
+    const { failure } = await armFailedReread(page, roleId)
+    await expect(failure).toHaveText('Failed to load permissions')
+    await expect(failure).toBeFocused()
+    await expect(page.getByText('The latest version has been loaded.')).toHaveCount(0)
+
+    // The tick the failure took off the screen is not sent by the form's Save.
+    permissionPuts.length = 0
+    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(`/api/items/role/${roleId}`))
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    expect((await saved).status()).toBe(200)
+    expect(permissionPuts).toEqual([])
+  } finally {
+    await page.request.delete(`${API}/api/items/role/${roleId}?purge=true`, { headers: CSRF }).catch(() => undefined)
+  }
+})
+
+test('the permissions failure has a Retry that brings the table back with the grants the server holds', async ({ page }) => {
+  await login(page)
+  const roleId = await createRole(page, `e2e-matrix-retry-${STAMP}`)
+  try {
+    const { read, permissionsUrl, failure } = await armFailedReread(page, roleId)
+    await expect(failure).toBeVisible()
+    await page.unroute(permissionsUrl)
+    await page.locator('.permission-matrix').getByRole('button', { name: 'Retry' }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(read).toBeVisible()
+    await expect(read).not.toBeChecked()
+    await expect(page.getByRole('checkbox', { name: 'User — Read' })).toBeChecked()
   } finally {
     await page.request.delete(`${API}/api/items/role/${roleId}?purge=true`, { headers: CSRF }).catch(() => undefined)
   }
