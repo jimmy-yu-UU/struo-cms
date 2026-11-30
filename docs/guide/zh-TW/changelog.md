@@ -4,6 +4,13 @@
 
 ### 變更
 
+- 回報資料庫或搜尋提供者不可用的 `503`，它的請求紀錄那一行是 Warning。原本是 Error，跟失敗本身寫
+  的那筆 Warning 並列。只看 Error 等級的告警不會再算到這些；`/health/ready` 的 `503` 與其他
+  `5xx` 仍然是 Error（[第 20 章](20-deployment.md#資料庫不可用時)）。
+- `/graphql` 對沒有任何 GraphQL 處理器接的請求回 `404`，內容是 `errors` 形狀的一則 `NOT_FOUND`
+  錯誤：GraphQL 伺服器不讀的媒體類型（例如 `text/plain`）的 `POST`、沒有 `query` 的 `GET`、
+  schema 沒有開放時的 schema 路由。原本這個 `404` 沒有 body
+  （[第 14 章](14-graphql.md#錯誤形狀)）。
 - `POST /api/items/{collection}` 對沒有欄位的屬性（`[SugarColumn(IsIgnore = true)]`）回的是屬性自己
   的值，跟讀取與更新一樣。原本回的是送進來的值，而那個值並沒有存下來
   （[第 5 章](05-collections.md)）。

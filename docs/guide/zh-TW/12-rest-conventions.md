@@ -131,7 +131,7 @@ GraphQL 形狀（`data`／`errors`），完全不套這個信封。請求還沒�
   工作階段時失敗，所以有些工作階段可能還活著；它沒有自己的狀態碼，因此落到 500，但代碼與訊息仍然
   是專屬的。
 - `SEARCH_UNAVAILABLE` 的訊息固定是 `Search is temporarily unavailable.`，提供者自己回報的原因
-  只會寫進伺服器端的紀錄。
+  只會寫進伺服器端的紀錄（Warning），這個 `503` 的請求紀錄那一行也是 Warning。
 - `IMAGE_TRANSFORM_BUSY` 出自 `GET /api/files/{id}/content`：在
   `Struo:Files:ImageTransform:QueueTimeoutSeconds` 內沒有呼叫端能用的轉換名額空出來時回傳；回應帶
   `Retry-After` 標頭，值就是那個秒數（見[第 15 章](15-files-and-media.md)）。
