@@ -72,6 +72,7 @@ export default {
     maxLength: '{label} must be at most {max} characters.',
     rowRequired: '{relation} › {label} is required (row {row}).',
     rowMaxLength: '{relation} › {label} must be at most {max} characters (row {row}).',
+    invalidJson: '{label} must be valid JSON.',
   },
   errors: {
     serverUnreachable: 'Cannot reach the server. Your session has not changed.',

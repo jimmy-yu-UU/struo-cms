@@ -72,6 +72,7 @@ export default {
     maxLength: '{label}不可超過 {max} 個字元。',
     rowRequired: '{relation} › {label}為必填（第 {row} 列）。',
     rowMaxLength: '{relation} › {label}不可超過 {max} 個字元（第 {row} 列）。',
+    invalidJson: '{label}不是有效的 JSON。',
   },
   errors: {
     serverUnreachable: '無法連線到伺服器，登入狀態未受影響。',
