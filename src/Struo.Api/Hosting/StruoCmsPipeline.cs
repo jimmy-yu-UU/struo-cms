@@ -50,6 +50,8 @@ internal static class StruoCmsPipeline
         app.UseExceptionHandler();
         // Inside the exception handler so an over-limit body is answered with the error envelope.
         app.UseMiddleware<JsonBodyLimitMiddleware>();
+        // Gives the empty 404 of a request that no GraphQL handler takes the GraphQL error shape.
+        app.UseMiddleware<GraphQlNotFoundMiddleware>();
         app.UseMiddleware<Struo.Api.Auth.SessionRotationMiddleware>();
         app.UseAuthentication();
         app.UseAuthorization();
