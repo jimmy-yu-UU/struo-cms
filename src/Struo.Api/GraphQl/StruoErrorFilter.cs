@@ -75,12 +75,14 @@ public sealed class StruoErrorFilter(
         if (code == Http.ErrorCodes.DatabaseUnavailable)
         {
             logger.LogWarning(exception, "The database is unavailable");
+            RequestLogLevel.MarkUnavailable(httpContextAccessor.HttpContext);
             return error.WithMessage(message).WithCode(code).WithException(null!);
         }
 
         if (code == Http.ErrorCodes.SearchUnavailable)
         {
             logger.LogWarning(exception, "Search provider unavailable");
+            RequestLogLevel.MarkUnavailable(httpContextAccessor.HttpContext);
             return error.WithMessage(message).WithCode(code).WithException(null!);
         }
 

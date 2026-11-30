@@ -24,6 +24,8 @@ public sealed class StruoExceptionHandler(
         var (status, body) = Map(exception, authenticated, logger);
         if (body.Code == ErrorCodes.DatabaseUnavailable)
             RetryAfter.Set(httpContext.Response, databaseOptions.Value.UnavailableRetryAfterSeconds);
+        if (body.Code is ErrorCodes.DatabaseUnavailable or ErrorCodes.SearchUnavailable)
+            RequestLogLevel.MarkUnavailable(httpContext);
         if (GraphQlTransportError.IsGraphQl(httpContext.Request))
         {
             await GraphQlTransportError.WriteAsync(httpContext, status, body.Code, body.Message);
