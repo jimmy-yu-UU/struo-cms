@@ -195,7 +195,7 @@ describe('LoginView', () => {
     const wrapper = mountLogin()
     await wrapper.find('form').trigger('submit.prevent')
     await new Promise((r) => setTimeout(r, 0))
-    expect(wrapper.find('[role="alert"]').text()).toBe('資料庫暫時無法使用，請在 7 秒後再試。')
+    expect(wrapper.find('[role="alert"]').text()).toBe('資料庫暫時無法使用，請於 7 秒後再試。')
     login.mockRejectedValue(new ApiError(503, 'The database is temporarily unavailable.', 'DATABASE_UNAVAILABLE'))
     await wrapper.find('form').trigger('submit.prevent')
     await new Promise((r) => setTimeout(r, 0))

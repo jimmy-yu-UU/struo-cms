@@ -305,7 +305,7 @@ describe('ApiClient', () => {
 
     it('words DATABASE_UNAVAILABLE in the interface language, with the wait when Retry-After came', async () => {
       vi.stubGlobal('fetch', unavailable(503, 'DATABASE_UNAVAILABLE', '5'))
-      expect((await failure()).message).toBe('資料庫暫時無法使用，請在 5 秒後再試。')
+      expect((await failure()).message).toBe('資料庫暫時無法使用，請於 5 秒後再試。')
     })
 
     it('words DATABASE_UNAVAILABLE without a wait when there is no Retry-After', async () => {
@@ -323,7 +323,7 @@ describe('ApiClient', () => {
       vi.stubGlobal('fetch', unavailable(503, 'DATABASE_UNAVAILABLE', '5'))
       expect((await failure()).message).toBe('The database is temporarily unavailable. Please try again in 5 seconds.')
       vi.stubGlobal('fetch', unavailable(503, 'SEARCH_UNAVAILABLE'))
-      expect((await failure()).message).toBe('Search is temporarily unavailable.')
+      expect((await failure()).message).toBe('Search is temporarily unavailable. Please try again later.')
     })
 
     it('keeps the trace id suffix after the localized sentence', async () => {

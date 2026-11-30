@@ -85,9 +85,9 @@ export default {
     traceIdSuffix: ' (Trace ID: {id})',
     traceIdLine: 'Trace ID: {id}',
     lastSuperAdmin: 'At least one active account must remain a super-admin.',
-    databaseUnavailable: 'The database is temporarily unavailable.',
+    databaseUnavailable: 'The database is temporarily unavailable. Please try again later.',
     databaseUnavailableWithWait: 'The database is temporarily unavailable. Please try again in {seconds} seconds.',
-    searchUnavailable: 'Search is temporarily unavailable.',
+    searchUnavailable: 'Search is temporarily unavailable. Please try again later.',
   },
   password: {
     sectionTitle: 'Password',

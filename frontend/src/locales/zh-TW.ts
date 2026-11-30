@@ -86,7 +86,7 @@ export default {
     traceIdLine: '追蹤碼：{id}',
     lastSuperAdmin: '至少要保留一個啟用中的超級管理員帳號。',
     databaseUnavailable: '資料庫暫時無法使用，請稍後再試。',
-    databaseUnavailableWithWait: '資料庫暫時無法使用，請在 {seconds} 秒後再試。',
+    databaseUnavailableWithWait: '資料庫暫時無法使用，請於 {seconds} 秒後再試。',
     searchUnavailable: '搜尋暫時無法使用，請稍後再試。',
   },
   password: {

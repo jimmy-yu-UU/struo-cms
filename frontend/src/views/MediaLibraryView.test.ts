@@ -166,7 +166,7 @@ describe('MediaLibraryView', () => {
     try {
       const w = mountView()
       await flushPromises()
-      expect(w.get('[role="alert"]').text()).toBe('資料庫暫時無法使用，請在 5 秒後再試。')
+      expect(w.get('[role="alert"]').text()).toBe('資料庫暫時無法使用，請於 5 秒後再試。')
     } finally {
       globalI18n.global.locale.value = interfaceLocale
       vi.unstubAllGlobals()
