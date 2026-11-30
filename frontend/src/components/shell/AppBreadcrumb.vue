@@ -33,7 +33,7 @@ function go(event: Event, to: NonNullable<ReturnType<typeof buildBreadcrumb>[num
 </script>
 
 <template>
-  <Breadcrumb class="mb-3.5">
+  <Breadcrumb class="mb-3.5" :aria-label="t('breadcrumb.label')">
     <BreadcrumbList>
       <template v-for="(crumb, index) in crumbs" :key="index">
         <BreadcrumbItem>

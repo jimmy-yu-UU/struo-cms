@@ -60,6 +60,7 @@ export default {
     brandHomeHint: ', back to dashboard',
     mobileNav: 'Sidebar',
     mobileNavDescription: 'Displays the mobile sidebar.',
+    notifications: 'Notifications',
   },
   user: {
     accountMenuHint: ', account menu',
@@ -155,6 +156,7 @@ export default {
     submitting: 'Creating…',
   },
   breadcrumb: {
+    label: 'Breadcrumb',
     newItem: 'New item',
     editItem: 'Edit item',
   },

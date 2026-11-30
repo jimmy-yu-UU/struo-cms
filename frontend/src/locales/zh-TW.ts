@@ -60,6 +60,7 @@ export default {
     brandHomeHint: '，回到儀表板',
     mobileNav: '側邊欄',
     mobileNavDescription: '顯示行動版側邊欄。',
+    notifications: '通知',
   },
   user: {
     accountMenuHint: '，帳戶選單',
@@ -155,6 +156,7 @@ export default {
     submitting: '建立中…',
   },
   breadcrumb: {
+    label: '頁面路徑',
     newItem: '新增項目',
     editItem: '編輯項目',
   },

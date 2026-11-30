@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { useSchemaStore } from '@/stores/schemaStore'
@@ -11,6 +12,7 @@ import ConfirmHost from '@/components/shell/ConfirmHost.vue'
 
 const schema = useSchemaStore()
 const route = useRoute()
+const { t } = useI18n()
 
 onMounted(() => { void schema.load() })
 </script>
@@ -40,7 +42,7 @@ onMounted(() => { void schema.load() })
     </SidebarInset>
 
     <!-- The app's global outlets, mounted exactly once. -->
-    <Toaster position="top-right" />
+    <Toaster position="top-right" :container-aria-label="t('shell.notifications')" />
     <ConfirmHost />
   </SidebarProvider>
 </template>
