@@ -212,7 +212,8 @@ const deleting = ref(false)
 const saveLabel = computed(() => (submitting.value ? t('itemForm.saving') : t('itemForm.save')))
 const notFound = ref(false)
 // The item GET answered 400 (an id the collection cannot hold, or a request the server rejects): the server's own
-// sentence, which keeps a real defect diagnosable. Null when the load was not rejected.
+// sentence, shown folded under the page's own sentence so a real defect stays diagnosable. Null when the load was
+// not rejected.
 const loadRejected = ref<string | null>(null)
 const conflict = ref(false)
 // The permission matrix's save met a role that has moved on while the form held no unsaved edits: the form
@@ -656,19 +657,26 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
   <section class="item-form-view grid gap-1">
     <p v-if="loading" class="text-muted-foreground">{{ t('itemForm.loading') }}</p>
     <div v-else-if="!meta" class="grid justify-items-start gap-3">
-      <p class="text-muted-foreground">{{ t('itemForm.collectionNotFound') }}</p>
+      <PageHeader :title="t('itemForm.collectionNotFound')" />
       <Button type="button" variant="outline" @click="onBackToDashboard">{{ t('itemForm.backToDashboard') }}</Button>
     </div>
     <div v-else-if="notFound" class="grid justify-items-start gap-3">
-      <p class="text-muted-foreground">{{ t('itemForm.itemNotFound') }}</p>
+      <PageHeader :title="t('itemForm.itemNotFound')" />
       <Button type="button" variant="outline" @click="onCancel">{{ t('itemForm.back') }}</Button>
     </div>
     <div v-else-if="loadRejected !== null" class="grid justify-items-start gap-3">
+      <PageHeader :title="t('itemForm.itemLoadRejectedTitle')" />
       <p class="text-muted-foreground">{{ t('itemForm.itemLoadRejected') }}</p>
-      <p v-if="loadRejected" class="text-sm text-muted-foreground">{{ loadRejected }}</p>
+      <details v-if="loadRejected" class="text-sm text-muted-foreground">
+        <summary class="cursor-pointer">{{ t('itemForm.loadRejectedDetails') }}</summary>
+        <p>{{ loadRejected }}</p>
+      </details>
       <Button type="button" variant="outline" @click="onCancel">{{ t('itemForm.back') }}</Button>
     </div>
-    <p v-else-if="isCreate && !canWrite" class="text-muted-foreground">{{ t('itemForm.noCreatePermission') }}</p>
+    <div v-else-if="isCreate && !canWrite" class="grid justify-items-start gap-3">
+      <PageHeader :title="t('itemForm.noCreatePermissionTitle')" />
+      <p class="text-muted-foreground">{{ t('itemForm.noCreatePermission') }}</p>
+    </div>
     <template v-else>
       <PageHeader ref="pageHeader" :title="isCreate ? t('itemForm.new', { label: meta.label }) : t('itemForm.edit', { label: meta.label })">
         <template #lead>
