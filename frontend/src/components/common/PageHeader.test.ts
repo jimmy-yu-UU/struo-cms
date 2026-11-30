@@ -32,4 +32,13 @@ describe('PageHeader', () => {
     const w = mount(PageHeader, { props: { title: 'Edit' } })
     expect(w.find('.head-lead').exists()).toBe(false)
   })
+  it('makes the h1 focusable by script but keeps it out of the Tab order', () => {
+    const w = mount(PageHeader, { props: { title: 'Edit' } })
+    expect(w.get('h1').attributes('tabindex')).toBe('-1')
+  })
+  it('focusTitle gives the h1 focus', () => {
+    const w = mount(PageHeader, { props: { title: 'Edit' }, attachTo: document.body })
+    w.vm.focusTitle()
+    expect(document.activeElement).toBe(w.get('h1').element)
+  })
 })

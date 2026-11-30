@@ -1,6 +1,15 @@
 <!-- frontend/src/components/common/PageHeader.vue -->
 <script setup lang="ts">
+import { ref } from 'vue'
+
 defineProps<{ title: string; caption?: string }>()
+
+// The title is focusable by script only (tabindex -1), so it is not a Tab stop.
+const titleEl = ref<HTMLElement | null>(null)
+function focusTitle(): void {
+  titleEl.value?.focus()
+}
+defineExpose({ focusTitle })
 </script>
 
 <template>
@@ -9,7 +18,7 @@ defineProps<{ title: string; caption?: string }>()
       <slot name="lead" />
     </div>
     <div class="titles">
-      <h1>{{ title }}</h1>
+      <h1 ref="titleEl" tabindex="-1">{{ title }}</h1>
       <p v-if="caption" class="text-sm font-medium text-muted-foreground">{{ caption }}</p>
     </div>
     <div class="head-actions">

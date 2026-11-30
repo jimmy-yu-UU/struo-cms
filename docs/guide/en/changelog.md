@@ -9,6 +9,9 @@
   command of that flow failed with `Cannot Open when State is Broken` (measured on MySQL 8.4 and
   MariaDB 11.8). A request has its own flow, so the next request was not affected; work that keeps
   one flow across many commands, such as a fork's background job, was.
+- On the item form, "Reload latest" on a conflict notice (a save conflict, a permissions conflict, a
+  refused revert) moves keyboard focus to the page title. The button left the page with its notice,
+  and focus ended on the page body (measured in Chromium, Firefox and WebKit).
 
 ## 0.35.0 — 2026-11-30
 

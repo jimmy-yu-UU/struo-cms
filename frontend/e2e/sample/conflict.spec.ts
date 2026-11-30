@@ -152,6 +152,8 @@ test('save with a stale version shows the conflict banner, then Reload latest lo
   await page.getByRole('button', { name: 'Reload latest' }).click()
   await expect(page.getByText(CONFLICT_TEXT, { exact: true })).toHaveCount(0)
   await expect(titleInput(page)).toHaveValue(remote.title)
+  // The button that held focus left with the banner, so the page title takes it.
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 
   // API confirms no write happened during reload (version unchanged since the out-of-band bump).
   expect((await apiGet(page, id)).version).toBe(remote.version)

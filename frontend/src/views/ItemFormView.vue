@@ -194,6 +194,7 @@ async function focusSaveBanner(): Promise<void> {
 const conflictBanner = ref<HTMLElement | null>(null)
 const matrixConflictBanner = ref<HTMLElement | null>(null)
 const revertConflictBanner = ref<HTMLElement | null>(null)
+const pageHeader = ref<InstanceType<typeof PageHeader> | null>(null)
 async function focusBannerEl(banner: { value: HTMLElement | null }): Promise<void> {
   await nextTick()
   banner.value?.focus()
@@ -553,6 +554,18 @@ async function onReverted(): Promise<void> {
   }
 }
 
+// The Reload latest button leaves the page with its banner. When that dropped focus to <body>, the page title takes
+// it; a reload that left the banner in place or a focus the user moved meanwhile is left alone.
+async function reloadFromBanner(reload: () => void | Promise<void>, bannerShown: () => boolean): Promise<void> {
+  await reload()
+  await nextTick()
+  if (bannerShown() || document.activeElement !== document.body) return
+  pageHeader.value?.focusTitle()
+}
+const onReloadLatestClick = () => reloadFromBanner(reloadLatest, () => conflict.value)
+const onReloadMatrixClick = () => reloadFromBanner(reloadMatrix, () => matrixConflict.value)
+const onRevertReloadClick = () => reloadFromBanner(onReverted, () => revertConflict.value)
+
 function onRevertConflict(): void {
   revertConflict.value = true
 }
@@ -657,7 +670,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
     </div>
     <p v-else-if="isCreate && !canWrite" class="text-muted-foreground">{{ t('itemForm.noCreatePermission') }}</p>
     <template v-else>
-      <PageHeader :title="isCreate ? t('itemForm.new', { label: meta.label }) : t('itemForm.edit', { label: meta.label })">
+      <PageHeader ref="pageHeader" :title="isCreate ? t('itemForm.new', { label: meta.label }) : t('itemForm.edit', { label: meta.label })">
         <template #lead>
           <Button type="button" variant="ghost" size="icon" :aria-label="t('itemForm.back')" @click="onCancel">
             <ChevronLeft class="size-4" />
@@ -685,7 +698,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
         role="alert"
       >
         <span class="conflict-text flex-1">{{ t('itemForm.conflictText') }}</span>
-        <Button type="button" variant="outline" size="sm" @click="reloadLatest">{{ t('itemForm.reloadLatest') }}</Button>
+        <Button type="button" variant="outline" size="sm" @click="onReloadLatestClick">{{ t('itemForm.reloadLatest') }}</Button>
       </div>
 
       <div
@@ -696,7 +709,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
         role="alert"
       >
         <span class="flex-1">{{ t('rbac.matrixConflictText') }}</span>
-        <Button type="button" variant="outline" size="sm" @click="reloadMatrix">{{ t('itemForm.reloadLatest') }}</Button>
+        <Button type="button" variant="outline" size="sm" @click="onReloadMatrixClick">{{ t('itemForm.reloadLatest') }}</Button>
       </div>
 
       <div
@@ -707,7 +720,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
         role="alert"
       >
         <span class="flex-1">{{ t('revisions.revertConflict') }}</span>
-        <Button type="button" variant="outline" size="sm" @click="onReverted">{{ t('itemForm.reloadLatest') }}</Button>
+        <Button type="button" variant="outline" size="sm" @click="onRevertReloadClick">{{ t('itemForm.reloadLatest') }}</Button>
       </div>
 
       <p v-if="lockedHint" :id="LOCKED_NOTE_ID" class="mb-4 rounded-md border px-4 py-3 text-sm text-muted-foreground" role="note">

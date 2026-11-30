@@ -97,6 +97,38 @@ test('a permissions save that loses to another administrator says so about the p
   }
 })
 
+test('Reload latest on the permissions notice re-reads the grants and gives focus to the page title', async ({ page }) => {
+  await login(page)
+  const created = await page.request.post(`${API}/api/items/role`, {
+    data: { name: `e2e-matrix-reload-${STAMP}`, isSuperAdmin: false }, headers: CSRF,
+  })
+  expect(created.status()).toBe(201)
+  const roleId = String((await created.json()).data.id)
+  try {
+    await page.goto(`/collections/role/${roleId}`)
+    const read = page.getByRole('checkbox', { name: 'Language — Read' })
+    await expect(read).toBeVisible()
+
+    const other = await page.request.put(`${API}/api/roles/${roleId}/permissions`, {
+      data: [{ collection: 'user', canRead: true, canWrite: false, canDelete: false }], headers: CSRF,
+    })
+    expect(other.ok(), `PUT permissions -> ${other.status()}`).toBeTruthy()
+
+    await read.click()
+    await page.getByRole('button', { name: SAVE_PERMISSIONS }).click()
+    const banner = page.locator('.matrix-conflict-banner')
+    await expect(banner).toBeVisible()
+
+    await banner.getByRole('button', { name: 'Reload latest' }).click()
+    await expect(banner).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    // The grants on screen are the other administrator's, not the unsaved tick.
+    await expect(read).not.toBeChecked()
+  } finally {
+    await page.request.delete(`${API}/api/items/role/${roleId}?purge=true`, { headers: CSRF }).catch(() => undefined)
+  }
+})
+
 test('an address whose id cannot be an id explains itself and offers the way back', async ({ page }) => {
   await login(page)
   await page.goto('/collections/role/not-an-id')
