@@ -477,10 +477,10 @@ There's a second kind of failure on a different path entirely. A document fails 
 ever runs and carries no exception: a document that names a field that does not exist gets an error
 with no `extensions.code`, and so does a document over the depth limit; a document that does not
 parse carries `HC0011` and a document over the cost limit carries `HC0047`, both codes of the
-GraphQL server itself. None of these errors has a `data` key. Without an `Accept` header or with
-`*/*` they are answered with HTTP `400`; with `Accept: application/json` the same error comes back
-with `200`. The limits and the self-reference depth are described under "Depth caps" below. This
-request sends no `Accept`:
+GraphQL server itself. None of these errors has a `data` key. Without an `Accept` header, with
+`*/*` or with `application/graphql-response+json` they are answered with HTTP `400`; with
+`Accept: application/json` the same error comes back with `200`. The limits and the
+self-reference depth are described under "Depth caps" below. This request sends no `Accept`:
 
 <!-- capture: ch14-bogus-field-400 -->
 ```text
@@ -543,6 +543,12 @@ and one error with `BAD_USER_INPUT` and the message
 `GraphQL does not accept multipart requests; upload a file through POST /api/files.`. Files go
 through the REST endpoint described in [Chapter 15](15-files-and-media.md).
 
+A request to `/graphql` that no GraphQL handler takes is answered with HTTP `404`, no `data` key
+and one error with `NOT_FOUND` and the message `The GraphQL endpoint does not take this request.`:
+a `POST` of a media type the GraphQL server does not read, such as `text/plain`, a `GET` without
+`query`, and the schema route while the schema is closed. The answer is the same with every
+`Accept`, and the server writes no log entry above information level for it.
+
 A request stopped before it reaches the GraphQL server is answered in the `errors` shape too, with
 no `data` key, with the status, code and message REST gives the same refusal, and with
 `Content-Type: application/json`. A cookie-authenticated `POST` without the `X-Struo-CSRF` header
@@ -560,6 +566,22 @@ not have, written inside `filter`, is the request-level error above, with no cod
 `filter` path through a relation the caller cannot read is the exception: its code is `FORBIDDEN`,
 on that same `200`-with-a-code path (REST answers `403`); a selected relation the caller cannot read
 is no error, and the field comes back `null`.
+
+The table puts the cases of this section side by side. Tell them apart by `errors` and
+`extensions.code`: two rows share `400`, and the status of two others follows `Accept`.
+
+| Request to `/graphql` | Status | `data` key | `extensions.code` |
+|---|---|---|---|
+| A resolver or the shared validator refuses it | `200` | Present | A code of Chapter 12 |
+| The database cannot serve it | `503` | Present if a resolver met it | `DATABASE_UNAVAILABLE` |
+| The document fails before a resolver runs | `400`; `200` with `Accept: application/json` | Absent | None, or the server's own |
+| A value that is no number where one is expected | `400`; `200` with `Accept: application/json` | Absent | `BAD_USER_INPUT` |
+| A body or query string that is no GraphQL request | `400` | Absent | `BAD_USER_INPUT` |
+| A body over the size limit | `413` | Absent | `PAYLOAD_TOO_LARGE` |
+| A body the server stops reading | `408` or `400` | Absent | `BAD_USER_INPUT` |
+| `multipart/form-data` | `415` | Absent | `BAD_USER_INPUT` |
+| A request no GraphQL handler takes | `404` | Absent | `NOT_FOUND` |
+| Stopped before the GraphQL server | As on REST | Absent | As on REST |
 
 ## Depth caps
 
@@ -599,8 +621,9 @@ message `Maximum allowed coordinate cycle depth was exceeded.` A document that e
 execution depth limit and this rule has both errors in the response, and a document deeper than the
 limit that repeats no field more often than the limit allows has only the depth error.
 
-None of these three errors has a `data` key; without `Accept` or with `*/*` the status is `400`,
-with `Accept: application/json` it is `200`.
+None of these three errors has a `data` key; without `Accept`, with `*/*` or with
+`application/graphql-response+json` the status is `400`, with `Accept: application/json` it is
+`200`.
 
 Each relation field you select counts as one node of the deep tree, so a query that selects many
 relations can hit `MaxDeepRelations` without sending any `deep` argument.

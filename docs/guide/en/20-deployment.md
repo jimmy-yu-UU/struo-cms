@@ -839,8 +839,9 @@ of headers; the difference is that it only responds this way once both checks su
 
 A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE` and a
 `Retry-After` header ([Chapter 12](12-rest-conventions.md)); `/graphql` answers the same status.
-Each one writes a Warning, `The database is unavailable`, with the driver's own error.
-`/health/ready` reports the database through its own check and sends no `Retry-After`.
+Each one writes a Warning, `The database is unavailable`, with the driver's own error, and its
+request log line is a Warning as well. `/health/ready` reports the database through its own check,
+sends no `Retry-After`, and its request log line is an Error.
 
 Which failures count differs by database, because part of the decision is the driver's own mark of
 an error as transient. Measured through the API on PostgreSQL 17, MySQL 8.4, MariaDB 11.8 and
@@ -884,8 +885,9 @@ process answers `500` when the command timeout passes.
 A session the server ends during one request does not affect the next: the requests after it
 answer `200` on all four databases.
 
-An alert that counts `500` responses does not see an outage of the database. Count `503` with
-`DATABASE_UNAVAILABLE` as well.
+An alert that counts `500` responses does not see an outage of the database, and neither does one
+that counts Error-level log lines. Count `503` with `DATABASE_UNAVAILABLE`, or the Warning
+`The database is unavailable`, as well.
 
 ## Redeploying with tabs still open
 

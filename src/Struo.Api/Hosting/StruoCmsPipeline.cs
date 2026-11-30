@@ -37,7 +37,7 @@ internal static class StruoCmsPipeline
         // Rewrites the client address, scheme and host from X-Forwarded-* when ForwardedHeaders:Enabled, so it
         // sits ahead of request logging, authentication, session rotation and the per-IP rate limiter.
         app.UseStruoForwardedHeaders();
-        app.UseSerilogRequestLogging();
+        app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevel.For);
         app.UseStruoCors(app.Configuration);
         // Must sit ahead of UseAuthentication: UseExceptionHandler only catches exceptions thrown
         // DOWNSTREAM of its own position, so while it was registered after authentication/authorization,
@@ -50,6 +50,8 @@ internal static class StruoCmsPipeline
         app.UseExceptionHandler();
         // Inside the exception handler so an over-limit body is answered with the error envelope.
         app.UseMiddleware<JsonBodyLimitMiddleware>();
+        // Gives the empty 404 of a request that no GraphQL handler takes the GraphQL error shape.
+        app.UseMiddleware<GraphQlNotFoundMiddleware>();
         app.UseMiddleware<Struo.Api.Auth.SessionRotationMiddleware>();
         app.UseAuthentication();
         app.UseAuthorization();

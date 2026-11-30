@@ -387,8 +387,9 @@ GraphQL 的錯誤過濾器是 REST 例外處理器的對應版本，把 resolver
 還有一種失敗走另一條路。一個文件在任何 resolver 開始跑之前就出錯，不帶任何例外：文件指名了不存在
 的欄位時，這則錯誤沒有 `extensions.code`；超過深度上限的文件同樣沒有；剖析不了的文件帶 `HC0011`，
 超過 cost 上限的文件帶 `HC0047`，這兩個是 HotChocolate 自己的代碼。這些錯誤都沒有 `data` 鍵，在請
-求沒帶 `Accept` 或帶 `*/*` 時回 HTTP `400`；帶 `Accept: application/json` 時，同一份錯誤以 `200` 回
-應。上限與自我參照深度的細節在後面的「深度上限」一節。下面的請求沒帶 `Accept`：
+求沒帶 `Accept`、帶 `*/*` 或帶 `application/graphql-response+json` 時回 HTTP `400`；帶
+`Accept: application/json` 時，同一份錯誤以 `200` 回應。上限與自我參照深度的細節在後面的
+「深度上限」一節。下面的請求沒帶 `Accept`：
 
 <!-- capture: ch14-bogus-field-400 -->
 ```text
@@ -444,6 +445,11 @@ JSON 請求 body 超過 `Api:MaxJsonBodyBytes` 時，回 HTTP `413`，內容是�
 `GraphQL does not accept multipart requests; upload a file through POST /api/files.`。檔案走
 [第 15 章](15-files-and-media.md)的 REST 端點。
 
+送到 `/graphql`、但沒有任何 GraphQL 處理器接的請求回 HTTP `404`，沒有 `data` 鍵，只有一則
+`NOT_FOUND` 的錯誤，訊息是 `The GraphQL endpoint does not take this request.`：GraphQL 伺服器
+不讀的媒體類型（例如 `text/plain`）的 `POST`、沒有 `query` 的 `GET`，以及 schema 沒有開放時的
+schema 路由。不論帶哪一種 `Accept` 都一樣，伺服器也不會為它寫 information 以上等級的紀錄。
+
 請求還沒進到 GraphQL 伺服器就被擋下時，回的也是 `errors` 形狀、沒有 `data` 鍵，狀態、代碼與訊息跟
 REST 對同一種拒絕回的一樣，`Content-Type` 是 `application/json`。用 cookie 認證的 `POST` 少了
 `X-Struo-CSRF` 標頭，是 HTTP `403`，代碼 `FORBIDDEN`，訊息
@@ -457,6 +463,22 @@ REST 對同一種拒絕回的一樣，`Content-Type` 是 `application/json`。�
 的 request 層級錯誤。`sort` 或 `filter` 路徑穿過呼叫端讀不到的關聯，是例外：錯誤代碼是
 `FORBIDDEN`，同樣走 `200` 配代碼這條路（REST 回 `403`）；選取一個讀不到的關聯不是錯誤，那個欄位回
 `null`。
+
+下表把這一節的情形並排。請用 `errors` 與 `extensions.code` 分辨：有兩列同樣是 `400`，另有兩列的
+狀態會隨 `Accept` 改變。
+
+| 送到 `/graphql` 的請求 | 狀態 | `data` 鍵 | `extensions.code` |
+|---|---|---|---|
+| resolver 或共用驗證器拒絕 | `200` | 有 | 第 12 章的代碼 |
+| 資料庫沒辦法處理 | `503` | resolver 遇到時有 | `DATABASE_UNAVAILABLE` |
+| 文件在 resolver 開始跑之前出錯 | `400`；帶 `Accept: application/json` 時 `200` | 沒有 | 沒有，或伺服器自己的 |
+| 該是數字的地方不是數字 | `400`；帶 `Accept: application/json` 時 `200` | 沒有 | `BAD_USER_INPUT` |
+| body 或查詢字串不是 GraphQL 請求 | `400` | 沒有 | `BAD_USER_INPUT` |
+| body 超過大小上限 | `413` | 沒有 | `PAYLOAD_TOO_LARGE` |
+| 伺服器讀到一半停下的 body | `408` 或 `400` | 沒有 | `BAD_USER_INPUT` |
+| `multipart/form-data` | `415` | 沒有 | `BAD_USER_INPUT` |
+| 沒有任何 GraphQL 處理器接的請求 | `404` | 沒有 | `NOT_FOUND` |
+| 還沒到 GraphQL 伺服器就被擋下 | 與 REST 相同 | 沒有 | 與 REST 相同 |
 
 ## 深度上限
 
@@ -493,8 +515,8 @@ allowed field cost was exceeded.`，`extensions` 帶 `fieldCost` 與 `maxFieldCo
 這條規則時，兩則錯誤都在回應裡，沒有任何欄位重複超過上限、但深度超過上限的文件，回應只有深度那一則
 錯誤。
 
-這三種錯誤都沒有 `data` 鍵；沒帶 `Accept` 或帶 `*/*` 時回 HTTP `400`，帶 `Accept: application/json`
-時回 `200`。
+這三種錯誤都沒有 `data` 鍵；沒帶 `Accept`、帶 `*/*` 或帶 `application/graphql-response+json` 時回
+HTTP `400`，帶 `Accept: application/json` 時回 `200`。
 
 你選取的每個關聯欄位都算 deep 樹的一個節點，所以查詢選了很多關聯時，不必傳任何 `deep` 參數就可能撞到
 `MaxDeepRelations`。

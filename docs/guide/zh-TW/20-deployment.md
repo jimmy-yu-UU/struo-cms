@@ -694,8 +694,8 @@ Healthy
 
 資料庫沒辦法處理的請求回 `503`，代碼 `DATABASE_UNAVAILABLE`，並帶 `Retry-After` 標頭
 （[第 12 章](12-rest-conventions.md)）；`/graphql` 回同樣的狀態。每一次都寫一筆 Warning
-`The database is unavailable`，附上驅動程式自己的錯誤。`/health/ready` 用自己的檢查回報資料庫，
-不帶 `Retry-After`。
+`The database is unavailable`，附上驅動程式自己的錯誤；這個請求的請求紀錄那一行也是 Warning。
+`/health/ready` 用自己的檢查回報資料庫，不帶 `Retry-After`，它的請求紀錄那一行是 Error。
 
 哪些失敗算在內，每種資料庫不一樣，因為判斷的一部分是驅動程式自己把錯誤標成暫時性。下表是透過 API
 在 PostgreSQL 17、MySQL 8.4、MariaDB 11.8 與 SQL Server 2025 上量到的：
@@ -731,7 +731,8 @@ SQL Server 的驅動程式在一次連線失敗後大約五秒內，會讓新的
 
 伺服器在某個請求途中結束工作階段，不影響下一個請求：四種資料庫上，之後的請求都回 `200`。
 
-只計算 `500` 的告警看不到資料庫停擺，`503` 加 `DATABASE_UNAVAILABLE` 也要算進去。
+只計算 `500` 的告警看不到資料庫停擺，只計算 Error 等級紀錄的告警也看不到。`503` 加
+`DATABASE_UNAVAILABLE`，或 `The database is unavailable` 這筆 Warning，也要算進去。
 
 ## 重新部署與開著的分頁
 
