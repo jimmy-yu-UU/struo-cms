@@ -250,9 +250,7 @@ public class RequestLogLevelTests(ApiFactory factory)
         var response = await client.GetAsync("/health/ready");
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-        var summary = _sink.Events.SingleOrDefault(e =>
-            e.MessageTemplate.Text.Contains("responded", StringComparison.Ordinal)
-            && e.Properties.TryGetValue("RequestPath", out var path) && path.ToString() == "\"/health/ready\"");
+        var summary = await _sink.WaitForRequestLogOnPathAsync("/health/ready");
         summary.Should().NotBeNull();
         summary!.Level.Should().Be(LogEventLevel.Error);
     }
@@ -268,8 +266,9 @@ public class RequestLogLevelTests(ApiFactory factory)
         var response = await client.GetAsync(path);
 
         response.StatusCode.Should().Be(expected);
-        var summary = _sink.Events.Single(e => e.MessageTemplate.Text.Contains("responded", StringComparison.Ordinal));
-        summary.Level.Should().Be(LogEventLevel.Information);
+        var summary = await _sink.WaitForRequestLogOnPathAsync(path);
+        summary.Should().NotBeNull();
+        summary!.Level.Should().Be(LogEventLevel.Information);
     }
 
     public static TheoryData<int, bool, bool, LogEventLevel> Levels() => new()

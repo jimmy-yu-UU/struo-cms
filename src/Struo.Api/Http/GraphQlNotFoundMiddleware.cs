@@ -9,7 +9,7 @@ namespace Struo.Api.Http;
 /// <see cref="ErrorCodes.NotFound"/>. The status stays 404, nothing is logged, and a response that has started, a
 /// path under <c>/graphql</c> and a 404 of any other path are left as they are.
 /// </summary>
-public sealed class GraphQlNotFoundMiddleware(RequestDelegate next)
+internal sealed class GraphQlNotFoundMiddleware(RequestDelegate next)
 {
     /// <summary>The message of the 404 for a request to <c>/graphql</c> that no GraphQL handler takes.</summary>
     internal const string NotFoundMessage = "The GraphQL endpoint does not take this request.";
