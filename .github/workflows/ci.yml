@@ -362,6 +362,8 @@ jobs:
           else
             printf 'SONAR_ARGS=/d:sonar.branch.name=%s\n' "$REF_NAME" >> "$GITHUB_ENV"
           fi
+          # The release version labels the analysis; Directory.Build.props is where a release sets it.
+          printf 'PROJECT_VERSION=%s\n' "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)" >> "$GITHUB_ENV"
       - name: Begin analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -385,6 +387,7 @@ jobs:
           dotnet dotnet-sonarscanner begin
           /k:"$SONAR_PROJECT_KEY"
           /o:"$SONAR_ORG"
+          /v:"$PROJECT_VERSION"
           /d:sonar.host.url="https://sonarcloud.io"
           /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,**/dist/**,**/coverage/**,**/playwright-report/**,**/test-results/**,**/.playwright-mcp/**,**/.sonarqube/**,frontend/**"
           /d:sonar.test.exclusions="frontend/**"
@@ -444,10 +447,12 @@ jobs:
           SONAR_PROJECT_KEY: ${{ vars.SONAR_FRONTEND_PROJECT_KEY }}
         # The scan action parses `args` itself instead of handing it to a shell,
         # so a branch name placed in it cannot inject anything. The project key
-        # and organization come from repository variables;
+        # and organization come from repository variables, the version from
+        # package.json, where a release sets it;
         # frontend/sonar-project.properties holds everything else.
         run: |
-          args="-Dsonar.projectKey=$SONAR_PROJECT_KEY -Dsonar.organization=$SONAR_ORG"
+          version="$(node -p "require('./package.json').version")"
+          args="-Dsonar.projectKey=$SONAR_PROJECT_KEY -Dsonar.organization=$SONAR_ORG -Dsonar.projectVersion=$version"
           if [ "$EVENT" = pull_request ]; then
             args="$args -Dsonar.pullrequest.key=$PR_NUMBER -Dsonar.pullrequest.branch=$HEAD_REF -Dsonar.pullrequest.base=$BASE_REF"
           else
