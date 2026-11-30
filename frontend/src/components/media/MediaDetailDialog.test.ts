@@ -821,6 +821,74 @@ describe('MediaDetailDialog save conflict', () => {
     expect(vm.model.version).toBe(6)
   })
 
+  describe('focus', () => {
+    // A real click focuses the button, which is disabled while the reload runs: the browser then drops focus
+    // to <body>. jsdom does not, so the test puts focus where the click leaves it and checks where it ends up.
+    async function mountAttached() {
+      const container = document.body.appendChild(document.createElement('div'))
+      const get = vi.spyOn(itemsApi, 'get')
+        .mockResolvedValueOnce(item as never)
+        .mockResolvedValue({ ...item, version: 5 } as never)
+      vi.spyOn(itemsApi, 'update').mockRejectedValueOnce(conflictErr())
+      const w = mountDialog({}, i18n, container)
+      await flushPromises()
+      const vm = w.vm as unknown as ConflictVm
+      vm.setField('title', 'Mine')
+      await vm.onSave()
+      await flushPromises()
+      return { w, get, container }
+    }
+    const reloadButton = (w: Awaited<ReturnType<typeof mountAttached>>['w']) => w.get('.md-conflict button')
+
+    it('is on the conflict notice while the reload runs, not on <body>', async () => {
+      const { w, get, container } = await mountAttached()
+      const pending = deferred<typeof item>()
+      get.mockReturnValue(pending.promise as never)
+      ;(reloadButton(w).element as HTMLElement).focus()
+      await reloadButton(w).trigger('click')
+      expect(document.activeElement).toBe(w.get('.md-conflict').element)
+      pending.resolve({ ...item, version: 8 })
+      await flushPromises()
+      w.unmount()
+      container.remove()
+    })
+
+    it('is on the error block when the reload fails', async () => {
+      const { w, get, container } = await mountAttached()
+      get.mockRejectedValueOnce(new Error('network down'))
+      ;(reloadButton(w).element as HTMLElement).focus()
+      await reloadButton(w).trigger('click')
+      await flushPromises()
+      const block = w.get('.md-error')
+      expect(block.attributes('tabindex')).toBe('-1')
+      expect(document.activeElement).toBe(block.element)
+      w.unmount()
+      container.remove()
+    })
+
+    it('is on the conflict notice as soon as a 409 shows it, before the latest copy is fetched', async () => {
+      const container = document.body.appendChild(document.createElement('div'))
+      const get = vi.spyOn(itemsApi, 'get').mockResolvedValueOnce(item as never)
+      vi.spyOn(itemsApi, 'update').mockRejectedValueOnce(conflictErr())
+      const w = mountDialog({}, i18n, container)
+      await flushPromises()
+      const vm = w.vm as unknown as ConflictVm
+      vm.setField('title', 'Mine')
+      const pending = deferred<typeof item>()
+      get.mockReturnValue(pending.promise as never)
+      const saving = vm.onSave()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(document.activeElement).toBe(w.get('.md-conflict').element)
+      pending.resolve({ ...item, version: 5 })
+      await saving
+      await flushPromises()
+      expect(document.activeElement).toBe(w.get('.md-conflict').element)
+      w.unmount()
+      container.remove()
+    })
+  })
+
   it('switching to another file still clears the form before the new file arrives', async () => {
     const { w, vm } = await mountConflicted()
     const pending = deferred<typeof itemB>()
