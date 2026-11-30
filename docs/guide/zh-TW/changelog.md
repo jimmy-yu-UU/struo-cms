@@ -14,10 +14,8 @@
 ### 修正
 
 - `POST /api/items/{collection}` 回的是資料庫存下來的那一列，`IItemUseCases.CreateAsync` 的回傳值
-  也是。原本回應是用記憶體裡的值組的，所以 `createdAt` 跟下一次讀到的不一樣：PostgreSQL、MySQL、
-  MariaDB 保留六位小數，SQL Server 的 `datetime` 三位，而回應帶了七位。SQLite 七位都留著，所以看
-  不出差別（在 PostgreSQL 17、MySQL 8.4、MariaDB 11.8 與 SQL Server 2025 上量到的）。更新、還原
-  修訂、從垃圾桶復原與 GraphQL 的建立原本就回存下來的那一列。
+  也是。原本回應裡 `createdAt` 的小數位數比 SQLite 以外的資料庫存得下的多，所以跟下一次讀到的不
+  一樣（在 PostgreSQL 17、MySQL 8.4、MariaDB 11.8 與 SQL Server 2025 上量到的）。
 
 ## 0.36.0 — 2026-11-30
 

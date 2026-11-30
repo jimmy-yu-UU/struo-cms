@@ -15,11 +15,9 @@
 ### Fixed
 
 - `POST /api/items/{collection}` answers the item as the database stores it, and
-  `IItemUseCases.CreateAsync` returns the same. The answer was built from the values in memory, so
-  `createdAt` did not equal the next read: PostgreSQL, MySQL and MariaDB keep six fractional
-  digits and SQL Server's `datetime` three, where the answer carried seven. SQLite keeps all seven
-  and showed no difference (measured on PostgreSQL 17, MySQL 8.4, MariaDB 11.8 and SQL Server 2025).
-  An update, a revert, a restore and the GraphQL create already answered with the stored row.
+  `IItemUseCases.CreateAsync` returns the same. The answer carried `createdAt` with more fractional
+  digits than a database other than SQLite keeps, so it did not equal the next read (measured on
+  PostgreSQL 17, MySQL 8.4, MariaDB 11.8 and SQL Server 2025).
 
 ## 0.36.0 — 2026-11-30
 
