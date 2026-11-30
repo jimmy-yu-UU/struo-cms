@@ -38,7 +38,7 @@ describe('PageHeader', () => {
   })
   it('focusTitle gives the h1 focus', () => {
     const w = mount(PageHeader, { props: { title: 'Edit' }, attachTo: document.body })
-    ;(w.vm as unknown as { focusTitle: () => void }).focusTitle()
+    w.vm.focusTitle()
     expect(document.activeElement).toBe(w.get('h1').element)
   })
 })

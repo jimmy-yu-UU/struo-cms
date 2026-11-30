@@ -154,12 +154,15 @@ describe('ItemFormView focus after Reload latest', () => {
       await reloadButton(w, '.revert-conflict-banner').trigger('click')
       const elsewhere = document.createElement('input')
       document.body.appendChild(elsewhere)
-      elsewhere.focus()
-      release()
-      await flushPromises()
-      expect(w.find('.revert-conflict-banner').exists()).toBe(false)
-      expect(document.activeElement).toBe(elsewhere)
-      elsewhere.remove()
+      try {
+        elsewhere.focus()
+        release()
+        await flushPromises()
+        expect(w.find('.revert-conflict-banner').exists()).toBe(false)
+        expect(document.activeElement).toBe(elsewhere)
+      } finally {
+        elsewhere.remove()
+      }
     })
 
     it('a revert the drawer reports as successful leaves focus to the drawer', async () => {
