@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 import { Button } from '@/components/ui/button'
@@ -36,6 +36,7 @@ const baseline = ref('{}')
 const loading = ref(true)
 const loadFailed = ref(false)
 const saving = ref(false)
+const failureEl = ref<HTMLElement | null>(null)
 
 // Every collection is a row — including hidden ones (grants on `file` etc. still matter for
 // API consumers) — except the hidden junctions, which follow the collection that owns them. A
@@ -68,17 +69,24 @@ function fold(entries: RolePermissionEntry[]): Record<string, Grant> {
 
 const loadGuard = createLatestWins()
 
-async function load(): Promise<void> {
+// Resolves with whether the grants were read. A failed read drops the unsaved ticks back to the last state
+// the server gave, so the form's Save cannot send grants the failure sentence has taken off the screen.
+// A read that a later one replaced resolves true: it failed nothing the user is looking at.
+async function load(): Promise<boolean> {
   const token = loadGuard.next()
   loading.value = true
   loadFailed.value = false
   try {
     const next = fold(await rbacApi.getRolePermissions(props.roleId))
-    if (!loadGuard.isCurrent(token)) return
+    if (!loadGuard.isCurrent(token)) return true
     grants.value = next
     baseline.value = JSON.stringify(next)
+    return true
   } catch {
-    if (loadGuard.isCurrent(token)) loadFailed.value = true
+    if (!loadGuard.isCurrent(token)) return true
+    grants.value = JSON.parse(baseline.value) as Record<string, Grant>
+    loadFailed.value = true
+    return false
   } finally {
     if (loadGuard.isCurrent(token)) loading.value = false
   }
@@ -93,11 +101,18 @@ function clearGrants(): void {
   loadFailed.value = false
 }
 
-// Brings the matrix in line with the role it is given. Create mode has no role yet to read.
-function sync(): void {
-  if (props.createMode) { loading.value = false; return }
-  if (props.isSuperAdminRole) clearGrants()
-  else void load()
+// Brings the matrix in line with the role it is given. Create mode has no role yet to read. Resolves with
+// whether the matrix now shows the role's grants.
+function sync(): Promise<boolean> {
+  if (props.createMode) { loading.value = false; return Promise.resolve(true) }
+  if (props.isSuperAdminRole) { clearGrants(); return Promise.resolve(true) }
+  return load()
+}
+
+// The failure sentence takes focus when the caller's own action (Reload latest) is what met the failure.
+async function focusFailure(): Promise<void> {
+  await nextTick()
+  failureEl.value?.focus()
 }
 
 // Shared fold from the live `grants` buffer down to the non-all-false wire entries — used
@@ -123,7 +138,7 @@ function whenSaved(): Promise<boolean> {
 }
 
 function save(version?: number): Promise<boolean> {
-  if (loading.value) return Promise.resolve(false)
+  if (loading.value || loadFailed.value) return Promise.resolve(false)
   inFlightSave ??= putGrants(version ?? props.version).finally(() => { inFlightSave = null })
   return inFlightSave
 }
@@ -160,13 +175,13 @@ function markFlushed(): void {
   baseline.value = JSON.stringify(grants.value)
 }
 
-onMounted(sync)
-watch([() => props.roleId, () => props.isSuperAdminRole], sync)
+onMounted(() => { void sync() })
+watch([() => props.roleId, () => props.isSuperAdminRole], () => { void sync() })
 
 // No route-leave guard here — ItemFormView owns ONE unified guard that also checks this
 // matrix's `dirty` (via the exposed computed below). Two guards registered independently would
 // fire sequentially on the same navigation, producing two identical "Unsaved changes" dialogs.
-defineExpose({ toggle, save, whenSaved, saving, dirty, load, reload: sync, currentEntries, markFlushed, saveLabel })
+defineExpose({ toggle, save, whenSaved, saving, dirty, load, sync, reload: sync, focusFailure, currentEntries, markFlushed, saveLabel })
 </script>
 
 <template>
@@ -174,7 +189,10 @@ defineExpose({ toggle, save, whenSaved, saving, dirty, load, reload: sync, curre
     <h2 class="matrix-title">{{ t('rbac.matrixTitle') }}</h2>
 
     <p v-if="isSuperAdminRole" class="notice text-muted-foreground">{{ t('rbac.superAdminAll') }}</p>
-    <p v-else-if="loadFailed" class="notice text-muted-foreground">{{ t('rbac.loadFailed') }}</p>
+    <div v-else-if="loadFailed" class="load-failure">
+      <p ref="failureEl" tabindex="-1" role="alert" class="notice text-muted-foreground">{{ t('rbac.loadFailed') }}</p>
+      <Button type="button" variant="outline" size="sm" @click="load()">{{ t('common.retry') }}</Button>
+    </div>
     <template v-else-if="!loading">
       <div class="matrix-scroll">
         <table class="matrix-table">
@@ -217,6 +235,7 @@ defineExpose({ toggle, save, whenSaved, saving, dirty, load, reload: sync, curre
 
 <style scoped>
 .permission-matrix { display: grid; gap: 12px; }
+.load-failure { display: flex; align-items: center; gap: 12px; }
 .matrix-title { font-size: 1.05rem; font-weight: 600; margin: 0; }
 .matrix-scroll { overflow-x: auto; position: relative; }
 .matrix-table { border-collapse: collapse; min-width: 480px; }
