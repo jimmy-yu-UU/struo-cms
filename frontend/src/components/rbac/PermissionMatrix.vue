@@ -37,6 +37,7 @@ const loading = ref(true)
 const loadFailed = ref(false)
 const saving = ref(false)
 const failureEl = ref<HTMLElement | null>(null)
+const titleEl = ref<HTMLElement | null>(null)
 
 // Every collection is a row — including hidden ones (grants on `file` etc. still matter for
 // API consumers) — except the hidden junctions, which follow the collection that owns them. A
@@ -115,6 +116,16 @@ async function focusFailure(): Promise<void> {
   failureEl.value?.focus()
 }
 
+// The Retry button leaves the page with the failure sentence. When that dropped focus to <body>, the matrix
+// title takes it once the grants are read, and the new failure sentence does when they are not.
+async function retry(): Promise<void> {
+  const read = await load()
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  if (read) titleEl.value?.focus()
+  else failureEl.value?.focus()
+}
+
 // Shared fold from the live `grants` buffer down to the non-all-false wire entries — used
 // by both save() (edit mode) and currentEntries() (create mode) so they cannot drift apart.
 function foldEntries(): RolePermissionEntry[] {
@@ -186,12 +197,12 @@ defineExpose({ toggle, save, whenSaved, saving, dirty, load, sync, reload: sync,
 
 <template>
   <section class="permission-matrix">
-    <h2 class="matrix-title">{{ t('rbac.matrixTitle') }}</h2>
+    <h2 ref="titleEl" tabindex="-1" class="matrix-title">{{ t('rbac.matrixTitle') }}</h2>
 
     <p v-if="isSuperAdminRole" class="notice text-muted-foreground">{{ t('rbac.superAdminAll') }}</p>
     <div v-else-if="loadFailed" class="load-failure">
       <p ref="failureEl" tabindex="-1" role="alert" class="notice text-muted-foreground">{{ t('rbac.loadFailed') }}</p>
-      <Button type="button" variant="outline" size="sm" @click="load()">{{ t('common.retry') }}</Button>
+      <Button type="button" variant="outline" size="sm" @click="retry()">{{ t('common.retry') }}</Button>
     </div>
     <template v-else-if="!loading">
       <div class="matrix-scroll">

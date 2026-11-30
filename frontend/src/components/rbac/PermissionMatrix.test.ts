@@ -763,6 +763,52 @@ describe('PermissionMatrix when a re-read of the grants fails', () => {
     expect(w.find('[aria-label="Article — Read"]').attributes('data-state')).toBe('checked')
   })
 
+  it('Retry hands the focus its button dropped to the matrix title, or to the new failure sentence', async () => {
+    const w = mountMatrix({ version: 3 })
+    const host = document.body.appendChild(document.createElement('div'))
+    host.appendChild(w.element)
+    try {
+      vi.mocked(rbacApi.getRolePermissions).mockReset().mockRejectedValue(new Error('boom'))
+      await (w.vm as unknown as Vm).reload()
+      await flushPromises()
+      const retry = () => w.findAll('button').find((b) => b.text() === en.common.retry)!
+
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await retry().trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(w.get('[role="alert"]').element)
+
+      vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([article(true)])
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await retry().trigger('click')
+      await flushPromises()
+      expect(w.find('table').exists()).toBe(true)
+      expect(document.activeElement).toBe(w.get('h2.matrix-title').element)
+    } finally {
+      host.remove()
+    }
+  })
+
+  it('Retry leaves a focus the user moved meanwhile where it is', async () => {
+    const w = mountMatrix({ version: 3 })
+    const host = document.body.appendChild(document.createElement('div'))
+    host.appendChild(w.element)
+    const elsewhere = host.appendChild(document.createElement('input'))
+    try {
+      vi.mocked(rbacApi.getRolePermissions).mockReset().mockRejectedValueOnce(new Error('boom'))
+      await (w.vm as unknown as Vm).reload()
+      await flushPromises()
+      vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([article(true)])
+      await w.findAll('button').find((b) => b.text() === en.common.retry)!.trigger('click')
+      elsewhere.focus()
+      await flushPromises()
+      expect(w.find('table').exists()).toBe(true)
+      expect(document.activeElement).toBe(elsewhere)
+    } finally {
+      host.remove()
+    }
+  })
+
   it('sync resolves true in create mode and for a super-admin role', async () => {
     const created = mountMatrix({ createMode: true })
     expect(await (created.vm as unknown as Vm).sync()).toBe(true)

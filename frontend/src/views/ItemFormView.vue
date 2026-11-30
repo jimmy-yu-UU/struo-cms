@@ -570,7 +570,7 @@ async function onReverted(): Promise<boolean> {
     // The fetched copy is the server's committed state (after a revert, or the revert-conflict reload):
     // any pending conflict banner and its cached server copy are void. An open permission banner offered
     // the grants reload, so the grants are re-read with the item.
-    const grantsRead = matrixConflict.value ? await rereadGrants() : true
+    const grantsRead = matrixConflict.value ? rereadGrants() : Promise.resolve(true)
     conflict.value = false
     matrixConflict.value = false
     revertConflict.value = false
@@ -579,7 +579,7 @@ async function onReverted(): Promise<boolean> {
     serverError.value = ''
     // A revert can restore the role's super-admin flag.
     if (name.value === ROLE_COLLECTION) captureSavedRole()
-    return grantsRead
+    return await grantsRead
   } catch (e) {
     serverError.value = e instanceof Error ? e.message : t('common.reloadFailed')
     return false
@@ -594,7 +594,7 @@ async function reloadFromBanner(reload: () => Promise<boolean>, bannerShown: () 
   const loaded = await reload()
   await nextTick()
   if (!loaded) {
-    await matrix.value?.focusFailure()
+    if (document.activeElement === document.body) await matrix.value?.focusFailure()
     return
   }
   if (bannerShown()) return
