@@ -231,6 +231,7 @@ export default {
     conflictText: 'This item was changed by someone else. Review your edits and save again to overwrite, or reload the latest version.',
     savedNotOpened: 'The item was saved, but its page could not be opened. Reload the page.',
     reloadLatest: 'Reload latest',
+    createdBlank: 'The item was created. The form is empty for the next one.',
     latestLoaded: 'The latest version has been loaded.',
   },
   media: {

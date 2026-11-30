@@ -302,6 +302,26 @@ async function openAfterSave(target: RouteLocationRaw, created: Record<string, u
   serverError.value = t('itemForm.savedNotOpened')
 }
 
+// A caller who may create here but not read the collection has no list to be sent to: the created item would not
+// be shown there, and its edit page is closed to them too. The form stays, emptied, with a status; a new key
+// gives the fields fresh state, so nothing typed before is kept or sent again.
+const formKey = ref(0)
+async function stayOnBlankForm(): Promise<void> {
+  if (!meta.value) return
+  setModel(blankItemForm(meta.value, langStore.languages, resolveCollection))
+  errors.value = {}
+  serverError.value = ''
+  formKey.value += 1
+  toast.add({ severity: 'success', summary: t('itemForm.createdBlank'), life: 4000 })
+  await nextTick()
+  pageHeader.value?.focusTitle()
+}
+
+async function finishAfterSave(created: Record<string, unknown> | undefined): Promise<void> {
+  if (isCreate.value && !auth.canRead(name.value)) return stayOnBlankForm()
+  await openAfterSave({ name: 'collection-list', params: { name: name.value } }, created)
+}
+
 async function onSubmit(): Promise<void> {
   // A second trigger (Enter in a lone input, a double click) must not send a second request.
   if (formBusy.value || !meta.value) return
@@ -385,7 +405,7 @@ async function onSubmit(): Promise<void> {
     // before either matrix flush — no second captureBaseline() needed here.
     // `submitting` stays set until the (lazily loaded) target has settled, so a second trigger cannot
     // send the save again.
-    await openAfterSave({ name: 'collection-list', params: { name: name.value } }, created)
+    await finishAfterSave(created)
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.code === 'VERSION_CONFLICT') {
       // Optimistic-lock clash: only this specific code means "someone else changed the
@@ -758,6 +778,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
 
       <ItemForm
         ref="itemForm"
+        :key="formKey"
         :meta="meta"
         :item-id="id"
         :model="model"

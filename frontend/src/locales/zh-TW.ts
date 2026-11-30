@@ -231,6 +231,7 @@ export default {
     conflictText: '此項目已被他人變更。檢視您的編輯後再次儲存以覆寫，或重新載入最新版本。',
     savedNotOpened: '項目已儲存，但無法開啟頁面。請重新整理頁面。',
     reloadLatest: '重新載入最新版本',
+    createdBlank: '項目已建立，表單已清空，可繼續新增。',
     latestLoaded: '已載入最新版本。',
   },
   media: {
