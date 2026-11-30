@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FolderPlus, Upload, Trash2, Undo2, ChevronRight, LayoutGrid, List } from '@lucide/vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -540,8 +541,15 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
       surface to right-click.
     -->
     <ContextMenu>
-      <ContextMenuTrigger as="div" class="media-body rounded-xl border border-border bg-muted p-4 min-h-80"
+      <ContextMenuTrigger as="div" class="media-body relative rounded-xl border border-border bg-muted p-4 min-h-80"
                           :aria-busy="loading ? 'true' : 'false'">
+        <!-- A refresh over existing content keeps the content and veils it, as DataTable does; an empty
+             list shows the loading text below instead. -->
+        <div v-if="loading && (files.length || visibleFolders.length)" role="status"
+             class="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+          <span class="sr-only">{{ t('common.loading') }}</span>
+          <Skeleton class="h-9 w-9 rounded-full" />
+        </div>
         <MediaFolderCards v-if="mode === 'active' && view === 'grid'" :folders="visibleFolders"
                           :can-manage="canManageFolders || canDeleteFolders" :can-move="canManageFolders"
                           :can-rename="canManageFolders" :can-delete="canDeleteFolders"

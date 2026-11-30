@@ -12,6 +12,7 @@ import MediaSelectionToolbar from '../components/media/MediaSelectionToolbar.vue
 import { itemsApi } from '../api/itemsApi'
 import { filesApi } from '../api/filesApi'
 import { ApiError } from '../api/apiClient'
+import { i18n as globalI18n } from '../i18n'
 import { useAuthStore } from '../stores/authStore'
 import type { CurrentUser } from '../stores/authStore'
 import type { FolderRow } from '../lib/folderTree'
@@ -119,9 +120,29 @@ describe('MediaLibraryView', () => {
     expect(w.get('.media-body').text()).not.toContain('Loading…')
   })
 
-  it('keeps the results while a refresh loads: busy, with no loading text', async () => {
+  it('keeps the results while a refresh loads: busy, with a visible loading status over them', async () => {
     seedUser({})
     const list = makeListMock([{ data: rows, total: 1 }])
+    const w = mountView()
+    await flushPromises()
+    expect(w.find('.media-body [role="status"]').exists()).toBe(false)
+    list.mockImplementation((collection: string) => {
+      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      return new Promise(() => {}) as never
+    })
+    ;(w.vm as unknown as { reload: () => void }).reload()
+    await flushPromises()
+    expect(w.get('.media-body').attributes('aria-busy')).toBe('true')
+    const status = w.get('.media-body [role="status"]')
+    expect(status.text()).toBe('Loading…')
+    expect(status.classes()).toContain('bg-background/60')
+    expect(w.get('.media-body').classes()).toContain('relative')
+    expect(w.findComponent(MediaGrid).exists()).toBe(true)
+  })
+
+  it('shows no loading status over an empty list that is being refreshed, only the loading text', async () => {
+    seedUser({})
+    const list = makeListMock([{ data: [], total: 0 }])
     const w = mountView()
     await flushPromises()
     list.mockImplementation((collection: string) => {
@@ -130,8 +151,26 @@ describe('MediaLibraryView', () => {
     })
     ;(w.vm as unknown as { reload: () => void }).reload()
     await flushPromises()
-    expect(w.get('.media-body').attributes('aria-busy')).toBe('true')
-    expect(w.get('.media-body').text()).not.toContain('Loading…')
+    expect(w.find('.media-body [role="status"]').exists()).toBe(false)
+    expect(w.get('.media-body').text()).toContain('Loading…')
+  })
+
+  it('shows the interface-language sentence when the list fails with a 503 from an unavailable database', async () => {
+    seedUser({})
+    const interfaceLocale = globalI18n.global.locale.value
+    globalI18n.global.locale.value = 'zh-TW'
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(
+      JSON.stringify({ success: false, error: { code: 'DATABASE_UNAVAILABLE', message: 'The database is temporarily unavailable.' } }),
+      { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '5' } },
+    ))))
+    try {
+      const w = mountView()
+      await flushPromises()
+      expect(w.get('[role="alert"]').text()).toBe('資料庫暫時無法使用，請在 5 秒後再試。')
+    } finally {
+      globalI18n.global.locale.value = interfaceLocale
+      vi.unstubAllGlobals()
+    }
   })
 
   it('leaves the count caption empty until the first total arrives, then keeps the last total while refreshing', async () => {
