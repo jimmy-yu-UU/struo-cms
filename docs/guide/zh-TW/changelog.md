@@ -1,5 +1,24 @@
 # 版本紀錄
 
+## 0.37.0
+
+### 變更
+
+- `POST /api/items/{collection}` 對沒有欄位的屬性（`[SugarColumn(IsIgnore = true)]`）回的是屬性自己
+  的值，跟讀取與更新一樣。原本回的是送進來的值，而那個值並沒有存下來
+  （[第 5 章](05-collections.md)）。
+- 上傳時 `folderId` 是全為零的 GUID，檔案會落在根目錄，跟不帶 `folderId` 的上傳一樣。原本回 `400`
+  與 `Folder '{id}' does not exist.`。`mediaFolder` 的讀取授權仍然先檢查
+  （[第 15 章](15-files-and-media.md)）。
+
+### 修正
+
+- `POST /api/items/{collection}` 回的是資料庫存下來的那一列，`IItemUseCases.CreateAsync` 的回傳值
+  也是。原本回應是用記憶體裡的值組的，所以 `createdAt` 跟下一次讀到的不一樣：PostgreSQL、MySQL、
+  MariaDB 保留六位小數，SQL Server 的 `datetime` 三位，而回應帶了七位。SQLite 七位都留著，所以看
+  不出差別（在 PostgreSQL 17、MySQL 8.4、MariaDB 11.8 與 SQL Server 2025 上量到的）。更新、還原
+  修訂、從垃圾桶復原與 GraphQL 的建立原本就回存下來的那一列。
+
 ## 0.36.0 — 2026-11-30
 
 ### 修正
