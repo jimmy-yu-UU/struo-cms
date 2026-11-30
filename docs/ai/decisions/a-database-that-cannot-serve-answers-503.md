@@ -29,7 +29,9 @@ client of its own, without these hooks.
 The response is HTTP 503 on REST and on `/graphql`, with the fixed message
 `DomainErrorMap.DatabaseUnavailableMessage` and a `Retry-After` header of
 `Database:UnavailableRetryAfterSeconds`. The provider's error is logged once at Warning and is not
-sent. The API does not retry.
+sent. The request log line of that response is a Warning as well: the exception handler and the
+GraphQL error filter mark the response, and `RequestLogLevel` answers Warning for a marked 503. The
+503 of `/health/ready` carries no mark and stays an Error. The API does not retry.
 
 Limits of the rule:
 

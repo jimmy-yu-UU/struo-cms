@@ -4,6 +4,15 @@
 
 ### Changed
 
+- The request log line of a `503` that reports an unavailable database or search provider is a
+  Warning. It was an Error, written next to the Warning the failure itself writes. An alert on
+  Error-level lines no longer counts these; the `503` of `/health/ready` and every other `5xx`
+  stay an Error ([Chapter 20](20-deployment.md#when-the-database-is-unavailable)).
+- `/graphql` answers a request no GraphQL handler takes with `404` and one error with `NOT_FOUND`
+  in the `errors` shape: a `POST` of a media type the GraphQL server does not read, such as
+  `text/plain`, a `GET` without `query`, the schema route while the schema is closed. The `404`
+  had no body
+  ([Chapter 14](14-graphql.md#error-shapes)).
 - `POST /api/items/{collection}` answers a field that has no column
   (`[SugarColumn(IsIgnore = true)]`) with what the property itself yields, as a read and an update
   do. It answered with the value sent, which is not stored

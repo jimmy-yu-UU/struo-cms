@@ -33,4 +33,22 @@ public sealed class CapturingLogSink(Action<LogEvent>? onEmit = null) : ILogEven
         }
         return null;
     }
+
+    /// <summary>
+    /// The request summary of a request to <paramref name="path"/>, for a request that carries no trace id to
+    /// look it up by; null when none is written in time.
+    /// </summary>
+    public async Task<LogEvent?> WaitForRequestLogOnPathAsync(string path)
+    {
+        var quoted = $"\"{path}\"";
+        for (var i = 0; i < 100; i++)
+        {
+            var hit = Events.FirstOrDefault(e =>
+                e.MessageTemplate.Text.Contains("responded", StringComparison.Ordinal)
+                && e.Properties.TryGetValue("RequestPath", out var value) && value.ToString() == quoted);
+            if (hit is not null) return hit;
+            await Task.Delay(50);
+        }
+        return null;
+    }
 }

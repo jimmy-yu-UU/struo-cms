@@ -402,8 +402,8 @@ public class GraphQlRequestShapeTests(ApiFactory factory, ITestOutputHelper outp
         AssertMultipartRefused(status, body);
     }
 
-    // Pin: multipart types other than form-data are not refused by this middleware; the server answers them
-    // with an empty 404 and writes neither a Warning nor an Error entry.
+    // Pin: multipart types other than form-data are not refused by this middleware; they are answered 404 in the
+    // GraphQL error shape, and neither a Warning nor an Error entry is written.
     [Theory]
     [InlineData("multipart/mixed; boundary=xyz")]
     [InlineData("multipart/related; boundary=xyz")]

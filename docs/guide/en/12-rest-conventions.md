@@ -157,7 +157,8 @@ means the same thing on both protocols:
   sessions may still be alive. It has no status code of its own, so it falls to 500, but the code
   and message stay specific to it.
 - `SEARCH_UNAVAILABLE`'s message is always `Search is temporarily unavailable.`; whatever reason
-  the provider itself reports only goes into the server-side log.
+  the provider itself reports only goes into the server-side log, as a Warning, and the request log
+  line of the `503` is a Warning too.
 - `IMAGE_TRANSFORM_BUSY` comes from `GET /api/files/{id}/content` when no transform slot
   the caller may use frees up within `Struo:Files:ImageTransform:QueueTimeoutSeconds`; the
   response carries a `Retry-After` header with that many seconds (see

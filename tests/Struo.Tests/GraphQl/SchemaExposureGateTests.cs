@@ -69,7 +69,7 @@ public class SchemaExposureGateTests(ApiFactory factory)
         using var host = CreateProductionHost();
         using var client = host.CreateClient();
 
-        // 1. The ?sdl route is gone. Measured status is 404 with an empty body; asserted exactly so a
+        // 1. The ?sdl route is gone. The status is 404 with the GraphQL NOT_FOUND error; asserted exactly so a
         //    broken host (500) can never be mistaken for a blocked route.
         var sdl = await client.GetAsync("/graphql?sdl");
         var sdlBody = await sdl.Content.ReadAsStringAsync();
