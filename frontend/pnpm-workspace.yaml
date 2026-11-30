@@ -7,13 +7,20 @@
 # vulnerability must not drag a dependent across a major it has not been
 # updated for.
 #
-# One entry crosses a major on purpose: @tailwindcss/typography pins
-# postcss-selector-parser to exactly 6.0.10, and the advisory has no 6.x fix.
-# 7.0's only breaking change is inserting nodes while iterating, which the
-# plugin's commonTrailingPseudos does not do; tailwindcss-typography PR #429
-# makes the same move upstream.
+# Two entries cross a major on purpose:
+#
+# - @tailwindcss/typography pins postcss-selector-parser to exactly 6.0.10,
+#   and the advisory has no 6.x fix. 7.0's only breaking change is inserting
+#   nodes while iterating, which the plugin's commonTrailingPseudos does not
+#   do; tailwindcss-typography PR #429 makes the same move upstream.
+# - glob 13 and editorconfig 3 ask for minimatch 10, and the advisory has no
+#   10.x fix. Both arrive through js-beautify, which loads them only from its
+#   command-line entry; @vue/test-utils calls its programmatic API, so a test
+#   run does not load minimatch. glob 14 and editorconfig 4 ask for
+#   minimatch 11 themselves.
 #
 # Re-run `pnpm audit` after editing this file, and drop entries once the
 # packages upstream have moved past them on their own.
 overrides:
   postcss-selector-parser@<7.1.6: '>=7.1.6 <8'
+  minimatch@>=7.0.0 <11.0.1: '>=11.0.1 <12'
