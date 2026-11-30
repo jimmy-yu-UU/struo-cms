@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -9,6 +9,7 @@ import PasswordInput from '@/components/form/PasswordInput.vue'
 import { useAuthStore } from '../stores/authStore'
 import { useAppConfigStore } from '../stores/appConfigStore'
 import { apiClient, ApiError } from '../api/apiClient'
+import { fixedSentenceFor } from '../api/errorCodeMessage'
 import { apiPath, withRawQuery } from '../api/apiPath'
 import { tooManyRequestsMessage } from '@/lib/apiErrorMessage'
 import { encodeRedirectParam, safeRedirect, ssoReturnUrl } from '@/lib/safeRedirect'
@@ -21,6 +22,7 @@ const password = ref('')
 const error = ref('')
 const notice = ref('')
 const submitting = ref(false)
+const errorEl = useTemplateRef<HTMLElement>('alertEl')
 // Signed in, but no page could be opened: signing in again would only repeat the request.
 const signedIn = ref(false)
 
@@ -43,7 +45,7 @@ async function onSubmit() {
   try {
     await auth.login(email.value, password.value)
   } catch (e) {
-    error.value = loginErrorMessage(e)
+    await showError(loginErrorMessage(e))
     submitting.value = false
     return
   }
@@ -61,7 +63,15 @@ async function openApp(): Promise<void> {
   if (await navigationCompleted(() => router.push(redirectTarget ?? { name: 'dashboard' }))) return
   signedIn.value = true
   if (await navigationCompleted(() => router.replace({ name: 'dashboard' }))) return
-  error.value = t('login.signedInNotOpened')
+  await showError(t('login.signedInNotOpened'))
+}
+
+// The submit button is disabled while the request runs, which drops the focus onto the page; the
+// message is where it lands once the failure is shown.
+async function showError(message: string): Promise<void> {
+  error.value = message
+  await nextTick()
+  errorEl.value?.focus()
 }
 
 // The server's prose is English-only and deliberately vague, so it is never displayed: map the
@@ -74,6 +84,7 @@ function loginErrorMessage(e: unknown): string {
   switch (e.code) {
     case 'UNAUTHORIZED': return t('login.invalidCredentials')
     case 'ACCOUNT_INACTIVE': return t('login.accountInactive')
+    case 'DATABASE_UNAVAILABLE': return fixedSentenceFor(e.code, e.retryAfterSeconds) ?? t('login.failed')
     case 'TOO_MANY_REQUESTS': {
       const m = tooManyRequestsMessage(e)
       return t(m.key, m.params ?? {})
@@ -172,7 +183,7 @@ function onSso(providerId: string) {
         <Button type="submit" class="w-full" :disabled="submitting || signedIn">{{ submitLabel }}</Button>
 
         <output v-if="notice" class="notice block text-muted-foreground">{{ notice }}</output>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error" ref="alertEl" class="error" role="alert" tabindex="-1">{{ error }}</p>
 
         <template v-if="oidcProviders.length > 0">
           <div class="divider text-muted-foreground" role="separator" :aria-label="t('login.or')">{{ t('login.or') }}</div>

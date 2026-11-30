@@ -1,5 +1,6 @@
 import { i18n } from '../i18n'
 import { ApiError, type ApiErrorBody } from './apiError'
+import { fixedSentenceFor } from './errorCodeMessage'
 
 export { ApiError } from './apiError'
 export type { ValidationDetail, ApiErrorBody } from './apiError'
@@ -110,7 +111,7 @@ export class ApiClient {
         retryAfterRaw !== null && /^\d+$/.test(retryAfterRaw.trim())
           ? Number(retryAfterRaw.trim())
           : undefined
-      const message = errBody?.message ?? i18n.global.t('common.requestFailed', { status: res.status })
+      const message = fixedSentenceFor(errBody?.code, retryAfterSeconds) ?? errBody?.message ?? i18n.global.t('common.requestFailed', { status: res.status })
       throw new ApiError(
         res.status,
         showsTraceId(res.status, errBody?.traceId)
