@@ -345,7 +345,7 @@ describe('ChangePasswordDialog under zh-TW', () => {
     expect(other.text()).toContain('變更密碼會撤銷此使用者的 API 存取權杖。')
     const self = mountZh('self-id')
     await flushPromises()
-    expect(self.text()).toContain('變更密碼會撤銷你的 API 存取權杖。')
+    expect(self.text()).toContain('變更密碼會撤銷您的 API 存取權杖。')
     for (const text of [zhTW.password.changed, zhTW.password.changedSelf, en.password.changed, en.password.changedSelf]) {
       expect(text.toLowerCase()).not.toContain('session')
       expect(text).not.toContain('工作階段')

@@ -332,7 +332,7 @@ describe('ApiClient', () => {
         { status: 503, headers: { 'Content-Type': 'application/json' } },
       )))
       const err = await failure()
-      expect(err.message).toBe('資料庫暫時無法使用，請稍後再試。(追蹤碼：abc123)')
+      expect(err.message).toBe('資料庫暫時無法使用，請稍後再試。（追蹤碼：abc123）')
       expect(err.traceId).toBe('abc123')
     })
 
