@@ -199,6 +199,7 @@ public sealed class ItemService(
         // enforces (e.g. "default-locale translation required").
         object created = null!;
         object createdId = null!;
+        object? stored = null;
         await repository.InTransactionAsync(async () =>
         {
             await hooks.InTransactionBeforeWriteAsync(ct);
@@ -214,11 +215,12 @@ public sealed class ItemService(
                 var snapshot = await snapshotBuilder.BuildAsync(collection, created, ct);
                 await revisions.CaptureAsync(collection, createdId.ToString()!, CreateOperation, snapshot, ct: ct);
             }
+            // The response is the row as stored: the database may hold a timestamp at a coarser precision than
+            // the entity built above. Read inside the transaction, a failed read rolls the create back.
+            stored = await repository.GetByIdAsync(collection, createdId.ToString()!, ct: ct);
         }, ct);
         await AfterCommitAndNotifyAsync(hooks, SingleChange(meta.Name, createdId, ItemChangeKind.Created));
-        // The response is the row as stored: the database may hold a timestamp at a coarser precision than the entity built above.
-        var stored = await repository.GetByIdAsync(collection, createdId.ToString()!, ct: ct) ?? created;
-        return projector.Project(stored, meta, null);
+        return projector.Project(stored ?? created, meta, null);
     }
 
     public Task<IReadOnlyDictionary<string, object?>?> UpdateAsync(string collection, string id, JsonElement body, CancellationToken ct = default)
