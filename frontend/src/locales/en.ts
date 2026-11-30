@@ -60,6 +60,7 @@ export default {
     brandHomeHint: ', back to dashboard',
     mobileNav: 'Sidebar',
     mobileNavDescription: 'Displays the mobile sidebar.',
+    notifications: 'Notifications',
   },
   user: {
     accountMenuHint: ', account menu',
@@ -72,6 +73,7 @@ export default {
     maxLength: '{label} must be at most {max} characters.',
     rowRequired: '{relation} › {label} is required (row {row}).',
     rowMaxLength: '{relation} › {label} must be at most {max} characters (row {row}).',
+    invalidJson: '{label} must be valid JSON.',
   },
   errors: {
     serverUnreachable: 'Cannot reach the server. Your session has not changed.',
@@ -83,6 +85,9 @@ export default {
     traceIdSuffix: ' (Trace ID: {id})',
     traceIdLine: 'Trace ID: {id}',
     lastSuperAdmin: 'At least one active account must remain a super-admin.',
+    databaseUnavailable: 'The database is temporarily unavailable. Please try again later.',
+    databaseUnavailableWithWait: 'The database is temporarily unavailable. Please try again in {seconds} seconds.',
+    searchUnavailable: 'Search is temporarily unavailable. Please try again later.',
   },
   password: {
     sectionTitle: 'Password',
@@ -151,6 +156,7 @@ export default {
     submitting: 'Creating…',
   },
   breadcrumb: {
+    label: 'Breadcrumb',
     newItem: 'New item',
     editItem: 'Edit item',
   },
@@ -206,6 +212,9 @@ export default {
     itemNotFound: 'Item not found',
     itemLoadRejected: 'This item could not be loaded. The address may contain an id that is not valid.',
     noCreatePermission: "You don't have permission to create items here",
+    itemLoadRejectedTitle: 'This item cannot be opened',
+    noCreatePermissionTitle: 'No permission to create',
+    loadRejectedDetails: 'Details',
     targetUnreadable: 'You do not have permission to read {target}, so this field is not shown and stays as it is.',
     new: 'New {label}',
     edit: 'Edit {label}',

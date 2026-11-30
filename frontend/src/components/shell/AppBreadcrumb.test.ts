@@ -19,6 +19,15 @@ describe('AppBreadcrumb', () => {
     currentRoute = { name: 'collection-item', params: { name: 'article', id: 'x' } }
   })
 
+  it('names the navigation landmark in the interface language', async () => {
+    const wrapper = mount(AppBreadcrumb, { global: { plugins: [i18n] } })
+    expect(wrapper.get('nav').attributes('aria-label')).toBe('頁面路徑')
+    i18n.global.locale.value = 'en'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('nav').attributes('aria-label')).toBe('Breadcrumb')
+    i18n.global.locale.value = 'zh-TW'
+  })
+
   it('renders the crumb trail and navigates on a non-leaf crumb', async () => {
     const wrapper = mount(AppBreadcrumb, { global: { plugins: [i18n] } })
     const items = wrapper.findAll('[data-slot="breadcrumb-item"]')

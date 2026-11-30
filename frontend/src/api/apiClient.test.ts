@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ApiClient, ApiError, traceIdDetail } from './apiClient'
 import { i18n } from '../i18n'
 
@@ -289,6 +289,61 @@ describe('ApiClient', () => {
       expect(traceIdDetail(new ApiError(400, 'm', 'X', undefined, undefined, 'abc123'))).toBeUndefined()
       expect(traceIdDetail(new Error('boom'))).toBeUndefined()
       expect(traceIdDetail(undefined)).toBeUndefined()
+    })
+  })
+
+  describe('fixed server sentences by error code', () => {
+    const unavailable = (status: number, code: string, retryAfter?: string) =>
+      vi.fn().mockResolvedValue(new Response(
+        JSON.stringify({ success: false, error: { code, message: 'Server sentence.' } }),
+        { status, headers: { 'Content-Type': 'application/json', ...(retryAfter ? { 'Retry-After': retryAfter } : {}) } },
+      ))
+    const failure = async () => await new ApiClient('/api').get('/x').catch((e) => e) as ApiError
+
+    beforeEach(() => { i18n.global.locale.value = 'zh-TW' })
+    afterEach(() => { i18n.global.locale.value = 'en' })
+
+    it('words DATABASE_UNAVAILABLE in the interface language, with the wait when Retry-After came', async () => {
+      vi.stubGlobal('fetch', unavailable(503, 'DATABASE_UNAVAILABLE', '5'))
+      expect((await failure()).message).toBe('資料庫暫時無法使用，請於 5 秒後再試。')
+    })
+
+    it('words DATABASE_UNAVAILABLE without a wait when there is no Retry-After', async () => {
+      vi.stubGlobal('fetch', unavailable(503, 'DATABASE_UNAVAILABLE'))
+      expect((await failure()).message).toBe('資料庫暫時無法使用，請稍後再試。')
+    })
+
+    it('words SEARCH_UNAVAILABLE in the interface language', async () => {
+      vi.stubGlobal('fetch', unavailable(503, 'SEARCH_UNAVAILABLE'))
+      expect((await failure()).message).toBe('搜尋暫時無法使用，請稍後再試。')
+    })
+
+    it('words the same codes in English', async () => {
+      i18n.global.locale.value = 'en'
+      vi.stubGlobal('fetch', unavailable(503, 'DATABASE_UNAVAILABLE', '5'))
+      expect((await failure()).message).toBe('The database is temporarily unavailable. Please try again in 5 seconds.')
+      vi.stubGlobal('fetch', unavailable(503, 'SEARCH_UNAVAILABLE'))
+      expect((await failure()).message).toBe('Search is temporarily unavailable. Please try again later.')
+    })
+
+    it('keeps the trace id suffix after the localized sentence', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+        JSON.stringify({ success: false, error: { code: 'DATABASE_UNAVAILABLE', message: 'Server sentence.', traceId: 'abc123' } }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } },
+      )))
+      const err = await failure()
+      expect(err.message).toBe('資料庫暫時無法使用，請稍後再試。（追蹤碼：abc123）')
+      expect(err.traceId).toBe('abc123')
+    })
+
+    it('shows the server sentence for a code it has no sentence for', async () => {
+      vi.stubGlobal('fetch', unavailable(500, 'INTERNAL_SERVER_ERROR'))
+      expect((await failure()).message).toBe('Server sentence.')
+    })
+
+    it('leaves the code, status and retryAfterSeconds of the error as the server sent them', async () => {
+      vi.stubGlobal('fetch', unavailable(503, 'DATABASE_UNAVAILABLE', '5'))
+      expect(await failure()).toMatchObject({ status: 503, code: 'DATABASE_UNAVAILABLE', retryAfterSeconds: 5 })
     })
   })
 })

@@ -88,6 +88,8 @@ const i18n = createI18n({
     loading: 'Loading…', collectionNotFound: 'Collection not found', itemNotFound: 'Item not found',
     itemLoadRejected: 'This item could not be loaded. The address may contain an id that is not valid.',
     noCreatePermission: "You don't have permission to create items here",
+    itemLoadRejectedTitle: 'This item cannot be opened', noCreatePermissionTitle: 'No permission to create',
+    loadRejectedDetails: 'Details',
     new: 'New {label}', edit: 'Edit {label}', delete: 'Delete', save: 'Save', saving: 'Saving…', back: 'Back to list',
     backToDashboard: 'Back to dashboard',
     translatableBadge: 'Translatable',
@@ -355,11 +357,17 @@ describe('ItemFormView', () => {
       return w
     }
 
-    it('shows the localized sentence, the server detail and a way back, without the edit header', async () => {
+    it('shows the localized sentence, the server detail folded away and a way back, without the edit header', async () => {
       const w = await mountRejected("Invalid id 'abc' for type 'Guid'.")
       expect((w.vm as any).notFound).toBe(false)
+      expect(w.findAll('h1').map((h) => h.text())).toEqual(['This item cannot be opened'])
       expect(w.text()).toContain('This item could not be loaded.')
-      expect(w.text()).toContain("Invalid id 'abc' for type 'Guid'.")
+      const details = w.get('details')
+      expect(details.attributes('open')).toBeUndefined()
+      expect(details.get('summary').text()).toBe('Details')
+      expect(details.text()).toContain("Invalid id 'abc' for type 'Guid'.")
+      const outside = w.findAll('p').filter((p) => !details.element.contains(p.element)).map((p) => p.text()).join(' ')
+      expect(outside).not.toContain("Invalid id 'abc'")
       expect(w.text()).not.toContain('Item not found')
       expect(w.text()).not.toContain('Edit Article')
       const back = w.findAllComponents({ name: 'Button' }).find((b) => b.text() === 'Back to list')
@@ -419,6 +427,36 @@ describe('ItemFormView', () => {
     expect(back).toBeDefined()
     await back!.vm.$emit('click')
     expect(push).toHaveBeenCalledWith({ name: 'dashboard' })
+  })
+
+  it('gives the collection-not-found page one h1', async () => {
+    routeParams = { name: 'nope', id: '5' }
+    const { schema } = setupStores()
+    ;(schema.get as any).mockReturnValue(undefined)
+    const w = mountView()
+    await w.vm.init()
+    await flushPromises()
+    expect(w.findAll('h1').map((h) => h.text())).toEqual(['Collection not found'])
+  })
+
+  it('gives the item-not-found page one h1', async () => {
+    routeParams = { name: 'article', id: '5' }
+    setupStores()
+    vi.spyOn(itemsApi, 'get').mockRejectedValue(new ApiError(404, 'Not found.', 'NOT_FOUND'))
+    const w = mountView()
+    await w.vm.init()
+    await flushPromises()
+    expect(w.findAll('h1').map((h) => h.text())).toEqual(['Item not found'])
+  })
+
+  it('gives the no-permission-to-create page one h1 and the sentence under it', async () => {
+    routeParams = { name: 'article' }
+    setupStores({ superAdmin: false })
+    const w = mountView()
+    await w.vm.init()
+    await flushPromises()
+    expect(w.findAll('h1').map((h) => h.text())).toEqual(['No permission to create'])
+    expect(w.text()).toContain("You don't have permission to create items here")
   })
 
   it('shows serverError (not notFound) on a non-404 load error', async () => {

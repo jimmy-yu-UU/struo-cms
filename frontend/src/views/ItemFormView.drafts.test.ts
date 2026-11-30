@@ -212,26 +212,22 @@ describe('ItemFormView JSON drafts', () => {
   })
 
   describe('the error follows the text in the box', () => {
-    const parseMessage = (text: string): string => {
-      try { JSON.parse(text) } catch (e) { return (e as Error).message }
-      return ''
-    }
+    const invalidJson = 'config must be valid JSON.'
     const alertTexts = (w: Wrapper): string[] =>
       w.findAll('[role="alert"]').map((a) => a.text()).filter((x) => x !== '')
 
-    it('replaces, then removes, the message as the text changes after a blocked save', async () => {
+    it('shows, removes and shows again the message as the text changes after a blocked save', async () => {
       const w = await mountEdit()
       await typeInto(w, 1, '{"a":1,}')
       await clickSave(w)
-      expect(alertTexts(w)).toEqual([parseMessage('{"a":1,}')])
+      expect(alertTexts(w)).toEqual([invalidJson])
 
       await typeInto(w, 1, '{"a":2}')
       expect(alertTexts(w)).toEqual([])
       expect(w.findAll('textarea')[1].attributes('aria-invalid')).not.toBe('true')
 
       await typeInto(w, 1, '[[[')
-      expect(parseMessage('[[[')).not.toBe(parseMessage('{"a":1,}'))
-      expect(alertTexts(w)).toEqual([parseMessage('[[[')])
+      expect(alertTexts(w)).toEqual([invalidJson])
       expect(w.findAll('textarea')[1].attributes('aria-invalid')).toBe('true')
     })
 
@@ -290,7 +286,7 @@ describe('ItemFormView JSON drafts', () => {
       const w = await mountEdit()
       expect(alertTexts(w)).toEqual([])
       await typeInto(w, 1, '{')
-      expect(alertTexts(w)).toEqual([parseMessage('{')])
+      expect(alertTexts(w)).toEqual([invalidJson])
     })
 
     it('does not move the tab or the focus while typing after a blocked save', async () => {
@@ -315,7 +311,7 @@ describe('ItemFormView JSON drafts', () => {
       await clickSave(w)
       expect(alertTexts(w)).toEqual(['Server says no'])
       await typeInto(w, 1, '{')
-      expect(alertTexts(w)).toEqual([parseMessage('{')])
+      expect(alertTexts(w)).toEqual([invalidJson])
       expect(w.findAll('textarea')[1].attributes('aria-invalid')).toBe('true')
     })
   })
