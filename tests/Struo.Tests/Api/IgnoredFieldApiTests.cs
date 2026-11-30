@@ -75,7 +75,7 @@ public class IgnoredFieldApiTests(ApiFactory factory)
         created.StatusCode.Should().Be(HttpStatusCode.Created, createdBody);
         using var createdDoc = JsonDocument.Parse(createdBody);
         var id = createdDoc.RootElement.GetProperty("data").GetProperty("id").GetString();
-        createdDoc.RootElement.GetProperty("data").GetProperty("badge").GetString().Should().Be("written");
+        createdDoc.RootElement.GetProperty("data").GetProperty("badge").GetString().Should().Be("fx-badge");
 
         var read = await client.GetAsync($"/api/items/fxCategory?filter[id][_eq]={id}&fields=badge");
         using var doc = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
