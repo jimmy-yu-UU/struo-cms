@@ -17,6 +17,11 @@
   "Details"; it was printed below the page's own sentence.
 - The Traditional Chinese interface addresses the reader as 您 throughout and uses full-width
   parentheses.
+- In the admin UI, a caller who may create in a collection but not read it stays on the form after
+  a save: the form is emptied and a message says the item was created. The save led to the list,
+  which told the caller they had no access.
+- "Reload latest" on a conflict notice of the item form shows a message that the latest version has
+  been loaded.
 
 ### Fixed
 
@@ -35,6 +40,12 @@
   technology. They were named "breadcrumb" and "Notifications".
 - Refreshing a media library that already shows files shows a loading status. Only `aria-busy` was
   set, with nothing to see.
+- On a role's form, a failed re-read of the permissions drops the unsaved ticks, and the form's Save
+  sends no permissions. The table left the screen while the ticks stayed, and Save sent them
+  (measured in Chromium). The failure sentence takes focus and has a Retry button.
+- In the media file dialog, focus stays on the conflict notice while "Reload latest" runs and moves
+  to the error when it fails, and the notice takes focus as soon as a save meets a conflict. Focus
+  was on the page body in each case (measured in Chromium).
 
 ## 0.36.0 — 2026-11-30
 
