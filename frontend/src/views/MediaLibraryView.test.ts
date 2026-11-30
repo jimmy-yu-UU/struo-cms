@@ -125,7 +125,7 @@ describe('MediaLibraryView', () => {
     const list = makeListMock([{ data: rows, total: 1 }])
     const w = mountView()
     await flushPromises()
-    expect(w.find('.media-body [role="status"]').exists()).toBe(false)
+    expect(w.find('.media-refresh-veil').exists()).toBe(false)
     list.mockImplementation((collection: string) => {
       if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
       return new Promise(() => {}) as never
@@ -133,9 +133,9 @@ describe('MediaLibraryView', () => {
     ;(w.vm as unknown as { reload: () => void }).reload()
     await flushPromises()
     expect(w.get('.media-body').attributes('aria-busy')).toBe('true')
-    const status = w.get('.media-body [role="status"]')
-    expect(status.text()).toBe('Loading…')
-    expect(status.classes()).toContain('bg-background/60')
+    const veil = w.get('.media-body .media-refresh-veil')
+    expect(veil.classes()).toContain('bg-background/60')
+    expect(veil.get('output').text()).toBe('Loading…')
     expect(w.get('.media-body').classes()).toContain('relative')
     expect(w.findComponent(MediaGrid).exists()).toBe(true)
   })
@@ -151,7 +151,7 @@ describe('MediaLibraryView', () => {
     })
     ;(w.vm as unknown as { reload: () => void }).reload()
     await flushPromises()
-    expect(w.find('.media-body [role="status"]').exists()).toBe(false)
+    expect(w.find('.media-refresh-veil').exists()).toBe(false)
     expect(w.get('.media-body').text()).toContain('Loading…')
   })
 

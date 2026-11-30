@@ -545,9 +545,9 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
                           :aria-busy="loading ? 'true' : 'false'">
         <!-- A refresh over existing content keeps the content and veils it, as DataTable does; an empty
              list shows the loading text below instead. -->
-        <div v-if="loading && (files.length || visibleFolders.length)" role="status"
-             class="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
-          <span class="sr-only">{{ t('common.loading') }}</span>
+        <div v-if="loading && (files.length || visibleFolders.length)"
+             class="media-refresh-veil absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+          <output class="sr-only">{{ t('common.loading') }}</output>
           <Skeleton class="h-9 w-9 rounded-full" />
         </div>
         <MediaFolderCards v-if="mode === 'active' && view === 'grid'" :folders="visibleFolders"
