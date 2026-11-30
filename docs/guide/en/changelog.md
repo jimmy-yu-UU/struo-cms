@@ -113,9 +113,10 @@
 - A many-to-one foreign key, a junction key or a file id that names no row, or a row in the trash,
   is refused with `400` `BAD_USER_INPUT`: `The id in '{key}' does not exist in '{target}'.` Such an
   id was stored. On update only an id the stored value does not already hold is checked, and a
-  revert is not checked. An all-zero GUID, an empty string and `0` in a key that cannot hold `null`
-  mean "no link" and are not checked. A client that writes the id of a row it creates afterwards
-  creates that row first ([Chapter 8](08-relations.md#what-a-link-write-requires)).
+  revert is not checked. An all-zero GUID in a GUID key, an empty string in a string key and `0` in
+  a number key that cannot hold `null` mean "no link" and are not checked. A client that writes the
+  id of a row it creates afterwards creates that row first
+  ([Chapter 8](08-relations.md#what-a-link-write-requires)).
 - `GET /api/items/{collection}/{id}/revisions/{n}` and the GraphQL revision query show no more links
   than an item read shows the caller: a many-to-many relation, and a many-to-one foreign key that is
   not a declared field, are left out when the caller cannot read the target, and a payload-carrying
@@ -157,8 +158,9 @@
   message `The database is temporarily unavailable.` and a `Retry-After` header, on REST and on
   `/graphql`. These requests answered `500` with `INTERNAL_SERVER_ERROR`. It covers a connection
   that cannot be opened, a connection lost while a command runs, and an error the driver marks as
-  transient, which on PostgreSQL includes the command timeout. An alert that counts `500` no
-  longer sees these, so count `503` as well. A client that retries on `503` should wait for
+  transient, which on PostgreSQL includes the command timeout. On MySQL, MariaDB and SQL Server a
+  command that reaches the command timeout still answers `500`. An alert that counts `500` no
+  longer sees the others, so count `503` as well. A client that retries on `503` should wait for
   `Retry-After`, and a write that answered `503` may have been applied
   ([Chapter 12](12-rest-conventions.md),
   [Chapter 20](20-deployment.md#when-the-database-is-unavailable)).
