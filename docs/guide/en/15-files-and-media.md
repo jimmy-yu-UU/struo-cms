@@ -85,7 +85,8 @@ Uploading is `POST /api/files`, `Content-Type: multipart/form-data`, with one re
 `file` plus an optional `folderId` part carrying a GUID. Uploading also requires the `file` write
 grant; without it the response is `Write not permitted.`. An upload that carries `folderId` also
 needs a read grant on `mediaFolder`; without it the response is
-`Read not permitted on 'mediaFolder'.`.
+`Read not permitted on 'mediaFolder'.`. The all-zero GUID names no folder: with the read grant, the
+file lands in the root.
 
 Success is `201`, with `Location` pointing at the file just created, and a body that's the
 projected row:

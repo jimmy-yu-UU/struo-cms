@@ -16,6 +16,12 @@ public sealed class QuerySpecDefaultsTests
     }
 
     [Fact]
+    public void The_deleted_filter_has_exactly_the_members_exclude_only_and_with()
+    {
+        Enum.GetNames<DeletedFilter>().Should().Equal("Exclude", "Only", "With");
+    }
+
+    [Fact]
     public void The_default_deleted_filter_excludes_trashed_rows()
     {
         default(DeletedFilter).Should().Be(DeletedFilter.Exclude);

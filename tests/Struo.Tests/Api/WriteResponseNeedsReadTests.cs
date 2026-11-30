@@ -59,7 +59,9 @@ public sealed class WriteResponseNeedsReadTests : IClassFixture<NoPublicReadFixt
         {
             var created = await client.PostAsJsonAsync(ItemsArticle, new
             {
-                status = "published", translations = new { en = new { title = "created" } },
+                // Seven fractional digits: more than any backend but SQLite keeps.
+                status = "published", publishedAt = "2030-01-02T03:04:05.1234567Z",
+                translations = new { en = new { title = "created" } },
             });
             return (created, Guid.Empty);
         }

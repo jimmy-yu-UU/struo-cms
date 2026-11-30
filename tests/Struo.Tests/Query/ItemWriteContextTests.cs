@@ -28,6 +28,15 @@ public class ItemWriteContextTests
     }
 
     [Fact]
+    public void Changed_has_a_public_init_accessor_a_fork_test_assembly_can_call()
+    {
+        var setter = typeof(ItemWriteContext).GetProperty(nameof(ItemWriteContext.Changed))!.GetSetMethod();
+
+        setter.Should().NotBeNull();
+        setter!.ReturnParameter.GetRequiredCustomModifiers().Select(m => m.Name).Should().Contain("IsExternalInit");
+    }
+
+    [Fact]
     public void A_fork_test_can_build_a_context_whose_write_changed_nothing()
     {
         var context = new ItemWriteContext(

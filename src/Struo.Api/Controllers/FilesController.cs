@@ -47,7 +47,8 @@ public sealed class FilesController(
                 throw Struo.Application.Query.RelationTargetReadGuard.ReadDenied(FileCollection.FolderName);
             if (!Guid.TryParse(folderRaw, out var parsedFolder))
                 return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Invalid 'folderId'.");
-            folderId = parsedFolder;
+            // The all-zero id is the no-link value of a foreign key, so it names no folder, as an absent id does.
+            if (parsedFolder != Guid.Empty) folderId = parsedFolder;
         }
 
         await using var stream = file.OpenReadStream();

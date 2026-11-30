@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.37.0
+
+### Changed
+
+- `POST /api/items/{collection}` answers a field that has no column
+  (`[SugarColumn(IsIgnore = true)]`) with what the property itself yields, as a read and an update
+  do. It answered with the value sent, which is not stored
+  ([Chapter 5](05-collections.md)).
+- An upload whose `folderId` is the all-zero GUID lands in the root, as an upload without
+  `folderId` does. It was refused with `400` and `Folder '{id}' does not exist.` The read grant on
+  `mediaFolder` is still asked first ([Chapter 15](15-files-and-media.md)).
+
+### Fixed
+
+- `POST /api/items/{collection}` answers the item as the database stores it, and
+  `IItemUseCases.CreateAsync` returns the same. The answer carried `createdAt` with more fractional
+  digits than a database other than SQLite keeps, so it did not equal the next read (measured on
+  PostgreSQL 17, MySQL 8.4, MariaDB 11.8 and SQL Server 2025).
+
 ## 0.36.0 — 2026-11-30
 
 ### Fixed

@@ -142,11 +142,29 @@ public sealed class DatabaseUnavailableBackendTests
         _ => null,
     };
 
-    [Fact]
+    private static (string Sleep, string FindSessions, Func<int, string> Kill) KillPlan() =>
+        SessionKill(TestBackend.Current)
+        ?? throw new InvalidOperationException($"No session-kill plan for {TestBackend.Current}.");
+
+    // Ends every session that runs the sleep statement and answers the failure of the command that was sleeping.
+    private static async Task<Exception?> KillSessionsOf(
+        ISqlSugarClient killer, (string Sleep, string FindSessions, Func<int, string> Kill) plan, Task running)
+    {
+        var sessions = new List<int>();
+        for (var attempt = 0; attempt < 50 && sessions.Count == 0; attempt++)
+        {
+            await Task.Delay(200);
+            sessions = await killer.Ado.SqlQueryAsync<int>(plan.FindSessions);
+        }
+        sessions.Should().NotBeEmpty();
+        foreach (var id in sessions) await killer.Ado.ExecuteCommandAsync(plan.Kill(id));
+        return await Record.ExceptionAsync(() => running);
+    }
+
+    [LiveOnlyFact("it ends a database session from another connection, which SQLite has no session to do")]
     public async Task A_command_outside_a_transaction_whose_session_is_killed_leaves_a_client_that_still_works()
     {
-        if (SessionKill(TestBackend.Current) is not { } plan) return;
-        var (sleep, findSessions, kill) = plan;
+        var plan = KillPlan();
 
         var (database, db) = NewClient();
         using (database)
@@ -154,20 +172,40 @@ public sealed class DatabaseUnavailableBackendTests
         using (var killer = InnerClientPinned.To(SqlSugarClientFactory.Create(database.Options(), new TestCurrentUserAccessor(Guid.Empty))))
         {
             await db.Ado.SqlQueryAsync<int>("select 1");
-            var running = db.Ado.ExecuteCommandAsync(sleep);
+            var running = db.Ado.ExecuteCommandAsync(plan.Sleep);
 
-            var sessions = new List<int>();
-            for (var attempt = 0; attempt < 50 && sessions.Count == 0; attempt++)
-            {
-                await Task.Delay(200);
-                sessions = await killer.Ado.SqlQueryAsync<int>(findSessions);
-            }
-            sessions.Should().NotBeEmpty();
-            foreach (var id in sessions) await killer.Ado.ExecuteCommandAsync(kill(id));
-
-            (await Record.ExceptionAsync(() => running)).Should().NotBeNull();
+            (await KillSessionsOf(killer, plan, running)).Should().NotBeNull();
             (await db.Ado.SqlQueryAsync<int>("select 1")).Should().Equal(1);
             db.Ado.Transaction.Should().BeNull();
+        }
+    }
+
+    [LiveOnlyFact("it ends a database session from another connection, which SQLite has no session to do")]
+    public async Task A_command_inside_a_transaction_whose_session_is_killed_leaves_a_client_whose_next_transaction_commits()
+    {
+        var plan = KillPlan();
+
+        var (database, db) = NewClient();
+        using (database)
+        using (db)
+        using (var killer = InnerClientPinned.To(SqlSugarClientFactory.Create(database.Options(), new TestCurrentUserAccessor(Guid.Empty))))
+        {
+            db.CodeFirst.InitTables<Role>();
+            var transactions = new TransactionRunner(db);
+            Exception? killed = null;
+
+            var thrown = await Record.ExceptionAsync(() => transactions.InTransactionAsync(async () =>
+            {
+                var running = db.Ado.ExecuteCommandAsync(plan.Sleep);
+                killed = await KillSessionsOf(killer, plan, running);
+                if (killed is not null) throw killed;
+            }));
+
+            killed.Should().NotBeNull();
+            thrown.Should().NotBeNull();
+            db.Ado.Transaction.Should().BeNull();
+            await transactions.InTransactionAsync(() => db.Insertable(NewRole()).ExecuteCommandAsync());
+            (await db.Queryable<Role>().CountAsync()).Should().Be(1);
         }
     }
 
