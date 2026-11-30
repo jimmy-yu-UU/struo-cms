@@ -302,6 +302,31 @@ public sealed class RelationWriteFileTargetReadTests : IClassFixture<NoPublicFil
         malformed.Message.Should().Be("Invalid 'folderId'.");
     }
 
+    [Fact]
+    public async Task Upload_with_the_all_zero_folder_id_lands_in_the_root_like_an_absent_one()
+    {
+        var client = await h.CallerAsync(["mediaFolder"], ["file"]);
+        var filesBefore = await h.FileCountAsync();
+
+        var outcome = await UploadAsync(client, Guid.Empty.ToString());
+
+        AssertWritten(outcome);
+        outcome.Body.Should().Contain("\"folderId\":null");
+        (await h.FileCountAsync()).Should().Be(filesBefore + 1);
+    }
+
+    [Fact]
+    public async Task Upload_with_the_all_zero_folder_id_without_folder_read_is_refused_like_any_other_id()
+    {
+        var client = await h.CallerAsync([], ["file"]);
+        var folder = await h.SeedFolderAsync();
+        var outcomes = new List<WriteOutcome>();
+        foreach (var kind in IdKinds) outcomes.Add(await UploadAsync(client, IdOf(kind, folder)));
+        outcomes.Add(await UploadAsync(client, Guid.Empty.ToString()));
+
+        AssertRefusedAlike(outcomes, Rest, "mediaFolder");
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
