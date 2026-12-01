@@ -719,12 +719,18 @@ PostgreSQL 的驅動程式會把伺服器已經結束的池中連線交給請求
 資料列鎖等待（錯誤 1205）帶這個標記，回 `503`；命令逾時則不是。
 
 伺服器凍結指的是不再回應、卻沒有關掉連線：容器被暫停、網路被隔開。用池中連線的請求會被卡住
-「命令逾時加上驅動程式自己的餘裕」這麼久：PostgreSQL 多的是連線字串裡連線逾時的兩倍，預設 15 秒時
-就是 30 秒；SQL Server 多 5 秒，跟連線逾時無關。要開新連線的請求等的就是那個連線逾時（PostgreSQL
-連線字串的 `Timeout`、SQL Server 的 `Connect Timeout`），預設 15 秒；在 MySQL 與 MariaDB 上，每個
-請求走的都是這條路。
+「命令逾時加上驅動程式自己的餘裕」這麼久。PostgreSQL 多的是連線字串裡連線逾時的兩倍，預設 15 秒時
+就是 30 秒；照正式環境檢查清單的建議寫了 `GSS Encryption Mode=Disable` 時，多的只有一個連線
+逾時。SQL Server 多 5 秒，跟連線逾時無關。要開新連線的請求等的就是那個連線逾時（PostgreSQL 連線字串
+的 `Timeout`、SQL Server 的 `Connect Timeout`），預設 15 秒；在 MySQL 與 MariaDB 上，每個請求走的
+都是這條路。
+
 `Database:CommandTimeoutSeconds` 維持預設的 `300` 時，請求會被卡住好幾分鐘。調低可以縮短，
 但執行時間本來就比較長的命令也會被中斷（[第 4 章](04-configuration.md)）。
+
+在 PostgreSQL 上，API 一啟動完池裡就有一條連線，所以啟動後的第一個請求用的是池中連線。池中連線
+閒置超過 `Connection Idle Lifetime`（預設 300 秒）會被驅動程式關掉；停了這麼久之後的那個請求要開
+新連線。
 
 SQL Server 的驅動程式在一次連線失敗後大約五秒內，會讓新的連線嘗試直接失敗，所以伺服器恢復後的
 幾秒內請求還可能回 `503`。連線字串加上 `Pool Blocking Period=NeverBlock`，它就每次都實際去連。
