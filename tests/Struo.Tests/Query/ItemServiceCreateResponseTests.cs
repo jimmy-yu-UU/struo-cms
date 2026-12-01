@@ -4,6 +4,7 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using AwesomeAssertions;
 using SqlSugar;
+using Struo.Application.Changes;
 using Struo.Application.Configuration;
 using Struo.Application.Query;
 using Struo.Domain.Auditing;
@@ -46,6 +47,47 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
         public DateTime? StartsAt { get; set; }
     }
 
+    [SugarTable("create_response_soft_widget")]
+    [CmsCollection("CreateResponseSoftWidget")]
+    public sealed class SoftWidget : AuditableEntity, ISoftDeletable
+    {
+        [SugarColumn(IsPrimaryKey = true)] public override Guid Id { get; set; }
+
+        [SugarColumn(IsNullable = true)] public DateTime? DeletedAt { get; set; }
+        [SugarColumn(IsNullable = true)] public Guid? DeletedBy { get; set; }
+
+        [CmsField(Label = "Name", Interface = FieldInterface.Text, Required = true)]
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class RecordingNotifier : IItemChangeNotifier
+    {
+        internal int Notified;
+
+        public Task NotifyAsync(IReadOnlyList<ItemChange> changes, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref Notified);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CreateHook : IItemWriteInterceptor
+    {
+        internal Func<ItemWriteContext, Task>? InTransaction { get; set; }
+        internal int AfterCommit;
+
+        public bool AppliesTo(string collection) => true;
+
+        public Task InTransactionAsync(ItemWriteContext context, CancellationToken ct) =>
+            InTransaction?.Invoke(context) ?? Task.CompletedTask;
+
+        public Task AfterCommitAsync(ItemWriteContext context, CancellationToken ct)
+        {
+            Interlocked.Increment(ref AfterCommit);
+            return Task.CompletedTask;
+        }
+    }
+
     /// <summary>Forwards every call to the real repository and rewrites what a read of a single row returns.</summary>
     public class ReadRewritingRepository : DispatchProxy
     {
@@ -77,24 +119,30 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
     private readonly ITestDatabase file = TestBackend.CreateUnitDatabase();
     private readonly ReadRewritingRepository repo;
     private readonly ItemService svc;
+    private readonly ISqlSugarClient db;
+    private readonly SqlSugarItemRepository real;
+    private readonly RecordingNotifier notifier = new();
+    private readonly CreateHook hook = new();
 
     public ItemServiceCreateResponseTests()
     {
-        var db = SqlSugarClientFactory.Create(file.Options(), new TestCurrentUserAccessor(Guid.Empty));
+        db = SqlSugarClientFactory.Create(file.Options(), new TestCurrentUserAccessor(Guid.Empty));
         db.CodeFirst.InitTables<Widget>();
+        db.CodeFirst.InitTables<SoftWidget>();
         db.CodeFirst.InitTables<Language>();
         db.CodeFirst.InitTables<Revision>();
         LanguageSeeder.SeedAsync(db, TestLocalization.Default).GetAwaiter().GetResult();
 
-        var types = new[] { typeof(Widget) };
+        var types = new[] { typeof(Widget), typeof(SoftWidget) };
         var collections = MetadataScanner.ScanTypes(types);
         var provider = new CachedMetadataProvider(collections);
         var registry = new EntityRegistry(MetadataScanner.ScanDescriptors(types));
         var graph = new RelationshipGraph(collections, new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
         {
             ["widget"] = typeof(Widget),
+            ["softwidget"] = typeof(SoftWidget),
         });
-        var real = new SqlSugarItemRepository(db, registry, graph, provider, new StruoQueryOptions());
+        real = new SqlSugarItemRepository(db, registry, graph, provider, new StruoQueryOptions());
         var items = DispatchProxy.Create<IItemRepository, ReadRewritingRepository>();
         repo = (ReadRewritingRepository)items;
         repo.Inner = real;
@@ -114,7 +162,8 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
         svc = TestItemService.Create(
             items, provider, registry, graph, new RelationExpander(items, graph, new StruoQueryOptions()), graph,
             new LanguageProvider(db), revisionUser, new SqlSugarRevisionStore(db, revisionUser),
-            new RevisionSnapshotBuilder(items, provider, registry, graph));
+            new RevisionSnapshotBuilder(items, provider, registry, graph),
+            notifier: notifier, interceptors: [hook]);
     }
 
     public void Dispose() => file.Dispose();
@@ -144,15 +193,32 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
     }
 
     [Fact]
-    public async Task A_create_answers_what_it_wrote_when_the_row_is_gone_before_the_read()
+    public async Task A_create_fails_and_rolls_back_when_the_row_cannot_be_read_back()
     {
         repo.Rewrite = _ => null;
 
-        var created = await svc.CreateAsync("widget", Body("""{"name":"gone"}"""));
+        var act = () => svc.CreateAsync("widget", Body("""{"name":"gone"}"""));
 
-        created["name"].Should().Be("gone");
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        (await db.Queryable<Widget>().Where(w => w.Name == "gone").CountAsync()).Should().Be(0);
+        notifier.Notified.Should().Be(0);
+        hook.AfterCommit.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_create_answers_the_stored_row_when_a_hook_trashes_it_in_the_transaction()
+    {
+        hook.InTransaction = ctx => real.SoftDeleteAsync(
+            "softwidget", ctx.Id!, DateTime.UtcNow, deletedBy: null, CancellationToken.None);
+
+        var created = await svc.CreateAsync("softwidget", Body("""{"name":"trashed"}"""));
+
+        created["name"].Should().Be("trashed");
         created["id"].Should().NotBeNull();
-        repo.ReadCount.Should().Be(1);
+        var row = await db.Queryable<SoftWidget>().ClearFilter<ISoftDeletable>().Where(w => w.Name == "trashed").FirstAsync();
+        row.DeletedAt.Should().NotBeNull();
+        notifier.Notified.Should().Be(1);
+        hook.AfterCommit.Should().Be(1);
     }
 
     [Fact]
