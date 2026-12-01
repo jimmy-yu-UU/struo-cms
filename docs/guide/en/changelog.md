@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.38.0
+
+### Changed
+
+- `POST /api/items/{collection}` answers `500` and stores nothing when the row it wrote cannot be
+  read back inside the transaction; it answered `201` with the values built from the request. No
+  built-in path leads there. A write interceptor that deletes the row it was handed does. A row an
+  interceptor moves to the trash in the transaction is read back and answered as stored.
+
 ## 0.37.0 — 2026-12-01
 
 ### Changed
