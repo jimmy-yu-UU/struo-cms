@@ -1,251 +1,134 @@
 # 16. Authentication and SSO
 
-A caller proves who it is with a password login, a session cookie, a bearer token, or a login
-through an external identity provider. Whether a caller should use the cookie or a bearer token,
-and when the CSRF header is required, is covered in
-[Chapter 12: REST API Conventions](12-rest-conventions.md).
+Callers prove their identity through password login, a session cookie, a bearer token, or an external OpenID Connect (OIDC) provider. For guidance on choosing cookies vs. bearer tokens and when the CSRF header is required, see [Chapter 12: REST API Conventions](12-rest-conventions.md). For what a caller can do once signed in, see [Chapter 17: Roles and Permissions](17-roles-and-permissions.md).
 
-This chapter covers the mechanics behind each credential — how it's issued, where it lives, when
-it expires, and how it's revoked. What a caller can do once authenticated is in
-[Chapter 17: Roles and Permissions](17-roles-and-permissions.md).
+This chapter details how each credential is issued, stored, expired, rate-limited, and revoked.
 
 ## The first administrator
 
-The moment the `struo_users` table is created and still empty, the first administrator account is
-created along with it: active, its name fixed at `Administrator`, its email and password taken
-from `Auth:BootstrapAdmin`. This happens exactly
-once — changing the setting and restarting does nothing to an existing database.
+When the `struo_users` table is created and still empty, the core seed migration creates the initial administrator account: active, named `Administrator`, using the email and password configured under `Auth:BootstrapAdmin`. This runs exactly once — changing the configuration and restarting later has no effect on an existing database.
 
-The template ships no bootstrap password, and none is ever generated. `Auth:BootstrapAdmin:Password`
-must be set to create the account. The password goes through the password policy the next section
-covers, and `admin` is refused in any letter case; when the seed runs and the password is empty or
-weak, `migrate`, `migrate:preview` and a `Database:MigrateOnStartup` start refuse with an error that
-names `Auth__BootstrapAdmin__Password`. Once the seed has been applied nothing needs the value
-any more, so it can be removed. The transcripts log in with a placeholder for that password. The default email
-`admin@admin.com` is accepted; change it too. In Production, the seed logs a warning when it creates the
-account with that email, and every start logs one while an active user still has it; see
-[Chapter 20](20-deployment.md).
+::: warning Caution: A strong bootstrap password is required
+The template ships no default bootstrap password and never generates one automatically. You must set `Auth:BootstrapAdmin:Password` before seeding: it must satisfy the password policy below, and `admin` (in any letter case) is rejected. If the value is empty or weak when the seed runs, `migrate`, `migrate:preview`, and `Database:MigrateOnStartup` fail with an error naming `Auth__BootstrapAdmin__Password`. Once the seed has applied, you can safely remove this setting.
+:::
 
-The same seed data also creates the `admin` and `public` roles, and adds the first administrator
-to `admin` — the detail is left to
-[Chapter 17: Roles and Permissions](17-roles-and-permissions.md).
+Transcripts in this manual use a placeholder for the bootstrap password. The default email `admin@admin.com` is accepted, but change it for production deployments: in Production, the seed logs a warning when creating an account with that email, and every subsequent startup logs a warning as long as any active user still has it (see [Chapter 20: Deployment](20-deployment.md)).
 
-## Passwords
+The same seed creates the `admin` and `public` roles and adds the first administrator to `admin`; see [Chapter 17: Roles and Permissions](17-roles-and-permissions.md).
 
-There's exactly one password-hashing implementation: Argon2id, with parameters fixed in code —
-time cost 3, memory cost 65536 (64 MiB), parallelism 1, hybrid addressing, a 32-byte output —
-producing a self-contained PHC-encoded string. Salt and parameters are embedded in the hash
-itself. The `user` collection carries no separate salt column.
+## Passwords and account management
 
-Login verifies the submitted password against the stored hash, and success issues the cookie in
-the same request — there's no separate "exchange a password for a token" step. When no such
-account exists, or the account has no local password at all (covered in the OIDC section below),
-the server still runs one full Argon2id verification against a fake hash, so failure always takes
-the same time — the caller can't infer from response speed whether that email exists.
+### Hashing and login verification
 
-The database finds the account with its own collation, and some backends treat accents, full-width
-forms or invisible characters as equal. A found account counts only when its stored email, trimmed
-and lowercased, is character for character the submitted one; otherwise it is treated as no such
-account, with the same response, verification cost and throttle count, so a different spelling
-neither logs in nor escapes the throttle. The duplicate check when a user is created or changed
-compares by collation, so an email that differs only in a way the collation ignores is a `409`.
+StruoCMS uses a single password-hashing implementation: **Argon2id**, with fixed parameters (time cost 3, memory cost 65536 / 64 MiB, parallelism 1, hybrid addressing, 32-byte output), producing a self-contained PHC-encoded string. Salt and parameters are embedded in the hash; the `user` collection has no separate salt column.
 
-Login exposes only two kinds of failure to the caller: a password that verifies but an account
-that's deactivated returns `401` `ACCOUNT_INACTIVE`; every other case — a wrong password, an
-account that doesn't exist — returns the same `401` `UNAUTHORIZED` `Invalid credentials.` — the two
-are deliberately indistinguishable. Success returns `200` with `{ id }` and no other fields.
+- **Single-step login**: `POST /api/auth/login` verifies the submitted password against the stored hash and issues the session cookie in the same response — there is no separate token-exchange step.
+- **Timing protection**: When an account does not exist, or exists with no local password (such as an OIDC-only account), the server still runs one full Argon2id verification against a dummy hash so failure timing cannot reveal whether an email is registered.
+- **Collation vs. exact matching**: The database looks up the account using its collation (some backends treat accents, full-width characters, or invisible characters as equal). A matched row is accepted only when its stored email — trimmed and lowercased — matches the submitted value character for character; otherwise it is treated as nonexistent with the same response, verification cost, and throttle count so alternate spellings cannot sign in or bypass throttling. Duplicate checks during user creation or update compare by database collation, so collation-equal emails return `409`.
+- **Login responses**:
+  - Valid password on a deactivated account: `401` `ACCOUNT_INACTIVE`.
+  - Wrong password or unknown account: `401` `UNAUTHORIZED` `Invalid credentials.` (deliberately indistinguishable).
+  - Success: `200` `{ id }` (no other fields).
 
-`POST /api/users` creates a user and needs write on the `user` collection: success returns `201` with a
-body of `{ id, email, name }`, and `Location` points at `/api/items/user/{id}` — the generic item
-route, since there's no dedicated `GET /api/users/{id}`. The generic `POST /api/items/user` refuses
-to create a user (`400`), because only this endpoint hashes the password and applies the password
-policy. The email is trimmed and lowercased first, then checked with the `Email` rule of
-[Chapter 6](06-field-types.md): one that fails returns `400` `BAD_USER_INPUT`
-`Field 'email' must be a valid email address.` An email already in use returns `409` `CONFLICT`
-`Email already in use.`. The password's minimum and maximum length, and the configuration keys, are
-in the `Auth` section of [Chapter 4: Configuration Reference](04-configuration.md). Changing a
-user's email through `PUT /api/items/user/{id}` checks the address as sent, before it is trimmed and
-lowercased, so `" A@b.co "` is a `400` there.
+### Creating users
 
-The admin UI calls this endpoint from the "New" button on the user list, shown to callers with write on
-`user`. The dialog asks for an email, an optional display name, and a password typed twice; it takes no
-roles, so assign them on the new user's page, which opens once the user is created.
+Users are created through the dedicated `POST /api/users` endpoint (requires a write grant on `user`):
 
-Changing a password goes through `PUT /api/users/{id}/password`: the caller is either the account
-owner supplying `currentPassword`, or a caller with write on `user` resetting someone else's password. The
-owner's own change always verifies the current password; a reset never does.
+- **Success**: Returns `201 Created` with `{ id, email, name }` and a `Location` header pointing to `/api/items/user/{id}` (there is no dedicated `GET /api/users/{id}`).
+- **Generic create blocked**: `POST /api/items/user` always returns `400` so password hashing and policy enforcement always run through `/api/users`.
+- **Validation**: The email is trimmed and lowercased first, then checked against the `Email` rule in [Chapter 6](06-field-types.md) (`400` `BAD_USER_INPUT` `Field 'email' must be a valid email address.`); an existing email returns `409` `CONFLICT` `Email already in use.`. Password length bounds and configuration keys are in the `Auth` section of [Chapter 4: Configuration Reference](04-configuration.md).
+- **Email update difference**: Updating an email via `PUT /api/items/user/{id}` validates the value as sent before trimming or lowercasing, so `" A@b.co "` returns `400`.
 
-A wrong current password returns `400` `INVALID_CURRENT_PASSWORD`; changing someone else's password
-without write on `user` returns `403` `Write permission on the user collection is required.`; resetting the
-password of a super-admin account as a caller who is not a super-admin returns `403` `Only a super-admin can
-reset the password of a super-admin account.`; a new password that violates the policy returns `400` with a
-field-level message.
+In the admin UI, callers with write access on `user` see a **New** button on the user list that calls this endpoint. The dialog collects email, optional display name, and password twice (no roles); after creation, it opens the new user's form where roles can be assigned.
 
-When the owner calls for an account that only ever logged in through OIDC and never set a local
-password, the request is stopped before the current-password check even runs: `400`
-`NO_LOCAL_PASSWORD`. A caller allowed to reset the password can still set a local password on such an
-account. Changing your own password is the one identity write that needs no grant.
+### Changing and resetting passwords
 
-The admin SPA surfaces this endpoint in two places: an ordinary user changes their own password
-from the account menu in the app shell, and a caller with write on `user` sees a reset action on the user
-form, which most callers never reach, since an ordinary role isn't usually granted read on `user`.
+Password updates use `PUT /api/users/{id}/password`:
 
-This endpoint carries its own rate limit, partitioned by the user id of the caller making the
-change — not the target user's, and not the caller's IP: an administrator resetting several users'
-passwords in a row spends its own quota, and never locks out the accounts it's changing. The
-configuration keys are in the `RateLimiting` section of
-[Chapter 4: Configuration Reference](04-configuration.md).
+- **Self-service change**: The only identity write requiring no collection grant. Requires `currentPassword`.
+  - Wrong current password: `400` `INVALID_CURRENT_PASSWORD`.
+  - Account created via OIDC with no local password: blocked before checking `currentPassword` with `400` `NO_LOCAL_PASSWORD`.
+- **Admin reset**: Requires write on `user` (otherwise `403` `Write permission on the user collection is required.`). Does not require `currentPassword` and can set a local password on an OIDC-only account. Resetting a super-admin's password requires the caller to be a super-admin (otherwise `403` `Only a super-admin can reset the password of a super-admin account.`).
+- **Policy failure**: Returns `400` with a field-level message.
+
+The admin SPA exposes this in two places: any signed-in user can change their own password from the account menu in the app shell, while callers with write on `user` see a reset action on the user form (ordinary roles typically lack read on `user` and never reach that form).
+
+::: info Info: Per-actor rate limiting on password changes
+`PUT /api/users/{id}/password` has its own rate limit partitioned by the **acting caller's user id** — not the target user or client IP. An administrator resetting multiple accounts spends their own quota and never locks out target users. See the `RateLimiting` section in [Chapter 4](04-configuration.md).
+:::
 
 ## Login and the session cookie
 
-A request that carries no `Authorization: Bearer …` header always goes through the cookie: named
-`__Host-struo.session` when it is always `Secure` and `struo.session` otherwise (`Auth:Cookie:Name` can
-rename it), `HttpOnly`, `SameSite` defaulting to `Lax`. The `Secure` policy follows
-`Auth:Cookie:RequireSecure`; left unset, it is `Always` in every environment except Development,
-which follows the request itself.
+### Cookie attributes and cross-origin constraints
 
-As soon as any CORS origin is configured at all, the `Secure` policy is forced to `Always`, so the
-admin and the API both have to run HTTPS. `SameSite` stays `Lax`, which means the setup works only
-when the admin and the API are sibling subdomains of one registrable domain
-(`admin.example.com` and `api.example.com`). A different registrable domain is not supported: the
-SPA's requests to the API are then cross-site, and a `SameSite=Lax` cookie is not sent on them. The
-OIDC correlation and nonce cookies are separate: they are `SameSite=None; Secure`, because the
-provider's `form_post` callback is a cross-site request.
+Any request without an `Authorization: Bearer …` header authenticates via session cookie:
 
-The cookie itself is only an opaque key. The actual session state behind it lives in a distributed
-cache: setting `Redis:ConnectionString` uses Redis, and leaving it unset falls back to an
-in-process cache — the practical difference is that restarting the process loses every session,
-and replicas don't share state. Redis survives both.
+- **Name and flags**: Defaults to `__Host-struo.session` when always `Secure`, or `struo.session` otherwise (customizable via `Auth:Cookie:Name`), with `HttpOnly` and `SameSite=Lax`.
+- **`Secure` policy**: Follows `Auth:Cookie:RequireSecure`. When unset, it is `Always` in every environment except Development, where it follows the request scheme.
+- **OIDC cookies**: OIDC correlation and nonce cookies are separate and use `SameSite=None; Secure` to support cross-site `form_post` callbacks from identity providers.
 
-Expiry is the same 8-hour sliding window: the cookie itself, the cache entry, and the index row
-covered below all share this one constant, and the three can't drift apart. The configuration key
-is in the `Redis` section of [Chapter 4: Configuration Reference](04-configuration.md).
+::: danger Security Warning: CORS and same-site domain constraints
+Configuring any origin in `Struo:Cors:AllowedOrigins` forces the session cookie's `Secure` policy to `Always`, requiring HTTPS on both the admin SPA and the API.
 
-Every cookie-authenticated request re-checks that the account still exists and is active.
-The moment either isn't true, the request is denied and the caller is logged out on the spot — the
-session behind that key is deleted from the cache too, not just this one request refused.
+Because `SameSite` remains `Lax`, cross-origin deployments work **only** when the admin SPA and API share a registrable domain as sibling subdomains (such as `admin.example.com` and `api.example.com`). Different registrable domains are not supported: browsers treat requests between them as cross-site and withhold `SameSite=Lax` cookies.
+:::
 
-This check, along with the ordinary `401` `Authentication required.`/`403` `Forbidden.` denial
-when sign-in is required but no credential is present, is written out by the cookie handler before
-the MVC action itself ever runs. The action needs no handling of its own.
+### Server-side session storage and request validation
 
-The default authentication scheme isn't actually the cookie itself, but a forwarding scheme: a
-request carrying `Authorization: Bearer …` forwards to bearer authentication; anything else
-forwards to the cookie — which is why even reads, `/graphql`, and file reads, none of which
-declare any scheme, still recognize a bearer caller.
+The cookie holds only an opaque key; actual session state lives in a distributed cache:
 
-On these scheme-less endpoints, a broken or revoked token always degrades to anonymous rather than
-falling back to the cookie, even when the request carries both at once. A write endpoint that
-requires sign-in validates and merges both schemes instead — see
-[Chapter 12: REST API Conventions](12-rest-conventions.md).
+- Setting `Redis:ConnectionString` stores sessions in Redis, preserving them across restarts and sharing them across replicas. Leaving it unset falls back to an in-process cache, which clears on restart and is isolated per replica (see `Redis` in [Chapter 4](04-configuration.md)).
+- The cookie, cache entry, and session index row all share one **8-hour sliding window** so they cannot drift apart.
 
-After a password login has written its session, it reads the user once more and checks two things:
-that the user row still exists and is active, and that the stored password hash equals the one the
-password was verified against. A missing row, a deactivated user or a different hash means a
-password change, a removal or a deactivation landed while the login was in flight: the session just
-created (the cache ticket and the index row) is revoked at once, the response carries no session
-cookie, and the login fails like a wrong password, as `401` `UNAUTHORIZED` `Invalid credentials.`,
-with the attempt still counted by the login throttle as for any failed login. Apart from the active
-flag only the password hash is compared, so an edit to any other field of the user row does not
-affect a login. External (OIDC) login verifies no password and does not make this check.
+Every cookie-authenticated request re-verifies that the account still exists and is active. If either check fails, the cookie handler denies the request, signs the caller out, and deletes the session from the cache before any MVC action runs. Standard `401` (`Authentication required.`) and `403` (`Forbidden.`) responses are also emitted at this layer.
 
-Every login (`POST /api/auth/login` and the OIDC callback) gets a brand-new session key. The
-session cookie such a request carries is taken away before the cookie handler sees it, so the
-handler does not renew that key under the new login's identity.
+The default authentication scheme is a **forwarding scheme**: requests carrying `Authorization: Bearer …` route to bearer authentication, while all others route to cookies. That allows scheme-less endpoints (reads, `/graphql`, file downloads) to recognize bearer callers automatically. On scheme-less endpoints, an invalid or revoked bearer token degrades to anonymous rather than falling back to the cookie even if both are present; write endpoints requiring authentication validate and merge both schemes (see [Chapter 12: REST API Conventions](12-rest-conventions.md)).
 
-After a successful login, the session the request presented is revoked: its cache ticket and its
-index row are deleted. A cookie that cannot be unprotected, or that carries no key, is skipped. So
-logging in as another account in the same browser ends the previous account's session.
+### Session rotation on login
 
-When a login fails, the presented session is left as it was and stays valid, and the response does
-not touch the session cookie: it sets no new value and sends no clearing cookie. A failure is a
-wrong password, a throttled attempt (`429`), or the password changing while the login was in
-flight, as described above. A refused OIDC callback does not revoke the presented session either.
+- **Fresh key every time**: Every login (`POST /api/auth/login` and OIDC callbacks) generates a brand-new session key. Any incoming session cookie is stripped before the cookie handler sees it so an existing key is never renewed under a new identity.
+- **Prior session revoked on success**: After a successful login, the session presented by the request (both cache ticket and index row) is revoked (skipped if the cookie cannot be unprotected or has no key). Signing into another account in the same browser automatically ends the prior account's session.
+- **Preserved on failure**: On any failed login (wrong password, `429` throttle, mid-login password race, or refused OIDC callback), the presented session remains valid and the response neither sets nor clears the session cookie.
 
-A session that has used more than half of its sliding window is extended by a request that carries
-it. That renewal is best-effort: when the cache fails during it, one warning naming the ticket key
-is logged and the request answers as usual; the session keeps its current expiry and the next
-request tries again.
+::: details Advanced details: Mid-login race check and best-effort renewal
+- **Post-write consistency check**: After a password login writes its session, it re-reads the user row to confirm the account still exists, is active, and has the exact same password hash verified moments earlier. If not (a password change, deletion, or deactivation occurred in flight), the newly created session (cache ticket and index row) is immediately revoked, no session cookie is returned, the login fails with `401` `UNAUTHORIZED` `Invalid credentials.`, and the attempt stays counted by the login throttle. Only the active flag and password hash are compared; edits to other user fields do not interfere. OIDC logins verify no password and skip this check.
+- **Best-effort sliding renewal**: Once a session passes half of its sliding window, an incoming request extends its expiry. Renewal is best-effort: if the cache fails during renewal, one warning naming the ticket key is logged, the request completes normally, and the session keeps its current expiry until the next request retries.
+:::
 
 ## Logout and revocation
 
-Session state lives server-side, which is what makes revocation immediate: logging
-out consists entirely of signing the cookie scheme out, deleting that key's session from the
-cache, and clearing the browser-side cookie.
+Because session state lives server-side, revocation takes effect immediately: `POST /api/auth/logout` signs out the cookie scheme, deletes the session from the cache, and clears the browser cookie. Logout revokes **only the cookie session** — a bearer token held by the same account stays active (a bearer-only call to logout returns `204` and keeps the token valid).
 
-It revokes only the cookie side: a bearer token the same account also holds is completely
-unaffected — a request authenticated only by bearer still gets `204` from this same endpoint, and
-its token stays alive. A token is revoked through the next section's revocation endpoint, by a
-password change, or by issuing a new one that overwrites the old hash.
+### The session index table and bulk revocation
 
-`struo_user_sessions` is a key-to-user index table, and the reason it exists is simple: the distributed
-cache itself has no scan or enumerate operation, so without this index there's no way to answer
-"which sessions does this user currently have alive." It isn't a collection you can browse or edit
-through the item API, and a row is hard-deleted, never soft-deleted; a stale index row is only
-cleaned up the next time that user logs in, not by any scheduled sweep of the whole table.
+Distributed caches cannot enumerate keys, so StruoCMS maintains `struo_user_sessions` to map users to their active session keys. It is not a collection exposed through the items API, and rows are hard-deleted. Stale index rows are pruned on that user's next login rather than by a background sweep.
 
-A successful password write immediately reads this index and revokes every session the target
-user currently has: it lists the keys in the index, deletes each from the cache, and then deletes
-the index rows of those keys only. A session whose row is written after the listing keeps its row,
-and the next revocation finds it. A failure in that revocation step doesn't roll back the password
-change; it's reported with its own error code, `SESSION_REVOCATION_FAILED`, because the caller
-needs to know some sessions may still be alive. Deleting a user row triggers the same revocation: a
-user row cannot be soft-deleted, so every delete is a purge. The revocation runs at the service
-layer, so GraphQL's delete mutation is covered too.
+Two events trigger full session revocation for a user:
 
-The admin's **Log out** always ends on the login page, even with unsaved edits in a form. If the
-server cannot confirm the sign-out, the login page says so; a `401` means no session was left to end
-and counts as success. When a request is rejected with `401` while you are signed in, the admin drops
-any unsaved edits, goes to the login page with a "session expired" notice and returns to the page you
-were on after you sign in again.
+1. **Password change**: Immediately lists the user's keys from the index, deletes each from the cache, and deletes only those listed index rows (preserving index rows written concurrently so a later revocation can still find them). A failure during revocation does **not** roll back the password change; instead it returns `SESSION_REVOCATION_FAILED` so the caller knows live sessions may remain.
+2. **User deletion**: Users cannot be soft-deleted, so every deletion is a permanent purge that triggers the same revocation at the service layer (covering GraphQL delete mutations as well).
+
+### Admin UI logout and expiry behavior
+
+Clicking **Log out** in the admin UI always navigates to the login page, even with unsaved form edits. If the server cannot confirm sign-out, the login page displays a notice; a `401` counts as success because no session remained. If a signed-in request receives `401`, the admin drops unsaved edits, redirects to the login page with a "session expired" notice, and returns to the original page after sign-in.
 
 ## Bearer tokens
 
-A bearer token is a separately issued, long-lived credential for a given user. A caller with write on
-`user` can issue one, through `POST /api/users/{id}/access-token`, and only a super-admin can issue one
-for a super-admin account. It appears in the response only once, at issue time, and only its hash is
-kept afterward. The raw value is 256 bits of random data, base64url-encoded with padding stripped;
-what's stored is its uppercase hexadecimal SHA-256 digest.
+A bearer token is a long-lived credential issued per user (at most one active token per user):
 
-A token never expires on its own — it stays valid until it's revoked
-(`DELETE /api/users/{id}/access-token`), the user's password is changed, or a new one is issued
-and overwrites it.
-Overwriting means replacing that same hash column, and the old token stops working immediately.
+- **Issuing and storage**: Callers with write on `user` issue tokens via `POST /api/users/{id}/access-token` (only a super-admin may issue one for a super-admin account). The raw token is 256 bits of random data, base64url-encoded without padding, returned once at issue time; only its uppercase hexadecimal SHA-256 digest is stored.
+- **Lifetime**: Tokens **never expire automatically**. A token remains valid until explicitly revoked (`DELETE /api/users/{id}/access-token`), the user's password is changed (by owner or administrator), or a newly issued token overwrites the hash column (invalidating the replaced token immediately).
+- **Active check and last-used tracking**: Every bearer-authenticated request re-checks the account's active flag. The `lastUsedAt` timestamp is updated at most once per minute per token so busy integrations do not trigger a database write on every call.
+- **Inspecting status**: Callers with read on `user` can call `GET /api/users/{id}/access-token` to retrieve `{ hasToken, createdAt, lastUsedAt }` (UTC timestamps; both `null` if no token exists, `lastUsedAt` `null` if unused). Neither the token nor its hash is ever returned. Because of the one-minute write throttle, `lastUsedAt` is suited for identifying unused tokens rather than real-time activity auditing.
+- **Scope**: Bearer tokens work on every endpoint — including scheme-less read endpoints — using the user's role grants and requiring no CSRF header (see [Chapter 12](12-rest-conventions.md)).
 
-Every request that authenticates with bearer updates its last-used timestamp, throttled to at most
-one write per token per minute, so a busy integration doesn't turn every call into a write. When
-the account itself is deactivated, authentication fails regardless of whether the token is
-otherwise still valid, and this flag is re-checked on every request.
+In the admin UI, the user form includes an **API access token** section: callers with write on `user` see **Generate** (or **Regenerate**) and **Revoke** buttons (disabled for super-admin targets unless the caller is a super-admin), while read-only callers view status only. The raw token appears once in a dialog with a copy button; regenerating and revoking both require confirmation.
 
-Each user has at most one token. Changing a password revokes that user's sessions and the token,
-whether the owner or an administrator changes it, so an integration that authenticates with the token
-needs a newly issued one afterwards.
+::: tip Tip: Best practice for automation
+Because bearer tokens do not expire on their own, create a dedicated service account with a least-privilege role for each automation instead of issuing tokens for personal or super-admin accounts. A leaked token stays confined to that role's grants, and revoking it disrupts no one's interactive sign-in.
+:::
 
-A caller with write on `user` editing a user in the admin UI can issue, regenerate or revoke the token
-in the "API access token" section, with the Generate button (Regenerate once a token exists) and the
-Revoke button; a caller with read only sees the state, and for a super-admin account the buttons are
-disabled unless the caller is a super-admin. The raw token is shown only once, in the dialog that
-opens after it is issued, with a copy button; closing the dialog discards it for good. Regenerating
-and revoking ask for confirmation first, because the old token stops working immediately. The
-section also lists when the token was issued and last used, and the same data is available from
-`GET /api/users/{id}/access-token`,
-which needs read on `user` and returns `{ hasToken, createdAt, lastUsedAt }`. Both times are UTC; with
-no token both are `null`, and a token that has not been used since it was issued has only `lastUsedAt`
-as `null`. The last-used time is written at most once a minute, so it can trail the latest request: it
-is enough to spot a token nobody has used for a long time, not a real-time activity log. The response
-never contains the token or its hash.
-
-A token stays valid until it is revoked, so for an automation give it a dedicated account and assign
-that account a role with the least permissions it needs, rather than issuing the token for a
-person's account or a super-admin. If the token leaks, what it can reach is limited to that role's
-grants, and revoking it affects nobody's sign-in.
-
-Bearer counts on every endpoint, including the read endpoints that declare no scheme — it
-isn't only write actions that recognize it; a bearer caller's permissions are its own role's
-grants, not anonymous. A bearer call needs no CSRF header; the full selection rule and CSRF detail
-are in [Chapter 12: REST API Conventions](12-rest-conventions.md).
-
-Issue a token for `editor@example.com`, read once with it, revoke it, then read again:
+Here is a full flow issuing a token for `editor@example.com`, reading with it, revoking it, and attempting a read afterward:
 
 <!-- capture: ch16-token-flow -->
 ```text
@@ -266,72 +149,41 @@ $ GET /api/items/article?limit=1 (Authorization: Bearer <token>, no cookie)
 HTTP_STATUS:401
 ```
 
-The error examples in this manual leave out `traceId`, which every error response carries; see
-[Chapter 12](12-rest-conventions.md#the-response-envelope).
+The error examples in this manual omit `traceId`, which every error response includes; see [Chapter 12](12-rest-conventions.md#the-response-envelope).
 
-This transcript carries no session cookie at all, so the last step shows only "revoked token →
-anonymous → 401": the broken bearer header degrades this request to anonymous, and this
-environment's `article` collection doesn't grant anonymous read — the authorization rule is in
-[Chapter 17: Roles and Permissions](17-roles-and-permissions.md).
+Because no session cookie is attached, the revoked token degrades to anonymous in the final request, and since `article` does not grant anonymous read in this environment, the API responds `401` (see [Chapter 17: Roles and Permissions](17-roles-and-permissions.md)).
 
 ## Login rate limiting
 
-Every anonymous login attempt, whatever the outcome, runs one full Argon2id verification; left
-unchecked, brute-forcing passwords doubles as a CPU-exhaustion attack. Three independent layers of
-defense guard against it, and none can substitute for the others.
+Every anonymous password login runs a full Argon2id verification regardless of outcome, so unchecked brute-force attempts double as a CPU-exhaustion attack. Three independent layers defend the endpoint — none replaces the others:
 
-Per-account throttling (`RateLimiting:LoginAccount`) is on by default, partitioning by the account
-in the request body (keyed on a hash of the email, never the plain text). The attempt is counted
-before the password is verified, so parallel guesses cannot all slip past the limit, and a request
-it blocks costs no Argon2id computation at all. This layer is a fixed window, not a sliding one:
-the window starts counting once, and further attempts during it never push the end time back; once
-the window passes, the next attempt starts a new one.
+| Layer | Config key | Default | Partition & behavior |
+|---|---|---|---|
+| Per-account throttle | `RateLimiting:LoginAccount` | On | Email hash; fixed window; counted before Argon2id |
+| Concurrency cap | `RateLimiting:LoginConcurrency` | On | Process-wide; 4 running + 32 queued |
+| Per-IP throttle | `RateLimiting:Login` | Off | Client IP; login endpoint only |
 
-A missing account, a wrong password, and a deactivated account all count alike as one attempt, and
-a blocked request always returns the same `429`, so the throttle itself can't be turned into a
-tool for guessing whether an account exists; a successful login clears that account's count.
+### How each layer behaves
 
-The count is shared by every replica when `Redis:ConnectionString` is set, and a login fails with a
-5xx error while Redis is unreachable. Without Redis each replica counts on its own.
+1. **Per-account throttle (`RateLimiting:LoginAccount`)**:
+   - Partitions by a hash of the submitted email (never plaintext) and increments **before** Argon2id runs, preventing parallel bursts from slipping past the limit and avoiding CPU cost on blocked attempts.
+   - Uses a fixed window (not sliding): repeated attempts do not extend the lock duration; a successful login resets the count.
+   - Unknown emails, wrong passwords, and deactivated accounts all count identically, returning the same `429` so the throttle cannot leak account existence.
+   - Shared across replicas when `Redis:ConnectionString` is set (returning 5xx if Redis is unreachable); counted independently in memory per replica without Redis.
+   - **Inspecting and clearing locks**: Locks expire automatically at window end. Callers with write on `user` can clear a lock early via `DELETE api/login-locks?email=…`, and callers with read on `user` can query locked accounts via `POST api/login-locks/query` (see [Chapter 13](13-rest-endpoints.md)). The admin user list exposes this in the **Login lock** column: disabled **Not locked** when clear; a live `m:ss` (or `h:mm:ss` at one hour+) countdown showing **Unlock (m:ss)** (with confirmation) if the caller can clear it, or disabled **Locked (m:ss)** with a tooltip explaining why not. The list re-queries when a lock expires. Clearing a lock never alters the password. **Only a super-admin can clear a lock on a super-admin account** (others receive `403`, and queries report `clearable: false`).
 
-Counting every attempt has a cost: whoever knows an account's email can use up its limit and keep
-that account locked out of password sign-in until the window ends. This is a deliberate trade-off;
-SSO sign-in is unaffected.
+2. **Process-wide concurrency cap (`RateLimiting:LoginConcurrency`)**:
+   - Caps simultaneous Argon2id verifications (4 active, 32 queued by default; excess requests receive `429` with `Retry-After`) to protect CPU and memory.
+   - Uses a single process-wide partition to shed load: during a password-login flood, legitimate password logins may also receive `429` until traffic subsides (SSO sign-in is unaffected). Mitigate floods upstream at your reverse proxy or WAF, enable `RateLimiting:Login` with properly configured `ForwardedHeaders` when client IPs are trustworthy, and tune `PermitLimit` and `QueueLimit` to match machine capacity (see [Chapter 4](04-configuration.md) and [Chapter 20](20-deployment.md)).
 
-A lock ends by itself when the window ends. A caller with write on the `user` collection can end it
-sooner through `DELETE api/login-locks?email=…`, and a caller with read on `user` can see which accounts
-are locked through `POST api/login-locks/query`; see [Chapter 13](13-rest-endpoints.md). The admin UI
-does the same in the Login lock column of the user list, which shows one button per account. It reads
-Not locked and is disabled when the account is not locked. For a locked account it shows the time left as
-`m:ss` (`h:mm:ss` from an hour on), counting down every second: the button is Unlock (m:ss) for a caller who
-can clear the lock and asks for confirmation, and a disabled Locked (m:ss) for one who cannot, with a
-tooltip that gives the reason. When a lock runs out the page is queried once more, so the button turns
-into Not locked. Clearing a lock does not change the password. Only a super-admin can clear the lock on a
-super-admin account: the endpoint answers `403` to anyone else, and the query reports such an account as
-not `clearable`.
+3. **Per-IP throttle (`RateLimiting:Login`)**:
+   - Disabled by default and scoped strictly to the login endpoint (logout, `me`, and OIDC challenges are unaffected). See `RateLimiting` in [Chapter 4](04-configuration.md) for why it defaults off and when to enable it.
 
-A process-wide concurrency cap (`RateLimiting:LoginConcurrency`) bounds how many logins verify a
-password at once: 4 run, 32 more wait, and the rest get the same `429` with `Retry-After`. It
-protects CPU and memory from a flood of parallel attempts whatever their source.
+::: warning Caution: Account lockout trade-off
+Because every attempt counts toward the email's quota, anyone who knows an account's email can lock it out of password login until the fixed window expires. This is an intentional trade-off; SSO sign-in remains unaffected.
+:::
 
-That cap is one partition for the whole process, not split by account or by IP: it sheds load, and
-it cannot tell an attacker from a legitimate user. While a flood of password logins is in progress,
-legitimate password logins can get `429` too, until the flood stops; SSO sign-in is unaffected.
-Shed the flood before it reaches the API: put a rate limit at the reverse proxy or WAF in front;
-turn on `RateLimiting:Login` where client IPs are reliable, with `ForwardedHeaders` configured; and
-set `PermitLimit` and `QueueLimit` to what the machine can verify at once. Where each key is set is
-in [Chapter 4](04-configuration.md), and the proxy side is in
-[Chapter 20](20-deployment.md).
-
-Per-caller-IP throttling (`RateLimiting:Login`) is the opposite: off by default, and it protects
-only the login endpoint — logout, `me`, and the OIDC challenge are all unaffected by it.
-Why it's off by default, and when it's appropriate to turn on, is in the `RateLimiting` section of
-[Chapter 4: Configuration Reference](04-configuration.md).
-
-Every layer returns `429` when it blocks, with the envelope code always `TOO_MANY_REQUESTS` and
-`Retry-After` always present, so the caller can't tell them apart. The transcript below sends
-ten failed logins in a row against the same never-used email, and the eleventh trips the
-throttle — the response shown is one more request sent after the throttle engaged:
+All three layers return identical `429` responses (`TOO_MANY_REQUESTS` with `Retry-After`) so callers cannot distinguish them. The transcript below sends ten failed logins in a row against the never-used email `$TW`; the eleventh trips the throttle, and the response shown is one more request sent after that:
 
 <!-- capture: ch16-login-429-after-lock -->
 ```text
@@ -350,20 +202,15 @@ X-Content-Type-Options: nosniff
 HTTP_STATUS:429
 ```
 
-The `$TW` in the transcript is an email that's never been used. Only this one account is blocked:
-within the same run, a correct login for another account still goes through immediately. The
-partition key is the account, not the caller's IP.
+Only `$TW` is locked: within the same run, a valid login for a different account succeeds immediately because the partition key is the account rather than the client IP.
 
 ## Recovering a locked account
 
-When the locked account is the only administrator, a lock that ends by itself in a few minutes is
-still a locked door. There are three ways to open it sooner:
+When the locked account is your only super-admin, waiting out a few-minute lock is still an outage. Three ways open it sooner:
 
-- Another super-admin clears it, as described above. A caller who only has write on `user` cannot,
-  because the lock is on a super-admin account.
-- Sign in with SSO, when an OIDC provider is enabled. The per-account count applies to password
-  sign-in only.
-- Run `auth:unlock` on the server. It is the way in when nobody can sign in at all.
+1. **Have another super-admin clear it**: Using the admin UI or `DELETE api/login-locks` as described above. A caller who only holds write on `user` cannot unlock a super-admin account.
+2. **Sign in via SSO**: If an OIDC provider is enabled, use it — per-account throttling applies only to password login.
+3. **Run `auth:unlock` on the server**: The recovery path when nobody can sign in.
 
 <!-- capture: ch16-cli-unlock-cleared -->
 ```text
@@ -371,18 +218,14 @@ $ dotnet Struo.Api.dll auth:unlock --email Admin@Example.com
 auth:unlock: cleared the login lock for the given account, if it had one.
 ```
 
-The command reads the same configuration as the API, so it needs `Redis:ConnectionString`, the same
-value the API runs with. The email is trimmed and lowercased the way login does it. A missing, blank
-or over-long (more than 255 characters) `--email` prints `Usage: auth:unlock --email <email>` and
-exits `2`. The command never prints the email back, and it says "if it had one" because it cannot
-tell whether the account exists or was locked; the endpoint's answer does not say either, except that
-it refuses a caller who is not a super-admin for a super-admin account. When
-`RateLimiting:LoginAccount` is disabled it says so and exits `0`, since there is no lock. If the
-reset fails, for example because Redis cannot be reached, it prints the error type, never the
-connection string, and exits `1`.
+Command behavior:
 
-Without Redis, each API process counts attempts in its own memory, which a separate command cannot
-reach. The command says so and exits `1`, so a script does not take it for success:
+- Loads the same configuration as the API, so `Redis:ConnectionString` must match the running API (see [Chapter 21](21-schema-and-upgrades.md) for how CLI commands locate configuration).
+- Trims and lowercases `--email` just like login. Missing, blank, or over-long (> 255 characters) values print `Usage: auth:unlock --email <email>` and exit `2`.
+- Never echoes the email back. It says "if it had one" because it does not disclose whether the account exists or was locked (the REST endpoint behaves identically, aside from refusing non-super-admins targeting a super-admin with `403`).
+- If `RateLimiting:LoginAccount` is disabled, it says so and exits `0`. If the reset fails (for example, Redis is unreachable), it prints only the error type — never the connection string — and exits `1`.
+
+Without Redis, login counts live in each API process's memory and cannot be reached by a separate CLI command, which reports this and exits `1` so scripts do not mistake it for success:
 
 <!-- capture: ch16-cli-unlock-no-redis -->
 ```text
@@ -390,185 +233,80 @@ $ dotnet Struo.Api.dll auth:unlock --email Admin@Example.com
 auth:unlock: no Redis is configured, so the login attempt count lives in the memory of the API process, which this command cannot reach. Restart the API to clear every login lock.
 ```
 
-Restarting the API clears the count of every account, locked or not. See
-[Chapter 21](21-schema-and-upgrades.md) for how the command line finds its configuration.
+Restarting the API clears the in-memory attempt counts for all accounts, locked or not.
 
 ## OIDC external login
 
-Each external identity provider is one entry under `Oidc:Providers:{id}`. A disabled provider
-registers no authentication scheme. `GET /api/auth/login/oidc/{provider}` returns `404` for an
-unknown or disabled provider, so with no enabled provider it returns `404` for every id. Which keys are required to enable a provider, and what happens when one is
-missing, is in the `Oidc` section of [Chapter 4: Configuration Reference](04-configuration.md).
-The single-provider keys directly under `Oidc` (such as `Oidc:Authority`) are ignored; the startup log
-names the ones found in a warning.
+Each external identity provider is configured under `Oidc:Providers:{id}` (see the `Oidc` section of [Chapter 4: Configuration Reference](04-configuration.md)). Disabled providers register no authentication scheme, and `GET /api/auth/login/oidc/{provider}` returns `404` for unknown or disabled ids. Single-provider keys placed directly under `Oidc` (such as `Oidc:Authority`) are ignored and logged in a startup warning listing the keys found.
 
-An anonymous `GET /api/config` returns `oidcProviders`, an array of `{ id, displayName, icon }` in
-button order (`Order` ascending, then id). The login page draws one full-width button per entry,
-labelled "Sign in with" plus `displayName`, before the user types anything. An empty array means no SSO buttons.
-The response never carries a secret.
+Anonymous `GET /api/config` returns `oidcProviders`, an array of `{ id, displayName, icon }` sorted by `Order` ascending then `id` (never containing secrets). The login page renders one full-width "Sign in with {displayName}" button per entry, or hides SSO completely when the array is empty.
 
-External login is the authorization code flow with PKCE. The provider's own token is never
-stored, claim names use the short form, and a separate call to the userinfo endpoint fills in the
-rest. Each provider has its own callback path: the shipped `microsoft` entry sets `/signin-oidc`, the
-shipped `google` entry `/signin-oidc-google`, and an entry without `CallbackPath` uses `/signin-oidc-{id}`.
-Each provider also has a sign-out callback path derived from its id: `/signout-callback-oidc-{id}`.
-No endpoint serves `/signout-oidc-{id}`: the API answers `404` and ends no session (through the
-admin image, nginx hands the path to the SPA instead). Register no front-channel logout URL with
-the provider. No two enabled providers may share a path.
+### Flow and callback paths
 
-Sign-in always shows the provider's account picker by default (`Prompt` = `select_account`);
-chapter 4 lists the other values and how to send no prompt.
+- Uses the **authorization code flow with PKCE**. Provider tokens are never stored; claim names stay in short form, supplemented by a call to the userinfo endpoint.
+- **Callback paths**: The shipped `microsoft` entry uses `/signin-oidc`, the shipped `google` entry uses `/signin-oidc-google`, and entries without an explicit `CallbackPath` default to `/signin-oidc-{id}`. No two enabled providers may share a path.
+- **Sign-out callbacks**: Derived as `/signout-callback-oidc-{id}`. No endpoint serves `/signout-oidc-{id}` (the API returns `404` without ending any session, and nginx in the admin image routes it to the SPA) — do not register a front-channel logout URL with your provider.
+- **Account picker**: `Prompt` defaults to `select_account`; see [Chapter 4](04-configuration.md) for other values or omitting `prompt`.
 
 ### Button icons
 
-`Icon` is a token, not a URL. The admin UI maps it to an inline SVG mark in
-`frontend/src/lib/ssoIcons.ts`. The built-in tokens are `microsoft` and `google`; matching ignores
-case. An empty or unknown token shows a generic key icon.
+`Icon` takes a token name, **never a URL**. The admin UI maps tokens to inline SVG components in `frontend/src/lib/ssoIcons.ts` (`microsoft` and `google` are built-in, matched case-insensitively; empty or unknown tokens display a generic key icon). To add a custom brand icon in a fork, add a lowercase entry to the `ICONS` table in that file, set the provider's `Icon` to that key, and rebuild the admin SPA.
 
-To add a brand mark in a fork, add an entry to the `ICONS` table in that file, keyed by a lowercase
-name, and set the name as the provider's `Icon`. Then rebuild the admin. `Icon` never takes a URL; each
-mark is an SVG component in that table.
+### Provider setup
 
-### Setting up Microsoft Entra
+- **Microsoft Entra**: Use the single-tenant authority `https://login.microsoftonline.com/<tenant-id>/v2.0` and set `AllowedTenantId` to the same tenant id. In the app registration, add a Web redirect URI combining your admin origin with the callback path (`https://cms.example.com/signin-oidc` for the shipped `microsoft` entry, or `/signin-oidc-<id>` for custom ids/paths).
+- **Google**: Create a Web application OAuth client in the Google Cloud console with `https://cms.example.com/signin-oidc-google` as an authorized redirect URI. Set `Authority` to `https://accounts.google.com`, supply `ClientSecret` via environment variables or user-secrets, leave `AllowedTenantId` blank, and keep `RequireEmailVerified` enabled. **You must also set `AllowedEmailDomains` to your company domain before enabling Google**, or startup fails (preventing arbitrary Google accounts from signing in and receiving role-less local accounts).
+- **Other OpenID Connect providers**: Add an entry with any `[a-z0-9-]` id, configure `Authority`, `ClientId`, `ClientSecret`, and `DisplayName`, and register `https://cms.example.com/signin-oidc-<id>`. Because accounts link by email, enable `RequireEmailVerified` or pin `AllowedEmailDomains` if the provider can issue tokens with unverified emails — otherwise someone controlling a matching unverified address can take over an existing account.
 
-Use the single-tenant authority, `https://login.microsoftonline.com/<tenant-id>/v2.0`, and put the
-same tenant id in `AllowedTenantId`. In the app registration, add a Web redirect URI of the admin's
-origin plus the callback path: with the shipped `microsoft` entry, `https://cms.example.com/signin-oidc`.
-If you change `CallbackPath` or use another id without one, register that path instead, such as
-`https://cms.example.com/signin-oidc-<id>`.
+### Redirect URIs and reverse proxies
 
-### Setting up Google
+Register the origin users open the admin at plus the provider's callback path (for example, `https://cms.example.com/signin-oidc-google`, or `http://localhost:8080/signin-oidc-google` in Docker Compose). Plain `http` redirect URIs work only on `localhost` — Entra rejects non-localhost `http` URIs and OIDC correlation cookies carry `Secure` — so all other origins require `https`. Register `/signout-callback-oidc-{id}` the same way if used.
 
-In the Google Cloud console, create an OAuth client of type Web application and add
-`https://cms.example.com/signin-oidc-google` as an authorized redirect URI. Use
-`https://accounts.google.com` as the `Authority`, the client's id as `ClientId`, and its secret as
-`ClientSecret` through an environment variable or user-secrets. Google has no tenant, so leave
-`AllowedTenantId` empty. The shipped entry has `RequireEmailVerified` on; keep it.
+- **Local development (`pnpm dev`)**: Register `http://localhost:5173/signin-oidc` (Entra), `http://localhost:5173/signin-oidc-google` (Google), and `http://localhost:5173/signout-callback-oidc-{id}` if needed. Vite forwards these paths while preserving the browser `Host`; open `http://localhost:5173`, not `http://127.0.0.1:5173`, so the generated URI matches.
+- **Proxy forwarding**: Both the admin image's nginx and Vite forward `/signin-oidc-{id}` and `/signout-callback-oidc-{id}` alongside `/api/`. A custom `CallbackPath` under `/api/` (such as `/api/signin-oidc-acme`) works automatically; any other custom path requires an extra `location` block in `frontend/nginx/default.conf.template` or in your own proxy.
+- **Public HTTPS and `ForwardedHeaders`**: The API constructs redirect URIs from the scheme and host of incoming requests. When TLS terminates at a proxy in front of the admin container, configure that proxy to set `X-Forwarded-Proto: https` by **overwriting** rather than appending (nginx forwards an incoming header unchanged and falls back to its own scheme only when absent). Then enable `ForwardedHeaders` on the API trusting only the nginx container's IP or a dedicated network — never trust a whole shared Docker subnet or publish the API port (see [Chapter 20](20-deployment.md)), or the API will either ignore the header or trust forged values.
 
-An enabled Google provider must also set `AllowedEmailDomains` to your company's domain, or the host
-fails to start. Without it, any Google account in the world could sign in and get a new account with no
-roles. The shipped entry is disabled and has an empty list, so enabling it takes that one extra step.
+### Identity resolution and security guards
 
-### Any other OpenID Connect provider
+Requested scopes come from the provider's `Scopes` setting (defaulting to `openid`, `email`, and `profile`; blank or empty arrays fall back to this default). Claims read are `email` (falling back to the long email claim URI, then `preferred_username`), `name` (with long-form fallback), `iss`, `tid`, and `email_verified`.
 
-Add an entry with any id of lowercase letters, digits and hyphens, the provider's `Authority`, the client id and secret,
-and a `DisplayName`. Register `https://cms.example.com/signin-oidc-<id>` as the redirect URI. Accounts
-are linked by email, so if the provider can issue tokens with an unverified email, turn on
-`RequireEmailVerified` or pin `AllowedEmailDomains`. Otherwise a person who controls a matching
-unverified address can take over an existing account.
+A validated external identity never signs in directly: it is resolved into a local user and exchanged for the same local session cookie that password login issues. Resolution checks the following in order, failing immediately if any check fails:
 
-### Redirect URIs
+1. **Tenant match**: Matches `AllowedTenantId` case-insensitively (blank skips the check; the shipped `microsoft` entry contains a placeholder that blocks all logins until replaced).
+2. **Email verification**: When `RequireEmailVerified` is enabled (off by default), a missing or unparseable claim counts as unverified.
+3. **Usable email**: Required unconditionally as the sole matching key.
+4. **Allowed domain**: When `AllowedEmailDomains` is non-empty, the email domain must match (empty means unrestricted).
+5. **Active local account**: A matched deactivated account is never reactivated by external sign-in.
 
-The redirect URI to register with the provider is the origin users open the admin at plus the
-provider's callback path: `https://cms.example.com/signin-oidc-google` for the shipped `google` entry, or
-`http://localhost:8080/signin-oidc-google` for the Compose stack. A plain `http` redirect URI works
-only on `localhost`: Entra rejects other `http` redirect URIs, and the OIDC correlation cookies are
-`Secure`, so any other origin needs `https`. Register the sign-out callback
-`/signout-callback-oidc-{id}` the same way if you use it.
+Account lookup is case-insensitive, followed by a strict character-for-character comparison after trimming and lowercasing both emails; a mismatch fails with `external_login_AccountMismatch` without linking or creating an account. When no local user matches, **just-in-time (JIT) provisioning** creates an active local account with **no roles** (holding only the `public` grant floor — see [Chapter 17](17-roles-and-permissions.md)) and no local password (`400` `NO_LOCAL_PASSWORD` on password change).
 
-For development under `pnpm dev`, register `http://localhost:5173/signin-oidc` for Entra and
-`http://localhost:5173/signin-oidc-google` for Google, and `http://localhost:5173/signout-callback-oidc-{id}`
-if you use the sign-out callback. The Vite dev
-server forwards these paths to the API and keeps the browser's `Host`, so the API builds that redirect
-URI from the host you opened the dev server with. Open `http://localhost:5173`, not
-`http://127.0.0.1:5173`, to match the registered URI.
+::: danger Security Warning: Email-based account linking and startup refusals
+Linking accounts by email equality is a deliberate trade-off: without tenant or domain guards layered on top, someone presenting a matching email from an unrestricted provider could take over an existing password account. See the `Oidc` section of [Chapter 4](04-configuration.md) for production hardening.
 
-The admin image's nginx proxies `/signin-oidc-{id}` and `/signout-callback-oidc-{id}` to the API
-alongside `/api/`, so the provider's redirect lands on the same origin the sign-in started from. The
-Vite dev server forwards the same paths. A custom `CallbackPath` under `/api/`, such as `/api/signin-oidc-acme`, is covered by the `/api/` rule with no nginx change. Any
-other custom path needs its own `location` block in `frontend/nginx/default.conf.template`, or a
-matching rule in your own proxy.
+Two unsafe configurations are refused outright at startup (single-tenant authorities and disabled providers are unaffected):
+1. **Entra multi-tenant authority without guards**: An enabled provider whose `Authority` path contains `common`, `organizations`, `consumers`, or the consumers tenant GUID fails startup unless `AllowedTenantId` or `AllowedEmailDomains` is non-blank (error names both keys). Pinning a multi-tenant authority with `AllowedEmailDomains` alone starts with a warning naming the provider, because domain filtering does not bind the provider to a single tenant.
+2. **Google without domain allowlist**: An enabled provider targeting `https://accounts.google.com` (any case, optional trailing slash) fails startup unless `AllowedEmailDomains` is non-empty (error names the key).
+:::
 
-The API builds the redirect URI from the scheme and host of the request it receives. nginx passes
-the client's `Host` header through with its port, so `http://localhost:<port>` works as is. A
-public `https` origin needs the API to see `https` as well: when TLS ends at a proxy in front of
-the admin container, make that proxy set `X-Forwarded-Proto: https`, overwriting rather than
-appending, because the image's nginx passes the incoming value to the API unchanged (and uses its
-own scheme only when none arrives). Then enable `ForwardedHeaders` on the API with the nginx
-container's own address, or a dedicated network, as the known proxy; do not trust a whole shared
-Docker network range or publish the API port (Chapter 20), or the API ignores the header or can be
-made to trust a forged one.
+### Error codes and `returnUrl`
 
-The requested scopes are the provider's `Scopes`, defaulting to `openid`, `email`, `profile` — leaving it
-blank and giving an empty array both fall back to that same default, never to no scope at all. The
-claims it reads:
-
-- `email` — when missing, falls back to the longer email claim type, then to `preferred_username`;
-- `name`, with the same longer-type fallback;
-- `iss`, `tid`, `email_verified`.
-
-A validated external identity never logs a user in directly: it's first resolved, matched or
-created on the spot into a local user, then exchanged for a local cookie identity carrying only
-that user's id — what lands in session state is the exact same mechanism a password login uses.
-Resolution checks the following in order, and failing any one of them fails the login outright:
-
-- the tenant matches the provider's `AllowedTenantId`, case-insensitively; a blank value skips this
-  check, and the shipped `microsoft` entry's placeholder matches no real tenant, blocking every
-  external login through it until it's replaced;
-- the email is verified (the provider's `RequireEmailVerified`, not required by default) — a missing or
-  unparseable claim counts as unverified either way;
-- the identity carries a usable email at all; without one the login is rejected outright, whatever
-  else is configured, since this is the only key this flow can match against a local account;
-- the email's domain is on the allowlist (the provider's `AllowedEmailDomains`, an empty list by
-  default meaning unrestricted);
-- the matched local account is still active — a deactivated account is never reactivated just
-  because an external identity passed validation.
-
-Matching is by email equality, case-insensitive. A found account's stored email must also be
-character for character the identity's email once both are trimmed and lowercased; if it is not,
-the login is refused (`external_login_AccountMismatch`) and nothing is linked or created, for the
-same reason as in password login (see Passwords above). When nothing matches, a new account is created on
-the spot — that's what "just-in-time provisioning" means, with no administrator having to open an
-account beforehand.
-
-A JIT-provisioned account is active, role-less, and its password field is empty; having no role
-means it has nothing beyond the `public` floor — external login resolves identity, not
-authorization. Roles and that floor are covered in
-[Chapter 17: Roles and Permissions](17-roles-and-permissions.md). It has no local password either,
-so the password-change endpoint returns the same `400` `NO_LOCAL_PASSWORD`.
-
-Matching on email equality alone is a deliberately accepted risk: without at least one extra check
-layered on top, anyone whose email matches in any identity provider could in theory take over an
-existing password account. How to configure those guards for a production environment is in the
-`Oidc` section of [Chapter 4: Configuration Reference](04-configuration.md).
-
-Two combinations are refused at startup. The first: when a provider is enabled and its `Authority` has a path segment
-of `common`, `organizations`, `consumers` or the consumers tenant GUID (an Entra multi-tenant endpoint, where anyone can create
-a tenant and present any email), the host fails to start unless that provider's `AllowedTenantId` or
-`AllowedEmailDomains` is set. The error names both keys. Blank values don't count as set.
-The second is a Google `Authority` (`https://accounts.google.com`, in any case, with or without a trailing
-slash): the provider needs a non-empty `AllowedEmailDomains`, because Google has no tenant to pin, and the
-error names that key. A single-tenant authority, or a disabled provider, is never affected.
-
-A multi-tenant authority pinned by `AllowedEmailDomains` alone starts, but the host logs one warning
-naming the provider: the domain narrows who may sign in without tying the provider to one tenant,
-which only `AllowedTenantId` does.
-
-A failed external login redirects the browser to the admin login page, `/login?error=<code>`, which
-shows a localized message and removes the parameter from the address. When CORS origins are
-configured, that page is on the origin of the approved `returnUrl`; without one, on the origin of an
-absolute `Oidc:ReturnUrlDefault`; otherwise it is the relative `/login`. The code is one of a fixed
-set and never carries exception text:
+Failed external logins redirect to `/login?error=<code>`, where the admin login page shows a localized error and strips the query parameter. The redirect origin comes from the approved `returnUrl` (when CORS origins are configured), else an absolute `Oidc:ReturnUrlDefault`, else relative `/login`. Codes come from a fixed set and never expose exception details:
 
 | Code | Cause |
 |---|---|
-| `external_login_failed` | The provider or the callback failed |
-| `external_login_denied` | The user declined at the provider |
-| `external_login_NoEmail` | The identity carries no usable email |
-| `external_login_EmailNotVerified` | The email is unverified and `RequireEmailVerified` is on |
-| `external_login_DomainNotAllowed` | The email's domain is not in `AllowedEmailDomains` |
-| `external_login_TenantNotAllowed` | The tenant is not the provider's `AllowedTenantId` |
-| `external_login_Inactive` | The matched local account is deactivated |
-| `external_login_AccountMismatch` | The found account's email is spelled differently |
+| `external_login_failed` | Provider or callback failure |
+| `external_login_denied` | User declined at the provider |
+| `external_login_NoEmail` | Identity has no usable email |
+| `external_login_EmailNotVerified` | Unverified email with `RequireEmailVerified` on |
+| `external_login_DomainNotAllowed` | Email domain not in `AllowedEmailDomains` |
+| `external_login_TenantNotAllowed` | Tenant does not match `AllowedTenantId` |
+| `external_login_Inactive` | Matched local account is deactivated |
+| `external_login_AccountMismatch` | Stored email spelling differs from identity |
 
-The login page shows the generic message for any other value, and for `external_login_AccountMismatch`,
-which has no message of its own in the admin UI. `GET /api/auth/login/oidc/{provider}` accepts a
-`returnUrl`. It is used in the challenge only when it is a site-relative path, or an absolute URL
-whose origin is listed in `Struo:Cors:AllowedOrigins`; any other value, or none, falls back to
-`Oidc:ReturnUrlDefault`. When the API base URL points at another origin than the page, the SPA sends
-its own full URL as `returnUrl`. Logout answers `204 No Content` and never redirects.
+Any unlisted value — as well as `external_login_AccountMismatch`, which has no dedicated message in the admin UI — renders the generic error message.
+
+`GET /api/auth/login/oidc/{provider}` accepts an optional `returnUrl`, honored only if it is a site-relative path or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins`; otherwise it falls back to `Oidc:ReturnUrlDefault` (when the API base URL is on a different origin, the SPA sends its own full URL). Logout returns `204 No Content` and never redirects.
 
 ## What's next
 
-That's authentication covered; what a caller can do once authenticated is in
-[Chapter 17: Roles and Permissions](17-roles-and-permissions.md).
+With authentication covered, continue to [Chapter 17: Roles and Permissions](17-roles-and-permissions.md) to learn how RBAC grants are computed and enforced.

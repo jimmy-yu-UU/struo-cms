@@ -1,182 +1,160 @@
 # 2. Architecture
 
-After you fork StruoCMS, you will add content and swap out components. First you need to know how
-the system is layered, and which parts are the core you should not touch.
+After forking StruoCMS, you will add your own content models and potentially swap out infrastructure components. Before making changes, it helps to understand how the codebase is layered, where the core/sample boundary sits, and which pieces are designed to be replaced.
 
 ## Four projects and the dependency direction
 
-The backend solution under `src/` has four projects, each responsible for one layer:
+The backend solution under `src/` is split into four projects, each with a clear responsibility:
 
-- `Struo.Domain`: pure domain types.
-- `Struo.Application`: application-layer interfaces and options, plus the query and security
-  contracts.
-- `Struo.Infrastructure`: SqlSugar wiring, authentication, file storage, health checks, and various
-  DI extensions.
-- `Struo.Api`: the ASP.NET Core host itself — controllers, GraphQL, Scalar, Serilog, the host composition behind `AddStruoCms()`, and the fork-owned `Program.cs`.
+- **`Struo.Domain`**: Pure domain types.
+- **`Struo.Application`**: Application-layer interfaces, configuration options, and query/security contracts.
+- **`Struo.Infrastructure`**: SqlSugar wiring, authentication, file storage, health checks, and DI extensions.
+- **`Struo.Api`**: The ASP.NET Core host—controllers, GraphQL, Scalar, Serilog, the host composition behind `AddStruoCms()`, and the fork-owned `Program.cs`.
 
-Dependencies flow one way only. `Struo.Domain` depends on nothing; `Struo.Application` depends on
-`Struo.Domain`; `Struo.Infrastructure` depends on `Struo.Application` and `Struo.Domain`;
-`Struo.Api` depends on `Struo.Application` and `Struo.Infrastructure`. `Struo.Api` never references
-`Struo.Domain` directly — it reaches it only indirectly through the two middle layers.
+Dependencies strictly flow in one direction:
 
-`Struo.Domain` itself carries no `PackageReference` or `ProjectReference` at all — not even
-SqlSugar's persistence attributes appear on domain types.
+- `Struo.Domain` depends on nothing.
+- `Struo.Application` depends on `Struo.Domain`.
+- `Struo.Infrastructure` depends on `Struo.Application` and `Struo.Domain`.
+- `Struo.Api` depends on `Struo.Application` and `Struo.Infrastructure` (it never references `Struo.Domain` directly, reaching it only through the two middle layers).
 
-The test project `tests/Struo.Tests` references all four projects, plus `tests/Struo.Tests.Support`
-and the test-only `tests/Struo.Tests.Fixtures` and `tests/Struo.Tests.InvalidFixtures`. `Struo.Api`,
-`Struo.Application` and `Struo.Infrastructure` each grant it `InternalsVisibleTo`; if a fork
-renames the test project, all three `InternalsVisibleTo` declarations need to change together.
+`Struo.Domain` has zero `PackageReference` or `ProjectReference` entries—not even SqlSugar persistence attributes appear on domain types.
+
+::: info Test projects and `InternalsVisibleTo`
+The backend test suite (`tests/Struo.Tests`) references all four projects alongside `tests/Struo.Tests.Support` and the test-only `tests/Struo.Tests.Fixtures` and `tests/Struo.Tests.InvalidFixtures`.
+
+`Struo.Api`, `Struo.Application`, and `Struo.Infrastructure` each grant `InternalsVisibleTo` to `Struo.Tests`. If your fork renames the test project, update all three `InternalsVisibleTo` declarations together.
+:::
 
 ## The core/sample boundary
 
-The core is every file under `src/Struo.*`, plus the entities the framework itself persists. Those
-entities are collected in `FrameworkEntityTypes.All`, eleven in total. A table's physical name
-is `Database:TablePrefix` plus the base name; the default prefix is `struo_`, so `User`'s table is
-`struo_users`, and an empty prefix leaves only the base name. Sample and fork collections are never
-prefixed.
+The core consists of everything under `src/Struo.*` plus the eleven framework entities persisted by the platform itself (listed in `FrameworkEntityTypes.All`).
 
-| Entity | Base name |
-|---|---|
-| `Language` | `languages` |
-| `File` | `files` |
-| `FileTranslation` | `file_translations` |
-| `MediaFolder` | `media_folders` |
-| `User` | `users` |
-| `Role` | `roles` |
-| `Permission` | `permissions` |
-| `UserRole` | `user_roles` |
-| `Revision` | `revisions` |
-| `SiteSettings` | `site_settings` |
-| `UserSession` | `user_sessions` |
+A framework table's physical name is `Database:TablePrefix` plus its base name. The prefix defaults to `struo_`, so `User` maps to `struo_users`; setting an empty prefix uses the base name directly. Sample and fork collections are never prefixed.
 
-Seven of the eleven are themselves collections — they declare `[CmsCollection]`: `Language`, `File`,
-`MediaFolder`, `User`, `Role`, `Permission`, `UserRole`. The other four — `FileTranslation`,
-`Revision`, `SiteSettings`, `UserSession` — are framework tables, but not collections.
+| Entity | Base name | Collection (`[CmsCollection]`) |
+|---|---|---|
+| `Language` | `languages` | Yes |
+| `File` | `files` | Yes |
+| `FileTranslation` | `file_translations` | No |
+| `MediaFolder` | `media_folders` | Yes |
+| `User` | `users` | Yes |
+| `Role` | `roles` | Yes |
+| `Permission` | `permissions` | Yes |
+| `UserRole` | `user_roles` | Yes |
+| `Revision` | `revisions` | No |
+| `SiteSettings` | `site_settings` | No |
+| `UserSession` | `user_sessions` | No |
 
-The core also has two folders outside `src/Struo.*` that a fork keeps:
+Seven of the eleven carry `[CmsCollection]` and behave as full collections (`Language`, `File`, `MediaFolder`, `User`, `Role`, `Permission`, and `UserRole`). The remaining four (`FileTranslation`, `Revision`, `SiteSettings`, and `UserSession`) are framework tables only.
 
-- `frontend/`: the admin SPA.
-- `schema/`: the snapshots the schema gate uses to compare the admin SPA's contract against the
-  backend's.
+Two folders outside `src/Struo.*` are also part of the core and must be kept when forking:
 
-The framework tables come from the core migrations in `Struo.Infrastructure`: `CreateCoreSchema`
-creates the tables, `SeedCoreData` seeds the initial data, `AddLanguageCodeUniqueIndex` adds the
-unique index on the language `code`, and `CreateRoleCapabilities` creates a table that
-`DropRoleCapabilities` drops again, so a database ends without a `role_capabilities` table, and
-`ConvertStringColumnsToUtf8Mb4` converts the string columns of the core tables on MySQL and MariaDB
-to utf8mb4 and does nothing on other backends. All are applied by `migrate` or by
-`Database:MigrateOnStartup`. The API never builds a table from the entity classes. The migrations a
-fork writes for its own collections belong to that fork.
+- **`frontend/`**: The Vue 3 admin SPA.
+- **`schema/`**: Contract snapshots checked by the schema gate to keep frontend and backend contracts aligned.
 
-Framework code never references anything under `samples/`; a test enforces that boundary.
+Framework tables are created and maintained by the core migrations in `Struo.Infrastructure`:
+
+- `CreateCoreSchema`: Creates the framework tables.
+- `SeedCoreData`: Seeds initial languages, roles, and the bootstrap admin account.
+- `AddLanguageCodeUniqueIndex`: Adds a unique index on language `code`.
+- `CreateRoleCapabilities` and `DropRoleCapabilities`: Creates and then drops a `role_capabilities` table, so a fully migrated database contains no `role_capabilities` table.
+- `ConvertStringColumnsToUtf8Mb4`: Converts core table string columns to `utf8mb4` on MySQL/MariaDB (a no-op on other backends).
+
+All migrations are applied via the `migrate` command or `Database:MigrateOnStartup`. The API never creates tables directly from entity classes, and migrations for custom collections belong to the fork. Framework code never references anything under `samples/`—an automated test enforces this boundary.
 
 ## One declaration drives everything
 
-A single entity class declaration determines the shape of five things: the database table schema,
-the REST endpoints, the GraphQL schema, the query DSL, and the admin SPA form.
+A single entity class declaration defines five interfaces at once: the database table schema, REST endpoints, GraphQL schema, query DSL, and admin SPA form.
 
-A content entity class carries both sets of attributes together: SqlSugar's own `[SugarTable]`,
-`[SugarColumn]`, `[SugarIndex]`, `[Navigate]`, and StruoCMS's `[CmsCollection]`/`[CmsField]`. Two
-separate layers do not each manage their own.
+Rather than splitting persistence and CMS definitions into separate models, a content entity carries both sets of attributes on the same class:
 
-These attributes are scanned only once at startup; the result is cached in a singleton metadata
-provider and never rescanned per request.
+- SqlSugar attributes: `[SugarTable]`, `[SugarColumn]`, `[SugarIndex]`, `[Navigate]`
+- StruoCMS attributes: `[CmsCollection]`, `[CmsField]`
+
+Attributes are scanned once at startup and cached in a singleton metadata provider; they are never rescanned per request.
 
 ## What can be swapped, what can't
 
-Swappable parts:
+### Swappable components
 
-- **Database engine**: `Database:DbType`'s five values map one-to-one to SqlSugar's own `DbType`;
-  what changes is the provider underneath SqlSugar, not SqlSugar itself. Migrations resolve column
-  types through the `AsShape`, `AsJson`, `AsLongText` and `AsTimestamp` helpers, which go through
-  the vendor-neutral `[ColumnShape]`/`ColumnTypeMap` mapping, so all five engines share one set of
-  migrations; chapter 1 lists which engines are verified.
-- **File backend**: `IFileStorage` is an interface the core hands to a fork; local disk and
-  S3-compatible storage are both implementations of it.
-- **Search provider**: `ISearchProvider` is another interface the core hands to a fork. The core's
-  only built-in implementation is `NullSearchProvider`, registered with `TryAddScoped`, and it never
-  handles a search. Until a fork registers its own provider, search runs the built-in LIKE scan.
-- **Change notifications**: `IItemChangeListener` is another interface the core hands to a fork; the
-  core provides only a default-registered `ItemChangeNotifier` to dispatch the notifications. When a
-  fork registers no listener, a write notifies zero listeners; a fork can register any number.
-- **Identity stores**: identity data access sits behind several interfaces too —
-  `IUserCredentialStore`, `IUserAccountStore`, `IPermissionGrantStore`, `IRolePermissionStore`,
-  `ISuperAdminDirectory`, `IExternalUserStore`, `IUserSessionStore` — all under
-  `Struo.Application/Security/`. Each has a corresponding `SqlSugar*` implementation class,
-  registered with `AddScoped` inside `AddStruoInfrastructure`. To replace an identity store, a fork
-  registers its own implementation after calling `AddStruoCms()` — the later registration wins,
-  since these are not `TryAdd`.
+- **Database engine**: The five `Database:DbType` values map one-to-one to SqlSugar's `DbType`, swapping the underlying provider rather than SqlSugar itself. Migrations resolve column types via `AsShape`, `AsJson`, `AsLongText`, and `AsTimestamp` through the vendor-neutral `[ColumnShape]`/`ColumnTypeMap` layer, so all five engines share a single migration set (see Chapter 1 for verification status).
+- **File storage backend**: Exposed through `IFileStorage`, with built-in implementations for local disk and S3-compatible storage.
+- **Search provider**: Exposed through `ISearchProvider`. Core registers `NullSearchProvider` via `TryAddScoped` (never handles search); until a fork registers its own implementation, search falls back to the built-in `LIKE` scan.
+- **Change notifications**: Exposed through `IItemChangeListener`. Core registers `ItemChangeNotifier` by default; with no listeners registered, writes notify zero listeners, and forks can register as many as needed.
+- **Identity stores**: Identity persistence sits behind seven interfaces under `Struo.Application/Security/`: `IUserCredentialStore`, `IUserAccountStore`, `IPermissionGrantStore`, `IRolePermissionStore`, `ISuperAdminDirectory`, `IExternalUserStore`, and `IUserSessionStore`. Core registers each `SqlSugar*` implementation with `AddScoped` inside `AddStruoInfrastructure` (not `TryAdd`). To replace one, register your custom implementation after calling `AddStruoCms()` so the later registration wins.
 
-Not swappable: SqlSugar itself, and the framework tables it drives. Every content entity carries
-SqlSugar's attributes directly, so every entity a fork writes inherits that layer's semantics.
-`IItemRepository` likewise has only one implementation, `SqlSugarItemRepository` — not a removable
-ORM abstraction layer.
+### Non-swappable components
 
-FluentMigrator is not swappable either: every migration is a FluentMigrator class deriving
-`StruoMigration`, and the `migrate` commands are built on it.
+- **SqlSugar and core persistence**: Every content entity carries SqlSugar attributes directly and inherits its semantics. `IItemRepository` has only one implementation (`SqlSugarItemRepository`) and is not a removable ORM abstraction.
+- **FluentMigrator**: Every migration derives from `StruoMigration` (a FluentMigrator base class), and the `migrate` CLI commands are built directly on it.
 
-A SqlSugar major-version upgrade, or a semantic change to an attribute like `[SugarIndex]`, hits
-every entity class a fork has written. Before upgrading, check the `SqlSugarCore` version in
-`Directory.Packages.props` and read that version's changelog.
+::: warning Caution: Reviewing SqlSugar upgrades
+A major SqlSugar upgrade—or a semantic change to an attribute such as `[SugarIndex]`—directly affects every entity class in your fork, and core cannot shield you from it. Before upgrading, check the `SqlSugarCore` version in `Directory.Packages.props` and review its changelog.
+:::
 
-The bare JSON column width, tied to framework tables, is computed inside `SqlSugarClientFactory`.
-The translation sidecar's unique index is derived by `TranslationSidecarIndexPolicy` and applied
-by that same factory. The soft-delete filter condition is registered by the same factory, as a
-query filter (`db.QueryFilter.AddTableFilter<ISoftDeletable>`); a fork does not need to recompute
-or re-register any of them.
+::: details Advanced details: `SqlSugarClientFactory` conventions and raw SQL exceptions
+**Built-in factory conventions (no fork setup required)**:
+- Bare JSON column widths for framework tables are computed internally by `SqlSugarClientFactory`.
+- Translation sidecar unique indexes are derived by `TranslationSidecarIndexPolicy` and applied by the same factory.
+- Soft-delete query filtering (`db.QueryFilter.AddTableFilter<ISoftDeletable>`) is registered automatically by the same factory.
 
-Every database access goes through SqlSugar; schema changes and seed data are FluentMigrator
-migrations. Only four deliberate exceptions use string SQL: the relation-filter subquery
-wrapper, the migration lock `MigrationLockSql`, `IndexCatalog`'s read-only catalog queries for
-indexes, and the SQL Server startup check that reads one catalog flag. Three more catalog reads on
-MySQL and MariaDB, of column character sets and of the default character set of the database and
-its tables, are typed queries whose only string is the catalog table's name. See
-[Chapter 21](21-schema-and-upgrades.md#the-four-raw-sql-exceptions-in-core) for details.
+**Database access invariant and raw SQL exceptions**:
+All application queries go through SqlSugar, and schema and seed changes go through FluentMigrator migrations. Core maintains exactly four deliberate raw-SQL string exceptions:
+1. Subquery wrappers for relation-filter pushdown.
+2. Migration lock statements (`MigrationLockSql`).
+3. Read-only system catalog queries for indexes (`IndexCatalog`).
+4. The SQL Server startup check reading `READ_COMMITTED_SNAPSHOT`.
+
+Additionally, three typed catalog reads on MySQL/MariaDB inspect column character sets and database/table default character sets, using a string only for the catalog table name. See [Chapter 21](21-schema-and-upgrades.md#the-four-raw-sql-exceptions-in-core) for details.
+:::
 
 ## Technology stack
 
 | Layer | Technology | Version or source |
 |---|---|---|
-| .NET SDK | 10.0.0, `rollForward: latestMinor` | `global.json` |
-| Backend build settings | `net10.0`, nullable enabled, warnings as errors | `Directory.Build.props` |
-| Dev database container | PostgreSQL `17-alpine` | `docker-compose.yml` |
-| Dev cache container | Redis `7-alpine` | `docker-compose.yml` |
-| Frontend framework | Vue 3.5.x, Vite 8.3.2, TypeScript 6.0.x | `frontend/package.json`/lockfile |
-| Frontend styling and components | Tailwind CSS 4.3.x, shadcn-vue (reka-ui 2.10.x) | `frontend/package.json`/lockfile |
-| Frontend editor and state | TipTap 3.31.x, Pinia 4.x, vue-router 5.x, vue-i18n 11.x | `frontend/package.json`/lockfile |
-| Frontend testing | Playwright 1.63.x, Vitest 4.1.x | `frontend/package.json`/lockfile |
+| .NET SDK | 10.0.0 (`rollForward: latestMinor`) | `global.json` |
+| Backend build | `net10.0`, nullable, warnings as errors | `Directory.Build.props` |
+| Dev database | PostgreSQL `17-alpine` | `docker-compose.yml` |
+| Dev cache | Redis `7-alpine` | `docker-compose.yml` |
+| Frontend framework | Vue 3.5.x, Vite 8.3.2, TypeScript 6.0.x | `frontend/package.json` |
+| Frontend styling | Tailwind CSS 4.3.x, shadcn-vue | `frontend/package.json` |
+| UI & editor | reka-ui 2.10.x, TipTap 3.31.x | `frontend/package.json` |
+| State & routing | Pinia 4.x, vue-router 5.x, vue-i18n 11.x | `frontend/package.json` |
+| Frontend testing | Playwright 1.63.x, Vitest 4.1.x | `frontend/package.json` |
 | CI version pins | Node 24, pnpm 10, .NET SDK `10.0.x` | `.github/workflows/ci.yml` |
 
-`Directory.Build.props` settings apply to the whole solution; a project a fork adds inherits them
-without setting them up again. `global.json`'s pinned `10.0.0` plus `latestMinor` and CI's installed
-`10.0.x` are two separate pins, not the same thing.
+- `Directory.Build.props` applies solution-wide, so new projects added by a fork inherit these settings automatically.
+- The `10.0.0` + `latestMinor` pin in `global.json` and the `10.0.x` SDK installed in CI are two independent version pins.
+- Check the `.csproj` files directly for outer-layer package lists: `Struo.Api` carries GraphQL, OpenAPI, and Serilog; `Struo.Infrastructure` carries `SqlSugarCore`, FluentMigrator, S3, password hashing, and image processing.
+- API documentation is powered by Scalar using the Mars theme, with JavaScript/Axios as the default client.
+- When `Redis:ConnectionString` is configured, Redis stores cookie-authentication session tickets in addition to acting as the distributed cache.
 
-Read the two outer projects' package lists straight from their own `.csproj`: `Struo.Api` carries
-GraphQL, OpenAPI, and Serilog; `Struo.Infrastructure` carries `SqlSugarCore`, FluentMigrator, S3,
-password hashing, and image processing.
+## Request lifecycle
 
-API documentation uses Scalar, with the Mars theme, and JavaScript/Axios as the default client.
+Before reaching a controller or GraphQL executor, every HTTP request passes through middleware in this exact order:
 
-When `Redis:ConnectionString` is configured, Redis stores cookie-authentication session tickets in
-addition to caching.
+1. `X-Content-Type-Options: nosniff` header
+2. Serilog request logging
+3. CORS
+4. Global exception handling
+5. Authentication
+6. Authorization
+7. CSRF protection
+8. Permission resolution
+9. Rate limiter
+10. Controller or GraphQL endpoint
 
-## Where a request passes through
+::: info Why exception handling precedes authentication
+Global exception handling is deliberately placed ahead of authentication so that any unexpected failure during the authentication stage still returns a properly enveloped `500` response.
+:::
 
-Before reaching a controller, a request passes through, in order: the nosniff header, Serilog
-request logging, CORS, exception handling, authentication, authorization, CSRF protection,
-permission resolution, the rate limiter, and finally the controller or GraphQL. Exception handling
-is deliberately placed ahead of authentication, so a failure during the authentication stage itself
-still returns an enveloped 500.
+Query parameters are validated against scanned metadata by `QueryValidator` before any SQL is generated. Inside controllers, all data access flows through a single path (`IItemRepository` / `SqlSugarItemRepository`); no controller touches `ISqlSugarClient` directly.
 
-Query parameters are validated against metadata by `QueryValidator` before they become SQL. Once
-inside a controller, data access has exactly one path: `IItemRepository` has a single
-implementation, `SqlSugarItemRepository`; no controller touches `ISqlSugarClient` directly.
-
-If your own backend code does touch the database, keep that work in `async` methods:
-`ISqlSugarClient` is one process-wide scope. The rule is in `docs/ai/conventions.md`, "Database access
-and the shared client".
+::: warning Caution: Keep custom database access inside `async` methods
+`ISqlSugarClient` is a single process-wide `SqlSugarScope`. If your fork's backend code accesses the database, keep all database work inside `async` methods. See "Database access and the shared client" in `docs/ai/conventions.md` for the full rules.
+:::
 
 ## What's next
 
-You have seen the layers and the boundaries; next, get the API and admin SPA actually running: read
-[Chapter 3: Getting Started](03-getting-started.md).
+With the layering and boundaries clear, run the API and admin SPA locally in [Chapter 3: Getting Started](03-getting-started.md).

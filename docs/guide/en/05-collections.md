@@ -1,24 +1,20 @@
 # 5. Defining Collections
 
-Adding a new content type to StruoCMS means writing a C# class in a particular shape — one that
-becomes a database table, REST and GraphQL endpoints, and an admin form all at once. Adding a
-collection touches no framework code; it adds a class to your own content project, plus the
-migrations that create its tables. The API never builds a table from the class: `make:migration`
-generates each migration from the class, and `migrate` applies them.
+Adding a new content type to StruoCMS requires writing a C# class in your own content project and creating the migrations for its tables. No framework code needs to be modified: that single class drives the database schema, the REST and GraphQL endpoints, and the admin SPA form.
+
+The API host never creates tables automatically from classes. Instead, `make:migration` generates migrations from your entity metadata, and `migrate` applies them to the database.
 
 ## A minimal collection
 
-A collection is a class carrying `[CmsCollection]` (in `Struo.Domain.Metadata.Attributes`), which a
-class can carry only once. The smallest class that compiles needs three things: a `[SugarTable]`, a
-property carrying `[SugarColumn(IsPrimaryKey = true)]`, and at least one `[CmsField]`.
+A collection is a C# class marked with `[CmsCollection]` (from `Struo.Domain.Metadata.Attributes`), which can be applied only once per class. The smallest valid collection needs three elements:
 
-Inheriting `AuditableEntity` is the recommended shape, not a requirement — the framework's own
-`Language` implements `IAuditable` directly, with a `long` auto-increment primary key. The sample's
-`ArticleTag` has no base class at all.
+1. `[SugarTable]` on the class.
+2. Exactly one primary-key property carrying `[SugarColumn(IsPrimaryKey = true)]`.
+3. At least one public instance property carrying `[CmsField]`.
 
-The `Announcement` class below lives in a content project called `Acme.Content` — the name is yours
-to choose (what the project needs to reference comes later in this chapter). The example adds a few
-common settings beyond the bare minimum.
+Inheriting from `AuditableEntity` is recommended, though not required — the framework's `Language` implements `IAuditable` directly with a `long` auto-increment primary key, while the sample's `ArticleTag` has no base class at all.
+
+The `Announcement` example below lives in a content project named `Acme.Content` (you choose the name; see "Where content projects live and how they are found" below) and includes several commonly used options:
 
 ```csharp
 using SqlSugar;
@@ -50,209 +46,160 @@ public sealed class Announcement : AuditableEntity
 }
 ```
 
-Once its migration is generated and applied (see "Creating the tables" below) and the API
-restarted, this class becomes an `announcements` table, an Announcement entry under the Content
-sidebar group, a set of REST and GraphQL endpoints, and an admin form with four inputs. A freshly
-declared collection has no RBAC grants yet, so only a super-admin can see it at first.
+After generating and applying its migration (see "Creating the tables" below) and restarting the API, this class produces:
 
-In Development, a collection whose table does not exist yet fails the startup schema check, which
-reports the missing table and refuses to start.
+- An `announcements` table in the database
+- An **Announcement** entry under the **Content** sidebar group in the admin SPA
+- A complete set of REST and GraphQL endpoints
+- An admin edit form with four inputs
 
-`AuditableEntity` declares `Id` as `abstract`, so forgetting to override it is a compile error; the
-override must carry `[SugarColumn(IsPrimaryKey = true)]`, because the inherited `Id` carries no
-attribute and SqlSugar doesn't recognize it as the primary key. A collection has exactly one
-property marked this way: with none, or with two or more, the host stops at start with a
-`MetadataException` that names the class. `AuditableEntity` also supplies
-`CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy` — none of the four needs a `[CmsField]`; the scanner
-turns them into system fields automatically.
+A newly declared collection starts with no RBAC grants, so only a super-admin can access it until permissions are assigned.
 
-`AuditableEntity` also has a `Version` for optimistic concurrency, which needs no
-`[CmsField]` either. The `version` key in an item response appears only for a collection that
-inherits `AuditableEntity` — a collection like `Language` or `ArticleTag` has none.
+::: warning Caution
+In Development, if a collection is declared before its table exists, the startup schema check reports the missing table and refuses to start the host.
+:::
 
-`[CmsField]` goes on a public instance property; on a non-public or static property, startup fails
-with a message that names the property. Five more declarations fail at startup, each with a message
-that says what to write:
+### Primary keys, audit fields, and naming conventions
 
-| Declaration | What to write |
+- **Primary key**: `AuditableEntity` declares `Id` as `abstract`, so omitting the override is a compile error. The override must carry `[SugarColumn(IsPrimaryKey = true)]`, because the base property has no attribute and SqlSugar will not recognize it as the key otherwise. Every collection must have **exactly one** property marked as primary key; having zero or more than one aborts startup with a `MetadataException` naming the class. For new items, the framework generates a version-7 GUID automatically.
+- **Audit system fields**: `AuditableEntity` provides `CreatedAt`, `CreatedBy`, `UpdatedAt`, and `UpdatedBy`. None of them needs `[CmsField]`; the scanner registers all four automatically as read-only system fields.
+- **Optimistic concurrency**: `AuditableEntity` also includes `Version` (no `[CmsField]` needed). The `version` property appears in item responses only for collections inheriting `AuditableEntity` — collections such as `Language` or `ArticleTag` do not have one.
+- **Ignored ordinary properties**: Any property without `[CmsField]` whose name is not one of the four audit fields is skipped by the scanner, so you can keep regular helper properties on the entity class.
+- **Table and column names**: Base table names follow lowercase, plural, `snake_case` conventions written explicitly in `[SugarTable]`. `Database:TablePrefix` (see [Chapter 4: Configuration Reference](04-configuration.md)) applies only to framework tables, never to your own collections. Column names follow SqlSugar's lowercase conversion of CLR property names.
+- **Nullability inference**: Nullable properties (`DateTime?`, `Guid?`, `int?`, `string?`) map automatically to nullable columns. Entity metadata records this so `make:migration` emits `.Nullable()` and `migrate:check` validates against it — adding `[SugarColumn(IsNullable = true)]` is redundant. To create a `NOT NULL` column, declare a non-nullable type (`Guid`, `string`). Adding `[SugarColumn(IsNullable = false)]` to a `Nullable<T>` or `string?` property is rejected at startup (see [Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup)). Conversely, `[SugarColumn(IsNullable = true)]` on a non-nullable `string` creates a nullable column.
+
+### Startup validation for property declarations
+
+`[CmsField]` must be placed on a `public` instance property. Placing it on a non-public or `static` property fails startup with a message naming that property. Five additional declarations also fail startup with corrective messages:
+
+| Invalid declaration | How to fix |
 |---|---|
-| Overrides or hides a `[CmsField]` property, has none itself | Repeat `[CmsField]` on it |
-| Overrides a `[SugarColumn]` property, has none itself | Repeat `[SugarColumn]` on it |
-| A writable field without a public setter | Add a public `set` or `init`, or `ReadOnly = true` |
-| Overrides or hides a `[CmsRelation]`, has none itself | Repeat it with `[Navigate]` and `[SugarColumn]` |
-| A translation class field with `ReadOnly = true` | Remove it, or move the property to the parent |
+| Overrides or hides `[CmsField]` without re-declaring | Repeat `[CmsField]` on the new property |
+| Overrides a `[SugarColumn]` property without re-declaring it | Repeat `[SugarColumn]` on the override |
+| Writable field without a `public` setter | Add a public `set`/`init`, or set `ReadOnly = true` |
+| Overrides or hides a `[CmsRelation]` without re-declaring it | Repeat it with `[Navigate]` and `[SugarColumn]` |
+| Translation class field marked `ReadOnly = true` | Remove `ReadOnly`, or move the property to parent |
 
-`[CmsField]` and `[CmsRelation]` are not inherited, and the ORM reads only a property's own
-`[SugarColumn]`, so an override repeats each. `ReadOnly = true` is for a value the server computes
-or sets: a get-only computed property that carries it is a read-only field, and a get-only property
-with an initializer always reads as that initializer, whatever its column holds. On a collection
-class a non-public setter with `[JsonInclude]` receives the value too. A field of a translation
-class always needs a setter and cannot be `ReadOnly`: a `translations` payload writes every field
-of the class. For the fields of a Repeater child type, see [Chapter 6](06-field-types.md).
+Because `[CmsField]` and `[CmsRelation]` are not inherited and SqlSugar reads only a property's own `[SugarColumn]`, any override must re-declare each attribute.
 
-A property with no `[CmsField]` and a name other than the
-four audit names is skipped by the scanner entirely, so you can keep ordinary properties of your
-own on the same entity. The framework
-assigns a new item's primary key itself, as a version-7 GUID — you never generate one yourself.
-Base table names follow one convention: lower-case, plural, snake_case, written explicitly on
-`[SugarTable]`; the framework's own tables additionally carry `Database:TablePrefix` (see
-[Chapter 4: Configuration Reference](04-configuration.md)), your collections do not. Column names
-follow SqlSugar's lower-casing of the CLR property name.
+`ReadOnly = true` is intended for server-computed or server-populated values:
 
-A nullable property (`DateTime?`, `Guid?`, `int?`, `string?`) maps to a nullable column
-automatically: the entity metadata records it, `make:migration` writes `.Nullable()` from it, and
-`migrate:check` compares against it, so `[SugarColumn(IsNullable = true)]` is redundant. To get a
-NOT NULL column, declare the property as non-nullable: `Guid`, not `Guid?`, and `string`, not
-`string?`. A `Nullable<T>` or `string?` property that also carries
-`[SugarColumn(IsNullable = false)]` is rejected at startup; see
-[Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup).
-`[SugarColumn(IsNullable = true)]` gives a non-nullable `string` property a nullable column.
+- A get-only computed property marked `ReadOnly = true` works as a read-only field.
+- A get-only property with an initializer always reads back as that initializer, regardless of what the column holds.
+- On a collection class, a non-public setter decorated with `[JsonInclude]` still receives deserialized values.
+- Every field on a translation class must have a setter and cannot be `ReadOnly`, because a `translations` payload writes every field on the sidecar. For `Repeater` child types, see [Chapter 6](06-field-types.md).
 
-GraphQL has three input types, and each needs at least one item that counts, or the host stops at
-startup with a message that names the subject and the fields that do not count and says what to
-change; a writable field is one that sets neither `Hidden = true` nor `ReadOnly = true` and whose
-interface is not `Hidden`, `Divider` or `Password`:
+::: details Advanced details: GraphQL input type requirements
+GraphQL generates three input types, and each must have at least one writable entry. Otherwise, the host aborts startup with a message naming the subject, the excluded fields, and how to fix it.
 
-| Input type | Fields that count | Relations that count | Startup message |
+Here, a writable field is one without `Hidden = true` or `ReadOnly = true`, and whose interface is not `Hidden`, `Divider`, or `Password`:
+
+| Input type | Fields that count | Relations that count | Startup error prefix |
 |---|---|---|---|
-| The collection's create input | Writable, non-translatable field | Writable many-to-one key, many-to-many relation | `Collection '<name>' has nothing GraphQL can write ...` |
-| Translations input (translation sidecar) | Writable, translatable field | None | `Collection '<name>' has a translation sidecar, ...` |
-| A `Repeater`'s item input | Writable sub-field, even if the `Repeater` is `Hidden = true` | None | `Repeater '<collection>.<field>' has no sub-field ...` |
+| Collection create input | Writable, non-translatable field | Writable M2O key, M2M relation | `Collection '<name>' has nothing GraphQL can write ...` |
+| Translations input (sidecar) | Writable, translatable field | None | `Collection '<name>' has a translation sidecar, ...` |
+| `Repeater` item input | Writable sub-field (even if `Hidden`) | None | `Repeater '<collection>.<field>' has no sub-field ...` |
+:::
 
 ## `[CmsCollection]` options
 
-`[CmsCollection]` has these settable members:
+`[CmsCollection]` supports the following members:
 
 | Member | Type | Default | Effect |
 |---|---|---|---|
-| `Label` | `string` | constructor argument | sidebar and page title |
-| `Icon` | `string?` | `null` | sidebar icon, names below |
-| `Group` | `string?` | `null` | sidebar navigation group |
-| `Name` | `string?` | camelCased class name | collection name, see below |
-| `DefaultDisplayField` | `string?` | `null` | item display title |
-| `AdminOnly` | `bool` | `false` | generic CRUD writes always require super-admin |
-| `Hidden` | `bool` | `false` | sidebar only; REST, GraphQL, RBAC and schema unaffected |
-| `Creatable` | `bool` | `true` | `false` refuses create through the generic items API |
-| `Revisions` | `bool` | `false` | enable revision history |
+| `Label` | `string` | constructor argument | Sidebar and page title |
+| `Icon` | `string?` | `null` | Sidebar icon key (see below) |
+| `Group` | `string?` | `null` | Sidebar navigation group |
+| `Name` | `string?` | camelCase class name | Collection identity (see below) |
+| `DefaultDisplayField` | `string?` | `null` | Item display title field |
+| `AdminOnly` | `bool` | `false` | Generic CRUD writes require super-admin |
+| `Hidden` | `bool` | `false` | Sidebar only; REST, GraphQL, RBAC and schema unaffected |
+| `Creatable` | `bool` | `true` | `false` blocks create via generic items API |
+| `Revisions` | `bool` | `false` | Enable revision history |
 
-`Name` is the identity of the collection: the REST route segment, the GraphQL names, and the value
-stored in permission grants, revisions and other rows. Left unset, it is the camelCased class name,
-so renaming the class silently orphans that data. A fork should set `Name` on each of its collections
-before they hold data. It must match `^[a-z][A-Za-z0-9]*$` and be unique across all collections,
-framework ones included; anything else throws `MetadataException` at startup. The names the GraphQL
-schema derives from it must not collide with another collection's or with a built-in name either
-(see [Chapter 14: GraphQL](14-graphql.md)); that also stops startup. `Name` does not
-change the translation sidecar convention: a sidecar's foreign key property is still `{ClassName}Id`,
-so it must be renamed together with the class.
+### Key option behaviors
 
-`DefaultDisplayField` must name a real field — the match is against the camelCased field name — and
-a name that doesn't resolve throws `MetadataException` at startup.
+- **`Name`**: Serves as the collection's persistent identity — the REST route segment, GraphQL type names, and the key stored in permission grants, revision rows, and other tables. When omitted, it defaults to the camelCased class name, meaning a later class rename would silently orphan existing permissions and history. `Name` must match `^[a-z][A-Za-z0-9]*$` and be unique across all collections (framework ones included), or startup throws `MetadataException`. Derived GraphQL names must not collide with other collections or built-in types either (see [Chapter 14: GraphQL](14-graphql.md)). Note that `Name` does not alter the translation sidecar foreign-key convention: the sidecar key property must still be named `{ClassName}Id`, so rename it alongside the class.
 
-`AdminOnly = true` governs only generic CRUD writes: it requires a super-admin regardless of
-whatever RBAC grants the collection has; reads still follow ordinary RBAC.
+::: tip Tip
+Set `Name` explicitly on every custom collection before they hold any data so future C# class renames do not orphan existing records or RBAC grants.
+:::
 
-`Creatable = false` is for a collection whose rows come from a pipeline of its own, the way `file`
-rows come from an upload. `POST api/items/{collection}` answers `400` `BAD_USER_INPUT` before
-looking at the body, GraphQL's `create` mutation answers `200` with a `BAD_USER_INPUT` error, and
-`/api/schema` reports `creatable: false`, which the admin UI reads to hide the New button. Reading,
-updating and deleting are unaffected. The core's `file` and `user` collections set it.
-
-Soft delete and revisions are two independent opt-ins: soft delete comes from the collection
-implementing `ISoftDeletable`, and revisions come from setting `Revisions = true` on
-`[CmsCollection]`.
+- **`DefaultDisplayField`**: Must resolve to a real field (matched against the camelCase field name); an unknown name throws `MetadataException` at startup.
+- **`AdminOnly`**: When `true`, generic CRUD writes always require a super-admin regardless of RBAC grants on the collection; reads still follow standard RBAC.
+- **`Creatable`**: Set to `false` for collections whose rows are created through dedicated pipelines (such as the core's `file`, whose rows come from an upload; the core's `user` collection sets it too). `POST /api/items/{collection}` returns `400 BAD_USER_INPUT` before reading the request body, GraphQL's `create` mutation returns `200` with a `BAD_USER_INPUT` error, and `/api/schema` reports `creatable: false` so the admin SPA hides the **New** button. Reading, updating, and deleting are unaffected.
+- **Soft delete and revisions**: These are independent opt-ins. Enable soft delete by implementing `ISoftDeletable`, and enable revisions by setting `Revisions = true` on `[CmsCollection]`.
 
 ### Choosing a sidebar icon
 
-The value is looked up in `ICON_MAP`, the fixed table in `frontend/src/lib/icons.ts`; the names
-available today include `article`, `tag`, `folder`, `megaphone`, `image`, `file`, `user`, and
-`table`.
+The `Icon` value is looked up in `ICON_MAP` inside `frontend/src/lib/icons.ts`. Built-in keys include `article`, `tag`, `folder`, `megaphone`, `image`, `file`, `user`, and `table`.
 
-A name the table doesn't have, or no name at all, falls back to a generic file icon — the sidebar
-never breaks over a typo. Adding an icon the table doesn't have means adding a key to `ICON_MAP` —
-a change in the admin SPA, covered by admin SPA customization.
+If `Icon` is omitted or does not match a key in `ICON_MAP`, the sidebar falls back to a generic file icon without breaking the layout. To use a custom icon, register a new key in `ICON_MAP` as part of admin SPA customization.
 
 ## `[CmsField]` options
 
-Every `[CmsField]` setting is written as a named argument:
+All `[CmsField]` settings are passed as named arguments:
 
 | Member | Type | Default | Effect |
 |---|---|---|---|
-| `Label` | `string?` | `null` | field label; falls back to PascalCase property name |
-| `Interface` | `FieldInterface` | `Text` | decides field type, GraphQL type, admin editor |
-| `Required` | `bool` | `false` | required check (see below) |
-| `Searchable` | `bool` | `false` | added to full-text search whitelist |
-| `Sortable` | `bool` | `false` | admin list header becomes clickable to sort |
-| `Sort` | `int` | `0` | field order in the form and list columns |
-| `ReadOnly` | `bool` | `false` | read-only protection; disables admin input |
-| `Hidden` | `bool` | `false` | hidden from schema and API; write unaffected |
-| `HelpText` | `string?` | `null` | help text under the admin form input |
-| `Translatable` | `bool` | `false` | merged into the translation sidecar |
-| `Group` | `string?` | `null` | the `[CmsFieldGroup]` it belongs to |
-| `MaxLength` | `int` | `0` (unset) | input length cap, in UTF-16 code units |
+| `Label` | `string?` | `null` | Field label; defaults to PascalCase name |
+| `Interface` | `FieldInterface` | `Text` | Decides field type, GraphQL type, admin editor |
+| `Required` | `bool` | `false` | Required-value validation (see below) |
+| `Searchable` | `bool` | `false` | Adds field to full-text search whitelist |
+| `Sortable` | `bool` | `false` | Makes admin list column header sortable |
+| `Sort` | `int` | `0` | Field order in admin form and list |
+| `ReadOnly` | `bool` | `false` | Read-only protection; disables admin input |
+| `Hidden` | `bool` | `false` | Hides from schema and API; write unaffected |
+| `HelpText` | `string?` | `null` | Helper text beneath the admin form input |
+| `Translatable` | `bool` | `false` | Marks field for translation sidecar |
+| `Group` | `string?` | `null` | Assigns field to a `[CmsFieldGroup]` |
+| `MaxLength` | `int` | `0` (unset) | Input length cap (UTF-16 code units) |
 
-- `Interface` has no CLR-type inference at all — a `[CmsField]` on an `int` with no `Interface` set
-  is a `Text` field, not `Number`.
-- `Sort` decides its order in the admin form and list columns — ascending by `Sort`, with
-  declaration order as the tiebreaker; the four audit fields are fixed at `Sort = 1000`, so only a
-  field declaring a higher `Sort` sorts after them.
-- `MaxLength` is a CMS-layer input-length cap that cannot exceed the column width the property
-  declares, or startup fails; the default and the details are in [Chapter 6](06-field-types.md).
+Keep these details in mind when configuring fields:
 
-`Required` validates the merged entity on update, not the request body: omitting a field keeps the
-stored value and passes, while an explicit `null` or a blank string (including whitespace-only)
-fails. On create, the field must always be supplied. For a non-nullable `Guid` field, `Guid.Empty`
-also counts as missing, and such a field can never be sent as `null` at all.
+- **No CLR-type inference for `Interface`**: Placing `[CmsField]` on an `int` without specifying `Interface` produces a `Text` field, not `Number`.
+- **External key and fallback label**: The JSON/API key is the camelCase form of the CLR property name. When `Label` is omitted, the PascalCase property name is used verbatim with no inserted spaces or casing changes.
+- **`Sort` ordering**: Fields sort in ascending order of `Sort`, using declaration order as a tiebreaker. The four audit fields are fixed at `Sort = 1000`, so only fields with a higher `Sort` value appear after them.
+- **`MaxLength` cap**: Enforces a CMS-layer length cap that cannot exceed the declared column width (or startup fails). See [Chapter 6](06-field-types.md) for defaults and rules.
 
-A writable field whose database column is NOT NULL cannot store a null (read-only and system fields
-are not checked): `null` on create, a field with no initial value left out on create, and `null` on
-update all answer `400` `BAD_USER_INPUT` with the message `Required` uses:
-`Field '{name}' is required.` Reverting a snapshot that holds a null does the same. Whether the
-column accepts null follows the property declaration (see [Chapter 6, "Declarations rejected at
-startup"](06-field-types.md#declarations-rejected-at-startup)): a `Nullable<T>`, a property
-declared `string?`, or one marked `[SugarColumn(IsNullable = true)]` has a nullable column, and
-every other property does not. Unlike `Required`, a string of only whitespace is stored as sent. The
-table covers fields that do not set `Required`:
+### Required checks and NOT NULL columns
 
-| Declaration | Request | Result |
+`Required` validation behaves differently on create vs. update:
+
+- **Create**: The field must always be supplied and non-empty.
+- **Update**: Validation runs against the **merged entity**, not the raw request body. Omitting the field preserves the stored value and passes; explicitly sending `null` or a blank/whitespace-only string fails.
+- **Non-nullable `Guid` fields**: `Guid.Empty` counts as missing (and such fields cannot accept `null`).
+
+Even when `Required` is `false`, a writable field backed by a `NOT NULL` column cannot store `null` (read-only and system fields are exempt). Sending `null` on create or update, omitting a field with no initial value on create, or reverting a snapshot containing `null` all return `400 BAD_USER_INPUT` with the same message as `Required`: `Field '{name}' is required.`
+
+Column nullability follows the property declaration (see [Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup)): `Nullable<T>`, `string?`, or `[SugarColumn(IsNullable = true)]` yields a nullable column; all others are `NOT NULL`. Unlike `Required`, a non-required `NOT NULL` string column still stores whitespace-only strings as sent.
+
+Behavior for fields without `Required`:
+
+| Property declaration | Request | Result |
 |---|---|---|
-| `string`, no initial value | Left out on create, or `null` | `400` |
-| `string`, no initial value | `null` on update | `400` |
-| `string = ""` | Left out on create | `201`, stores `""` |
+| `string`, no initializer | Omitted on create, or `null` | `400` |
+| `string`, no initializer | `null` on update | `400` |
+| `string = ""` | Omitted on create | `201`, stores `""` |
 | `string = ""` | `null` | `400` |
-| `string?` | Left out, or `null` | Stores `null` |
-| `string` with `[SugarColumn(IsNullable = true)]` | Left out, or `null` | Stores `null` |
-| Structured type (such as `List<string>`), no initial value | Left out on create, or `null` | `400` |
-| Structured type (such as `List<string>`), no initial value | `null` on update | `400` |
-| Any type | Left out on update | Keeps the stored value |
+| `string?` | Omitted, or `null` | Stores `null` |
+| `string` with `IsNullable = true` | Omitted, or `null` | Stores `null` |
+| Structured type (e.g. `List<string>`), no init | Omitted on create, or `null` | `400` |
+| Structured type (e.g. `List<string>`), no init | `null` on update | `400` |
+| Any type | Omitted on update | Keeps stored value |
 
-A field with `Hidden = true` is never searched, so the scan refuses `Searchable` together with
-`Hidden = true`: the host stops at start with a `MetadataException` that names the property; remove
-one of the two. A field on the `Hidden` interface, without that flag, joins the search whitelist
-like any other. Search matches text, so `Searchable` takes a `string` property or a structured
-field, whose column holds JSON text: a property on a multi-value interface (`MultiSelect`,
-`CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`) or a structured-type property on `Hidden`
-(both terms are defined in [Chapter 6](06-field-types.md#interface-overview)). On any other field
-the host stops at start with a `MetadataException` that names the property; remove `Searchable`, or
-make the property a `string`. A `Repeater` sub-field has no column of its own and is never searched,
-so the scan refuses `Searchable` on one in the same way; remove it. `Sortable` decides only whether
-the admin list header can be clicked to sort; the query DSL's `sort` ignores the flag — any known
-field can be sorted on.
+### `Searchable`, `Sortable`, and ignored properties (`IsIgnore`)
 
-A `[CmsField]` on a property with `[SugarColumn(IsIgnore = true)]` has no column. `fields=` can
-select it, but it can't be filtered, sorted, faceted, aggregated, searched or used as the last
-segment of a relation path, and the GraphQL filter input type has no entry for it.
-`Searchable = true` or `Sortable = true` on such a property stops the host at start with a
-`MetadataException` that names the property; remove the flag, or remove `IsIgnore` so the property
-gets a column. A write that carries such a field succeeds; the value is not stored, and the
-response, like a later read, returns what the property itself yields.
-
-A field's external key is the camelCase form of the CLR property name. A label that falls back
-to the PascalCase property name gets no inserted spaces and no case changes.
+- **`Searchable` constraints**:
+  - Combining `Searchable = true` with `Hidden = true` throws `MetadataException` at startup (remove one of the two). By contrast, a field using `FieldInterface.Hidden` without `Hidden = true` can be searchable.
+  - Because search matches text, `Searchable = true` is valid only on `string` properties or structured fields stored as JSON text — namely multi-value interfaces (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`) or structured-type properties on `FieldInterface.Hidden` (defined in [Chapter 6](06-field-types.md#interface-overview)). Any other type fails startup with `MetadataException`.
+  - `Repeater` sub-fields have no database column of their own and cannot be searched; marking one `Searchable` fails startup.
+- **`Sortable` scope**: Controls only whether the admin list header can be clicked to sort. The query DSL `sort` parameter ignores this flag and allows sorting on any known database column.
+- **`[SugarColumn(IsIgnore = true)]` properties**: A `[CmsField]` with `IsIgnore = true` has no database column. It can be selected via `fields=`, but cannot be filtered, sorted, faceted, aggregated, searched, or used as the final segment of a relation path, and it is omitted from GraphQL filter inputs. Setting `Searchable = true` or `Sortable = true` on such a property fails startup with `MetadataException` (remove the flag or remove `IsIgnore`). Writes carrying this field succeed without persisting the value; responses and subsequent reads return whatever the property itself produces.
 
 ### Name restrictions
 
-A field or relation name can't be any of these five words, with or without a leading underscore
-(`and` and `_and` both count), compared case-insensitively — the query DSL needs them for itself:
+Field and relation names cannot use any of these five reserved query-DSL keywords (with or without a leading underscore, such as `and` or `_and`, matched case-insensitively):
 
 - `and`
 - `or`
@@ -260,29 +207,25 @@ A field or relation name can't be any of these five words, with or without a lea
 - `none`
 - `junction`
 
-Using a reserved word is caught at startup with `MetadataException`.
+Using a reserved word aborts startup with `MetadataException`.
 
-A field or relation can't be named `id` or `version` either, or `translations` on a collection
-with a translation sidecar. The CMS adds a field of that name to every item, and a name declared
-twice in one GraphQL type stops startup with a `MetadataException` that names both declarations
-([Chapter 14](14-graphql.md)).
+Field and relation names also cannot be `id` or `version`, nor `translations` on a collection with a translation sidecar. The CMS adds those fields automatically, and any duplicate name within a GraphQL type aborts startup with a `MetadataException` naming both declarations (see [Chapter 14](14-graphql.md)).
 
 ## Field groups and option lists
 
-`[CmsFieldGroup]` sits on the class, and the same class can carry it more than once, one group per
-declaration. Its members are `Name` (constructor argument), `Label`, and `Sort`. A field joins a
-group with `[CmsField(Group = "SameName")]`. The sample's `Article` declares two groups, `Content`
-and `SEO`: its own fields use `Group = "Content"`, and the three SEO fields inherited from its
-translation sidecar use `Group = "SEO"`.
+### Field groups (`[CmsFieldGroup]`)
 
-Groups are returned to REST and GraphQL callers, but the default admin form doesn't section by
-group — it only buckets non-system fields into shared and translatable, each sorted by `Sort`, with
-the translatable bucket placed into per-language tabs.
+`[CmsFieldGroup]` can be applied multiple times on a collection class, once per group. Its members are `Name` (constructor argument), `Label`, and `Sort`. Fields join a group via `[CmsField(Group = "SameName")]`. For example, the sample's `Article` declares `Content` and `SEO`: its own fields use `Group = "Content"`, while the three SEO fields inherited from its translation sidecar use `Group = "SEO"`.
 
-`CmsOptionsAttribute` takes a `params string[]`; each entry is either `"value:label"` or a bare
-`"value"` (whose label falls back to the value itself) — the split looks only at the **first**
-colon. A blank option value fails the scan. `[CmsOptions]` is legal on exactly five interfaces, and
-anything else is also a startup failure:
+::: info Info
+Field groups are exposed to REST and GraphQL clients in schema metadata, but the default admin form does not render group sections — it splits non-system fields into shared and translatable buckets (sorted by `Sort`) and places translatable fields into per-language tabs.
+:::
+
+### Option lists (`[CmsOptions]`)
+
+`CmsOptionsAttribute` accepts `params string[]`, where each entry is `"value:label"` or a bare `"value"` (whose label defaults to the value itself). Splitting occurs on the **first** colon only. A blank option value fails startup scanning.
+
+`[CmsOptions]` is valid only on these five interfaces — placing it on any other interface fails startup:
 
 - `Select`
 - `MultiSelect`
@@ -290,76 +233,62 @@ anything else is also a startup failure:
 - `CheckboxGroup`
 - `Tags`
 
-In practice the first four almost always declare an option list — without one there's nothing to
-pick from — while `Tags` is usually left free-form. The sample's `Article.Keywords` is a `Tags`
-field with no options declared; `Article.Regions` and `Article.Audiences` both have one.
+In practice, the first four require options to offer selectable choices (`MultiSelect` and `CheckboxGroup` enforce this at startup), whereas `Tags` is typically left free-form. In the sample, `Article.Keywords` is a free-form `Tags` field without options, while `Article.Regions` and `Article.Audiences` declare explicit option lists.
 
 ## Where content projects live and how they are found
 
-The scan always covers the API host project itself and the framework's own assembly — content
-classes can live directly in the host project. A separate class library instead needs a
-`ProjectReference` from the host, plus its assembly name in `Struo:ContentAssemblies`; a DLL merely
-sitting alongside the host doesn't get loaded.
+The metadata scanner always covers the API host project (`Struo.Api`) and the framework assembly automatically — content classes can live directly inside `Struo.Api` with no configuration.
 
-Either way works; where the classes live is your choice. An entry that fails to resolve fails
-startup with a message naming it (see [Chapter 4: Configuration Reference](04-configuration.md)).
+To keep content models in a separate class library, both of the following are required (simply placing a DLL alongside the host will not load it):
 
-A content project is an ordinary class library. If it only declares entities, the minimum is a
-reference to `Struo.Domain` (for the attributes and enums) and the `SqlSugarCore` package (so
-`[SugarTable]`/`[SugarColumn]` work). If it also holds its own migrations, it needs
-`Struo.Infrastructure` too, because a migration derives from its `StruoMigration`; the sample
-project is set up that way.
+1. Add a `ProjectReference` from `Struo.Api` to your class library.
+2. Add the library's assembly name to `Struo:ContentAssemblies`.
 
-The scan runs only once, at startup, so adding a new content project needs a restart to take
-effect; and even when a type fails to load from some assembly, the scan just keeps the types that
-did load rather than aborting entirely.
+Either layout works; choose whichever fits your codebase. If an assembly listed in `Struo:ContentAssemblies` cannot be resolved, startup fails with an error naming that entry (see [Chapter 4: Configuration Reference](04-configuration.md)).
+
+A separate content project is a standard .NET class library:
+
+- **Entities only**: Reference `Struo.Domain` (for attributes and enums) and the `SqlSugarCore` package (for `[SugarTable]` and `[SugarColumn]`).
+- **Entities plus migrations**: Also reference `Struo.Infrastructure`, because custom migrations derive from `StruoMigration` (the sample project follows this setup).
+
+::: info Info
+Metadata scanning runs once at startup, so adding a new content project or collection requires a restart. A type that fails to load from any scanned assembly fails startup, with the assembly name, the number of failed types and the loader errors (see [Chapter 4](04-configuration.md#struo-contentassemblies)).
+:::
 
 ## Creating the tables
 
-Every table comes from a migration. A collection can need several tables: its own, its translation
-sidecar's, and one for each many-to-many junction it declares. Run `make:migration` once per table,
-passing that table's entity type name to `--entity`:
+Every table is created through a migration. A single collection may need several tables: its own table, its translation sidecar table, and one table per many-to-many junction. Run `make:migration` once per table, passing that table's entity type name to `--entity`:
 
 ```bash
 dotnet run --project src/Struo.Api -- make:migration CreateAnnouncements --entity Announcement --output <dir>
 ```
 
-The `--output` directory must already exist, and a relative path starts from `src/Struo.Api`. The
-migration must live in a scanned assembly: the API host project itself, or a class library listed
-in `Struo:ContentAssemblies`.
+The `--output` directory must already exist, and relative paths resolve from `src/Struo.Api`. Place migrations inside a scanned assembly (`Struo.Api` or a class library listed in `Struo:ContentAssemblies`).
 
-Review the generated file, read the SQL it will run with `migrate:preview`, then run `migrate`:
+Review the generated migration, inspect the SQL with `migrate:preview`, and apply it with `migrate`:
 
 ```bash
 dotnet run --project src/Struo.Api -- migrate
 ```
 
-To change a table that already holds data, write a new migration; never edit one that has already
-been applied. The rules, and how to split a change into steps, are in
-[Chapter 21, "Writing a migration"](21-schema-and-upgrades.md#writing-a-migration).
+::: warning Caution
+To alter a table that already contains data, write a new migration rather than editing one that has already been applied. See [Chapter 21, "Writing a migration"](21-schema-and-upgrades.md#writing-a-migration) for rules and multi-step patterns.
+:::
 
 ## Checklist
 
-Adding a collection, in order:
+To add a new collection, work through these steps in order:
 
-1. Decide where the content classes live: in the API host project itself, or in a class library the
-   host references.
-2. Put `[SugarTable]` and `[CmsCollection]` on the entity, with a primary key carrying
-   `[SugarColumn(IsPrimaryKey = true)]`.
-3. Add `[CmsField]` to every property you want to expose, make every GraphQL input type have an item
-   that counts (see the table in "A minimal collection"), and add `[CmsOptions]` on any interface
-   that needs an option list; `MultiSelect` and `CheckboxGroup` always do.
-4. Implement `ISoftDeletable`, or set `Revisions = true`, if you need them.
-5. Add `[CmsRelation]` and `[Navigate]` if you have relations (see
-   [Chapter 8: Relations](08-relations.md)).
-6. Add the project reference, and add the assembly to `Struo:ContentAssemblies` (only for a
-   separate class library).
-7. Run `make:migration --entity` once per new table, review the generated files, then run
-   `migrate`.
-8. Restart the process so the scan picks up the new collection.
-9. Grant RBAC permissions, or only a super-admin can use it.
+1. Choose where the content classes live: directly in `Struo.Api`, or in a referenced class library.
+2. Decorate the entity with `[SugarTable]` and `[CmsCollection]` (setting `Name` explicitly), and declare exactly one primary key with `[SugarColumn(IsPrimaryKey = true)]`.
+3. Add `[CmsField]` to every exposed property, ensure each GraphQL input type has at least one writable item, and add `[CmsOptions]` where needed (`MultiSelect` and `CheckboxGroup` require it).
+4. Implement `ISoftDeletable` or set `Revisions = true` if required.
+5. Add `[CmsRelation]` and `[Navigate]` for any relations (see [Chapter 8: Relations](08-relations.md)).
+6. If using a separate class library, add the `ProjectReference` and register its assembly name in `Struo:ContentAssemblies`.
+7. Run `make:migration --entity` once per new table, review the generated files, and run `migrate`.
+8. Restart the application so the metadata scanner picks up the new collection.
+9. Grant RBAC permissions; otherwise, only a super-admin can access it.
 
 ## What's next
 
-With a collection declared, the next step is choosing the right interface for each field — the
-subject of [Chapter 6: Field Types and Editors](06-field-types.md).
+With your collection defined, the next step is selecting the right interface and data type for each field — covered in [Chapter 6: Field Types and Editors](06-field-types.md).

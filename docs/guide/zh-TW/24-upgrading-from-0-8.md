@@ -1,47 +1,42 @@
 # 24. 接上 v0.8.x 的資料庫
 
-這一章帶一份 v0.8.x 在開機時用 CodeFirst 建出來的資料庫接上 migration，之後就能照
-[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)用 `migrate` 管理它。
+本章說明如何將由 v0.8.x 啟動期 CodeFirst 建立的既有資料庫銜接至 FluentMigrator migration，完成後即可依照[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)以 `migrate` 進行日常管理。
 
-這種資料庫裡有框架資料表，卻沒有版本表。`migrate:baseline` 就是為它準備的：把對應 v0.8 結構的
-migration 記成已套用，但不執行。下面的步驟在 PostgreSQL、SQL Server、MySQL 與 MariaDB 上都
-實際走過。
+這類資料庫包含框架資料表，但缺少版本表。`migrate:baseline` 專為此情境設計：將對應 v0.8 結構的 migration 標記為已套用而不實際執行。以下完整流程已於 PostgreSQL、SQL Server、MySQL 與 MariaDB 實機驗證。
+
+::: danger 升級前必讀：備份與保留表前綴
+- **先備份資料庫**：系統不提供回滾 migration 的命令，操作前請務必完成完整備份。
+- **保持 `Database:TablePrefix` 不變**：若更換表前綴，`migrate` 會在新名稱下另建一套空的框架資料表，無法銜接既有資料。
+:::
 
 ## 依序執行的步驟
 
-1. **備份資料庫。** 沒有命令能撤銷 migration。
-2. **合併新版核心並建置。** `Database:TablePrefix` 保持原值；換了前綴，`migrate` 會在新名稱下
-   另建一套空的框架資料表。
-3. **拿掉 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`。** 每個 appsettings 檔與環境
-   變數都要清。它們沒有任何作用，API 啟動時會為每個還在的鍵記一筆警告：
+1. **備份資料庫**。
+2. **合併新版核心並重新建置**，確認 `Database:TablePrefix` 維持原設定。
+3. **移除 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`**：請清理所有 `appsettings.*` 檔案與環境變數。這兩個鍵沒有作用，保留時 API 啟動會逐一記錄警告：
 
    ```
    [17:42:58 WRN] The configuration key Database:MigrationsPath is not used: migrations are code in the scanned assemblies and are applied with the 'migrate' command.
    …
    ```
 
-   沒有東西會執行 `.sql` 腳本；它們已經做到資料庫裡的改動留著，確認 entity 類別有描述它們。
-4. **在 baseline 之前，替 fork 自己已經存在的表寫 migration。** 每個集合、翻譯 sidecar 與
-   junction，只要表已經存在，就跑一次 `make:migration`。下面的紀錄來自一次演練，演練的內容專案
-   放在 `samples/Acme.Content`；`--output` 要指向你自己內容專案的 migration 資料夾，`--namespace`
-   用它的命名空間：
+   系統不執行任何 `.sql` 腳本；既有腳本已套用到資料庫的變更會保留，請確認對應的 entity 類別已完整描述這些結構。
+
+4. **在執行 baseline 之前，為 fork 既有的自訂資料表建立 migration**：針對每個表已存在的集合、翻譯 sidecar 與 junction，各執行一次 `make:migration`（以下範例以 `samples/Acme.Content` 為例，實作時請將 `--output` 與 `--namespace` 改為你的內容專案路徑與命名空間）：
 
    ```
    $ dotnet run --project src/Struo.Api -- make:migration CreateNotes --entity Note --output ../../samples/Acme.Content/Migrations --namespace Acme.Content.Migrations
    Created ../../samples/Acme.Content/Migrations\202610120942_CreateNotes.cs
    ```
 
-   檢查產生的檔案，重新建置；用映像部署的話，重建映像。還不存在的表不要在這一步產生：baseline
-   會把它記成已套用，那張表就永遠不會被建出來，等第 5 步之後再加。`--output` 的相對路徑從
-   `src/Struo.Api` 算起，目錄要先建好，見[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)。
+   檢視產生的檔案後重新建置（若以容器映像部署，請一併重建映像）。`--output` 相對路徑以 `src/Struo.Api` 為基準，且目標目錄須先存在（見[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)）。
 
-   fork 若有多個在 migration 出現之前建好的資料庫，要先把它們全部 baseline，再加入第 4 步以外的
-   fork migration。baseline 會把當下存在的每一個 fork migration 記成已套用、但不執行，對跑它的那個
-   資料庫都一樣，所以在某個資料庫 baseline 之後才加入的 migration，會在之後才 baseline 的資料庫上
-   被跳過。baseline 這樣的資料庫之前，先確認它的結構已經包含那些 migration 會建立的內容。
-5. **跑一次 `migrate:baseline`。** 在這之前，`migrate` 與 API 啟動都會拒絕，訊息要你跑
-   `migrate:baseline`。baseline 拿 migration 鎖，在一個交易裡寫入核心（到 `SeedCoreData` 為止）、範例
-   （有開啟的話）與 fork 的版本，並列出 FluentMigrator 執行的 SQL：
+::: warning 第 4 步兩項關鍵限制
+- **切勿為尚未建立的表產生 migration**：`migrate:baseline` 會將此時存在的每支 fork migration 標記為已套用而不執行，導致尚未存在的表永遠不會被建立。新表請於第 5 步之後再新增。
+- **擁有多套 v0.8.x 資料庫的 fork**：請先將**所有**既有資料庫都完成 baseline，再加入第 4 步以外的新 fork migration；否則較晚執行 baseline 的資料庫會直接跳過這些新增的 migration。對任一資料庫執行 baseline 前，請先確認其結構已涵蓋當下所有 fork migration 所建立的內容。
+:::
+
+5. **執行一次 `migrate:baseline`**：在此之前，`migrate` 與 API 啟動都會拒絕執行並提示先跑 `migrate:baseline`。命令會取得 migration 鎖，在單一交易內寫入核心（截至 `SeedCoreData`）、範例（若啟用）與 fork 的版本紀錄，並印出 FluentMigrator 執行的 SQL：
 
    ```
    $ dotnet run --project src/Struo.Api -- migrate:baseline
@@ -53,23 +48,20 @@ migration 記成已套用，但不執行。下面的步驟在 PostgreSQL、SQL S
    4 migration(s) recorded as applied.
    ```
 
-   植入資料只被記錄、沒有執行，既有的使用者、角色與語言不受影響。它只新增版本表，v0.8.x 的
-   執行個體還在服務時也能跑。資料庫裡已經有紀錄，或框架資料表不存在時，它拒絕並以代碼 `1`
-   結束。
-6. **只有 MySQL 與 MariaDB：把資料庫與框架資料表轉成 utf8mb4。** `migrate` 會拒絕預設字元集
-   （資料庫的，或框架資料表的）不是 utf8mb4 的資料庫，所以這一步要先做；語句在下面
-   〈MySQL／MariaDB：字元集換成 utf8mb4〉一節。PostgreSQL 與 SQL Server 直接進第 7 步。
-7. **跑 `migrate`。** 比 `SeedCoreData` 新的核心 migration，例如 `AddLanguageCodeUniqueIndex`、
-   `CreateRoleCapabilities`、`DropRoleCapabilities` 與 `ConvertStringColumnsToUtf8Mb4`，以及
-   baseline 之後新增的 migration 都在這裡套用；沒有待套用的就印 `Nothing to migrate.`。
-   若有兩個語言代碼對資料庫來說相等，`AddLanguageCodeUniqueIndex` 會讓執行停下；在 MySQL 與
-   MariaDB 上，唯一欄位裡有兩個值在 utf8mb4 的定序下相等時，
-   `ConvertStringColumnsToUtf8Mb4` 也會讓執行停下。怎麼找出並移除它們，見
-   [版本紀錄](changelog.md)；哪些欄位它不會轉換，見下面字元集那一節。若跳過了第 6 步，`migrate`
-   會在套用任何東西之前停下並印出該跑什麼；訊息的樣子見下面字元集那一節。
-8. **跑 `migrate:check`。** PostgreSQL 應該是 `0 error(s), 0 warning(s)`；MySQL 與 MariaDB 在每個
-   字串欄位都是 utf8mb4 時也是，否則每個不是的欄位發一筆警告。SQL Server 對每個 `varchar` 字串
-   欄位發一筆警告：
+::: info `migrate:baseline` 的執行安全性
+`SeedCoreData` 只會被記錄、不會重新執行，既有的使用者、角色與語言資料完全不受影響。此命令僅新增版本表，即使 v0.8.x 服務仍在運作中亦可安全執行。若資料庫已有版本紀錄，或缺少框架資料表，命令將拒絕並以代碼 `1` 結束。
+:::
+
+6. **僅限 MySQL 與 MariaDB：將資料庫與框架資料表轉為 `utf8mb4`**：`migrate` 會拒絕預設字元集（資料庫或框架資料表）非 `utf8mb4` 的目標，請先依下方「MySQL／MariaDB：字元集換成 utf8mb4」完成轉換。PostgreSQL 與 SQL Server 直接進入第 7 步。
+
+7. **執行 `migrate`**：套用晚於 `SeedCoreData` 的核心 migration（如 `AddLanguageCodeUniqueIndex`、`CreateRoleCapabilities`、`DropRoleCapabilities`、`ConvertStringColumnsToUtf8Mb4`）及任何 baseline 之後新增的 migration；無待套用項目時輸出 `Nothing to migrate.`。
+   - 若有兩筆語言代碼在資料庫判定為相等，`AddLanguageCodeUniqueIndex` 會中止執行；在 MySQL／MariaDB 上，若唯一欄位存在兩個在 `utf8mb4` 定序下相等的值，`ConvertStringColumnsToUtf8Mb4` 亦會中止。找出並清理重複值的方法見[版本紀錄](changelog.md)。
+   - 若略過了第 6 步，`migrate` 會在套用任何項目之前中止並印出需執行的轉換語句。
+
+8. **執行 `migrate:check`**：
+   - PostgreSQL 應回報 `0 error(s), 0 warning(s)`。
+   - MySQL 與 MariaDB 在所有字串欄位均為 `utf8mb4` 時同樣回報 `0 error(s), 0 warning(s)`；否則每個非 `utf8mb4` 欄位回報一筆警告。
+   - SQL Server 會對每個 `varchar` 字串欄位發出警告：
 
    ```
    $ dotnet run --project src/Struo.Api -- migrate:check
@@ -78,39 +70,34 @@ migration 記成已套用，但不執行。下面的步驟在 PostgreSQL、SQL S
    0 error(s), 30 warning(s)
    ```
 
-   警告的數量依你的表而定。任何錯誤都表示某個 entity 跟它的表不一致，通常是 entity 宣告了、表裡
-   卻沒有的欄位，或某支 `.sql` 腳本改過、entity 沒有跟上的欄位。先修好再在 Development 啟動，
-   Development 的啟動檢查遇到錯誤會拒絕啟動。
-9. **做下一節屬於你那個後端的後續處理。** `migrate:check` 看不到 SQL Server 的 access token 索引
-   與 MySQL／MariaDB 的時間精度；在 MySQL 與 MariaDB 上，它會對不是 utf8mb4 的字串欄位發警告，第 6
-   步轉換它們。SQL Server 上先做完再啟動 API：在那之前存進去的中文與 emoji 會變成 `?`，救不回來。
-10. **啟動 API。**
+   警告數量取決於實際資料表數。若出現任何**錯誤**，表示 entity 定義與資料庫表不一致（常見原因為 entity 新增欄位但表未同步，或 `.sql` 腳本改過表而 entity 未更新），請先修正再於開發環境啟動（開發環境啟動檢查遇到錯誤會拒絕啟動）。
+
+9. **執行下方所屬後端的後續處理**：`migrate:check` 無法偵測 SQL Server 的 access token 索引與 MySQL／MariaDB 的時間精度。在 SQL Server 上，請務必完成後續處理再啟動 API（否則轉換前寫入的中文與 emoji 會變成 `?` 而無法復原）。
+
+10. **啟動 API**。
 
 ## 各後端的後續處理
 
-先停掉 API 再跑這些語句。下面的名稱以預設前綴 `struo_` 為例，換了前綴就跟著換。
+執行以下 SQL 語句前，請先停止 API 服務。範例名稱以預設前綴 `struo_` 為準，若自訂了 `Database:TablePrefix` 請相應調整。
 
 ### SQL Server：access token 索引（必做）
 
-v0.8.x 在 `struo_users.accesstoken` 上建的是唯一索引。SQL Server 的唯一索引只容許一個 NULL，
-第二個沒有 access token 的使用者就新增失敗。換成一般索引：
+v0.8.x 在 `struo_users.accesstoken` 建立了唯一索引。由於 SQL Server 的唯一索引僅允許一個 `NULL`，建立第二位沒有 access token 的使用者時會失敗。請替換為一般索引：
 
 ```sql
 DROP INDEX ux_struo_users_accesstoken ON struo_users;
 CREATE INDEX ix_struo_users_accesstoken ON struo_users (accesstoken);
 ```
 
-PostgreSQL 與 MySQL／MariaDB 的 NULL 不會互撞，這一步可做可不做。PostgreSQL 的
-`DROP INDEX` 不接 `ON struo_users`，其餘相同。
+PostgreSQL 與 MySQL／MariaDB 允許多筆 `NULL` 並存，此步驟為選做（PostgreSQL 的 `DROP INDEX` 不帶 `ON struo_users`，其餘相同）。
 
 ### SQL Server：`varchar` 換成 `nvarchar`
 
-v0.8.x 建的字串欄位是 `varchar`，超出定序字碼頁的字元（例如 Latin1 定序下的中文與 emoji）存進去會變成 `?`。要存這類
-文字，就在存之前轉換：已經變成 `?` 的資料，轉換後也救不回來。
+::: danger 寫入非 ASCII 文字前務必先轉換
+v0.8.x 建立的字串欄位為 `varchar`，超出定序字碼頁的字元（如 Latin1 定序下的中文與 emoji）寫入時會被存成 `?`，即使事後轉為 `nvarchar` 也無法復原。
+:::
 
-有索引的欄位不能直接 `ALTER COLUMN`，要先刪索引、改欄位、再照原樣建回索引。下面這支查詢不改
-任何東西，只印出這三組語句，涵蓋核心、範例與 fork 的表，保留長度、可否為 null，以及索引的名稱、
-唯一性與欄位順序：
+含索引的欄位無法原地 `ALTER COLUMN`，須先刪索引、修改欄位、再重建原索引。以下唯讀查詢會為核心、範例與 fork 的所有表產生這三組語句，完整保留長度、可否為 null 及索引名稱、唯一性與欄位順序：
 
 ```sql
 WITH cols AS (
@@ -153,15 +140,13 @@ SELECT stmt FROM (
 ORDER BY step, tbl, item;
 ```
 
-先做完上一步的 access token 索引。檢查印出來的語句，包在 `SET XACT_ABORT ON; BEGIN TRANSACTION;`
-與 `COMMIT;` 之間一次執行。做完之後 `migrate:check` 應該是 `0 error(s), 0 warning(s)`。
+請先完成上一步的 access token 索引修改，檢視產生的語句後，包覆於 `SET XACT_ABORT ON; BEGIN TRANSACTION;` 與 `COMMIT;` 之間一次執行。完成後 `migrate:check` 應回報 `0 error(s), 0 warning(s)`。
 
 ### MySQL／MariaDB：`datetime` 換成 `datetime(6)`
 
-v0.8.x 建的時間欄位多半是只到秒的 `datetime`，新資料庫則是 `datetime(6)`。同一秒內寫入的資料，
-預設排序（`createdAt` 由新到舊）就分不出先後。把核心、範例與 fork 每個 `datetime` 欄位改成
-`datetime(6)`；已經是 `datetime(6)` 的欄位不用動，版本表的 `appliedon` 也不用動。這支查詢只印出
-`ALTER TABLE` 語句，每張表一句，保留可否為 null：
+v0.8.x 建立的時間欄位多為秒級精度的 `datetime`，新資料庫則使用微秒級 `datetime(6)`；若維持 `datetime`，同一秒內寫入的資料無法透過預設排序（`createdAt` 由新到舊）區分先後。
+
+以下查詢會為核心、範例與 fork 的所有表（排除版本表的 `appliedon` 與已是 `datetime(6)` 的欄位）產生每表一句的 `ALTER TABLE` 語句，並保留可否為 null：
 
 ```sql
 SET SESSION group_concat_max_len = 1000000;
@@ -178,23 +163,18 @@ GROUP BY TABLE_NAME
 ORDER BY TABLE_NAME;
 ```
 
-`MODIFY` 會拿掉語句裡沒有重新寫出的預設值。核心與範例的這些欄位都沒有預設值；你自己的欄位有的
-話，把它加回印出來的語句裡。這件事不要寫成 fork 的 migration：之後才做 baseline 的部署，會把它
-記成已套用卻從沒執行。
+::: warning `MODIFY` 的預設值行為與勿寫成 Fork Migration
+- `MODIFY` 會移除語句中未重新宣告的欄位預設值。核心與範例的時間欄位均無預設值；若你的自訂欄位有預設值，請補回產生的語句中。
+- 請勿將此轉換寫成 fork migration，否則日後執行 baseline 的部署會將其標記為已套用卻從未實際執行。
+:::
 
 ### MySQL／MariaDB：字元集換成 utf8mb4
 
-不是 utf8mb4 的字串欄位會拒絕 emoji 這類 4 位元組字元，API 回 `INTERNAL_SERVER_ERROR`；
-`migrate:check` 對每個這樣的欄位發一筆警告。沒有指定字元集的欄位沿用所在資料表的預設值，所以
-只有在資料庫與框架資料表的預設值都是 utf8mb4 時，`migrate` 才會轉換核心的字串欄位。
+非 `utf8mb4` 的字串欄位會拒絕 emoji 等 4 位元組字元並導致 API 回傳 `INTERNAL_SERVER_ERROR`；`migrate:check` 也會逐欄警告。由於未指定字元集的欄位會繼承所在資料表的預設值，`migrate` 僅在資料庫與所有框架資料表的預設值皆為 `utf8mb4` 時才執行轉換。
 
-套用任何東西之前，`migrate` 與 `Database:MigrateOnStartup` 的啟動都會先讀資料庫的預設字元集與
-定序，以及每張已經存在的框架資料表的預設定序。資料庫或其中一張表的預設值不是 utf8mb4，就不
-套用、不改動任何東西，`migrate` 以代碼 `1` 結束，API 不啟動，訊息會寫出找到什麼，以及該執行的
-語句。預設值是 utf8mb3 或 latin1 的資料庫會被拒絕，例如伺服器預設值是 latin1、建立時又沒有指定
-`CHARACTER SET utf8mb4` 的資料庫。下面是在 MySQL 8.4 上，做完第 5 步後對一個 utf8mb3 資料庫跑
-`migrate`：
+在套用任何 migration 前，`migrate` 與開啟 `Database:MigrateOnStartup` 的啟動都會讀取資料庫的預設字元集與定序，以及每張既有框架資料表的預設定序。只要任一項目非 `utf8mb4`（如 `utf8mb3` 或 `latin1`），系統不會套用或改動任何內容，`migrate` 以代碼 `1` 結束、API 中止啟動，並印出需執行的 `ALTER` 語句。
 
+::: details 範例輸出：MySQL 8.4 對 utf8mb3 資料庫執行 `migrate` 的拒絕訊息
 ```
 migrate failed: migrations on MySQL and MariaDB need utf8mb4 as the default character set of the database and the framework tables, and the items below do not have it, so nothing was applied or changed.
 Database `u3` has the default character set utf8mb3.
@@ -227,24 +207,20 @@ ALTER TABLE `struo_users` CONVERT TO CHARACTER SET utf8mb4;
 Convert tables of your own that do not default to utf8mb4 with ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4;
 'migrate:check' lists their columns.
 ```
+:::
 
-要執行哪些語句，看資料庫自己的預設值：
+執行語句依資料庫預設字元集而定：
 
 | 資料庫的預設字元集 | 要執行的語句 |
 |---|---|
-| 不是 utf8mb4 | `ALTER DATABASE`，再對每張表一句 `ALTER TABLE` |
-| 是 utf8mb4（任何定序） | 每張表一句 `ALTER TABLE`，帶資料庫的定序 |
+| 不是 `utf8mb4` | 先執行 `ALTER DATABASE`，再對每張表執行 `ALTER TABLE` |
+| 是 `utf8mb4`（任何定序） | 直接對每張表執行帶資料庫定序的 `ALTER TABLE` |
 
-執行訊息印出的語句，或用下面的查詢印出 `ALTER TABLE` 語句。資料庫的預設值不是 utf8mb4（訊息會
-說）時，先執行 `ALTER DATABASE`，要在訊息的語句與下面的查詢之前：查詢讀的是資料庫的定序，在那之前
-它不是 utf8mb4 的定序，例如 `COLLATE latin1_swedish_ci` 接在 `CONVERT TO CHARACTER SET utf8mb4` 後面
-會被伺服器拒絕。資料庫已經是 utf8mb4 就跳過這一句。資料庫是 utf8mb4 時，訊息裡的語句結尾帶資料庫的
-定序；資料庫本身不是 utf8mb4 時，訊息裡的語句不帶 `COLLATE`；查詢印出的語句一律以資料庫的定序結尾。
-`ALTER DATABASE` 之後那個定序就是 utf8mb4 的預設定序，所以不論用哪一種，轉換後的表與之後建的表定序
-都一致，不同定序的欄位互相比對時不會出現 `Illegal mix of collations`。查詢還會列出你的 fork 自己的表
-（訊息不會列），以及自己的預設值是 utf8mb4、卻含有非 utf8mb4 欄位的表。這組步驟在 MySQL 8.4 與
-MariaDB 11.8 上，對 utf8mb3 的資料庫、latin1 的資料庫，以及 `utf8mb4_unicode_ci` 的資料庫（表是
-utf8mb3）都可行：
+可直接執行錯誤訊息印出的語句，或用下方查詢產生所有待轉換資料表（包含 fork 自訂表，以及表預設為 `utf8mb4` 但內含非 `utf8mb4` 欄位的表）的 `ALTER TABLE` 語句。
+
+- 若資料庫預設非 `utf8mb4`，**務必先執行 `ALTER DATABASE`**，再執行 `ALTER TABLE` 或下方查詢（查詢會讀取資料庫定序，若資料庫尚未轉換，組合出的 `COLLATE latin1_swedish_ci` 等定序接在 `CONVERT TO CHARACTER SET utf8mb4` 後會被伺服器拒絕）；若資料庫已是 `utf8mb4` 則略過 `ALTER DATABASE`。
+- 如此可確保轉換後的舊表與日後新建的資料表使用一致定序，避免跨欄比對觸發 `Illegal mix of collations`。
+- 以下語句已在 MySQL 8.4 與 MariaDB 11.8 上，針對 `utf8mb3`、`latin1` 以及「庫為 `utf8mb4_unicode_ci`、表為 `utf8mb3`」三種組合驗證通過：
 
 ```sql
 ALTER DATABASE `<your database>` CHARACTER SET utf8mb4;
@@ -266,38 +242,34 @@ WHERE t.TABLE_SCHEMA = DATABASE()
 ORDER BY t.TABLE_NAME;
 ```
 
-`CONVERT TO` 轉換表裡每個文字欄位，保留索引與可否為 null，並設定表的預設字元集與定序。utf8mb3
-欄位與 latin1 欄位裡的文字，轉換後讀出來一樣。連刻意宣告成其他字元集（例如 `ascii`）的欄位也會
-轉換，這類表的轉換語句要檢查過再執行。
+::: warning `CONVERT TO` 的副作用提醒
+- `CONVERT TO` 會轉換表內每個文字欄位（保留索引與可否為 null，既有 `utf8mb3`／`latin1` 文字讀取結果一致），同時重設表的預設字元集與定序。若有欄位刻意宣告為其他字元集（例如 `ascii`），也會一併被轉換，執行前請先檢視語句。
+- `CONVERT TO` 會將 `TEXT` 欄位升級為 `MEDIUMTEXT`（在 MySQL 8.4 與 MariaDB 11.8 對 `latin1` 與 `utf8mb3` 皆如此），轉換後 `migrate:check` 對該欄位沒有任何回報。核心表不含 `TEXT` 欄位，但 fork 自訂表若曾用 `AsString`（8193–65535）或 `AsFixedLengthString`（256–65535）建立則可能包含 `TEXT`。
+:::
 
-`CONVERT TO` 也會改變欄位型別：`TEXT` 欄位變成 `MEDIUMTEXT`（在 MySQL 8.4 與 MariaDB 11.8 上，
-latin1 與 utf8mb3 的欄位都是如此），轉換之後 `migrate:check` 對這個欄位沒有任何發現。核心資料表沒有
-`TEXT` 欄位；你自己的表可以有，例如 migration 用 `AsString` 宣告長度 8193 到 65535，或用
-`AsFixedLengthString` 宣告長度 256 到 65535 的欄位。
-
-語句都執行完之後，上面的查詢回傳零列，`migrate` 能跑，`migrate:check` 也不會有字元集警告。
+全部執行完畢後，上方查詢應回傳零筆，`migrate` 可正常執行，`migrate:check` 亦不再出現字元集警告。
 
 #### 轉換後的比對結果
 
-轉換後欄位的定序依路徑而定：
+欄位轉換後的定序取決於轉換方式：
 
-| 路徑 | 欄位轉換後的定序 |
+| 轉換方式 | 欄位最終定序 |
 |---|---|
-| `CONVERT TO` 沒有 `COLLATE` | 字元集的預設定序 |
-| `CONVERT TO` 帶 `COLLATE <c>` | `<c>` |
-| `migrate` 重新宣告欄位 | 該表的預設定序 |
+| `CONVERT TO`（未指定 `COLLATE`） | 字元集的預設定序 |
+| `CONVERT TO`（指定 `COLLATE <c>`） | `<c>` |
+| `migrate` 重新宣告欄位 | 該資料表的預設定序 |
 
-字元集的預設定序在 MySQL 8.4 是 `utf8mb4_0900_ai_ci`，在 MariaDB 11.8 是
-`utf8mb4_uca1400_ai_ci`，與資料庫的定序無關。下面兩張表是五種轉換在這兩個預設定序下的量測結果：
+字元集的預設定序在 MySQL 8.4 為 `utf8mb4_0900_ai_ci`，在 MariaDB 11.8 為 `utf8mb4_uca1400_ai_ci`（與資料庫定序無關）。下表列出五種起點轉換為這兩種預設定序時的實測比對變化：
 
-- A：MySQL 8.4，`utf8mb3_general_ci` 轉成 `utf8mb4_0900_ai_ci`。
-- B：MariaDB 11.8，`utf8mb3_general_ci` 轉成 `utf8mb4_uca1400_ai_ci`。
-- C：MariaDB 11.8，`utf8mb3_uca1400_ai_ci` 轉成 `utf8mb4_uca1400_ai_ci`。
-- D：MySQL 8.4，`latin1_swedish_ci` 轉成 `utf8mb4_0900_ai_ci`。
-- E：MariaDB 11.8，`latin1_swedish_ci` 轉成 `utf8mb4_uca1400_ai_ci`。
+- **A**：MySQL 8.4，`utf8mb3_general_ci` → `utf8mb4_0900_ai_ci`
+- **B**：MariaDB 11.8，`utf8mb3_general_ci` → `utf8mb4_uca1400_ai_ci`
+- **C**：MariaDB 11.8，`utf8mb3_uca1400_ai_ci` → `utf8mb4_uca1400_ai_ci`
+- **D**：MySQL 8.4，`latin1_swedish_ci` → `utf8mb4_0900_ai_ci`
+- **E**：MariaDB 11.8，`latin1_swedish_ci` → `utf8mb4_uca1400_ai_ci`
 
-每格是「轉換前 → 轉換後」，「是」表示兩個值相等；最後一列問的是 `a` 是否排在 `_` 之前。第一張
-表是 A、B 與 C：
+各格表示「轉換前 → 轉換後」，「是」代表兩值判定相等；最後一列表示 `a` 是否排在 `_` 之前。
+
+**組合 A、B、C：**
 
 | 成對的值 | A | B | C |
 |---|---|---|---|
@@ -308,7 +280,7 @@ latin1 與 utf8mb3 的欄位都是如此），轉換之後 `migrate:check` 對�
 | `a` 與 `a` 加 U+200B | 否 → 是 | 否 → 是 | 是 → 是 |
 | `a` 排在 `_` 之前 | 是 → 否 | 是 → 否 | 否 → 否 |
 
-第二張表是 D 與 E。破折號表示 latin1 存不下那一對值，沒有東西可轉換：
+**組合 D、E（破折號表示 `latin1` 無法儲存該配對）：**
 
 | 成對的值 | D | E |
 |---|---|---|
@@ -319,24 +291,17 @@ latin1 與 utf8mb3 的欄位都是如此），轉換之後 `migrate:check` 對�
 | `a` 與 `a` 加 U+200B | — | — |
 | `a` 排在 `_` 之前 | 是 → 否 | 是 → 否 |
 
-起點定序不在這兩張表裡，或 `COLLATE` 用的不是上面兩個預設定序時，這兩張表不適用。
-用[版本紀錄](changelog.md)裡 MySQL 與 MariaDB 字串欄位那一項的重複值查詢，以欄位轉換後會有的定序
-找出成對的值。
+若原始定序不在上述組合中，或指定了其他 `COLLATE`，請改用[版本紀錄](changelog.md)中 MySQL／MariaDB 字串欄位條目提供的重複值查詢，以目標定序先行檢查。
 
-## 留下來的東西
+## 升級後的遺留項目
 
-- 用過 `MigrationsPath` 的部署會留下 `struo_schema_migrations`。沒有東西讀它，`migrate:check`
-  也不會提到它。確認 entity 已經反映那些腳本的效果之後可以刪掉，留著當紀錄也行。
-- fork 裡的 `db/migrations/` 目錄可以刪掉。
-- v0.8.x 建的唯一群組索引與翻譯 sidecar 索引叫 `Index_{表}_{欄位}_Unique`（PostgreSQL 上是小寫），
-  新資料庫則是 `ux_…`。`migrate:check` 依欄位比對，不在意名稱；之後的 migration 要用名稱刪除或
-  改名某個索引時，先查出它的實際名稱。
+- **`struo_schema_migrations` 資料表**：曾使用 `MigrationsPath` 的部署會留有此表。系統不讀取它，`migrate:check` 也不會回報它；確認 entity 已反映所有腳本效果後可刪除，或留作歷史紀錄。
+- **`db/migrations/` 目錄**：fork 中的舊目錄可直接刪除。
+- **索引命名差異**：v0.8.x 建立的唯一群組索引與翻譯 sidecar 索引命名為 `Index_{表}_{欄位}_Unique`（PostgreSQL 為小寫），新資料庫則命名為 `ux_…`。`migrate:check` 依欄位結構比對而非名稱；日後若需撰寫依名稱刪除或更名索引的 migration，請先查詢實際索引名稱。
 
-## 漏了第 4 步時
+## 如果漏了第 4 步
 
-漏掉第 4 步，baseline 時就不會記到 fork 的 migration。這件事一開始看不出來：`migrate:check`
-乾淨，API 也照常啟動，因為它比對的是 entity 與資料表，不是 migration。等你補上那支 migration，
-`migrate:status` 把它列成 `Pending`，API 拒絕啟動，`migrate` 則在已經存在的表上失敗：
+若執行 baseline 時漏了第 4 步，fork 自訂表的 migration 不會寫入版本表。初期不會出現異狀（`migrate:check` 只比對 entity 與資料表，API 也能正常啟動），但日後補上該支 migration 後，`migrate:status` 會將其列為 `Pending`，API 會拒絕啟動，執行 `migrate` 則會因資料表已存在而失敗：
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate
@@ -344,8 +309,7 @@ $ dotnet run --project src/Struo.Api -- migrate
 migrate failed: Migration run failed; lowest unrecorded version: 202610120942. 42P07: relation "notes" already exists
 ```
 
-只要 baseline 之後還沒有套用過任何 migration，就清掉版本表、加好 migration、重新跑
-`migrate:baseline`，再用 `migrate:status`、`migrate` 與 `migrate:check` 確認：
+只要 baseline 之後尚未套用過任何後續 migration，清空版本表、補齊第 4 步的 migration，重新執行 `migrate:baseline`，再以 `migrate:status`、`migrate` 與 `migrate:check` 驗證即可復原：
 
 ```sql
 DELETE FROM struo_schema_versions;
@@ -353,5 +317,4 @@ DELETE FROM struo_schema_versions;
 
 ## 接下來
 
-接上之後，日常的結構管理與核心升級回到[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)；
-每個版本改了什麼，見[版本紀錄](changelog.md)。
+完成銜接後，日常結構管理與核心升級流程請回到[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)；各版本的具體變更與升級說明請參閱[版本紀錄](changelog.md)。

@@ -1,104 +1,78 @@
 # 1. What StruoCMS Is
 
-Every time you build a content management system from scratch, you redo the same infrastructure:
-users and permissions, file storage, multilingual content, REST and GraphQL APIs. StruoCMS is a
-headless CMS template you fork directly, built on .NET 10 and SqlSugar, verified on PostgreSQL,
-SQL Server, MySQL and MariaDB. The admin UI is a Vue 3 single-page application.
+Building a content management system from scratch usually means rebuilding the same infrastructure every time: users and permissions, file storage, multilingual content, and REST and GraphQL APIs. StruoCMS is a forkable headless CMS template built on .NET 10 and SqlSugar, verified on PostgreSQL, SQL Server, MySQL, and MariaDB, with a Vue 3 single-page application as its admin UI.
 
-After you fork it, you declare content collections in your own project. StruoCMS turns them into
-database tables, APIs, and admin screens, so that infrastructure work is not yours to redo.
+After forking, you declare content collections in your own project. StruoCMS turns those declarations into database tables, APIs, and admin screens so your team can focus on the content model rather than boilerplate infrastructure.
 
 ## What it includes
 
-- **Collection engine**: one C# entity declaration drives the table schema, REST endpoints, GraphQL
-  schema, query DSL, and the admin form screens. Change it in one place and all five interfaces
-  update.
-- **REST API**: every response uses the same envelope. Success is `{success, data, meta?}`; failure
-  is `{success:false, error:{code, message, details?, traceId?}}`. Callers don't have to guess the shape.
-- **GraphQL API**: the schema is generated from the same collection metadata as REST, so both APIs
-  expose the same data shape.
-- **Query DSL**: every filter, sort, and relation path is validated against metadata before it
-  becomes SQL. A misspelled field name is rejected before the query is assembled.
-- **Authentication**: cookie and bearer token are both supported, and passwords are always hashed
-  with Argon2id. OpenID Connect single sign-on is a core feature too, for connecting to an existing
-  identity system, but it is off by default.
-- **Role-based permissions**: read, write, and delete are granted per collection.
-- **Files and media**: choose local disk or an S3-compatible storage backend. Images are converted
-  on the fly as the file is downloaded, so you don't run a separate transcoding service.
-- **Revisions and soft delete**: both are core features, and both are toggled per collection — the
-  collections that need them turn them on; it is not forced on site-wide.
-- **Multilingual content**: a field can hold a separate translation per language, so different
-  language versions of the same record don't interfere with each other.
-- **Site settings and branding**: one settings record covers the whole site. A super-admin edits it
-  directly in the admin UI, with no config file changes or redeploy.
-- **Admin SPA**: a Vue 3 single-page application that brings all of the above into one interface.
+- **Collection engine**: A single C# entity declaration drives the table schema, REST endpoints, GraphQL schema, query DSL, and admin form screens—update one place and all five layers stay in sync.
+- **REST API**: Every response uses a unified envelope—`{success, data, meta?}` on success and `{success:false, error:{code, message, details?, traceId?}}` on failure—so clients handle responses consistently.
+- **GraphQL API**: The schema is generated from the same collection metadata as REST, guaranteeing an identical data shape across both APIs.
+- **Query DSL**: Every filter, sort, and relation path is validated against metadata before SQL is generated; misspelled field names are rejected up front.
+- **Authentication**: Supports both cookie and bearer-token authentication, with Argon2id password hashing. OpenID Connect (OIDC) single sign-on is built into the core for integrating existing identity providers and is disabled by default.
+- **Role-based permissions (RBAC)**: Read, write, and delete permissions are granted per collection.
+- **Files and media**: Choose between local disk or S3-compatible storage, with on-the-fly image transforms during download—no separate transcoding service required.
+- **Revisions and soft delete**: Core capabilities toggled independently per collection, rather than forced site-wide.
+- **Multilingual content**: Fields can store independent translations per language so language variants of the same record do not interfere with one another.
+- **Site settings and branding**: A single site-wide settings record that super-admins edit directly in the admin UI without touching config files or redeploying.
+- **Admin SPA**: A Vue 3 single-page application bringing all of the above together in one interface.
 
 ## What you build yourself
 
-The content model starts with you. A freshly installed StruoCMS has zero collections — Article,
-Tag, and Category are all things you declare yourself. After forking, put your collection classes
-in the assembly named by `Struo:ContentAssemblies`. StruoCMS scans that assembly together with the
-API host project's own assembly and turns your classes into REST endpoints and GraphQL schema
-automatically. The tables come from migrations, which `make:migration` generates from the same
-classes.
+The content model starts with you. A fresh StruoCMS install ships with zero business collections—Article, Tag, and Category are yours to declare. After forking, place your collection classes in the assembly listed in `Struo:ContentAssemblies`. StruoCMS scans that assembly alongside the API host project's own assembly (`Struo.Api`) to expose REST endpoints and the GraphQL schema automatically. Database tables come from migrations, which `make:migration` generates from those same entity classes.
 
-Three things stay on you:
+Three responsibilities remain yours:
 
-- Write the database migrations for your own collections.
-- Put your business logic in your own services or collections.
-- Deploy the whole project to your own environment.
+- Writing database migrations for your own collections.
+- Implementing business logic in your own services or collections.
+- Deploying the application to your target environment.
 
-The core handles the framework layer only.
+The core stays strictly at the framework layer.
 
-`samples/Struo.Sample.Blog` is an optional demo project. It uses collections like Article and
-Category to show how to define your own content model with the tools the core provides. The API
-host never references it, and you can delete it once you've learned from it.
+::: tip Optional demo project: `samples/Struo.Sample.Blog`
+`samples/Struo.Sample.Blog` is an optional demo project using collections like Article and Category to demonstrate how to define a content model with core primitives. The API host never references it, and you can remove it once you have reviewed it.
 
-Deleting it is not just deleting the folder: it is also wired into the solution file, so removing
-the folder alone breaks the solution-level build. The full removal steps are
-covered in [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md).
+Note that the sample is wired into the solution file, so deleting its folder alone breaks solution-level builds. See [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md) for the complete removal steps.
+:::
 
 ## What a fresh install looks like
 
-A StruoCMS install with no collections added yet looks like this:
+A freshly installed StruoCMS instance with no custom collections looks like this:
 
-- After `migrate`, the database has exactly twelve tables: the eleven framework tables plus the
-  version table `struo_schema_versions`, which records the applied migrations.
-- The admin sidebar has no content groups, only System. For a super-admin, System holds Language,
-  Role, and User — nothing else, because the framework collections File, MediaFolder, Permission,
-  and UserRole all declare `Hidden = true`. That is a display-layer flag, not a permission.
-- Dashboard always shows. Media Library needs the `file.read` permission (or super-admin); Settings
-  shows only for a super-admin.
+- **Database**: After running `migrate`, the database contains exactly twelve tables—the eleven framework tables plus `struo_schema_versions`, which tracks applied migrations.
+- **Admin sidebar**: There are no content groups, only System. For a super-admin, System lists Language, Role, and User. The other four framework collections (`File`, `MediaFolder`, `Permission`, and `UserRole`) set `Hidden = true`—a UI display flag, not a permission control—so they stay out of the sidebar.
+- **Fixed items**: Dashboard is always visible; Media Library appears for callers with the `file.read` permission (or super-admins); Settings appears only for super-admins.
 
-This is the correct state, not a broken install. The core deliberately holds no content of its own;
-it waits for your collections to fill it in.
+::: info Info
+This empty state is intentional, not a broken install. The core deliberately ships with zero business content so your own collections can fill it in.
+:::
 
 ## Supported databases
 
-`Database:DbType` accepts five values: PostgreSQL, MySql, SqlServer, Sqlite, Oracle.
+`Database:DbType` accepts five values: `PostgreSQL`, `MySql`, `SqlServer`, `Sqlite`, and `Oracle`.
 
 | `DbType` | Status |
 |---|---|
-| `PostgreSQL` | verified: PostgreSQL 13.2 |
-| `SqlServer` | verified: SQL Server 2025 |
-| `MySql` | verified: MySQL 8.4, MariaDB 11.8 |
-| `Sqlite` | test suite only |
-| `Oracle` | type mappings exist, unverified |
+| `PostgreSQL` | Verified (PostgreSQL 13.2) |
+| `SqlServer` | Verified (SQL Server 2025) |
+| `MySql` | Verified (MySQL 8.4, MariaDB 11.8) |
+| `Sqlite` | Test suite only |
+| `Oracle` | Type mappings exist, unverified |
 
-Verified means the whole test suite passes on that backend. MariaDB uses the `MySql` value. On every
-backend, the framework tables are created by the same core migrations.
+**Verified** means the entire test suite passes against that backend. MariaDB uses the `MySql` setting. On every backend, the framework tables are created by the same core migrations.
 
-The backends still differ in a few behaviors:
+A few behavioral differences remain across backends:
 
-- The order of ids on SQL Server: see [Chapter 10](10-query-basics.md).
-- The precision of averages: see [Chapter 11](11-query-advanced.md).
-- The MySQL/MariaDB character set and `sql_mode`, and Oracle's limits: see
-  [Chapter 21, "Backend differences"](21-schema-and-upgrades.md#backend-differences).
+- `id` ordering on SQL Server: see [Chapter 10](10-query-basics.md).
+- Precision of averages: see [Chapter 11](11-query-advanced.md).
+- MySQL/MariaDB character set and `sql_mode`, plus Oracle limitations: see [Chapter 21, "Backend differences"](21-schema-and-upgrades.md#backend-differences).
 
-Oracle has never been verified; verify it yourself before you rely on it in production.
+::: warning Caution
+Oracle has never been verified against a live instance. Verify it thoroughly in your own environment before relying on it in production.
+:::
 
 ## What's next
 
-To see how the internals are split and where the core/sample boundary sits, read
-[Chapter 2: Architecture](02-architecture.md). To skip the theory and get the API and admin SPA
-running, read [Chapter 3: Getting Started](03-getting-started.md).
+- To understand how the codebase is layered and where the core/sample boundary sits, read [Chapter 2: Architecture](02-architecture.md).
+- To skip the theory and run the API and admin SPA right away, head to [Chapter 3: Getting Started](03-getting-started.md).

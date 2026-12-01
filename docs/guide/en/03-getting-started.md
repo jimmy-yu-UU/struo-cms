@@ -1,104 +1,71 @@
 # 3. Getting Started
 
-This chapter gets the API and admin SPA running and logs in once with the seeded admin account — either
-with a single Docker Compose command that starts the whole stack, or by starting only the services
-you need and running the rest yourself.
+This chapter walks you through starting the StruoCMS API and admin SPA and signing in with the seeded administrator account. You can either bring up the entire stack with a single Docker Compose command, or run only PostgreSQL and Redis in Docker while running the API and admin UI locally.
 
 ## Prerequisites
 
-Starting the whole stack with Docker Compose needs only Docker plus Compose; the other tools below
-are for running the API and admin SPA yourself.
+Running the full stack via Docker Compose requires only **Docker (with Compose)**. To run the API and admin SPA directly on your machine, you will also need:
 
-You'll need:
+- **.NET SDK 10.0.x**
+- **Node.js 24** (the version used in CI)
+- **pnpm 10.x** (managed automatically by corepack via the `packageManager` field—no manual version pin required)
+- **Docker with Compose** (or your own PostgreSQL and Redis instances, updating the connection strings in step 2 accordingly)
 
-- .NET SDK 10.0.x.
-- Node.js 24 (the version CI uses).
-- pnpm 10.x, applied automatically by corepack from the `packageManager` field — no need to pin a
-  version yourself.
-- Docker plus Compose — or your own PostgreSQL and Redis, in which case swap step 2's connection
-  string for your own values.
+## Option 1: Start the whole stack with Docker Compose
 
-## Start the whole stack with Docker Compose
-
-This is the simplest way to start the services for development and testing:
+This is the fastest way to spin up StruoCMS for development and testing.
 
 ```bash
-cp .env.example .env   # then set STRUO_ADMIN_PASSWORD (and change STRUO_ADMIN_EMAIL)
+cp .env.example .env   # Edit .env to set STRUO_ADMIN_PASSWORD (and change STRUO_ADMIN_EMAIL)
 docker compose up -d --build
 ```
 
-It builds the API and admin images and starts four services: `postgres`, `redis`, `api` and
-`admin`. On the first start the API runs the database migrations and seeds the admin account.
-It needs a password you choose first; the `cp` line above creates the `.env` file where you set it.
+This command builds the API and admin images and starts four services: `postgres`, `redis`, `api`, and `admin`. On first startup, the API runs database migrations and seeds the bootstrap administrator account. You must set `STRUO_ADMIN_PASSWORD` in `.env` first; Compose refuses to start if it is empty.
 
-Wait for them to come up:
+Wait for the services to report ready:
 
 ```bash
 docker compose ps
 ```
 
-`postgres`, `redis` and `api` must read `healthy`; `admin` has no health check, so `Up` is enough.
-You can also run `docker compose up -d --build --wait`, which returns only once everything is ready.
+`postgres`, `redis`, and `api` must read `healthy`; `admin` defines no health check, so `Up` is expected. Alternatively, run `docker compose up -d --build --wait` to return only once every service is ready.
 
-Open `http://localhost:8080` and log in with `STRUO_ADMIN_EMAIL` (`admin@admin.com` unless you changed
-it) and `STRUO_ADMIN_PASSWORD`. Compose refuses to start while the password is empty. The API itself is
-at `http://localhost:8081`.
+Open `http://localhost:8080` and sign in with `STRUO_ADMIN_EMAIL` (`admin@admin.com` unless changed) and `STRUO_ADMIN_PASSWORD`. The API itself listens at `http://localhost:8081`.
 
-The host ports default to 8080 for the admin, 8081 for the API, 5432 for PostgreSQL and 6379 for
-Redis. If any is taken, copy `.env.example` to `.env` and override `STRUO_ADMIN_PORT`,
-`STRUO_API_PORT`, `STRUO_PG_PORT` or `STRUO_REDIS_PORT`. Only the host side changes; the services
-still reach each other by service name.
+### Operational notes
 
-The ports bind to `127.0.0.1` by default, so only this machine reaches them. To let other machines
-on the network in, set `STRUO_BIND_ADDRESS` to `0.0.0.0`; the fixed dev passwords and the
-password-less Redis are then exposed with them.
+- **Host port overrides**: Default host ports are `8080` (admin), `8081` (API), `5432` (PostgreSQL), and `6379` (Redis). If any port is already taken, override `STRUO_ADMIN_PORT`, `STRUO_API_PORT`, `STRUO_PG_PORT`, or `STRUO_REDIS_PORT` in `.env`. Only the host-side bindings change; containers still reach one another by service name.
+- **One-time admin seeding**: The bootstrap admin account is seeded only once, on an empty database. To choose your own credentials, set `STRUO_ADMIN_EMAIL` and `STRUO_ADMIN_PASSWORD` in `.env` before the first start. The password must satisfy the password policy and may not be `admin`. Both this account and the container database credentials are for local development only.
+- **Keeping or wiping data**: `docker compose down` removes containers while keeping the database and upload volumes; `docker compose down -v` deletes the volumes as well so the next start begins from an empty database. Redis has no named volume in Compose, so `down` followed by `up` clears active sessions (requiring a fresh login), whereas restarting only the API (`docker compose restart api`) preserves your session.
 
-The `api` service runs as Production, so the session cookie is `Secure`. Browsers treat
-`http://localhost` as a secure context, so logging in locally works; reaching the admin under any
-other host name needs HTTPS in front.
+::: warning Caution: Network binding and `Secure` cookies
+- **Bound to `127.0.0.1` by default**: Ports accept local connections only. Setting `STRUO_BIND_ADDRESS=0.0.0.0` exposes the services to the network along with the fixed development passwords and password-less Redis instance.
+- **Production mode and HTTPS**: The `api` service runs in the `Production` environment, so session cookies carry the `Secure` attribute. Browsers treat `http://localhost` as a secure context, so local login works; accessing the admin UI over any other hostname requires HTTPS in front.
+:::
 
-The account is seeded only on the first start, while the database is still empty. To choose the
-email and password yourself, set `STRUO_ADMIN_EMAIL`/`STRUO_ADMIN_PASSWORD` in `.env` before that
-first start; a password you set must pass the password policy and may not be `admin`. This account
-and the database credentials are for local development only.
+## Option 2: Run the API and admin SPA locally
 
-`docker compose down` removes the containers but keeps the database and uploaded files in their
-volumes; `docker compose down -v` deletes the volumes too, so the next start begins with an empty
-database. Compose gives Redis no named volume and sessions go with it, so after `down` and `up` you
-log in again; restarting only the API (`docker compose restart api`) keeps you logged in.
-
-## Start the services you need
-
-For development work or special needs, start only the services you need and run the rest yourself.
-The six steps below use Compose only for PostgreSQL and Redis, and run the API and admin SPA on
-your machine.
+For active development or custom setups, the six steps below use Compose only for PostgreSQL and Redis while running the API and admin UI on your machine.
 
 ### 1. Start PostgreSQL and Redis
 
-Compose reads the whole `docker-compose.yml` for every command, so `STRUO_ADMIN_PASSWORD` must be
-set in `.env` or the environment first, even though `api` is not started here. With the password
-empty, this command fails. Any non-empty value works for this step, because the `api` service is
-not started; step 2 sets the admin password.
+::: info Info
+Docker Compose evaluates the entire `docker-compose.yml` on every command. Even though `api` is not started in this step, `STRUO_ADMIN_PASSWORD` must still be set to a non-empty value in `.env` or your environment, or the command fails. Any non-empty value suffices here; you set the actual admin password in step 2.
+:::
 
 ```bash
 docker compose up -d postgres redis
 ```
 
-This starts two services, `postgres` and `redis`. Confirm both pass their health check:
+Confirm both containers pass their health checks:
 
 ```bash
 docker compose ps
 ```
 
-The status must read `healthy` — `running` alone isn't enough.
+Both services must show `healthy`—`running` alone is not enough.
 
-The containers use dev-only credentials (`struo`/`struo`/`struo`), and the next step's config file
-takes them as-is.
-
-The host ports default to 5432 for PostgreSQL and 6379 for Redis; if something on your machine
-already uses those ports, copy `.env.example` to `.env` and override them with `STRUO_PG_PORT` and
-`STRUO_REDIS_PORT`. If you change `STRUO_PG_PORT`, update `Port=` in the next step's connection
-string too.
+The containers use development credentials (`struo`/`struo`/`struo`), which match the example configuration file in step 2. Default host ports are `5432` (PostgreSQL) and `6379` (Redis); if either conflicts with a local service, copy `.env.example` to `.env` and override `STRUO_PG_PORT` and `STRUO_REDIS_PORT`. If you change `STRUO_PG_PORT`, update `Port=` in step 2's connection string to match.
 
 ### 2. Configure the API
 
@@ -106,16 +73,9 @@ string too.
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 ```
 
-Open the copy and set `Auth:BootstrapAdmin:Password` to the password of the admin account; the seed
-in the next step refuses to run without it. Change `Auth:BootstrapAdmin:Email` from the default
-`admin@admin.com` too. Everything else works as-is: both the connection string and
-`Redis:ConnectionString` already match the previous step's container defaults. `appsettings.Development.json` is listed in `.gitignore`, so it
-is never committed.
+Open the copied file, set `Auth:BootstrapAdmin:Password` to your chosen admin password (the seed in step 3 refuses to run without it), and replace the default `Auth:BootstrapAdmin:Email` (`admin@admin.com`). All other settings—including the database connection string and `Redis:ConnectionString`—already match step 1's container defaults. `appsettings.Development.json` is listed in `.gitignore` and will not be committed.
 
-You can override any config key with an environment variable: replace `:` with `__` — for example,
-`Database__ConnectionString`. The exceptions are the four test-only `Testing:*Connection` keys, each
-of which honors only its own `STRUO_TEST_*_CONNECTION` environment variable; see the last section of
-[Chapter 4](04-configuration.md).
+Any configuration key can be overridden via an environment variable by replacing `:` with `__` (for example, `Database__ConnectionString`). The sole exception is the four test-only `Testing:*Connection` keys, each of which honors only its dedicated `STRUO_TEST_*_CONNECTION` variable; see the last section of [Chapter 4](04-configuration.md).
 
 ### 3. Create the tables and seed data
 
@@ -123,10 +83,7 @@ of which honors only its own `STRUO_TEST_*_CONNECTION` environment variable; see
 dotnet run --project src/Struo.Api -- migrate
 ```
 
-`migrate` applies the migrations in order: first the framework tables, then the seed of languages,
-the `admin` and `public` roles, and the admin account. The output starts with
-FluentMigrator's log of each step, continues with one `Applied` line per migration and ends with a
-line that says whether the admin account was created; the exit code is `0`:
+`migrate` applies pending migrations in order: creating the framework tables, then seeding languages, the `admin` and `public` roles, and the bootstrap admin account. Output starts with FluentMigrator's step-by-step logs, followed by one `Applied` line per migration, and ends with a summary line indicating whether the bootstrap admin was created (exit code `0`):
 
 ```text
 $ dotnet run --project src/Struo.Api -- migrate
@@ -147,13 +104,11 @@ Applied 202611170000  ConvertStringColumnsToUtf8Mb4
 Bootstrap admin created: admin@example.com.
 ```
 
-This step is required: the copied settings file sets `Database:MigrateOnStartup` to `false`, and
-the API refuses to start while the database has pending migrations. You can set it to `true`
-instead, and the API applies them itself on every start; the six commands and the startup check are
-in [Chapter 21: Schema Management and Upgrades](21-schema-and-upgrades.md).
+::: warning Caution: Do not skip this step
+The copied settings file sets `Database:MigrateOnStartup` to `false`, so the API refuses to start while migrations are pending. You can set it to `true` if you prefer automatic migration on startup. See [Chapter 21: Schema Management and Upgrades](21-schema-and-upgrades.md) for all six CLI commands and startup checks.
+:::
 
-If the Compose stack above already built the database (both use the same PostgreSQL volume),
-`migrate` prints only `Nothing to migrate.`.
+If the Compose stack from Option 1 already initialized the shared PostgreSQL volume, `migrate` simply prints `Nothing to migrate.`.
 
 ### 4. Run the API
 
@@ -161,10 +116,9 @@ If the Compose stack above already built the database (both use the same Postgre
 dotnet run --project src/Struo.Api
 ```
 
-By default this uses the `http` profile: it listens on `http://localhost:5221`, with
-`ASPNETCORE_ENVIRONMENT` set to `Development`.
+By default this runs the `http` profile, listening on `http://localhost:5221` with `ASPNETCORE_ENVIRONMENT` set to `Development`.
 
-A successful start shows:
+A successful startup logs:
 
 ```text
 [07:39:11 INF]  Now listening on: http://localhost:5221 <s:Microsoft.Hosting.Lifetime>
@@ -173,13 +127,10 @@ A successful start shows:
 …
 ```
 
-With `MigrateOnStartup` set to `false`, nothing about the database is logged before these lines;
-with `true`, they come after FluentMigrator's own log and one `Applied migration <version> <name>.`
-line per migration applied; the start that applies the seed migration adds one line that says
-whether the admin was created.
+- With `MigrateOnStartup` set to `false`, no database migration output precedes these lines.
+- With `MigrateOnStartup` set to `true`, FluentMigrator logs and one `Applied migration <version> <name>.` line per migration appear first; the run that applies the seed migration also logs whether the bootstrap admin was created.
 
-If startup fails, the log prints a single Fatal entry and the process exits with code 1. Skipping
-the previous step looks like this (stack trace omitted):
+If startup fails, a `Fatal` log entry is printed and the process exits with code `1`. Skipping step 3 produces output like this (stack trace omitted):
 
 ```text
 [07:38:36 FTL]  StruoCMS host terminated unexpectedly <s:>
@@ -187,7 +138,7 @@ System.InvalidOperationException: 6 migration(s) pending, the lowest is 20261008
 …
 ```
 
-In another terminal, confirm the API responds:
+In a second terminal, confirm the API responds:
 
 ```bash
 curl -s -w "\nHTTP_STATUS:%{http_code}\n" http://localhost:5221/api/ping
@@ -200,7 +151,7 @@ HTTP_STATUS:200
 
 ### 5. Run the admin SPA
 
-Back in the terminal where you ran `curl`:
+In the same second terminal, start the Vite dev server:
 
 ```bash
 cd frontend
@@ -208,7 +159,7 @@ pnpm install
 pnpm dev
 ```
 
-A successful start shows:
+A successful start prints:
 
 ```text
 …
@@ -217,47 +168,39 @@ A successful start shows:
   ➜  Local:   http://127.0.0.1:5173/
 ```
 
-The banner prints `127.0.0.1` (the dev server binds to IPv4); `http://localhost:5173` reaches the
-same server.
+The banner prints `127.0.0.1` (the dev server binds to IPv4), and `http://localhost:5173` reaches the same server.
 
-The dev server forwards `/api` to `http://localhost:5221`, so the browser sees the admin SPA and the
-API as the same origin — the development environment needs no separate CORS configuration. It
-also forwards the OIDC callback and sign-out paths of every provider; to try external login,
-register `http://localhost:5173` plus the provider's callback path with it: `http://localhost:5173/signin-oidc`
-for Entra and `http://localhost:5173/signin-oidc-google` for Google ([Chapter 16](16-authentication.md)).
+The dev server proxies `/api` to `http://localhost:5221`, so the browser sees the admin SPA and API as the same origin and Development requires no separate CORS configuration. It also proxies OIDC callback and sign-out paths for every provider. To test external login, register `http://localhost:5173` plus the provider's callback path—`http://localhost:5173/signin-oidc` for Entra and `http://localhost:5173/signin-oidc-google` for Google (see [Chapter 16](16-authentication.md)).
 
 ### 6. First login
 
-Open `http://localhost:5173` and log in as `admin@admin.com` with the password you set in step 2.
-If you changed `Auth:BootstrapAdmin:Email`, use that email instead.
+Open `http://localhost:5173` and sign in as `admin@admin.com` (or the custom `Auth:BootstrapAdmin:Email` you chose) with the password set in step 2.
 
-Step 3's `migrate` seeds this account, once, on an empty database. It reads
-`Auth__BootstrapAdmin__Email`/`Auth__BootstrapAdmin__Password` (or the same keys in the settings file)
-and fails without a password; once the account is seeded, the only way to change them is to log in to
-the admin UI.
+Step 3's `migrate` seeds this account once on an empty database using `Auth__BootstrapAdmin__Email` and `Auth__BootstrapAdmin__Password` (or the matching settings file keys) and fails if no password is provided. After seeding, credentials can only be changed by signing into the admin UI.
 
 ## What you'll see
 
-After logging in, the sidebar shows only the System group, with no content collections — this is
-the expected state; [Chapter 1: What StruoCMS Is](01-what-is-struocms.md) explains why.
+After signing in, the sidebar displays only the System group and no content collections—this is expected; see [Chapter 1: What StruoCMS Is](01-what-is-struocms.md) for details.
 
-You can also call the API's `/health/live` (returns 200 as long as the process is alive, running
-no checks) and `/health/ready` (returns 200 only when both the database and the cache pass).
-Both sit on the API's own port: `http://localhost:5221` when you run it yourself,
-`http://localhost:8081` under Compose. On the admin port (8080) these paths return the SPA page
-instead.
+### Health check endpoints
 
-`/health/ready` has one caveat: when `Redis:ConnectionString` isn't configured, the cache check
-falls back to an in-memory cache and still passes — so a green result here is not proof that Redis
-is reachable.
+Two health endpoints are exposed on the API's own port (`http://localhost:5221` locally, `http://localhost:8081` under Compose; hitting the admin port `8080` returns the SPA page instead):
 
-The API docs live at `/scalar`, and the raw OpenAPI spec at `/openapi/v1.json`; both routes are
-mapped in the Development environment only; everywhere else, Production included, they return 404
-unless `OpenApi:Enabled` is `true`. Either one exposes the entire API spec with no authentication,
-so if you deliberately enable them outside Development, put your own authentication layer in front.
+- **`/health/live`**: Returns `200` whenever the application process is alive, without running dependency checks.
+- **`/health/ready`**: Returns `200` only when both the database and cache checks pass.
+
+::: warning Caution: Cache check behavior on `/health/ready`
+When `Redis:ConnectionString` is not configured, the cache check falls back to the in-memory cache and still passes. A `200` response here is therefore not proof by itself that Redis is reachable.
+:::
+
+### OpenAPI and Scalar docs
+
+Interactive API documentation lives at `/scalar` and the raw OpenAPI specification at `/openapi/v1.json`. Both routes are mapped in the `Development` environment only by default; every other environment (including `Production`) returns `404` unless `OpenApi:Enabled` is set to `true`.
+
+::: danger Security Warning: OpenAPI routes are unauthenticated
+Both `/scalar` and `/openapi/v1.json` publish the entire API specification without authentication. If you enable them outside `Development`, place your own authentication layer in front of them.
+:::
 
 ## What's next
 
-With the server running, the next step is defining your own first content collection — a later
-chapter is dedicated to that. The full configuration reference is in
-[Chapter 4: Configuration Reference](04-configuration.md).
+With the server running, your next step is defining your first content collection (covered in the upcoming chapters). For a complete catalog of every setting, default, and validation rule, continue to [Chapter 4: Configuration Reference](04-configuration.md).

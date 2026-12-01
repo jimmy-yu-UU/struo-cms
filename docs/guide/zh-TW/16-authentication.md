@@ -1,183 +1,136 @@
 # 16. 認證與 SSO
 
-呼叫端要證明自己是誰，可以靠密碼登入、工作階段 cookie、bearer 權杖，或是透過外部身分提供者登入。
-呼叫端該挑 cookie 還是 bearer、CSRF 標頭什麼時候要帶，見
-[第 12 章：REST API 慣例](12-rest-conventions.md)；這一章談的是每一種憑證背後的機制，怎麼核發、
-存在哪裡、什麼時候過期、怎麼撤銷。通過驗證之後能做什麼，見
-[第 17 章：角色與權限](17-roles-and-permissions.md)。
+用戶端可透過密碼登入、session cookie、bearer token 或外部身分提供者（OIDC）證明身分。何時選用 cookie 或 bearer、以及何時必須附帶 CSRF 標頭，請參閱[第 12 章：REST API 慣例](12-rest-conventions.md)；通過驗證後的授權規則則詳見[第 17 章：角色與權限](17-roles-and-permissions.md)。
+
+本章說明各種憑證的底層機制：核發方式、儲存位置、有效期限、速率限制與撤銷流程。
 
 ## 第一個管理者
 
-`struo_users` 資料表剛建好、裡面還是空的時候，會一併建立第一個管理者帳號：啟用狀態，名稱固定是
-`Administrator`，帳密取自 `Auth:BootstrapAdmin`。這件事只做一次，之後改設定再重開，對既有
-資料庫什麼都不會發生。
+當 `struo_users` 資料表初次建立且為空時，種子資料會自動建立第一個管理者帳號：狀態為啟用、名稱固定為 `Administrator`，帳號與密碼取自 `Auth:BootstrapAdmin`。此流程只會執行一次；日後修改設定並重啟應用程式，不會影響既有資料庫。
 
-範本不附 bootstrap 密碼，也不會替你產生。建立帳號一定要設 `Auth:BootstrapAdmin:Password`。密碼會經過下一節的
-密碼原則，而且 `admin`（不分大小寫）會被拒絕；seed 要執行的時候，密碼是空的或弱值，`migrate`、
-`migrate:preview` 與 `Database:MigrateOnStartup` 啟動都會拒絕，錯誤訊息點名
-`Auth__BootstrapAdmin__Password`。seed 套用過之後就用不到這個值，可以移除。示範裡登入用的是這組密碼的佔位符。預設 email `admin@admin.com` 可以用，但請改掉。在 Production，seed 用這個 email 建立帳號時會記一則警告，之後每次啟動只要還有啟用中的使用者用它，也會記一則；見[第 20 章](20-deployment.md)。
+::: warning 注意：必須提供安全的初始密碼
+範本不附帶預設密碼，也不會自動產生。執行種子資料時必須設定 `Auth:BootstrapAdmin:Password`：密碼須符合下節的密碼原則，且不接受 `admin`（不分大小寫）。若密碼為空或強度不足，`migrate`、`migrate:preview` 與 `Database:MigrateOnStartup` 皆會拒絕執行，錯誤訊息會明確指出 `Auth__BootstrapAdmin__Password`。種子資料套用完成後即可安全移除該設定值。
+:::
 
-同一批種子資料也會建立 `admin`、`public` 兩個角色，並把第一個管理者加進 `admin`，細節留給
-[第 17 章：角色與權限](17-roles-and-permissions.md)。
+手冊示範中的登入皆以佔位符代替初始密碼。預設 email `admin@admin.com` 雖可接受，但建議於正式環境更換：在正式環境（Production）中，種子資料使用此預設 email 建立帳號時會記錄警告，且日後每次啟動只要仍有啟用中的帳號使用它，都會再次記錄警告（詳見[第 20 章：部署](20-deployment.md)）。
 
-## 密碼
+同一批種子資料也會建立 `admin` 與 `public` 兩個角色，並將第一個管理者加入 `admin`，細節見[第 17 章：角色與權限](17-roles-and-permissions.md)。
 
-密碼雜湊只有一種實作：Argon2id，參數寫死在程式裡（時間成本 3、記憶體成本 65536 即 64 MiB、
-平行度 1、混合定址、輸出 32 位元組），產生一個自我包含的 PHC 編碼字串；鹽值與參數都內嵌在雜湊
-本身，`user` 這個集合上並沒有另外一欄鹽值。
+## 密碼與帳號管理
 
-登入把送來的密碼跟儲存的雜湊做驗證，成功就直接在同一次請求裡簽發 cookie，沒有另外一道「拿密碼換
-權杖」的手續。查無此帳號，或帳號沒有本機密碼（下面 OIDC 一節會提到這種帳號），伺服器仍然會跑一次
-完整的 Argon2id 驗證去比對一個假的雜湊值，讓失敗看起來花一樣的時間，不讓呼叫端從回應快慢猜出這個
-email 存不存在。
+### 雜湊演算法與登入驗證
 
-資料庫是用自己的定序找帳號的，有些後端會把重音、全形或不可見的字元當成相同。找到的帳號，儲存的
-email 去除前後空白並轉小寫之後，必須與送來的逐字相同；不同就當成查無此帳號，回應、驗證成本與
-節流計數都和查無此帳號一樣，所以換一種拼法既登入不了，也躲不掉節流。建立與修改使用者時的重複檢查
-用定序比對，拼法不同但定序相同的 email 一樣回 `409`。
+系統僅採用單一密碼雜湊實作：**Argon2id**，參數固定於程式碼中（時間成本 3、記憶體成本 65536 即 64 MiB、平行度 1、混合定址、輸出 32 位元組），產出自包含的 PHC 編碼字串。鹽值與參數均內嵌於雜湊字串內，`user` 集合不另設鹽值欄位。
 
-登入只分兩種失敗給呼叫端看：密碼驗證通過但帳號已停用，回 `401` `ACCOUNT_INACTIVE`；其餘情況，
-密碼錯、帳號不存在，一律回同一種 `401` `UNAUTHORIZED` `Invalid credentials.`，兩者刻意不可分辨。
-成功則回 `200` `{ id }`，沒有其他欄位。
+- **單步驗證**：登入會將密碼與儲存的雜湊比對，通過後於同一次請求直接簽發 session cookie，不需額外「換取 token」步驟。
+- **防時序推測**：查無此帳號、或該帳號未設本機密碼（例如僅透過 OIDC 建立的帳號）時，伺服器仍會對一組假雜湊執行完整的 Argon2id 驗證，使所有失敗回應耗時一致，防止攻擊者由回應速度推測 email 是否存在。
+- **定序與逐字比對**：資料庫依自身定序尋找帳號（部分後端會將重音、全形或不可見字元視為相同）。找到資料列後，伺服器仍會將儲存的 email 去除前後空白並轉小寫，必須與請求值逐字相符才算命中；不符則視為查無帳號（回應、驗證成本與節流計數皆相同），避免以不同拼法繞過節流。建立或修改使用者時的重複檢查則採用資料庫定序，定序相同的 email 一律回傳 `409`。
+- **登入回應**：
+  - 密碼正確但帳號已停用：`401` `ACCOUNT_INACTIVE`。
+  - 密碼錯誤或帳號不存在：`401` `UNAUTHORIZED` `Invalid credentials.`（刻意無法區分）。
+  - 成功：`200` `{ id }`（無其他欄位）。
 
-`POST /api/users` 建立使用者，需要 `user` 集合的寫入授權：成功回 `201`，body 是
-`{ id, email, name }`，`Location` 指向 `/api/items/user/{id}`，這是通用項目路由，因為沒有專屬
-的 `GET /api/users/{id}`；通用的 `POST /api/items/user` 不會建立使用者（`400`），因為只有這個
-端點會雜湊密碼並套用密碼原則；email 會先去除前後空白並轉小寫，再用[第 6 章](06-field-types.md)的
-`Email` 規則檢查，不符的回 `400` `BAD_USER_INPUT` `Field 'email' must be a valid email address.`；
-email 已經有人用則回 `409` `CONFLICT` `Email already in use.`。密碼要合乎的長度
-上下限與鍵名，見[第 4 章：設定參考](04-configuration.md)的 `Auth` 一節。透過
-`PUT /api/items/user/{id}` 改使用者的 email 時，檢查的是送出時的原樣，還沒有去除空白與轉小寫，
-所以 `" A@b.co "` 在那裡是 `400`。
+### 建立使用者
 
-後台從使用者清單的「新增」按鈕呼叫這個端點，持有 `user` 寫入授權的人看得到。對話框要填 email、選填的
-顯示名稱，以及輸入兩次的密碼；它不處理角色，建立完成後會開啟新使用者的頁面，角色在那裡指派。
+建立使用者走專屬端點 `POST /api/users`（須具備 `user` 寫入授權）：
 
-改密碼走 `PUT /api/users/{id}/password`：呼叫端要嘛是本人並附上 `currentPassword`，要嘛是持有 `user`
-寫入授權、替別人重設密碼的人。本人改密碼一定要驗證目前密碼，重設則不用。目前密碼不對回 `400`
-`INVALID_CURRENT_PASSWORD`；沒有 `user` 寫入授權卻想改別人的密碼回 `403` `Write permission on the user
-collection is required.`；不是超級管理員的呼叫端重設超級管理員帳號的密碼回 `403` `Only a super-admin can
-reset the password of a super-admin account.`；新密碼不合原則回 `400`，附上欄位訊息。
+- **成功回應**：`201 Created`，body 為 `{ id, email, name }`，`Location` 標頭指向通用項目路由 `/api/items/user/{id}`（系統不另設 `GET /api/users/{id}`）。
+- **禁止走通用建立**：`POST /api/items/user` 一律回傳 `400`，確保密碼雜湊與密碼原則僅由專屬端點執行。
+- **欄位檢查**：email 會先去除前後空白並轉小寫，再套用[第 6 章](06-field-types.md)的 `Email` 規則；不符回傳 `400` `BAD_USER_INPUT`（`Field 'email' must be a valid email address.`），重複則回傳 `409` `CONFLICT`（`Email already in use.`）。密碼長度上下限與設定鍵見[第 4 章：設定參考](04-configuration.md)的 `Auth` 一節。
+- **更新 email 差異**：透過 `PUT /api/items/user/{id}` 修改既有使用者的 email 時，系統會在去除空白與轉小寫**之前**檢查原始字串，因此傳入 `" A@b.co "` 會回傳 `400`。
 
-一個只透過 OIDC 登入、從沒設過本機密碼的帳號，本人呼叫時會在驗證目前密碼之前被擋下，回 `400`
-`NO_LOCAL_PASSWORD`；有資格重設密碼的呼叫端仍然可以替這樣的帳號另外設一個本機密碼。改自己的密碼是唯一
-不需要任何授權的身分寫入。
+在管理介面中，具備 `user` 寫入授權者可由使用者清單的「新增」按鈕呼叫此端點。對話框輸入 email、選填顯示名稱與兩次密碼（不包含角色）；建立完成後將自動跳轉至該使用者編輯頁以指派角色。
 
-後台 SPA 有兩個地方會呼叫這個端點：一般使用者從應用外殼的帳號選單改自己的密碼；持有 `user` 寫入授權的
-人則在使用者表單上看到重設動作——而一般角色通常不會被授予讀取 `user` 的權限，使用者表單並不是多數呼
-叫端到得了的入口。
+### 修改與重設密碼
 
-這個端點另外有自己的流量限制，依「動手的那個呼叫端」自己的 user id 分桶，不是依目標使用者或來源
-IP：管理者連續幫多個使用者重設密碼，扣的是自己的額度，不會因為代改別人密碼而把對方鎖住。鍵名
-同樣在[第 4 章：設定參考](04-configuration.md)的 `RateLimiting` 一節。
+變更密碼統一透過 `PUT /api/users/{id}/password`，分為兩種情境：
 
-## 登入與工作階段 cookie
+- **本人修改密碼**：唯一不需任何集合授權的身分寫入操作，但必須提供 `currentPassword` 進行驗證。
+  - 目前密碼錯誤：`400` `INVALID_CURRENT_PASSWORD`。
+  - 帳號僅經 OIDC 登入、未曾設定本機密碼：於驗證目前密碼前即擋下，回傳 `400` `NO_LOCAL_PASSWORD`。
+- **管理者重設他人密碼**：不需驗證目前密碼，且可替 OIDC 無密碼帳號新增本機密碼。
+  - 缺少 `user` 寫入授權：`403` `Write permission on the user collection is required.`。
+  - 非超級管理員試圖重設超級管理員密碼：`403` `Only a super-admin can reset the password of a super-admin account.`。
+- **密碼原則不符**：皆回傳 `400` 並附帶欄位級錯誤訊息。
 
-沒有帶 `Authorization: Bearer …` 標頭的請求一律走 cookie：名稱預設在 cookie 一律帶 `Secure` 時是
-`__Host-struo.session`，否則是 `struo.session`（`Auth:Cookie:Name` 可改），`HttpOnly`，`SameSite` 預設 `Lax`；
-安全政策跟隨 `Auth:Cookie:RequireSecure`，留空時除了 Development 之外的環境都是 `Always`，
-Development 跟隨請求本身；只要設定了任何一個 CORS 來源，安全政策就強制為
-`Always`，後台與 API 雙邊都得跑 HTTPS。`SameSite` 維持 `Lax`，所以只有後台與 API 是同一個主網域底下的
-兄弟子網域（`admin.example.com` 與 `api.example.com`）時才行得通；不同主網域不支援：這時 SPA 對 API 的
-請求是跨站請求，`SameSite=Lax` 的 cookie 不會隨之送出。OIDC 的 correlation 與 nonce cookie 是另外的，
-它們是 `SameSite=None; Secure`，因為提供者的 `form_post` 回呼是跨站請求。
+管理介面在兩處提供此功能：一般使用者於外殼的帳號選單修改自己的密碼；具備 `user` 寫入授權者則於使用者表單執行重設（一般角色通常無 `user` 讀取授權，不會進入使用者表單）。
 
-cookie 本身只是一把不透明的鑰匙——背後真正的工作階段狀態存在一個分散式快取裡：設定了
-`Redis:ConnectionString` 就用 Redis，沒設就退回行程內的快取，實際差別是重開一次行程就會遺失所有
-工作階段，而且多個副本之間互不相通；Redis 兩者都撐得住。到期時間是同一個 8 小時滑動視窗，cookie
-本身、快取項目、下面提到的索引列都共用這一個常數，三者不能各自為政。鍵名見
-[第 4 章：設定參考](04-configuration.md)的 `Redis` 一節。
+::: info 說明：密碼變更速率限制的分桶方式
+`PUT /api/users/{id}/password` 設有獨立速率限制，依**執行操作之呼叫方自己的 user id** 分桶（非目標使用者或來源 IP）。管理者連續協助多位使用者重設密碼時只消耗自身額度，不會誤鎖目標帳號。設定鍵見[第 4 章：設定參考](04-configuration.md)的 `RateLimiting` 一節。
+:::
 
-每一次帶 cookie 的請求都會重新檢查帳號是否還存在、還是啟用狀態，一旦不是就拒絕這次請求並直接登
-出，連帶把這把鑰匙背後的工作階段從快取裡刪掉，不只是擋這一次。這一步，以及一般要求登入卻沒帶憑
-證時的 `401` `Authentication required.`／`403` `Forbidden.` 拒絕，都是 cookie 處理器在 MVC 動作
-真正執行之前就寫出來的，動作本身不需要另外處理。
+## 登入與 Session Cookie
 
-預設的驗證機制其實不是 cookie 本身，而是一個轉發用的 scheme：請求帶著
-`Authorization: Bearer …` 就轉給 bearer 驗證，否則才轉給 cookie，這也是為什麼連讀取、
-`/graphql`、檔案讀取這些沒有標明任何 scheme 的端點，也認得出一個 bearer 呼叫端。
+### Cookie 屬性與跨來源限制
 
-在這些沒有標明 scheme 的端點上，壞掉或已撤銷的 token 一律降級成匿名，不會退回去試 cookie，即使
-這次請求同時帶著兩者；要求登入的寫入端點則兩種 scheme 都會被驗證再合併，見
-[第 12 章：REST API 慣例](12-rest-conventions.md)。
+未附帶 `Authorization: Bearer …` 標頭的請求一律採用 session cookie：
 
-密碼登入在工作階段寫入之後，會再讀一次該使用者，檢查兩件事：使用者列還在而且仍啟用，以及儲存的
-密碼雜湊跟驗證密碼時用的那一份相同。使用者列不見了、已被停用，或雜湊不同，都表示登入進行當中
-密碼被改了或帳號被移除或停用：剛建立的工作階段（快取裡的票證與索引列）立即撤銷，回應不帶
-session cookie，登入失敗，回應跟密碼錯誤一樣是 `401` `UNAUTHORIZED` `Invalid credentials.`，
-節流計數照一般失敗的登入保留。除了啟用旗標，比對的只有密碼雜湊，使用者列的其他欄位被編輯不影響
-登入。外部（OIDC）登入不驗證密碼，不做這項檢查。
+- **名稱與旗標**：一律要求 `Secure` 時預設命名為 `__Host-struo.session`，否則為 `struo.session`（可透過 `Auth:Cookie:Name` 自訂）；附帶 `HttpOnly`，`SameSite` 固定為 `Lax`。
+- **`Secure` 政策**：取決於 `Auth:Cookie:RequireSecure`。留空時，除開發環境（Development）跟隨請求協議外，其餘環境一律為 `Always`。
+- **OIDC 專屬 cookie**：OIDC 流程使用的 correlation 與 nonce cookie 獨立於 session cookie，採用 `SameSite=None; Secure`，以配合外部提供者的跨站 `form_post` 回呼。
 
-每一次登入（`POST /api/auth/login` 與 OIDC 回呼）都拿到一把全新的工作階段鑰匙。這兩種請求帶來的
-session cookie 會先被拿掉，cookie 處理器看不到它，所以不會把那把鑰匙續成新登入者的身分。
+::: danger 重要安全提醒：CORS 與同站（Same-Site）網域限制
+一旦設定了任何 `Struo:Cors:AllowedOrigins`，session cookie 的 `Secure` 政策將強制改為 `Always`，後台與 API 雙方都必須使用 HTTPS。
 
-登入成功之後，請求原本帶的那個工作階段會被撤銷：快取裡的票證與索引列都刪掉。那個 cookie 解不開，
-或裡面沒有鑰匙時，這一步略過。所以在同一個瀏覽器換帳號登入，會結束前一個帳號的工作階段。
+由於 `SameSite` 維持 `Lax`，前後端分離部署**僅支援同一個主網域下的兄弟子網域**（例如 `admin.example.com` 與 `api.example.com`）。若後台與 API 分屬不同主網域，瀏覽器會將 SPA 請求視為跨站而不傳送 `SameSite=Lax` cookie，此拓樸不受支援。
+:::
 
-登入失敗時，原本那個工作階段原封不動，繼續有效，回應也不碰 session cookie：不設新值，也不送清除用
-的 cookie。失敗包含密碼錯誤、被節流（`429`），以及上面說的登入進行當中密碼被改。OIDC 回呼被拒絕時
-同樣不撤銷原本的工作階段。
+### 伺服器端 Session 儲存與請求驗證
 
-工作階段用到超過滑動視窗的一半時，帶著它的請求會把它延長。這個續期盡力而為：續期當中快取失敗，
-只記一則警告，內容是票證的 key，請求照常回應；工作階段維持目前的到期時間，下一個請求再試一次。
+Cookie 本身只是一把不透明的鑰匙，實際的 session 狀態存放於分散式快取中：
+
+- 設定 `Redis:ConnectionString` 時存入 Redis，可跨副本共享並在服務重啟後保留；未設定時退回應用程式記憶體快取，重啟即清空且無法跨副本共用（鍵名見[第 4 章](04-configuration.md)的 `Redis` 一節）。
+- Cookie、快取項目與索引表共用同一組 **8 小時滑動視窗**，三者期限保持一致。
+
+每次攜帶 cookie 的請求都會重新驗證帳號是否存在且處於啟用狀態。一旦帳號已被移除或停用，cookie 處理器會在進入 MVC 動作前直接拒絕請求、強制登出並自快取刪除該 session。未附憑證存取受保護端點的 `401`（`Authentication required.`）與 `403`（`Forbidden.`）同樣於此層攔截。
+
+系統的預設驗證機制實為一個**轉發 scheme**：請求帶有 `Authorization: Bearer …` 就交給 bearer 處理，否則交給 cookie。因此連未明確指定 scheme 的端點（一般讀取、`/graphql`、檔案讀取）也能識別 bearer 用戶端。在這些端點上，無效或已撤銷的 bearer token 會一律降級為匿名，**不會**退回嘗試 cookie（即使請求同時附帶兩者）；要求登入的寫入端點則會驗證並合併兩種 scheme，詳見[第 12 章：REST API 慣例](12-rest-conventions.md)。
+
+### 登入時的 Session 輪替
+
+- **核發新鑰匙**：每次登入（`POST /api/auth/login` 與 OIDC 回呼）皆產生全新的 session 鑰匙。請求原本附帶的 session cookie 會在進入 cookie 處理器前先被移除，避免既有鑰匙被延續給新身分。
+- **成功後撤銷舊 Session**：登入成功後，伺服器會撤銷該請求原本攜帶的舊 session（刪除其快取票證與索引列；若舊 cookie 無法解密或不含鑰匙則略過）。因此在同一瀏覽器切換帳號登入會自動結束前一個帳號的 session。
+- **失敗時保留現狀**：登入失敗（密碼錯誤、觸發 `429` 節流、登入途中密碼遭異動或 OIDC 回呼被拒）時，原本的 session 保持有效，回應也不會設定或清除 session cookie。
+
+::: details 進階細節：登入途中密碼異動競爭檢查與滑動續期
+- **登入後覆核**：密碼登入將新 session 寫入快取後，會重新讀取一次使用者列，核對帳號仍存在且啟用、且密碼雜湊與剛驗證時一致。若不一致（代表登入途中密碼遭更改或帳號遭停用／移除），會立即撤銷剛建立的快取票證與索引列、不回傳 session cookie，並回傳與密碼錯誤相同的 `401` `UNAUTHORIZED` `Invalid credentials.`（節流計數照常保留）。此覆核僅比對啟用旗標與密碼雜湊，其他欄位異動不影響登入；OIDC 登入不驗證密碼，不執行此檢查。
+- **盡力而為的滑動續期**：當 session 經過超過一半的滑動視窗時，後續請求會嘗試延長其到期時間。此續期採盡力而為（best-effort）策略：若續期過程快取發生錯誤，系統僅記錄一則包含票證 key 的警告並正常回應請求；session 維持原到期時間，留待下一次請求再試。
+:::
 
 ## 登出與撤銷
 
-工作階段狀態存在伺服器端，撤銷才能立即生效：登出這個動作的全部內容，就是把 cookie scheme 簽退，
-從快取裡刪掉那一把鑰匙的工作階段，並清掉瀏覽器端的 cookie。它只撤銷 cookie 這一段：同一個帳號另
-外持有的 bearer 權杖完全不受影響，一支只靠 bearer 呼叫的請求打這個端點一樣拿到 `204`，它的 token
-照樣活著；權杖要失效，靠下一節的撤銷端點、改密碼，或核發一支新的蓋掉舊雜湊。
+由於 session 狀態存於伺服器端，登出能立即生效：`POST /api/auth/logout` 會簽退 cookie scheme、自快取刪除該 session 並清除瀏覽器 cookie。此動作**僅影響 cookie**——同一帳號持有的 bearer token 完全不受影響；僅以 bearer 呼叫登出端點亦回傳 `204` 且 token 持續有效。
 
-`struo_user_sessions` 是一張鑰匙對使用者的索引表，存在的理由很直接：分散式快取本身沒有掃描或列舉的操
-作，沒有它就答不出「這個使用者現在有哪些活著的工作階段」。它不是一個能透過項目 API 瀏覽或編輯的
-集合，列被刪除時是直接刪掉，不是軟刪除；失效的索引列只會在該使用者下一次登入時被清掉，不是排程
-整表清理。
+### Session 索引表與批次撤銷
 
-密碼寫入成功之後會立刻讀這張索引，撤銷目標使用者當下所有的工作階段：先列出索引裡的鑰匙，逐一從
-快取刪除，再只刪這些鑰匙的索引列。列出之後才寫入的工作階段，索引列留著，下一次撤銷找得到它。
-撤銷本身失敗不會讓密碼變更跟著回滾，而是用自己的錯誤代碼 `SESSION_REVOCATION_FAILED` 回報，因為
-呼叫端需要知道可能還有工作階段活著。刪除一個使用者列一樣會觸發同一套撤銷：使用者列不能軟刪除，
-所以每一次刪除都是清除。撤銷是在服務層做的，GraphQL 那邊的刪除 mutation 因此一樣蓋得到。
+分散式快取不支援掃描或列舉所有鍵，因此系統維護 `struo_user_sessions` 索引表，記錄每個使用者目前存活的 session 鑰匙。該表不屬於可透過項目 API 瀏覽的集合，採實體刪除（不軟刪除）；過期索引列會於該使用者下次登入時自動清理，不另設排程全表掃描。
 
-管理介面的「登出」一律會回到登入頁，即使表單有未儲存的編輯也一樣。伺服器未能確認登出時，登入頁會顯示
-提示；`401` 代表已經沒有工作階段可結束，視為成功。已登入時請求被 `401` 拒絕，管理介面會捨棄未儲存的
-編輯，前往登入頁並顯示「登入已逾時」的提示，重新登入後回到原本那一頁。
+以下操作會觸發目標使用者的全數 session 撤銷：
 
-## Bearer token
+1. **密碼變更成功**：立即查詢索引表、逐一自快取移除票證，並只刪除該次查得的索引列（確保列舉之後才新建的 session 索引不被誤刪，留待下次撤銷處理）。若撤銷過程發生錯誤，密碼變更**不會**回滾，而是回傳專屬錯誤代碼 `SESSION_REVOCATION_FAILED` 提醒呼叫方可能尚有存活 session。
+2. **刪除使用者**：使用者不可軟刪除，每次刪除皆為永久清除，並於服務層執行同一套撤銷邏輯（GraphQL 刪除 mutation 亦受涵蓋）。
 
-bearer 權杖是替某一個使用者另外核發的長效憑證。持有 `user` 寫入授權的人可以透過
-`POST /api/users/{id}/access-token` 核發，替超級管理員帳號核發則只有超級管理員能做；它只在核發當下的回
-應裡出現這一次，之後只留下雜湊。原始值是 256 位元的亂數，base64url 編碼並去掉補位；存起來的是它大寫
-十六進位的 SHA-256 摘要。
+### 管理介面的登出與逾時行為
 
-權杖不會自己過期，一路有效直到被撤銷（`DELETE /api/users/{id}/access-token`）、使用者的密碼被
-改掉，或是被核發一支新的蓋掉；蓋掉就是覆寫同一欄雜湊，舊的那一支立刻失效。每一次用 bearer 通過
-驗證的請求都會更新它最後使用的時間戳，節流到每支權杖最多一分鐘寫一次，避免忙碌的整合把每次呼叫
-都變成一次寫入；帳號本身被停用時，不管權杖有沒有效，驗證一樣失敗，而且是每一次請求都重新檢查這
-個旗標。
+在後台點選「登出」一律會導向登入頁（即使表單有未儲存變更）。若伺服器無法確認登出，登入頁會顯示提示；收到 `401` 代表已無存活 session，視為登出成功。若已登入狀態下有請求被 `401` 拒絕，後台會捨棄未儲存變更、導向登入頁並顯示「登入已逾時」提示，重新登入後將自動返回原頁面。
 
-每個使用者最多只有一支權杖。改密碼會撤銷該使用者的工作階段與權杖，不論是本人改還是超級管理員代
-改，所以靠權杖驗證的整合，事後要重新核發一支。
+## Bearer Token
 
-持有 `user` 寫入授權的人在管理介面編輯使用者時，可以在「API 存取權杖」區塊用「產生」（已有權杖時是
-「重新產生」）與「撤銷」按鈕核發、重新產生或撤銷權杖；只有讀取授權的人只看得到狀態，對超級管理員帳號
-而言，呼叫端不是超級管理員時按鈕也會停用。權杖原文只在核發後的對話框裡顯示這一次，附複製按鈕，
-關閉對話框就再也看不到；重新產生與撤銷都會先確認，因為舊權杖會立即失效。這個區塊也列出權杖的核發
-時間與最後使用時間，
-同樣的資料可以呼叫 `GET /api/users/{id}/access-token` 讀取（需要 `user` 的讀取授權），回應是
-`{ hasToken, createdAt, lastUsedAt }`：時間都是 UTC，沒有權杖時兩個時間都是 `null`，核發後從未使用過
-則只有 `lastUsedAt` 是 `null`。最後使用時間最多每分鐘寫一次，所以可能落後於最近一次請求，拿它找久未
-使用的權杖足夠，不適合當即時的活動紀錄。回應裡不會有權杖本身或它的雜湊。
+Bearer token 是替單一使用者額外核發的長效憑證，每個使用者最多擁有一支：
 
-權杖不會自己過期，所以給自動化流程用的權杖，建議替它另外開一個專用帳號，並只指派授予它所需集合的最小
-權限角色，不要拿真人帳號或超級管理員帳號來核發；這樣權杖外洩時能動到的範圍只有那個角色的授權，要撤銷
-也不會影響任何人的登入。
+- **核發與儲存**：具備 `user` 寫入授權者可透過 `POST /api/users/{id}/access-token` 核發（替超級管理員帳號核發僅限超級管理員）。原值為 256 位元亂數經無補位 base64url 編碼，僅於核發回應顯示這一次；資料庫只保存其大寫十六進位 SHA-256 摘要。
+- **生命週期**：token **不會自動過期**，持續有效直到被明確撤銷（`DELETE /api/users/{id}/access-token`）、該使用者密碼變更（無論本人或管理者操作），或重新核發新 token 覆寫原雜湊（舊 token 立即失效）。
+- **停用檢查與使用時間**：每次以 bearer 驗證都會重新確認帳號是否仍為啟用狀態；最後使用時間（`lastUsedAt`）最多每分鐘寫入一次，避免高頻整合造成過多資料庫寫入。
+- **查詢狀態**：具備 `user` 讀取授權者可透過 `GET /api/users/{id}/access-token` 取得 `{ hasToken, createdAt, lastUsedAt }`（UTC 時間；無 token 時兩者為 `null`，尚未使用則 `lastUsedAt` 為 `null`）。回應永不含 token 原文或雜湊；由於寫入節流，`lastUsedAt` 適合用來辨識久未使用的閒置 token，而非即時活動日誌。
+- **適用範圍**：bearer 於所有端點皆有效（包含未標明 scheme 的讀取端點），權限依所屬角色計算，且不需 CSRF 標頭（詳見[第 12 章](12-rest-conventions.md)）。
 
-bearer 在每一個端點都算數，包括那些沒有標明任何 scheme 的讀取端點，不是只有寫入動作才認得它；一
-支 bearer 呼叫端的權限是它自己角色的授權，不是匿名。bearer 呼叫不需要 CSRF 標頭；選擇規則與
-CSRF 的完整說明見[第 12 章：REST API 慣例](12-rest-conventions.md)。
+管理介面在使用者編輯頁提供「API 存取權杖」區塊：具備 `user` 寫入授權者可執行產生／重新產生與撤銷（對超級管理員目標僅超級管理員可用），僅有讀取授權者則檢視狀態。原值僅於核發後彈窗顯示一次並附複製鈕；重新產生與撤銷前皆會二次確認。
 
-替 `editor@example.com` 核發一支權杖、拿它讀一次、撤銷、再讀一次：
+::: tip 提示：自動化整合的最佳實務
+由於 bearer token 不會自動過期，建議為自動化腳本或外部系統建立專屬服務帳號，並僅授予所需的最小權限角色，避免使用真人或超級管理員帳號核發。如此即使 token 外流，影響範圍也限縮在該角色內，且撤銷時不干擾任何人員登入。
+:::
+
+以下示範替 `editor@example.com` 核發 token、讀取資料、撤銷後再次讀取的完整流程：
 
 <!-- capture: ch16-token-flow -->
 ```text
@@ -198,57 +151,41 @@ $ GET /api/items/article?limit=1 (Authorization: Bearer <token>, no cookie)
 HTTP_STATUS:401
 ```
 
-本手冊的錯誤範例省略了每個錯誤回應都帶有的 `traceId`，
-見[第 12 章](12-rest-conventions.md#回應信封)。
+本手冊的錯誤範例省略了每個錯誤回應皆附帶的 `traceId`，詳見[第 12 章](12-rest-conventions.md#回應信封)。
 
-這次示範沒有帶任何工作階段 cookie，所以最後一步看到的只是「失效的 token → 匿名 → 401」：壞掉的
-bearer 標頭讓這支請求降級成匿名，而這個環境的 `article` 沒有對匿名開放讀取，授權規則見
-[第 17 章：角色與權限](17-roles-and-permissions.md)。
+因請求未帶 session cookie，最後一步撤銷後的 token 降級為匿名，而此環境的 `article` 未開放匿名讀取，故回傳 `401`（見[第 17 章：角色與權限](17-roles-and-permissions.md)）。
 
 ## 登入速率限制
 
-每一次匿名的登入嘗試，不管結果如何，都要跑一次完整的 Argon2id 驗證；放著不管，暴力猜密碼同時也會
-變成一種耗用 CPU 的攻擊。有三層各自獨立的防線，彼此不能互相取代。
+每次匿名密碼登入（不論成敗）均須執行一次完整的 Argon2id 運算，若缺乏防護，暴力破解同時會演變為 CPU 耗盡攻擊。系統提供三道彼此獨立的防線，各自解決不同風險：
 
-依帳號的節流（`RateLimiting:LoginAccount`）預設就開著，依請求 body 裡的帳號分桶（鍵是 email 的
-雜湊，不是明文）。這次嘗試在真正驗證密碼之前就先記上，同時發出的猜測不可能一起溜過上限，擋下的
-請求也完全不耗用 Argon2id 運算。這一層是固定視窗，不是滑動的：視窗一開始算，期間內嘗試再多次也
-不會把結束時間往後推；視窗過了，下一次嘗試重新起算。
+| 防護層 | 設定鍵 | 預設狀態 | 分桶依據與機制 |
+|---|---|---|---|
+| 依帳號節流 | `RateLimiting:LoginAccount` | 啟用 | email 雜湊；固定視窗；驗證前即計數 |
+| 行程並行上限 | `RateLimiting:LoginConcurrency` | 啟用 | 全服務行程共用；4 執行＋32 排隊 |
+| 依 IP 限流 | `RateLimiting:Login` | 停用 | 用戶端 IP；僅套用於登入端點 |
 
-不論帳號存不存在、密碼錯還是帳號被停用，都算一次嘗試，而且擋下時一律回同一種 `429`，免得節流本
-身變成猜帳號存不存在的工具；登入成功會清空這個帳號的計數。
+### 三道防線的運作細節
 
-設了 `Redis:ConnectionString` 時，計數由所有副本共用，Redis 連不上時登入會回 5xx；沒有 Redis 時各
-副本各自計數。
+1. **依帳號節流（`RateLimiting:LoginAccount`）**：
+   - 依請求 body 中 email 的雜湊分桶（不記明文），在執行 Argon2id **之前**即計數，避免並行請求繞過上限，且被擋下的請求零 Argon2id 成本。
+   - 採固定視窗（非滑動）：視窗內重複嘗試不會延長鎖定時間；登入成功會清空該帳號計數。
+   - 帳號不存在、密碼錯誤或帳號已停用皆同等計數，超限一律回傳 `429`，避免洩漏帳號存在與否。
+   - 設定 `Redis:ConnectionString` 時跨副本共用計數（Redis 無法連線時登入回傳 5xx）；未設定時各副本各自於記憶體計數。
+   - **提早解除與查詢**：鎖定會在視窗結束時自動解除。具備 `user` 寫入授權者可透過 `DELETE api/login-locks?email=…` 提早解鎖，具備 `user` 讀取授權者可透過 `POST api/login-locks/query` 查詢鎖定狀態（見[第 13 章](13-rest-endpoints.md)）。管理介面使用者清單的「登入鎖定」欄提供對應按鈕：未鎖定時顯示停用的「未鎖定」；鎖定時每秒倒數剩餘時間 `m:ss`（一小時以上為 `h:mm:ss`），可解除者見「解除鎖定 (m:ss)」（點擊前二次確認），不可解除者見停用的「已鎖定 (m:ss)」並附提示說明；倒數歸零時自動重查該頁。解除鎖定不變更密碼。**超級管理員帳號的鎖定僅超級管理員可解除**（對其他人回 `403`，查詢結果的 `clearable` 為 `false`）。
 
-每一次嘗試都算數是有代價的：知道某個帳號 email 的人可以把它的額度用光，讓該帳號在視窗結束前無法
-用密碼登入。這是刻意接受的取捨；SSO 登入不受影響。
+2. **服務行程並行上限（`RateLimiting:LoginConcurrency`）**：
+   - 限制同一時間驗證密碼的數量（預設同時執行 4 個、排隊 32 個，超額回傳 `429` 並附 `Retry-After`），保護 CPU 與記憶體不被洪流拖垮。
+   - 此分桶由整個服務行程共用，不區分攻擊者與正常使用者：密碼登入洪流期間正常使用者的密碼登入也可能收到 `429`（SSO 登入不受影響）。建議在前方反向代理或 WAF 設速率限制，於用戶端 IP 可信時搭配 `ForwardedHeaders` 開啟 `RateLimiting:Login`，並依主機算力調整 `PermitLimit` 與 `QueueLimit`（見[第 4 章](04-configuration.md)與[第 20 章](20-deployment.md)）。
 
-鎖定在視窗結束時會自動解開。持有 `user` 集合寫入授權的呼叫端可以用 `DELETE api/login-locks?email=…`
-提早解除，持有 `user` 讀取授權的呼叫端可以用 `POST api/login-locks/query` 查出哪些帳號被鎖定，見
-[第 13 章](13-rest-endpoints.md)。管理介面在使用者清單的「登入鎖定」欄做同樣的事，每個帳號一顆按鈕：
-帳號沒被鎖定時，按鈕寫著「未鎖定」且停用；被鎖定時，按鈕顯示剩餘時間 `m:ss`（一小時以上是 `h:mm:ss`），
-每秒倒數：能解除的呼叫端看到「解除鎖定 (m:ss)」，按下會先確認；不能解除的呼叫端看到停用的「已鎖定 (m:ss)」，
-滑鼠停留時說明原因。鎖定到期時會再查詢一次該頁，按鈕就變回「未鎖定」。解除鎖定不會改動密碼。超級管理員帳號
-的鎖定只有超級管理員能解除：端點對其他人回 `403`，查詢把這種帳號回報為不可解除（`clearable` 為 `false`）。
+3. **依 IP 限流（`RateLimiting:Login`）**：
+   - 預設關閉，僅保護登入端點（不影響登出、`me` 與 OIDC 挑戰）。預設關閉原因與適用條件見[第 4 章](04-configuration.md)的 `RateLimiting` 一節。
 
-另有一個行程層級的並行上限（`RateLimiting:LoginConcurrency`），限制同一時間有多少個登入在驗證密
-碼：4 個同時跑、32 個排隊，其餘回同一種 `429` 並帶 `Retry-After`，不論來源為何，都能保護 CPU 與記
-憶體不被大量並行的嘗試拖垮。
+::: warning 注意：帳號鎖定取捨
+由於每一次嘗試皆計入帳號額度，知悉特定 email 的人可在視窗期間耗盡其密碼登入額度。這是防止暴力破解下的刻意取捨；SSO 外部登入完全不受此限制影響。
+:::
 
-這個上限是整個行程共用的一個分桶，不依帳號或 IP 切分：它負責卸載負載，分不出攻擊者與正常使用
-者。大量密碼登入湧入期間，正常的密碼登入也可能被回 `429`，直到洪流停止；SSO 登入不受影響。
-要在洪流到達 API 之前就擋下：在前面的反向代理或 WAF 設速率限制；用戶端 IP 可信時，搭配設好的
-`ForwardedHeaders` 開啟 `RateLimiting:Login`；並依機器一次能驗證的量調整 `PermitLimit` 與
-`QueueLimit`。各鍵怎麼設見[第 4 章](04-configuration.md)，代理端見[第 20 章](20-deployment.md)。
-
-依呼叫端 IP 的限流（`RateLimiting:Login`）則相反，預設是關的，只保護登入這一個端點，登出、
-`me`、OIDC 挑戰都不受它限制；預設關閉的原因、什麼時候適合打開，見
-[第 4 章：設定參考](04-configuration.md)的 `RateLimiting` 一節。
-
-每一層被擋下都回 `429`，信封代碼一律是 `TOO_MANY_REQUESTS`，也都帶 `Retry-After`，各層在呼叫端眼
-裡因此無法分辨。下面這段示範對同一個沒用過的 email 連續打了十次錯誤登入，第十一次觸發節流；貼出
-來的回應，是節流生效之後再送一次的樣子：
+三層任一被觸發均回傳相同的 `429`、`TOO_MANY_REQUESTS` 與 `Retry-After`，使外部無法分辨觸發哪一層。以下對從未使用過的 email（`$TW`）連續送出十次失敗登入，第十一次觸發節流；顯示的是節流生效後再送出的一次請求：
 
 <!-- capture: ch16-login-429-after-lock -->
 ```text
@@ -267,14 +204,15 @@ X-Content-Type-Options: nosniff
 HTTP_STATUS:429
 ```
 
-示範裡的 `$TW` 是一個從沒被用過的 email。擋下的只有這一個帳號：同一次示範裡，對另一個帳號的正確
-登入立刻就能通過，不受影響。分桶鍵是帳號，不是來源 IP。
+此鎖定僅針對該帳號：同一期間對其他帳號的正確登入仍可立即通過，因為分桶鍵為帳號而非來源 IP。
 
 ## 帳號被鎖住時怎麼恢復
 
-被鎖住的帳號如果就是唯一的管理員，幾分鐘後自動解開的鎖仍然是一扇關著的門。提早打開它有三種方式：
+若被鎖定的正是唯一的超級管理員，即使等待幾分鐘仍會造成維運中斷。提早恢復有三種方式：
 
-- 另一位超級管理員照上面說的解除。只有 `user` 寫入授權的人做不到，因為鎖定在超級管理員帳號上。
+1. **由另一位超級管理員解鎖**：依上節方式透過後台或 API 解除（僅具備 `user` 寫入授權但非超級管理員者無法解除超級管理員帳號的鎖定）。
+2. **改用 SSO 登入**：若已啟用 OIDC 外部登入，可直接以 SSO 登入——依帳號節流僅套用於密碼登入。
+3. **於伺服器執行 `auth:unlock` 命令**：當所有人都無法登入時的最終恢復手段。
 
 <!-- capture: ch16-cli-unlock-cleared -->
 ```text
@@ -282,15 +220,14 @@ $ dotnet Struo.Api.dll auth:unlock --email Admin@Example.com
 auth:unlock: cleared the login lock for the given account, if it had one.
 ```
 
-這個命令讀的設定跟 API 一樣，所以需要 `Redis:ConnectionString`，且要跟 API 實際使用的值相同。
-email 依登入的做法去頭尾空白並轉小寫。`--email` 缺少、空白或過長（超過 255 字元）時，印出
-`Usage: auth:unlock --email <email>` 並以 `2` 結束。命令不會把 email 印回來，訊息裡說「if it had one」，
-是因為它無從得知帳號存在與否、是否被鎖；端點的答案也不會說，只有拒絕非超級管理員對超級管理員帳號的解
-除是例外。`RateLimiting:LoginAccount` 停用時，它會這麼說並以 `0` 結束，因為本來就沒有鎖。重設失敗時，
-例如連不上 Redis，它只印出錯誤型別，不印連線字串，並以 `1` 結束。
+`auth:unlock` 的執行細節：
 
-沒有 Redis 時，每個 API 行程各自在記憶體裡計數，另一個命令碰不到。命令會這樣說並以 `1` 結束，
-腳本才不會把它當成成功：
+- 讀取與 API 相同的設定來源，因此必須具備與 API 一致的 `Redis:ConnectionString`（CLI 設定載入規則見[第 21 章](21-schema-and-upgrades.md)）。
+- 傳入的 email 會比照登入流程去除前後空白並轉小寫。若缺少 `--email`、為空白或超過 255 字元，印出 `Usage: auth:unlock --email <email>` 並以結束碼 `2` 離開。
+- 命令永不回顯 email；輸出寫著「if it had one」是因為它不會揭露帳號是否存在或曾被鎖定（API 端點亦同，僅非超級管理員試圖解鎖超級管理員時回 `403`）。
+- 若 `RateLimiting:LoginAccount` 已停用，命令會說明無鎖定並以 `0` 結束；若重設失敗（例如無法連線 Redis），僅印出錯誤型別（不印連線字串）並以 `1` 結束。
+
+未設定 Redis 時，計數存於各 API 服務行程自己的記憶體中，外部 CLI 命令無法存取；此時命令會說明原因並以 `1` 結束，避免自動化腳本誤判成功：
 
 <!-- capture: ch16-cli-unlock-no-redis -->
 ```text
@@ -298,154 +235,80 @@ $ dotnet Struo.Api.dll auth:unlock --email Admin@Example.com
 auth:unlock: no Redis is configured, so the login attempt count lives in the memory of the API process, which this command cannot reach. Restart the API to clear every login lock.
 ```
 
-重新啟動 API 會清除所有帳號的計數，不論有沒有被鎖。命令列怎麼找到設定，見
-[第 21 章](21-schema-and-upgrades.md)。
+在無 Redis 環境中，重啟 API 會清除所有帳號的登入失敗計數（無論是否已被鎖定）。
 
 ## OIDC 外部登入
 
-每個外部身分提供者是 `Oidc:Providers:{id}` 底下的一筆。提供者停用時，不會註冊
-認證 scheme。`GET /api/auth/login/oidc/{provider}` 對不存在或已停用的提供者回 `404`，所以沒有任何可用的提供者時，
-任何 id 都回 `404`。啟用時要給哪些鍵、少了會怎麼樣，見
-[第 4 章：設定參考](04-configuration.md)的 `Oidc` 一節。
-直接放在 `Oidc` 底下的單一提供者鍵（例如 `Oidc:Authority`）會被忽略；啟動記錄會用一則警告
-列出找到的鍵。
+每個外部身分提供者皆設定於 `Oidc:Providers:{id}` 之下（完整設定鍵見[第 4 章：設定參考](04-configuration.md)的 `Oidc` 一節）。停用的提供者不會註冊認證 scheme，`GET /api/auth/login/oidc/{provider}` 對不存在或已停用的 id 一律回傳 `404`。直接寫在 `Oidc` 根層級的單一提供者鍵（如 `Oidc:Authority`）會被忽略，並於啟動日誌中以警告列出。
 
-匿名呼叫 `GET /api/config` 會拿到 `oidcProviders`，是 `{ id, displayName, icon }` 的陣列，順序就是按鈕
-順序（`Order` 由小到大，相同時依 id）。登入頁在使用者輸入帳密之前，就依這份陣列為每個提供者畫一顆滿版
-按鈕，文字是「使用 {displayName} 登入」。陣列為空就不顯示 SSO 按鈕。回應裡不會有任何密鑰。
+匿名呼叫 `GET /api/config` 會取得 `oidcProviders`（`{ id, displayName, icon }` 陣列，依 `Order` 遞增、同序依 `id` 排序，不含任何密鑰）。登入頁會依序為每筆項目繪製「使用 {displayName} 登入」的滿版按鈕；陣列為空則隱藏 SSO 區塊。
 
-走的是帶 PKCE 的授權碼流程，提供者自己的 token 不會被存下來，claim 名稱用的是精簡格式，再另外呼
-叫 userinfo 端點補齊。每個提供者有自己的回呼路徑：隨附的 `microsoft` 項目設為 `/signin-oidc`，隨附的 `google`
-項目設為 `/signin-oidc-google`，沒設 `CallbackPath` 的項目用 `/signin-oidc-{id}`；
-另外還有一條由 id 推導的登出回呼路徑：`/signout-callback-oidc-{id}`。沒有任何端點提供
-`/signout-oidc-{id}`：API 回 `404`，不會結束任何工作階段（經由管理映像時，nginx 會把這條路徑交給
-SPA）；不要向提供者登記前端通道登出網址。啟用中的提供者之間不能共用路徑。
+### 流程與回呼路徑
 
-登入預設一律顯示提供者的帳號挑選畫面（`Prompt` 為 `select_account`）；其他值與不送 `prompt` 的做法見
-第 4 章。
+- 採用 **Authorization Code + PKCE** 流程，不儲存外部提供者核發的 token，使用精簡 claim 名稱並另呼叫 userinfo 端點補齊資訊。
+- **登入回呼路徑**：隨附 `microsoft` 項目設為 `/signin-oidc`，隨附 `google` 項目設為 `/signin-oidc-google`，未指定 `CallbackPath` 者預設為 `/signin-oidc-{id}`。啟用中的提供者不可共用路徑。
+- **登出回呼路徑**：固定依 id 推導為 `/signout-callback-oidc-{id}`。系統**不提供** `/signout-oidc-{id}`（API 回 `404` 不結束任何 session；經由後台映像時 nginx 會交由 SPA 處理），切勿向提供者登記前端通道登出網址。
+- **帳號挑選提示**：預設 `Prompt` 為 `select_account`（其他值或不送 `prompt` 見[第 4 章](04-configuration.md)）。
 
 ### 按鈕圖示
 
-`Icon` 是代號，不是網址。後台介面在 `frontend/src/lib/ssoIcons.ts` 把它對應到一個內嵌的 SVG 圖示。內建
-的代號有 `microsoft` 與 `google`，比對不分大小寫。代號留空或不認得時，顯示通用的鑰匙圖示。
+`Icon` 欄位接受內建圖示代號（**不接受網址**），後台於 `frontend/src/lib/ssoIcons.ts` 對應至內嵌 SVG。內建代號有 `microsoft` 與 `google`（不分大小寫）；留空或無法辨識時顯示通用鑰匙圖示。fork 若需新增品牌圖示，請在該檔的 `ICONS` 表加入小寫鍵名與 SVG 元件、將 `Icon` 設為該鍵名，並重新建置後台。
 
-fork 想加自己的品牌圖示，就在該檔的 `ICONS` 表加一筆，鍵用小寫名稱，再把這個名稱設成提供者的
-`Icon`，然後重新建置後台。`Icon` 不接受網址；每個圖示都是那張表裡的一個 SVG 元件。
+### 常見提供者設定
 
-### 設定 Microsoft Entra
+- **Microsoft Entra**：使用單一租用戶 authority `https://login.microsoftonline.com/<tenant-id>/v2.0`，並將同一 tenant id 填入 `AllowedTenantId`。於應用程式註冊新增 Web 重新導向 URI（管理介面來源＋回呼路徑，隨附項目為 `https://cms.example.com/signin-oidc`；自訂路徑或 id 則登記對應的 `/signin-oidc-<id>`）。
+- **Google**：於 Google Cloud 主控台建立「網頁應用程式」OAuth 用戶端，加入已授權重新導向 URI `https://cms.example.com/signin-oidc-google`。`Authority` 設為 `https://accounts.google.com`，透過環境變數或 user-secrets 提供 `ClientSecret`，`AllowedTenantId` 留空，保留隨附設定中的 `RequireEmailVerified`。**啟用 Google 時必須將 `AllowedEmailDomains` 設為公司網域**，否則主機將拒絕啟動（避免全球任意 Google 帳號都能註冊無角色帳號）。
+- **其他 OpenID Connect 提供者**：以符合 `[a-z0-9-]` 的 id 新增設定，填入 `Authority`、`ClientId`、`ClientSecret`、`DisplayName`，並登記 `https://cms.example.com/signin-oidc-<id>`。由於本系統以 email 連結既有帳號，若提供者可能核發未驗證 email 的 token，務必啟用 `RequireEmailVerified` 或設定 `AllowedEmailDomains`，防範帳號接管。
 
-用單一 tenant 的 authority，`https://login.microsoftonline.com/<tenant-id>/v2.0`，並把同一個 tenant id
-填進 `AllowedTenantId`。在應用程式註冊裡新增一個 Web 類型的重新導向網址：管理介面的來源加上回呼路徑，
-用隨附的 `microsoft` 項目就是 `https://cms.example.com/signin-oidc`。如果改了 `CallbackPath`，
-或用別的 id 又沒設，就改登記那條路徑，例如 `https://cms.example.com/signin-oidc-<id>`。
+### 重新導向網址與反向代理
 
-### 設定 Google
+向提供者登記的重新導向 URI 為**使用者開啟管理介面的來源加上回呼路徑**（例如 `https://cms.example.com/signin-oidc-google`，或 Compose 本機環境 `http://localhost:8080/signin-oidc-google`）。純 `http` 僅適用於 `localhost`（Entra 拒絕非本機 `http`，且 OIDC 關聯 cookie 要求 `Secure`），其餘來源皆須使用 `https`。若有使用登出回呼，亦須比照登記 `/signout-callback-oidc-{id}`。
 
-在 Google Cloud 主控台建立「網頁應用程式」類型的 OAuth 用戶端，並把
-`https://cms.example.com/signin-oidc-google` 加進已授權的重新導向 URI。`Authority` 填
-`https://accounts.google.com`，`ClientId` 填用戶端 ID，`ClientSecret` 用環境變數或 user-secrets 提供。
-Google 沒有 tenant，所以 `AllowedTenantId` 留空。隨附的項目已打開 `RequireEmailVerified`，請保留。
+- **本機開發（`pnpm dev`）**：登記 `http://localhost:5173/signin-oidc`（Entra）、`http://localhost:5173/signin-oidc-google`（Google）與必要時的 `http://localhost:5173/signout-callback-oidc-{id}`。Vite 開發伺服器會轉發這些路徑並保留瀏覽器 `Host`，請以 `http://localhost:5173`（而非 `127.0.0.1:5173`）開啟頁面。
+- **代理轉發規則**：管理映像的 nginx 與 Vite 開發伺服器皆會將 `/signin-oidc-{id}` 與 `/signout-callback-oidc-{id}` 連同 `/api/` 一併代理至 API。自訂 `CallbackPath` 若位於 `/api/` 下（如 `/api/signin-oidc-acme`）即自動涵蓋；其他自訂路徑則須於 `frontend/nginx/default.conf.template` 或自建反向代理中補加規則。
+- **對外 HTTPS 與 `ForwardedHeaders`**：API 依收到請求的 scheme 與 host 組合重新導向網址。當 TLS 於管理容器前方的反向代理終結時，前方代理必須以**覆寫**（而非附加）方式設定 `X-Forwarded-Proto: https`（管理映像的 nginx 會原樣轉發收到的標頭，未收到才帶入自身 scheme）；同時於 API 啟用 `ForwardedHeaders` 並僅將 nginx 容器位址或專用網路列為已知代理——切勿信任整段共用 Docker 網段，也勿對外公開 API 連接埠（見[第 20 章](20-deployment.md)），否則 API 可能忽略標頭或採信偽造值。
 
-啟用 Google 提供者時，還必須把 `AllowedEmailDomains` 設成公司網域，否則主機無法啟動。沒有它的話，全世界
-任何一個 Google 帳號都能登入，並得到一個沒有任何角色的新帳號。隨附的項目是停用的，清單也是空的，所以啟用時
-要多做這一步。
+### 身分解析與安全防護
 
-### 其他 OpenID Connect 提供者
+外部登入要求的 scope 取自該提供者的 `Scopes`（預設為 `openid`、`email`、`profile`；留空或空陣列均退回此預設）。讀取的 claim 包含 `email`（缺失時依序退回長型 email claim 與 `preferred_username`）、`name`（同樣有長型備援）、`iss`、`tid` 與 `email_verified`。
 
-新增一筆，id 用符合 `[a-z0-9-]` 的任何名稱，填上提供者的 `Authority`、用戶端 ID 與密鑰，以及
-`DisplayName`，再向提供者登記 `https://cms.example.com/signin-oidc-<id>` 當重新導向網址。帳號是靠 email
-串起來的，所以提供者若可能簽出 email 未驗證的 token，就要打開 `RequireEmailVerified`，或用
-`AllowedEmailDomains` 釘住網域；否則控制著某個相符但未驗證的 email 的人，就能接管既有帳號。
+通過驗證的外部身分不會直接登入，而是先解析並對應（或即時建立）本機使用者，再換發與密碼登入完全相同的本機 session cookie。解析流程依序執行下列檢查，任一項失敗即拒絕登入：
 
-### 重新導向網址
+1. **Tenant 比對**：比對 `AllowedTenantId`（不分大小寫；留空則略過。隨附 `microsoft` 項目內含佔位字串，替換前會阻擋所有登入）。
+2. **Email 驗證狀態**：若啟用 `RequireEmailVerified`，claim 缺失或無法解析皆視為未驗證。
+3. **可用 Email**：身分必須提供有效 email，作為對應本機帳號的唯一鍵。
+4. **網域白名單**：若設定 `AllowedEmailDomains`，email 網域必須列於其中（空清單代表不限制）。
+5. **帳號啟用狀態**：對應到的本機帳號必須仍為啟用狀態；已停用帳號不會因外部驗證通過而重新啟用。
 
-要向提供者登記的重新導向網址，是使用者開啟管理介面的來源加上該提供者的回呼路徑：
-隨附的 `google` 項目是 `https://cms.example.com/signin-oidc-google`，Compose 堆疊則是 `http://localhost:8080/signin-oidc-google`。
-純 `http` 的重新導向網址只在 `localhost` 可用：Entra 會拒絕其他 `http` 重新導向網址，而且 OIDC 的關聯
-cookie 帶 `Secure`，所以其他來源都要用 `https`。要用登出回呼的話，同樣登記
-`/signout-callback-oidc-{id}`。
+比對採不分大小寫查詢，但找到的帳號仍須在去除前後空白並轉小寫後與外部 email 逐字相同；不符即拒絕（`external_login_AccountMismatch`），既不連結也不新建。若查無既有帳號，系統會執行**即時建立（JIT provisioning）**：新建一個啟用、無本機密碼（修改密碼端點回 `400` `NO_LOCAL_PASSWORD`）且**無任何角色**的帳號——外部登入僅處理身分驗證而非授權，新帳號預設僅持有 `public` 權限下限（詳見[第 17 章](17-roles-and-permissions.md)）。
 
-在 `pnpm dev` 下開發時，Entra 登記 `http://localhost:5173/signin-oidc`，Google 登記
-`http://localhost:5173/signin-oidc-google`；要用登出回呼的話，再登記
-`http://localhost:5173/signout-callback-oidc-{id}`。Vite 開發伺服器會把這些路徑轉發給 API，並保留瀏覽器的
-`Host`，API 就依你開啟開發伺服器用的主機組出重新導向網址。請開 `http://localhost:5173`，不要開
-`http://127.0.0.1:5173`，才會跟登記的網址一致。
+::: danger 重要安全提醒：以 Email 連結帳號的風險與啟動防呆
+以 email 相等自動連結本機帳號是一項刻意設計的取捨：若未加設 tenant 或網域防線，外部提供者中任何持相同 email 的身分理論上皆可能接管既有密碼帳號（正式環境防護建議見[第 4 章](04-configuration.md)的 `Oidc` 一節）。
 
-管理映像的 nginx 會把 `/signin-oidc-{id}` 與 `/signout-callback-oidc-{id}` 和
-`/api/` 一樣代理給 API，所以提供者的重新導向會落回登入當初的那個來源；Vite 開發伺服器轉發的是同一組
-路徑。自訂的 `CallbackPath` 只要在 `/api/` 底下，例如 `/api/signin-oidc-acme`，`/api/` 這條規則就涵蓋了，
-nginx 不用改。其他自訂路徑要在 `frontend/nginx/default.conf.template` 另加一個 `location` 區塊，或在你
-自己的代理加對應規則。
+系統於啟動階段會直接拒絕兩種高風險設定組合（單一 tenant 或停用的提供者不受影響）：
+1. **Entra 多租用戶端點未設防**：啟用中的提供者若 `Authority` 路徑包含 `common`、`organizations`、`consumers` 或 consumers tenant GUID，必須設定非空白的 `AllowedTenantId` 或 `AllowedEmailDomains`，否則啟動失敗並於錯誤訊息中指出這兩個鍵。若僅設定 `AllowedEmailDomains` 而不釘選 `AllowedTenantId`，主機雖可啟動，但會記錄警告指出該提供者未綁定單一租用戶。
+2. **Google 未設網域白名單**：啟用中的提供者若 `Authority` 為 `https://accounts.google.com`（不分大小寫與結尾斜線），必須設定非空的 `AllowedEmailDomains`，否則啟動失敗並指出該鍵。
+:::
 
-API 用它收到的請求的 scheme 與 host 組出重新導向網址。nginx 會連同埠號原樣帶過用戶端的 `Host`
-標頭，所以 `http://localhost:<port>` 直接可用。對外的 `https` 來源則要 API 也看到 `https`：TLS 在
-管理容器前面的代理終結時，要讓那個代理把 `X-Forwarded-Proto: https` 設成覆寫而不是附加，因為映像的
-nginx 會把收到的值原樣帶給 API（沒收到才用它自己連線的 scheme）。接著在 API 啟用 `ForwardedHeaders`，並把
-nginx 容器自己的位址或專用 network 列為已知代理；不要信任整段共用的 Docker network 範圍，也不要發布 API
-的連接埠（第 20 章），否則 API 會忽略這個標頭，或被騙去採信偽造的值。
+### 錯誤代碼與 `returnUrl`
 
-要求的 scope 是該提供者的 `Scopes`，預設 `openid`、`email`、`profile`，留空或給空
-陣列都會退回這組預設，不會變成完全不要求 scope。讀取的 claim 有：
-
-- `email`，缺了就退回較長的 email claim 類型，再退回 `preferred_username`；
-- `name`，同樣有較長類型的備援；
-- `iss`、`tid`、`email_verified`。
-
-驗證通過的外部身分不會被直接拿來登入：它先被解析、比對或就地建立成一個本機使用者，再換成只帶著
-那個使用者 id 的本機 cookie 身分，落進工作階段狀態的，是跟密碼登入完全一樣的那一套機制。解析會
-依序檢查下面幾件事，任何一項沒過，登入就整個失敗：
-
-- tenant 與該提供者的 `AllowedTenantId` 相符，大小寫不分；留空會略過這項檢查，隨附的 `microsoft`
-  項目帶的佔位字串打不中任何 tenant，替換之前會擋掉經由它的所有外部登入；
-- email 已驗證（該提供者的 `RequireEmailVerified`，預設不要求），claim 缺失或無法解析都算沒驗證；
-- 身分裡有 email 可用，沒有就直接拒絕，不管其他設定，這是這道流程唯一能拿來比對本機帳號的鍵；
-- email 網域在允許清單裡（該提供者的 `AllowedEmailDomains`，預設空清單即不限制）；
-- 比對到的本機帳號仍是啟用狀態，停用的帳號不會因為外部身分通過驗證就被重新啟用。
-
-比對靠的是 email 相等，大小寫不分；找到的帳號，儲存的 email 與身分裡的 email 去除前後空白並轉小寫
-之後必須逐字相同，不同就拒絕這次登入（`external_login_AccountMismatch`），既不連結也不建立帳號，
-理由與密碼登入一樣，見上面「密碼」一節。比對不到就地建立一個新帳號，這正是「即時建立」的意思，不需要
-事先由管理員手動開帳號。即時建立的帳號是啟用狀態、沒有任何角色、密碼欄位是空的——沒有角色代表
-除了 `public` 這層下限之外什麼都沒有：外部登入解決的是身分，不是授權，角色與這層下限見
-[第 17 章：角色與權限](17-roles-and-permissions.md)。它同樣沒有本機密碼，改密碼的端點一樣回
-`400` `NO_LOCAL_PASSWORD`。
-
-email 相等本身是刻意接受的風險：沒有另外加上至少一道關卡，任何身分提供者裡 email 對得上的人理論
-上都能接管一個既有的密碼帳號；正式環境該怎麼設定這幾道關卡，見
-[第 4 章：設定參考](04-configuration.md)的 `Oidc` 一節。
-
-有兩種組合會在啟動時被拒絕。第一種：某個提供者已啟用，而且它的 `Authority` 的路徑含有 `common`、`organizations`、
-`consumers` 或 consumers tenant 的 GUID 其中一段（Entra 的多租用戶端點，任何人都能自建 tenant 並送出任意 email），此時必須設定
-該提供者的 `AllowedTenantId` 或 `AllowedEmailDomains`，否則主機無法啟動，錯誤訊息會點名這兩個鍵。
-空白的值不算已設定。第二種是 Google 的 `Authority`（`https://accounts.google.com`，大小寫不拘，結尾有無斜線皆可）：
-該提供者必須有非空的 `AllowedEmailDomains`，因為 Google 沒有 tenant 可釘，錯誤訊息會點名這個鍵。
-單一 tenant 的 authority，或提供者停用時，都不受影響。
-
-多租用戶的 authority 只靠 `AllowedEmailDomains` 釘住時，主機照常啟動，但會記一則警告點名這個
-提供者：網域只縮小能登入的人，沒有把提供者綁到單一 tenant，那要靠 `AllowedTenantId`。
-
-外部登入失敗時，瀏覽器會被導向管理介面的登入頁 `/login?error=<code>`，登入頁顯示在地化的訊息，並把
-這個參數從網址列移除。設了 CORS 來源時，這個頁面在已核准的 `returnUrl` 的來源上；沒有的話，在絕對的
-`Oidc:ReturnUrlDefault` 的來源上；再沒有就是相對的 `/login`。代碼是固定的一組，絕不帶例外訊息：
+外部登入失敗時，瀏覽器會導向管理介面登入頁 `/login?error=<code>`（頁面顯示在地化訊息並從網址列清除該參數）。導向來源的決定順序為：已核准的 `returnUrl` 來源（有設 CORS 時）→ 絕對網址 `Oidc:ReturnUrlDefault` 的來源 → 相對路徑 `/login`。錯誤代碼為固定集合，絕不夾帶例外詳情：
 
 | 代碼 | 原因 |
 |---|---|
 | `external_login_failed` | 提供者或回呼失敗 |
-| `external_login_denied` | 使用者在提供者那邊拒絕 |
-| `external_login_NoEmail` | 身分沒有可用的 email |
-| `external_login_EmailNotVerified` | email 未驗證，且該提供者設了 `RequireEmailVerified` |
-| `external_login_DomainNotAllowed` | email 網域不在該提供者的 `AllowedEmailDomains` |
-| `external_login_TenantNotAllowed` | tenant 不是該提供者的 `AllowedTenantId` |
-| `external_login_Inactive` | 對應到的本機帳號已停用 |
-| `external_login_AccountMismatch` | 找到的帳號，email 的拼法與身分裡的不同 |
+| `external_login_denied` | 使用者於提供者端取消授權 |
+| `external_login_NoEmail` | 外部身分缺少可用 email |
+| `external_login_EmailNotVerified` | email 未驗證且已啟用 `RequireEmailVerified` |
+| `external_login_DomainNotAllowed` | email 網域不在 `AllowedEmailDomains` 內 |
+| `external_login_TenantNotAllowed` | tenant 不符 `AllowedTenantId` |
+| `external_login_Inactive` | 對應的本機帳號已停用 |
+| `external_login_AccountMismatch` | 找到的帳號與外部 email 拼法不同 |
 
-其他任何值，以及 `external_login_AccountMismatch`（管理介面沒有為它準備專屬訊息），登入頁一律顯示
-通用訊息。`GET /api/auth/login/oidc/{provider}` 接受 `returnUrl`。它只有在是站內相對
-路徑，或是來源列在 `Struo:Cors:AllowedOrigins` 的絕對網址時，才會拿去挑戰；其他任何值或留空，都退回
-`Oidc:ReturnUrlDefault`。API 的 base URL 指向與頁面不同的來源時，SPA 會把自己的完整網址當 `returnUrl` 送出。
-登出回 `204`，沒有內容，也不做轉址。
+遇到未列出的代碼以及 `external_login_AccountMismatch`（後台未另設專屬文案）時，登入頁一律顯示通用失敗訊息。
+
+`GET /api/auth/login/oidc/{provider}` 可接受選填的 `returnUrl`：僅當其為站內相對路徑，或來源列於 `Struo:Cors:AllowedOrigins` 的絕對網址時才會採用，否則一律退回 `Oidc:ReturnUrlDefault`（當 SPA 的 API base URL 指向不同來源時，SPA 會自動帶上自身完整網址）。登出端點一律回傳 `204` 且不執行重新導向。
 
 ## 接下來
 
-認證到這裡為止；通過驗證之後能做什麼，見
-[第 17 章：角色與權限](17-roles-and-permissions.md)。
+了解認證機制後，請前往[第 17 章：角色與權限](17-roles-and-permissions.md) 深入認識授權與 RBAC 規則。

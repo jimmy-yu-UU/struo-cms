@@ -1,20 +1,20 @@
 # 5. 定義集合
 
-想幫 StruoCMS 加一個新的內容型別，這一章示範一個 C# 類別要寫成什麼樣子，才能同時變成資料表、
-REST／GraphQL 端點與後台表單。新增集合不會動到任何框架程式碼，只在你自己的內容專案裡加一個類
-別，外加建表的 migration：API 不會照類別自己建表，`make:migration` 從類別產生 migration，
-`migrate` 套用它們。
+在 StruoCMS 中新增一種內容型別，只需在你的內容專案裡撰寫一個符合規範的 C# 類別，再搭配建立資料表的 migration。不需要修改任何框架程式碼，這個類別就能同時對應到資料庫資料表、REST 與 GraphQL API 端點，以及管理後台的表單。
+
+API 主機本身不會依類別自動建表，而是由 `make:migration` 從類別產生 migration，再由 `migrate` 套用至資料庫。
 
 ## 最小集合
 
-集合是一個掛 `[CmsCollection]`（`Struo.Domain.Metadata.Attributes` 底下）的類別，一個類別只
-能掛一次。最小可編譯的集合只需要三樣東西：一個 `[SugarTable]`，一個帶
-`[SugarColumn(IsPrimaryKey = true)]` 的屬性，以及至少一個 `[CmsField]`。繼承 `AuditableEntity`
-是推薦寫法，不是必要條件——框架自帶的 `Language` 直接實作 `IAuditable`，搭配一個 `long` 自增主
-鍵。範例的 `ArticleTag` 完全沒有基底類別。
+集合（Collection）是標註 `[CmsCollection]`（位於 `Struo.Domain.Metadata.Attributes`）的 C# 類別，每個類別只能標註一次。一個最小可編譯的集合需要三個要素：
 
-下面的 `Announcement` 放在一個叫 `Acme.Content` 的內容專案裡，名字取什麼都行（專案要參照什麼
-見本章後面）。這個範例比最低要求多了幾樣常用設定。
+1. 類別上的 `[SugarTable]`。
+2. 唯一一個標註 `[SugarColumn(IsPrimaryKey = true)]` 的主鍵屬性。
+3. 至少一個標註 `[CmsField]` 的公開實例屬性。
+
+建議繼承 `AuditableEntity`，但並非強制要求——框架內建的 `Language` 是直接實作 `IAuditable` 並搭配 `long` 自增主鍵，而範例專案的 `ArticleTag` 則沒有任何基底類別。
+
+以下範例 `Announcement` 放在一個名為 `Acme.Content` 的內容專案中（專案名稱可自訂，所需專案參照見〈內容專案的位置與載入方式〉），並示範了幾項常用設定：
 
 ```csharp
 using SqlSugar;
@@ -46,184 +46,160 @@ public sealed class Announcement : AuditableEntity
 }
 ```
 
-產生並套用它的 migration（見本章後面〈建立資料表〉）、再重啟 API 之後，這個類別就變成一張
-`announcements` 資料表、側欄 Content 群組下的一個 Announcement、一組 REST 與 GraphQL 端點，以及
-一張有四個輸入的後台表單。剛宣告好的集合還沒有任何 RBAC 授權，所以一開始只有 super-admin 看得
-到它。
+替它產生並套用 migration（見〈建立資料表〉）並重新啟動 API 後，這個類別就會成為：
 
-在 Development，集合宣告了、表卻還沒建的話，啟動時的結構檢查會回報缺表並拒絕啟動。
+- 一張 `announcements` 資料表
+- 管理後台側欄 `Content` 分組下的「Announcement」項目
+- 一組完整的 REST 與 GraphQL 端點
+- 一張包含四個輸入欄位的後台表單
 
-`AuditableEntity` 把 `Id` 宣告成 `abstract`，忘記覆寫是編譯期錯誤；覆寫上要帶
-`[SugarColumn(IsPrimaryKey = true)]`，因為繼承來的 `Id` 上沒有 attribute，SqlSugar 認不出它
-是主鍵。一個集合要剛好有一個這樣標記的屬性：一個都沒有，或有兩個以上，主機啟動時就停下並丟出
-`MetadataException`，訊息點名類別。`AuditableEntity` 同時供應 `CreatedAt`／`CreatedBy`／
-`UpdatedAt`／`UpdatedBy`，四個都不用加 `[CmsField]`——掃描器自動把它們變成系統欄位。
+新宣告的集合尚未設定任何 RBAC 授權，因此一開始只有 super-admin 能存取。
 
-`AuditableEntity` 還有一個樂觀鎖定用的 `Version`，不用加 `[CmsField]`。項目回應裡的 `version`
-只有繼承 `AuditableEntity` 的集合才有，`Language`、`ArticleTag` 這類集合沒有。
+::: warning 注意
+在開發環境（Development）下，若集合已經宣告但尚未建立對應的資料表，啟動時的資料庫結構檢查會回報缺表並中止啟動。
+:::
 
-`[CmsField]` 要掛在 public 的 instance 屬性上；掛在非 public 或 static 的屬性上，啟動就失敗，訊息
-點名那個屬性。下面五種宣告也在啟動時失敗，訊息各自說明該怎麼改：
+### 主鍵、稽核欄位與命名慣例
 
-| 宣告 | 該怎麼寫 |
+- **主鍵宣告**：`AuditableEntity` 將 `Id` 宣告為 `abstract`，未覆寫會導致編譯錯誤。覆寫時務必加上 `[SugarColumn(IsPrimaryKey = true)]`，否則 SqlSugar 無法辨識主鍵。每個集合必須**恰好有一個**標記為主鍵的屬性；缺少或超過一個，啟動時會中止並拋出 `MetadataException`，錯誤訊息會指出該類別。建立新項目時，框架會自動指派 version 7 GUID 作為主鍵，無需手動產生。
+- **系統稽核欄位**：`AuditableEntity` 內建 `CreatedAt`、`CreatedBy`、`UpdatedAt`、`UpdatedBy` 四個屬性，皆無需標註 `[CmsField]`，掃描器會自動將它們轉為唯讀系統欄位。
+- **樂觀鎖定版本號**：`AuditableEntity` 另外提供 `Version` 屬性用於樂觀鎖定（無需標註 `[CmsField]`）。只有在集合繼承 `AuditableEntity` 時，項目回應才會帶有 `version` 欄位；像 `Language` 或 `ArticleTag` 這類集合則沒有此欄位。
+- **忽略一般屬性**：未標註 `[CmsField]` 且名稱不屬於上述四個稽核欄位的屬性，掃描器會直接略過，你可以在同一個 entity 上自由宣告內部使用的一般屬性。
+- **資料表與欄位命名**：基底資料表名稱統一採用小寫、複數、snake_case，透過 `[SugarTable]` 明確指定。`Database:TablePrefix`（見[第 4 章：設定參考](04-configuration.md)）僅套用於框架內建資料表，不會加在你自訂的集合上。欄位名稱則依 SqlSugar 規則，由 CLR 屬性名稱轉為小寫。
+- **可為 null 推斷**：可為 null 的屬性（如 `DateTime?`、`Guid?`、`int?`、`string?`）會自動對應到可為 null 的資料庫欄位。entity metadata 會記錄此狀態，`make:migration` 會據此輸出 `.Nullable()`，`migrate:check` 也會拿它比對，因此不需要額外加上 `[SugarColumn(IsNullable = true)]`。若要建立 NOT NULL 欄位，請直接宣告為不可為 null 的型別（用 `Guid` 而非 `Guid?`，用 `string` 而非 `string?`）。對 `Nullable<T>` 或 `string?` 加上 `[SugarColumn(IsNullable = false)]` 會在啟動時遭到拒絕（見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）；相對地，對不可為 null 的 `string` 加上 `[SugarColumn(IsNullable = true)]` 則可建立可為 null 的欄位。
+
+### 屬性宣告的啟動檢查
+
+`[CmsField]` 只能標註在 `public` 的實例屬性上；標註在非公開或 `static` 屬性上時，啟動會中止並於錯誤訊息中指出該屬性。以下五種宣告同樣會在啟動時遭到拒絕：
+
+| 錯誤宣告 | 修正方式 |
 |---|---|
-| 覆寫或用 `new` 遮住帶 `[CmsField]` 的屬性，自己沒標 | 在它上面重複標 `[CmsField]` |
-| 覆寫帶 `[SugarColumn]` 的屬性，自己沒標 | 在覆寫上重複標 `[SugarColumn]` |
-| 可寫的欄位沒有 public 的 setter | 加 public 的 `set` 或 `init`，或標 `ReadOnly = true` |
-| 覆寫或用 `new` 遮住帶 `[CmsRelation]` 的屬性，自己沒標 | 連同 `[Navigate]`、`[SugarColumn]` 重複標 |
-| 翻譯類別的欄位標 `ReadOnly = true` | 拿掉，或把屬性移到上層 entity |
+| 覆寫或以 `new` 隱藏帶 `[CmsField]` 的屬性卻未重標 | 在新屬性上重複標註 `[CmsField]` |
+| 覆寫帶 `[SugarColumn]` 的屬性卻未重標 | 在覆寫屬性上重複標註 `[SugarColumn]` |
+| 可寫欄位沒有 `public` setter | 加上 `public` 的 `set`／`init`，或設 `ReadOnly = true` |
+| 覆寫或以 `new` 隱藏帶 `[CmsRelation]` 的屬性卻未重標 | 連同 `[Navigate]`、`[SugarColumn]` 一併重複標註 |
+| 翻譯類別的欄位標註 `ReadOnly = true` | 移除 `ReadOnly`，或將屬性移至父層 entity |
 
-`[CmsField]`、`[CmsRelation]` 都不會繼承，ORM 也只讀屬性自己的 `[SugarColumn]`，所以覆寫時每個都
-要重複。`ReadOnly = true` 是給伺服器自己算出或設定的值用的：只有 getter 的計算屬性標上它就能當唯讀
-欄位；只有 getter、帶初始值的屬性，讀出來永遠是那個初始值，不管欄位裡存什麼。集合類別的非 public
-setter 帶 `[JsonInclude]` 也收得到值。翻譯類別的欄位一律要有 setter，也不能標 `ReadOnly`：
-`translations` 的 payload 會寫入這個類別的每一個欄位。Repeater 子型別的欄位見
-[第 6 章](06-field-types.md)。
+`[CmsField]` 與 `[CmsRelation]` 都不具繼承性，ORM 也只讀取屬性自身宣告的 `[SugarColumn]`，因此在覆寫時必須各自重新標註。
 
-沒有 `[CmsField]`、也不叫那四個稽核名稱的屬性，掃描器直接略過。可以在同一個
-entity 上放你自己要用的一般屬性。新項目的主鍵由框架自己指派，是 version 7 GUID，不用自己產生。
-資料表的基底名
-統一是小寫、複數、snake_case，由 `[SugarTable]` 明寫；框架自帶的表另外套上 `Database:TablePrefix`
-（見[第 4 章：設定參考](04-configuration.md)），你自己的集合不加。欄位名稱則照 SqlSugar 對 CLR
-屬性名稱的小寫轉換。
+`ReadOnly = true` 適用於由伺服器端計算或設定的值：
 
-可為 null 的屬性（`DateTime?`、`Guid?`、`int?`、`string?`）會自動對到可為 null 的欄位：
-entity 的 metadata 已經記下這件事，`make:migration` 照它寫出 `.Nullable()`，`migrate:check` 也拿
-它比對，不需要再加 `[SugarColumn(IsNullable = true)]`。要得到不可為 null 的欄位，就把屬性
-宣告成不可為 null：用 `Guid`，不用 `Guid?`；用 `string`，不用 `string?`。`Nullable<T>` 或
-`string?` 屬性再加 `[SugarColumn(IsNullable = false)]`，啟動時會被擋下，見
-[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)。
-`[SugarColumn(IsNullable = true)]` 能讓不可為 null 的 `string` 屬性得到可為 null 的欄位。
+- 只有 getter 的計算屬性加上 `ReadOnly = true` 即可成為唯讀欄位。
+- 只有 getter 且帶有初始值的屬性，無論資料庫欄位內存為何值，讀出時一律回傳該初始值。
+- 在集合類別中，非公開 setter 若搭配 `[JsonInclude]` 仍可接收反序列化的值。
+- 翻譯類別（sidecar）的所有欄位都必須具備 setter，且不可設為 `ReadOnly`，因為 `translations` 的 payload 會寫入該類別的每一個欄位。Repeater 子型別的欄位規則請參閱[第 6 章](06-field-types.md)。
 
-GraphQL 有三種輸入型別，各自至少要有一個計入的項目，否則主機啟動時停下，訊息點名對象與不計入的欄位，
-並說明怎麼改；寫得進去的欄位，指沒設 `Hidden = true`、沒設 `ReadOnly = true`，介面也不是 `Hidden`、
-`Divider`、`Password` 的欄位：
+::: details 進階細節：GraphQL 輸入型別的可寫欄位要求
+GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一個「可寫項目」，否則主機啟動時會中止並拋出錯誤，指出受影響的對象、不計入的欄位與修正方式。
 
-| 輸入型別 | 計入的欄位 | 計入的關聯 | 啟動回報 |
+此處「可寫欄位」指未設 `Hidden = true`、未設 `ReadOnly = true`，且介面不是 `Hidden`、`Divider` 或 `Password` 的欄位：
+
+| 輸入型別 | 計入的欄位 | 計入的關聯 | 啟動錯誤前綴 |
 |---|---|---|---|
-| 集合的建立輸入 | 不可翻譯的可寫欄位 | 可寫的多對一外鍵、多對多關聯 | `Collection '<name>' has nothing GraphQL can write ...` |
+| 集合建立輸入 | 不可翻譯的可寫欄位 | 可寫多對一外鍵、多對多關聯 | `Collection '<name>' has nothing GraphQL can write ...` |
 | 翻譯輸入（有翻譯 sidecar） | 可翻譯的可寫欄位 | 無 | `Collection '<name>' has a translation sidecar, ...` |
-| `Repeater` 的項目輸入 | 可寫的子欄位，`Repeater` 自己設 `Hidden = true` 也要有 | 無 | `Repeater '<collection>.<field>' has no sub-field ...` |
+| `Repeater` 項目輸入 | 可寫子欄位（即使自身為 `Hidden`） | 無 | `Repeater '<collection>.<field>' has no sub-field ...` |
+:::
 
 ## `[CmsCollection]` 選項
 
-`[CmsCollection]` 可以設的成員：
+`[CmsCollection]` 提供以下可設定成員：
 
-| 成員 | 型別 | 預設 | 作用 |
+| 成員 | 型別 | 預設值 | 說明 |
 |---|---|---|---|
-| `Label` | `string` | 建構子參數 | 側欄與頁面標題 |
-| `Icon` | `string?` | `null` | 側欄圖示，名稱見下 |
-| `Group` | `string?` | `null` | 側欄導覽分組 |
-| `Name` | `string?` | camelCase 類別名稱 | 集合名稱，見下 |
-| `DefaultDisplayField` | `string?` | `null` | 項目顯示標題 |
-| `AdminOnly` | `bool` | `false` | 一般 CRUD 寫入一律要求 super-admin |
-| `Hidden` | `bool` | `false` | 只從後台側欄移除；REST、GraphQL、權限與 schema 不受影響 |
-| `Creatable` | `bool` | `true` | `false` 讓通用項目 API 拒絕建立 |
+| `Label` | `string` | 建構子參數 | 側欄與頁面顯示標題 |
+| `Icon` | `string?` | `null` | 側欄圖示名稱（見下文） |
+| `Group` | `string?` | `null` | 側欄導覽分組名稱 |
+| `Name` | `string?` | 類別名稱 camelCase | 集合識別名稱（見下文） |
+| `DefaultDisplayField` | `string?` | `null` | 項目預設顯示標題欄位 |
+| `AdminOnly` | `bool` | `false` | 一般 CRUD 寫入一律需 super-admin |
+| `Hidden` | `bool` | `false` | 僅從後台側欄移除；REST、GraphQL、權限與 schema 不受影響 |
+| `Creatable` | `bool` | `true` | `false` 時通用項目 API 拒絕建立 |
 | `Revisions` | `bool` | `false` | 啟用版本紀錄 |
 
-`Name` 是集合的身分：REST 路由片段、GraphQL 名稱，以及存在權限授予、版本紀錄與其他資料列裡的值。
-沒設時就是 camelCase 的類別名稱，所以重新命名類別會讓那些資料無聲地失去對應。fork 應該在集合有資料之前，
-替自己的每個集合設好 `Name`。名稱必須符合 `^[a-z][A-Za-z0-9]*$`，且在所有集合（含框架內建的）之間不可
-重複；不符合就在啟動時丟出 `MetadataException`。GraphQL schema 由它衍生出的名稱，也不能跟其他集合或內建
-名稱撞在一起（見[第 14 章：GraphQL](14-graphql.md)），那同樣會讓啟動中止。`Name` 不影響翻譯 sidecar
-的慣例：sidecar 的外鍵屬性仍叫 `{類別名稱}Id`，所以重新命名類別時要一起改。
+### 重點選項說明
 
-`DefaultDisplayField` 名稱要對得上某個欄位，比對時看 camelCase 之後的名字，對不上就在啟動時
-丟出 `MetadataException`。
+- **`Name`**：代表集合的唯一身分，同時用作 REST 路由片段、GraphQL 型別名稱，以及寫入權限授予、版本紀錄與其他資料表的識別值。若未明確設定，系統會採用類別名稱的 camelCase 形式，日後重新命名 C# 類別會導致既有權限與歷史紀錄失去對應。名稱必須符合 `^[a-z][A-Za-z0-9]*$`，且在所有集合（含框架內建集合）之間不可重複，否則啟動時會拋出 `MetadataException`。由 `Name` 衍生出的 GraphQL 名稱也不能與其他集合或內建名稱衝突（見[第 14 章：GraphQL](14-graphql.md)），否則同樣會中止啟動。請注意，`Name` 不會改變翻譯 sidecar 的外鍵命名慣例：sidecar 的外鍵屬性仍須命名為 `{類別名稱}Id`，重新命名類別時須一併修改。
 
-`AdminOnly = true` 只管一般 CRUD 的寫入，不論該集合的 RBAC 授予了什麼都要求 super-admin；讀取
-仍照一般 RBAC 走。
+::: tip 提示
+建議在集合正式寫入資料之前，就先為每一個自訂集合明確指定 `Name`，避免未來重構類別名稱時影響既有資料關聯。
+:::
 
-`Creatable = false` 給列是由自己專屬流程產生的集合，就像 `file` 的列來自上傳。`POST
-api/items/{collection}` 會在檢視 body 之前就回 `400` `BAD_USER_INPUT`，GraphQL 的 `create`
-mutation 回 `200` 配 `BAD_USER_INPUT` 錯誤，`/api/schema` 回報 `creatable: false`，後台據此隱藏
-「新增」按鈕。讀取、更新與刪除不受影響。核心的 `file` 與 `user` 集合就設了它。
-
-軟刪除和版本紀錄是兩個各自獨立的開關：軟刪除讓集合實作 `ISoftDeletable`，版本紀錄在
-`[CmsCollection]` 上設 `Revisions = true`。
+- **`DefaultDisplayField`**：必須對應集合中的某個實際欄位（以 camelCase 名稱比對）；若找不到對應欄位，啟動時會拋出 `MetadataException`。
+- **`AdminOnly`**：設為 `true` 時，無論該集合的 RBAC 權限如何設定，所有透過通用 CRUD API 進行的寫入操作都強制要求 super-admin；讀取操作則維持一般 RBAC 規則。
+- **`Creatable`**：設為 `false` 適用於資料列由專屬流程產生的集合（例如核心的 `file` 由上傳建立；核心的 `user` 集合也設了此值）。此時 `POST /api/items/{collection}` 會在檢視 body 前直接回傳 `400 BAD_USER_INPUT`，GraphQL 的 `create` mutation 會回傳 `200` 並附帶 `BAD_USER_INPUT` 錯誤，`/api/schema` 則回報 `creatable: false` 讓管理後台隱藏「新增」按鈕。讀取、更新與刪除均不受影響。
+- **軟刪除與版本紀錄**：兩者為各自獨立的機制——軟刪除透過讓集合實作 `ISoftDeletable` 啟用，版本紀錄則透過在 `[CmsCollection]` 設定 `Revisions = true` 啟用。
 
 ### 側欄圖示怎麼填
 
-`Icon` 的值會拿去查前端固定對照表 `frontend/src/lib/icons.ts` 裡的 `ICON_MAP`；能用的名稱
-就是這張表目前有的鍵，例如 `article`、`tag`、`folder`、`megaphone`、`image`、`file`、
-`user`、`table`。
+`Icon` 的值會用來查詢前端對照表 `frontend/src/lib/icons.ts` 中的 `ICON_MAP`。目前內建可用的鍵包含 `article`、`tag`、`folder`、`megaphone`、`image`、`file`、`user`、`table` 等。
 
-查不到的名稱、或整個沒填，畫面一律退回通用的檔案圖示，側欄不會因此壞掉。想用表裡沒有的圖
-示，得先在 `ICON_MAP` 加一個新的鍵——這是後台要改的地方，屬於管理後台 SPA 客製化的範圍。
+若未填寫或填寫了對照表中不存在的名稱，側欄會自動退回使用通用的檔案圖示，不會造成畫面錯誤。若需使用表外圖示，請先在 `ICON_MAP` 註冊新的鍵（屬於管理後台 SPA 客製化範疇）。
 
 ## `[CmsField]` 選項
 
-`[CmsField]` 的每個設定都用具名參數寫：
+`[CmsField]` 的所有設定皆以具名參數撰寫：
 
-| 成員 | 型別 | 預設 | 作用 |
+| 成員 | 型別 | 預設值 | 說明 |
 |---|---|---|---|
-| `Label` | `string?` | `null` | 欄位標籤，未設定時用 PascalCase 屬性名 |
-| `Interface` | `FieldInterface` | `Text` | 決定欄位型別、GraphQL 型別、後台編輯器 |
-| `Required` | `bool` | `false` | 必填檢查（見下文） |
+| `Label` | `string?` | `null` | 欄位標籤，未設時用 PascalCase 屬性名 |
+| `Interface` | `FieldInterface` | `Text` | 決定欄位型別、GraphQL 型別與編輯器 |
+| `Required` | `bool` | `false` | 必填驗證（見下文） |
 | `Searchable` | `bool` | `false` | 加入全文搜尋白名單 |
-| `Sortable` | `bool` | `false` | 後台清單表頭可點排序 |
-| `Sort` | `int` | `0` | 表單與清單裡的欄位順序 |
-| `ReadOnly` | `bool` | `false` | 唯讀保護，並停用後台輸入 |
-| `Hidden` | `bool` | `false` | 從 schema／API 隱藏，寫入不受影響 |
-| `HelpText` | `string?` | `null` | 後台表單輸入下方的說明文字 |
+| `Sortable` | `bool` | `false` | 後台清單表頭可點擊排序 |
+| `Sort` | `int` | `0` | 表單與清單中的欄位順序 |
+| `ReadOnly` | `bool` | `false` | 唯讀保護，並停用後台輸入框 |
+| `Hidden` | `bool` | `false` | 從 schema／API 隱藏，不限制寫入 |
+| `HelpText` | `string?` | `null` | 後台表單輸入框下方的說明文字 |
 | `Translatable` | `bool` | `false` | 併入翻譯 sidecar |
-| `Group` | `string?` | `null` | 所屬的 `[CmsFieldGroup]` |
-| `MaxLength` | `int` | `0`（未設定） | 輸入長度上限（以 UTF-16 code unit 計） |
+| `Group` | `string?` | `null` | 所屬的 `[CmsFieldGroup]` 名稱 |
+| `MaxLength` | `int` | `0`（未設定） | 輸入長度上限（UTF-16 code unit 計） |
 
-- `Interface` 沒有任何依 CLR 型別推斷的邏輯——一個 `int` 上掛 `[CmsField]` 卻不寫
-  `Interface`，就是一個 `Text` 欄位，不是 `Number`。
-- `Sort` 決定它在後台表單與清單欄位裡的順序——依 `Sort` 由小到大排，同值再依宣告順序排，四
-  個稽核欄位固定排在 `Sort = 1000`，宣告了更大 `Sort` 值的欄位才會排在它們後面。
-- `MaxLength` 是 CMS 層的輸入長度上限，不能大於屬性宣告的欄位寬度，否則啟動失敗；預設值與細節見
-  [第 6 章](06-field-types.md)。
+使用時請留意以下幾點行為：
 
-`Required` 在更新時驗證的是合併後的 entity，不是請求 body：省略某個欄位會沿用資料庫既有值並
-通過檢查，明確傳入 `null` 或空白字串（含只有空格）才會失敗；建立時則一定要帶這個欄位。對一個
-不可為 null 的 `Guid` 欄位，`Guid.Empty` 也算缺漏，而且這種欄位本來就傳不了 `null`。
+- **`Interface` 不做型別推斷**：在 `int` 屬性上標註 `[CmsField]` 卻未指定 `Interface` 時，它仍是預設的 `Text` 欄位，不會自動推斷為 `Number`。
+- **對外鍵名與預設標籤**：欄位在 API 中的鍵名是 CLR 屬性名稱的 camelCase 形式；未設定 `Label` 時，會原樣退回使用 PascalCase 屬性名稱，不會自動插入空格或調整大小寫。
+- **`Sort` 排序規則**：欄位在後台表單與清單中依 `Sort` 由小到大排列，同值時依類別內的宣告順序。四個系統稽核欄位固定排在 `Sort = 1000`，只有設定大於 `1000` 的欄位才會排在它們之後。
+- **`MaxLength` 上限檢查**：屬於 CMS 層的輸入長度上限，不可大於屬性宣告的資料庫欄位寬度，否則啟動失敗；預設寬度與詳細規則請參閱[第 6 章](06-field-types.md)。
 
-可寫入的欄位（唯讀欄位與系統欄位不檢查），資料庫欄位不可為 null 時就存不進 null：建立時帶
-`null` 或省略沒有初始值的欄位，更新時帶 `null`，都回 `400` `BAD_USER_INPUT`，訊息與 `Required`
-的相同：`Field '{name}' is required.` 還原一份帶 null 的快照也是這樣。資料庫欄位可不可為 null
-看屬性宣告（見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）：型別是
-`Nullable<T>`、宣告成 `string?`，或掛了
-`[SugarColumn(IsNullable = true)]`，欄位就可為 null，其餘都不可。和 `Required` 不同的是，只有空白的
-字串照常存入。下表是沒有設 `Required` 的欄位：
+### 必填檢查與 NOT NULL 欄位
 
-| 宣告 | 請求 | 結果 |
+`Required` 的驗證時機依操作類型而異：
+
+- **建立（Create）**：必須提供該欄位且不可為空值。
+- **更新（Update）**：驗證的是**合併後的實體**而非請求 body 本身。省略該欄位會沿用資料庫既有值並通過檢查；明確傳入 `null` 或空白字串（含純空白）才會驗證失敗。
+- **不可為 null 的 `Guid` 欄位**：`Guid.Empty` 同樣視為缺漏（且此型別本身無法傳入 `null`）。
+
+此外，即使欄位沒有設定 `Required`，只要它是可寫欄位（系統欄位與唯讀欄位除外）且對應的資料庫欄位為 NOT NULL，就無法存入 `null`：建立時傳入 `null` 或省略沒有初始值的欄位、更新時傳入 `null`，或是還原一份含有 `null` 的快照，都會回傳 `400 BAD_USER_INPUT`，並使用與 `Required` 相同的訊息：`Field '{name}' is required.`。
+
+資料庫欄位是否可為 null 取決於屬性宣告（見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）：型別為 `Nullable<T>`、`string?`，或標註 `[SugarColumn(IsNullable = true)]` 時為可為 null，其餘皆為 NOT NULL。與 `Required` 的差異在於，NOT NULL 非必填欄位仍允許存入純空白字串。
+
+以下為未設定 `Required` 的欄位在各種請求下的行為：
+
+| 屬性宣告 | 請求內容 | 結果 |
 |---|---|---|
-| `string`，沒有初始值 | 建立時省略，或帶 `null` | `400` |
-| `string`，沒有初始值 | 更新時帶 `null` | `400` |
+| `string`（無初始值） | 建立時省略，或傳入 `null` | `400` |
+| `string`（無初始值） | 更新時傳入 `null` | `400` |
 | `string = ""` | 建立時省略 | `201`，存 `""` |
-| `string = ""` | 帶 `null` | `400` |
-| `string?` | 省略，或帶 `null` | 存 `null` |
-| `string` 加 `[SugarColumn(IsNullable = true)]` | 省略，或帶 `null` | 存 `null` |
-| 結構化型別（如 `List<string>`），沒有初始值 | 建立時省略，或帶 `null` | `400` |
-| 結構化型別（如 `List<string>`），沒有初始值 | 更新時帶 `null` | `400` |
+| `string = ""` | 傳入 `null` | `400` |
+| `string?` | 省略，或傳入 `null` | 存 `null` |
+| `string` 搭配 `IsNullable = true` | 省略，或傳入 `null` | 存 `null` |
+| 結構化型別（如 `List<string>`，無初始值） | 建立時省略，或傳入 `null` | `400` |
+| 結構化型別（如 `List<string>`，無初始值） | 更新時傳入 `null` | `400` |
 | 任何型別 | 更新時省略 | 沿用既有值 |
 
-`Hidden = true` 的欄位不會被搜尋，所以掃描拒絕 `Searchable` 加上 `Hidden = true`：主機啟動時就停下並
-丟出 `MetadataException`，訊息點名屬性；兩個拿掉一個。放在 `Hidden` 介面上、沒有那個旗標的欄位，和
-其他欄位一樣進搜尋白名單。搜尋比對的是文字，所以 `Searchable` 只能用在 `string` 屬性，或欄位存 JSON
-文字的結構化欄位：多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、
-`Repeater`）上的屬性，或 `Hidden` 上結構化型別的屬性
-（兩個詞的定義見[第 6 章](06-field-types.md#介面總覽)）。用在其他欄位，主機啟動時就停下並丟出
-`MetadataException`，訊息點名屬性；拿掉 `Searchable`，或把屬性改成 `string`。`Repeater` 子欄位沒有
-自己的欄位、也不會被搜尋，掃描同樣拒絕在上面設 `Searchable`；把它拿掉。`Sortable` 決定後台清單的
-表頭能不能點著排序；查詢語法的 `sort` 不看這個旗標，任何已知欄位都排得動。
+### `Searchable`、`Sortable` 與非持久化屬性（`IsIgnore`）
 
-屬性帶 `[SugarColumn(IsIgnore = true)]` 的 `[CmsField]` 沒有欄位。`fields=` 選得到它，但不能拿來
-篩選、排序、做 facet、彙總、搜尋，也不能當關聯路徑的最後一段；GraphQL 的篩選輸入型別也沒有它。這種
-屬性上設 `Searchable = true` 或 `Sortable = true`，主機啟動時就停下並丟出 `MetadataException`，
-訊息點名屬性；拿掉旗標，或拿掉 `IsIgnore` 讓屬性有自己的欄位。寫入時帶著這種欄位，請求會成功；
-這個值不會存下來，回應跟之後的讀取一樣，回的是屬性自己的值。
-
-欄位對外的鍵名是 CLR 屬性名稱的 camelCase 形式；退回 PascalCase 屬性名時，不會自動加空格或
-改大小寫。
+- **`Searchable` 限制**：
+  - `Hidden = true` 的欄位不會參與搜尋，因此同時標註 `Searchable = true` 與 `Hidden = true` 會在啟動時拋出 `MetadataException`（需移除其中一項）。相對地，使用 `FieldInterface.Hidden` 介面但未設 `Hidden = true` 的欄位仍可加入搜尋白名單。
+  - 搜尋僅比對文字，因此 `Searchable = true` 只能用於 `string` 屬性，或實際儲存 JSON 文字的結構化欄位——即多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater`）上的屬性，或 `FieldInterface.Hidden` 上的結構化型別屬性（定義見[第 6 章](06-field-types.md#介面總覽)）。用於其他型別會在啟動時拋出 `MetadataException`，需移除 `Searchable` 或改為 `string`。
+  - `Repeater` 子欄位沒有獨立的資料庫欄位，也不支援搜尋，標註 `Searchable` 同樣會在啟動時被拒絕。
+- **`Sortable` 作用範圍**：`Sortable` 僅控制管理後台清單的表頭能否點擊排序；查詢語法（Query DSL）的 `sort` 參數不看此旗標，任何已知的資料庫欄位皆可排序。
+- **`[SugarColumn(IsIgnore = true)]` 屬性**：標註此屬性的 `[CmsField]` 沒有對應的資料庫欄位。它可以透過 `fields=` 選取，但不能用於篩選、排序、facet、彙總、全文搜尋，也不能作為關聯路徑的最後一段，且不會出現在 GraphQL 篩選輸入型別中。在此類屬性上設定 `Searchable = true` 或 `Sortable = true` 會在啟動時拋出 `MetadataException`（需移除該旗標或移除 `IsIgnore`）。寫入請求若包含此欄位會正常成功，但該值不會寫入資料庫；回應與後續讀取一律回傳屬性本身的計算或預設值。
 
 ### 名稱限制
 
-欄位和關聯的名稱不能用這五個詞，前面加不加底線都不行（`and` 和 `_and` 都算），比對不分大小
-寫——這些字查詢語法自己要用：
+欄位與關聯名稱不可使用以下五個查詢語法保留詞（無論是否帶有前導底線，如 `and` 與 `_and` 皆禁用，不分大小寫）：
 
 - `and`
 - `or`
@@ -231,25 +207,23 @@ mutation 回 `200` 配 `BAD_USER_INPUT` 錯誤，`/api/schema` 回報 `creatable
 - `none`
 - `junction`
 
-用到保留詞，啟動時就會被 `MetadataException` 擋下來。
-
-欄位和關聯也不能叫 `id` 或 `version`；有翻譯 sidecar 的集合還不能叫 `translations`。CMS 自己會
-在每個項目上加這些名稱的欄位，而同一個 GraphQL 型別裡名稱宣告兩次，啟動時就會被
-`MetadataException` 擋下來，訊息點名兩個宣告（見[第 14 章](14-graphql.md)）。
+此外，欄位與關聯名稱也不可命名為 `id` 或 `version`；若集合帶有翻譯 sidecar，則同時禁用 `translations`。CMS 會自動為每個項目加入這些名稱的欄位，若同一個 GraphQL 型別內出現重複名稱，啟動時會拋出 `MetadataException` 並指出衝突的兩個宣告（見[第 14 章](14-graphql.md)）。
 
 ## 欄位群組與選項清單
 
-`[CmsFieldGroup]` 掛在類別上，同一個類別可以掛多次，一次宣告一個群組。成員是 `Name`（建構子
-參數）、`Label`、`Sort`。欄位用 `[CmsField(Group = "SameName")]` 加入群組。範例的 `Article`
-宣告了 `Content`、`SEO` 兩個群組：自己的欄位用 `Group = "Content"`，翻譯 sidecar 繼承的三個
-SEO 欄位用 `Group = "SEO"`。
+### 欄位群組（`[CmsFieldGroup]`）
 
-群組會回傳給 REST 與 GraphQL 呼叫端，但預設的後台表單不照群組分區——它只把非系統欄位分成共
-用和可翻譯兩組，各自依 `Sort` 排序，可翻譯的那組放進各語言分頁裡。
+`[CmsFieldGroup]` 標註在集合類別上，可在同一個類別重複標註多次，每次宣告一個群組。其成員包含 `Name`（建構子參數）、`Label` 與 `Sort`，欄位再透過 `[CmsField(Group = "SameName")]` 加入對應群組。範例中的 `Article` 即宣告了 `Content` 與 `SEO` 兩個群組：主體欄位使用 `Group = "Content"`，繼承自翻譯 sidecar 的三個 SEO 欄位則使用 `Group = "SEO"`。
 
-`CmsOptionsAttribute` 接受 `params string[]`，每一項是 `"value:label"` 或單純的 `"value"`（標籤退回
-用值本身）；切割只看**第一個**冒號。空白的選項值會讓掃描失敗。`[CmsOptions]` 只能
-掛在下列五種介面上，掛在別的介面上一樣是啟動失敗：
+::: info 說明
+群組資訊會回傳給 REST 與 GraphQL 用戶端，但預設的管理後台表單不會依群組分區——它只將非系統欄位分為「共用」與「可翻譯」兩大區塊，各自依 `Sort` 排序，再將可翻譯欄位放入各語言分頁中。
+:::
+
+### 選項清單（`[CmsOptions]`）
+
+`CmsOptionsAttribute` 接受 `params string[]`，每個項目格式為 `"value:label"` 或純 `"value"`（未指定標籤時以值本身作為標籤），切分時只認**第一個**冒號。空白的選項值會導致啟動掃描失敗。
+
+`[CmsOptions]` 僅允許標註在以下五種介面上，用於其他介面將在啟動時遭到拒絕：
 
 - `Select`
 - `MultiSelect`
@@ -257,64 +231,62 @@ SEO 欄位用 `Group = "SEO"`。
 - `CheckboxGroup`
 - `Tags`
 
-實務上前四種幾乎都要宣告選項清單，沒有選項就沒有值可選；`Tags` 通常留自由輸入。範例
-`Article.Keywords` 是 `Tags`，沒有宣告選項；`Article.Regions`、`Article.Audiences` 都有。
+實務上，前四種介面需要透過選項清單提供可選值（其中 `MultiSelect` 與 `CheckboxGroup` 為強制要求）；`Tags` 則多半保留為自由輸入。例如範例專案的 `Article.Keywords` 是未設選項清單的 `Tags`，而 `Article.Regions` 與 `Article.Audiences` 則皆有宣告選項。
 
-## 內容專案放哪、怎麼被找到
+## 內容專案的位置與載入方式
 
-掃描一律涵蓋 API 專案（`Struo.Api`）本身與框架自己的組件，不需要任何設定——內容類別可以直
-接寫在 API 專案裡。想放進一個獨立的類別庫也行，API 專案要有指到它的 `ProjectReference`，
-而且要把組件名稱列進 `Struo:ContentAssemblies`——兩者缺一不可，單純把 DLL 放在旁邊不會被載
-入。放 API 專案裡還是獨立類別庫，選哪一種是你的事。解析不到列出的組件就啟動失敗，訊息會點
-名那個項目（見[第 4 章：設定參考](04-configuration.md)）。
+掃描器預設會自動涵蓋 API 主機專案（`Struo.Api`）與框架組件，無需額外設定——你可以直接將內容類別寫在 `Struo.Api` 裡。
 
-內容專案是一個普通的類別庫。只宣告 entity 的話，最低限度只需要參照 `Struo.Domain`（取得
-attribute 與列舉）與 `SqlSugarCore` 套件（讓 `[SugarTable]`／`[SugarColumn]` 能用）。這個專案
-如果也放自己的 migration，還要參照 `Struo.Infrastructure`，因為 migration 繼承它的
-`StruoMigration`；範例專案就是這樣。
+若希望將內容模型抽離至獨立的類別庫，則必須同時完成兩項設定（缺一不可，僅將 DLL 放在輸出目錄旁不會被載入）：
 
-掃描只在啟動時跑一次，加了新的內容專案要重啟才會生效；就算某個組件裡有型別載入失敗，掃描也
-只是拿到成功載入的那些型別，不會整個中止。
+1. 在 `Struo.Api` 加入指向該類別庫的 `ProjectReference`。
+2. 在設定檔的 `Struo:ContentAssemblies` 陣列中加入該組件名稱。
+
+內容類別放在主機專案或獨立類別庫皆可，視團隊結構決定。若 `Struo:ContentAssemblies` 列出了無法解析的組件，啟動時會中止並指出該項目名稱（見[第 4 章：設定參考](04-configuration.md)）。
+
+獨立內容專案是一般的 .NET 類別庫，所需相依性如下：
+
+- **僅宣告 entity**：最少需參照 `Struo.Domain`（取得 attribute 與列舉）與 `SqlSugarCore` 套件（使用 `[SugarTable]` 與 `[SugarColumn]`）。
+- **同時包含 migration**：需額外參照 `Struo.Infrastructure`，因為自訂 migration 須繼承其中的 `StruoMigration`（範例專案即採用此結構）。
+
+::: info 說明
+Metadata 掃描僅在應用程式啟動時執行一次，新增內容專案或類別後必須重啟服務才會生效。任何被掃描的組件只要有型別載入失敗，啟動就會中止，錯誤訊息會列出組件名稱、失敗的型別數量與載入錯誤（見[第 4 章](04-configuration.md#struo-contentassemblies)）。
+:::
 
 ## 建立資料表
 
-每一張表都來自一支 migration。一個集合可能需要好幾張表：集合自己的表、它的翻譯 sidecar，以及
-它宣告的每一張多對多 junction 表。每一張各跑一次 `make:migration`，`--entity` 接那張表的
-entity 型別名稱：
+StruoCMS 中的每一張資料表都來自一支 migration。一個集合可能對應多張資料表，包括主集合資料表、翻譯 sidecar 資料表，以及各個多對多關聯的 junction 資料表。請為每一張新表分別執行一次 `make:migration`，並在 `--entity` 指定該表的 entity 型別名稱：
 
 ```bash
 dotnet run --project src/Struo.Api -- make:migration CreateAnnouncements --entity Announcement --output <目錄>
 ```
 
-`--output` 的目錄要先建好，相對路徑從 `src/Struo.Api` 算起。Migration 要放在會被掃描的組件
-裡：API 專案本身，或列在 `Struo:ContentAssemblies` 的類別庫。
+`--output` 指定的目錄必須事先建立，相對路徑以 `src/Struo.Api` 為起點。產生的 migration 必須位於會被掃描的組件內（`Struo.Api` 本身，或列在 `Struo:ContentAssemblies` 的類別庫）。
 
-檢查產生出來的檔案，用 `migrate:preview` 看要執行的 SQL，再跑 `migrate`：
+接著檢視產生的檔案，可先執行 `migrate:preview` 檢視預計執行的 SQL，確認無誤後再執行 `migrate`：
 
 ```bash
 dotnet run --project src/Struo.Api -- migrate
 ```
 
-要改一張已經有資料的表，另外寫一支新的 migration，不要回頭改已經套用過的那支。規則與拆步驟的
-寫法見[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)。
+::: warning 注意
+要修改已經存有資料的資料表，請另外撰寫一支新的 migration，切勿回頭修改已經套用過的 migration。詳細規範與拆步驟寫法請參閱[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)。
+:::
 
-## 檢查清單
+## 新增集合檢查清單
 
-新增一個集合，依序做這些事：
+新增一個集合時，可依以下步驟逐項確認：
 
-1. 決定內容類別放哪：直接放進 API 專案，或放進 API 專案參照的類別庫。
-2. 在 entity 上掛 `[SugarTable]`、`[CmsCollection]`，並有一個掛了
-   `[SugarColumn(IsPrimaryKey = true)]` 的主鍵。
-3. 幫每個要曝露的屬性加 `[CmsField]`，並讓 GraphQL 的輸入型別都有計入的項目（見〈最小集合〉的表）；
-   需要選項清單的介面加上 `[CmsOptions]`，`MultiSelect` 與 `CheckboxGroup` 一定要有。
-4. 需要的話實作 `ISoftDeletable`，或設 `Revisions = true`。
-5. 有關聯的話加 `[CmsRelation]` 和 `[Navigate]`（見[第 8 章：關聯](08-relations.md)）。
-6. 加專案參照，並把項目加進 `Struo:ContentAssemblies`（獨立類別庫才需要）。
-7. 每張新表跑一次 `make:migration --entity`，檢查產生的檔案，再跑 `migrate`。
-8. 重啟行程，讓掃描抓到新集合。
-9. 授予 RBAC 權限，不然只有 super-admin 能用它。
+1. 決定內容類別存放位置：直接放在 `Struo.Api`，或獨立為 `Struo.Api` 參照的類別庫。
+2. 在 entity 類別上標註 `[SugarTable]`、`[CmsCollection]`（建議明確設定 `Name`），並宣告唯一一個帶 `[SugarColumn(IsPrimaryKey = true)]` 的主鍵屬性。
+3. 為每個要對外公開的屬性標註 `[CmsField]`，並確認各 GraphQL 輸入型別皆至少有一個可寫項目；需要選項的介面加上 `[CmsOptions]`（`MultiSelect` 與 `CheckboxGroup` 為必填）。
+4. 視需求實作 `ISoftDeletable`（軟刪除）或設定 `Revisions = true`（版本紀錄）。
+5. 若有關聯，加上 `[CmsRelation]` 與 `[Navigate]`（見[第 8 章：關聯](08-relations.md)）。
+6. 若使用獨立類別庫，加入 `ProjectReference` 並將組件名稱寫入 `Struo:ContentAssemblies`。
+7. 為每張新表各執行一次 `make:migration --entity`，檢視產生的檔案後執行 `migrate`。
+8. 重新啟動應用程式，讓掃描器載入新集合。
+9. 設定 RBAC 權限，否則一開始只有 super-admin 能夠存取。
 
 ## 接下來
 
-集合宣告好之後，下一步是把每個欄位的介面選對——這是
-[第 6 章：欄位型別與編輯介面](06-field-types.md)的主題。
+集合宣告完成後，下一步是為每個欄位挑選合適的介面與資料型別——請繼續閱讀[第 6 章：欄位型別與編輯介面](06-field-types.md)。

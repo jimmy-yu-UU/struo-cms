@@ -1,62 +1,55 @@
 # 4. 設定參考
 
-要調一個設定鍵，又不確定它叫什麼名字、預設值是什麼、設錯會不會擋下啟動時，答案都在這一章。
+需要調整系統設定，但不確定設定鍵名稱、預設值，或填錯是否會導致啟動失敗時，皆可在本章查詢。
 
-## 設定從哪裡來
+## 設定來源與載入規則
 
-設定依序疊加，後面的來源覆寫前面：`src/Struo.Api/appsettings.json` →
-`appsettings.{Environment}.json` → 環境變數 → 命令列參數。`Query`、`Struo:Cors`、`GraphQl` 三個
-區段沒有出現在預設的 `appsettings.json` 裡。設定檔裡沒有這一段可以改，不代表這些鍵不存在，只是
-要自己補上一段。
+設定會依下列順序疊加，後方來源會覆寫前方：
 
-任何一個鍵都可以用環境變數覆寫，把 `:` 換成 `__`，例如 `Database__ConnectionString`；例外是
-`Testing` 區段的四個測試連線鍵，見本章最後一節。
+`src/Struo.Api/appsettings.json` → `appsettings.{Environment}.json` → 環境變數 → 命令列參數
 
-改任何一個鍵都要重啟行程才生效。表格下面寫『沒有驗證規則』的鍵，指的是型別正確的值不會被檢
-查；型別對不上（例如 `Database:DbType` 拼錯、數字欄位填了文字）在用 `ValidateOnStart` 綁定
-的區段會在啟動時失敗，其他區段大多要到第一次用到時才會出錯。
+- **預設檔案未列出的區段**：`Query`、`Struo:Cors` 與 `GraphQl` 三個區段未包含於預設的 `appsettings.json` 中；如需調整，直接自行新增對應區段即可。
+- **環境變數覆寫**：所有設定鍵皆可透過環境變數覆寫，只需將 `:` 替換為 `__`（例如 `Database__ConnectionString`）。唯一的例外是 `Testing` 區段的四個測試連線鍵，詳見本章最後一節。
+- **重啟生效**：修改任何設定鍵都必須重新啟動應用程式行程才會生效。
+- **型別與驗證規則**：文中若註明某鍵「無額外驗證規則」，代表型別正確的值不會再接受範圍或內容檢查；但型別錯誤（例如 `Database:DbType` 拼錯、數值欄位填入文字）仍會造成錯誤——透過 `ValidateOnStart` 綁定的區段會在啟動時立即中止，其餘區段多於首次讀取時拋出例外。
 
-陣列型的鍵要整段換掉：在較高優先層只填前幾個元素，不會縮短預設設定檔已經填滿的陣列，沒被覆
-寫的索引維持原值。預設設定檔填滿的五個陣列是 `Oidc:Providers:{id}:Scopes`、
-`Struo:Files:ImageTransform:AllowedFormats`、`Struo:Files:ImageTransform:SizeSteps`、
-`Struo:Files:ImageTransform:TransformableContentTypes`、`Struo:Files:AllowedContentTypes`；
-前四個即使整段刪掉，啟動時也會補回內建預設值。陣列元素用索引：
-`Oidc__Providers__google__Scopes__0=openid`；要縮短陣列就改設定檔本身。
+::: warning 注意：陣列型設定的覆寫方式
+在高優先層級中只設定陣列的前幾個元素，**不會縮短**預設設定檔中已填滿的陣列——未被覆寫的索引仍會保留原值。若要縮短陣列，請直接編輯設定檔本身；使用環境變數覆寫個別元素時，請加上索引（例如 `Oidc__Providers__google__Scopes__0=openid`）。
+
+預設 `appsettings.json` 已預先填滿以下五個陣列：
+- `Oidc:Providers:{id}:Scopes`
+- `Struo:Files:ImageTransform:AllowedFormats`
+- `Struo:Files:ImageTransform:SizeSteps`
+- `Struo:Files:ImageTransform:TransformableContentTypes`
+- `Struo:Files:AllowedContentTypes`
+
+其中前四個陣列即使整段刪除，啟動時仍會自動補回內建預設值。
+:::
+
+### 執行環境（`ASPNETCORE_ENVIRONMENT`）
 
 | 鍵 | 型別 | 預設值 |
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | 環境變數 | 未設定時為 `Production` |
 
-`launchSettings.json` 的兩個 profile 都把它設成 `Development`，所以第 3 章的 `dotnet run`
-跑的是 Development。
+`launchSettings.json` 的兩個 profile 皆將其設為 `Development`，因此第 3 章的 `dotnet run` 預設以開發環境（Development）執行。
 
-`ASPNETCORE_ENVIRONMENT` 決定讀哪個 `appsettings.{Environment}.json`，也決定下面這些依環境
-切換的行為：
+`ASPNETCORE_ENVIRONMENT` 除了決定要載入哪一份 `appsettings.{Environment}.json`，也會切換以下環境相依行為：
 
-- 只在 Development 開：`GraphQl:ExposeSchema` 的預設值、Nitro IDE、啟動時的結構檢查（跟
-  `migrate:check` 相同的比對，有錯誤就拒絕啟動）。
-- 預設只在 Development 開：`/scalar` 與 `/openapi/v1.json`（`OpenApi:Enabled` 可覆寫）。
-- 預設除了 Development 之外的環境都生效：cookie `SecurePolicy` 為 `Always`
-  （`Auth:Cookie:RequireSecure` 可覆寫）。
+- **僅於開發環境（Development）啟用**：`GraphQl:ExposeSchema` 預設值、Nitro IDE、啟動時結構檢查（與 `migrate:check` 相同，發現錯誤即中止啟動）。
+- **預設僅於開發環境（Development）啟用**：`/scalar` 與 `/openapi/v1.json`（可透過 `OpenApi:Enabled` 覆寫）。
+- **預設於開發環境（Development）以外的所有環境生效**：Cookie 的 `SecurePolicy` 為 `Always`（可透過 `Auth:Cookie:RequireSecure` 覆寫）。
 
-以下八個是 `docker-compose.yml` 的 host 對外設定，不會傳進 API 的設定：
+::: details 進階細節：Docker Compose 主機端環境變數
+以下八個變數僅供 `docker-compose.yml` 控制主機端對應，不會傳遞至 API 的組態中：
 
-- `STRUO_PG_PORT`
-- `STRUO_REDIS_PORT`
-- `STRUO_ADMIN_PORT`
-- `STRUO_API_PORT`
-- `STRUO_MINIO_PORT`
-- `STRUO_MINIO_CONSOLE_PORT`
-- `STRUO_BIND_ADDRESS`（每個埠綁定的 host 位址，預設 `127.0.0.1`）
-- `STRUO_CLIENT_MAX_BODY_SIZE`（後台映像的 nginx 對上傳的請求本文上限，預設 `32m`；見
-  [第 20 章](20-deployment.md)）
+- `STRUO_PG_PORT`、`STRUO_REDIS_PORT`、`STRUO_ADMIN_PORT`、`STRUO_API_PORT`
+- `STRUO_MINIO_PORT`、`STRUO_MINIO_CONSOLE_PORT`（修改 `STRUO_MINIO_PORT` 時，需自行同步更新 `Struo:Files:S3:Endpoint`）
+- `STRUO_BIND_ADDRESS`：各連接埠綁定的主機位址，預設為 `127.0.0.1`。
+- `STRUO_CLIENT_MAX_BODY_SIZE`：管理後台映像中 nginx 允許的上傳請求 body 上限，預設 `32m`（見[第 20 章](20-deployment.md)）。
 
-改了 `STRUO_MINIO_PORT`，`Struo:Files:S3:Endpoint` 要自己跟著改。
-
-`STRUO_ADMIN_EMAIL`、`STRUO_ADMIN_PASSWORD` 不一樣：Compose 會把它們當成
-`Auth__BootstrapAdmin__Email`／`Auth__BootstrapAdmin__Password` 傳給 `api` 服務，只影響 Compose
-起的那個 API，自己跑的 API 不受影響。`STRUO_ADMIN_PASSWORD` 沒有預設值，一定要設：
-它是空的時候 Compose 不會啟動。`STRUO_ADMIN_EMAIL` 也請改掉預設值。
+另有兩個變數與上述不同：`STRUO_ADMIN_EMAIL` 與 `STRUO_ADMIN_PASSWORD`。Compose 會將兩者映射為 `Auth__BootstrapAdmin__Email` 與 `Auth__BootstrapAdmin__Password` 傳給 `api` 服務，僅影響 Compose 啟動的 API，不影響本機直接執行的 API。`STRUO_ADMIN_PASSWORD` 沒有預設值且為必填（留空時 Compose 會拒絕啟動），`STRUO_ADMIN_EMAIL` 亦建議改掉預設值。
+:::
 
 ## Database
 
@@ -71,57 +64,41 @@
 | `Database:CommandTimeoutSeconds` | 整數（秒） | `300` |
 | `Database:UnavailableRetryAfterSeconds` | 整數（秒） | `5` |
 
-以下是實際值，不是 `appsettings.json` 的巢狀寫法：
+`Database:ConnectionString` 的預設值如下（此為實際展開值，非 `appsettings.json` 的巢狀格式）：
+
 ```text
 Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REPLACE_ME;Password=REPLACE_ME
 ```
 
-`ConnectionString` 留空或省略會直接讓啟動失敗，不會等到查詢時才出錯。API 自己不建表：資料表由
-`migrate` 命令建立，或在 `MigrateOnStartup` 為 `true` 時由啟動建立，見
-[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)。
+- **`ConnectionString`**：留空或省略會導致啟動立即失敗，不會等到首次查詢才報錯。API 本身不主動建表，資料表須由 `migrate` 命令建立，或於 `MigrateOnStartup` 為 `true` 時在啟動階段建立（詳見[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)）。
+- **`TablePrefix`**：加在框架自帶十二張資料表的基底名稱之前（`FrameworkEntityTypes.All` 的十一個 entity 加上版本表 `schema_versions`）。僅允許小寫字母、數字與底線，首字須為字母，最長 16 字元；空字串代表不加前綴。範例專案與您的自訂集合不受影響。
+- **`MigrateOnStartup`**：為 `false`（所有環境的預設）時，資料庫有待套用的 migration 就拒絕啟動，由部署流程先執行 `migrate`；設為 `true` 則在開始服務請求前自動套用。
+- **`MigrationLockTimeoutSeconds`**：`migrate`、`migrate:baseline` 與 `MigrateOnStartup` 等待 migration 鎖的逾時秒數，範圍 `1`–`3600`（超出範圍將導致啟動失敗）。
+- **`ReadinessTimeoutSeconds`**：`/health/ready` 等待資料庫回應的秒數上限，逾時則回傳 `503`；範圍 `1`–`60`，建議設為小於負載平衡器的探測逾時時間。
+- **`CommandTimeoutSeconds`**：單一資料庫命令的最長執行秒數，超過即由驅動程式中止；範圍 `1`–`86400`（超出範圍將導致啟動失敗）。此值僅套用於一般請求的資料庫命令，`/health/ready` 與 migration 各有獨立逾時。當資料庫停止回應時，等待中的請求大約會阻塞至此上限，實測數據見[第 20 章](20-deployment.md)。
+- **`UnavailableRetryAfterSeconds`**：`503` `DATABASE_UNAVAILABLE` 回應中 `Retry-After` 標頭的秒數（見[第 12 章](12-rest-conventions.md)）；範圍 `1`–`3600`（超出範圍將導致啟動失敗）。
 
-`ReadinessTimeoutSeconds` 是 `/health/ready` 等資料庫回應的秒數，逾時就回 503。範圍 1-60。
-請設得比負載平衡器的探測逾時短。
+::: warning 注意：切勿對既有資料庫直接變更 `TablePrefix`
+若對已存在框架資料表的資料庫修改 `TablePrefix`，新前綴底下將找不到任何資料表或版本紀錄：執行 `migrate` 會在新前綴下建立一整套空白框架資料表並重新植入初始資料，既有資料表不會被讀取；若 `MigrateOnStartup` 為 `false`，啟動時則會以「有待套用的 migration」為由拒絕啟動。如需更換前綴，必須先將所有既有框架資料表（包含版本表）更名為新前綴。
+:::
 
-`CommandTimeoutSeconds` 是一個資料庫命令最多能跑幾秒，超過就由驅動程式放棄。範圍 1-86400。它套用在
-請求執行的命令上；`/health/ready` 與 migration 各有自己的逾時。資料庫不再回應時，等待中的請求大約會
-被卡這麼久，實測數字見[第 20 章](20-deployment.md)。
-
-`UnavailableRetryAfterSeconds` 是 `503` `DATABASE_UNAVAILABLE` 回應的 `Retry-After` 標頭秒數
-（[第 12 章](12-rest-conventions.md)）。範圍 1-3600。兩個鍵設在範圍外都會讓啟動失敗。
-
-`TablePrefix` 接在框架自帶 13 張資料表的基底名前面（`FrameworkEntityTypes.All` 的 12 個 entity 加上
-版本表 `schema_versions`），只能是小寫字母、數字與底線，首字必須是字母，最長 16 字元；空字串就是
-不加前綴。範例專案與你自己的集合不受影響。
-
-對一個已經有框架資料表的資料庫改這個值，新名稱下沒有任何表，也沒有版本紀錄：`migrate` 會在新
-名稱下建出一整組空的框架資料表並植入初始資料，既有的表不會被讀取；`MigrateOnStartup` 為 `false` 時，
-啟動則以「migration 待套用」拒絕。要換前綴，先把既有的表（連同版本表）改成新名稱。
-
-`MigrateOnStartup` 為 `false`（每個環境的預設）時，資料庫還有待套用的 migration，API 就拒絕啟動，
-部署流程要先跑 `migrate`。設成 `true`，API 在開始服務之前先套用待套用的 migration。
-
-`MigrationLockTimeoutSeconds` 是 `migrate`、`migrate:baseline` 與 `MigrateOnStartup` 等待
-migration 鎖的秒數上限，逾時就失敗；範圍 1 到 3600，設在範圍外會讓啟動失敗。
-
-API 不使用 `Database:MigrationsPath` 與 `Database:AutoSyncSchema` 這兩個鍵：留在設定裡沒有作
-用，啟動時各記一筆警告，例如：
+::: info 說明：未使用的設定鍵
+API 不會使用 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`。若組態中留有這兩個鍵，系統不會套用其值，並於啟動時各自記錄一筆警告：
 
 ```text
 [07:39:45 WRN]  The configuration key Database:MigrationsPath is not used: migrations are code in the scanned assemblies and are applied with the 'migrate' command. <s:Struo.Startup>
 ```
+:::
 
-以 `ValidateOnStart` 綁定的設定在這一段之前就驗證完：有無效值時，主機在連資料庫之前就啟動失敗，
-`MigrateOnStartup` 也不會套用任何 migration。命令列的命令不做這一整輪驗證，只驗證它自己讀到的設定。
+::: details 進階細節：啟動時的資料庫驗證與初始化順序
+透過 `ValidateOnStart` 綁定的設定會先於資料庫階段完成驗證；若有無效設定，主機在嘗試連線資料庫之前即會中止啟動，`MigrateOnStartup` 也不會套用任何 migration。CLI 命令不執行完整主機驗證，僅驗證其自身讀取的設定。
 
-啟動時資料庫這一段的順序是：
-
-1. 設定裡有上面這兩個不使用的鍵時，各記一筆警告。
-2. `MigrateOnStartup` 為 `true` 就拿鎖、套用 migration；為 `false` 就檢查資料庫，框架資料表存在
-   卻沒有版本表，或還有待套用的 migration，都拒絕啟動。
-3. 在 Development，跑一次結構檢查，有錯誤就拒絕啟動。
-4. `DbType` 為 `SqlServer` 時，讀一次資料庫有沒有開 `READ_COMMITTED_SNAPSHOT`，沒開就記一筆警告；這個設定是必要的，見
-   [第 20 章：部署](20-deployment.md#sql-server-開啟-read-committed-snapshot)。
+資料庫階段的啟動順序如下：
+1. 若組態中出現 `Database:MigrationsPath` 或 `Database:AutoSyncSchema`，各自記錄警告。
+2. 若 `MigrateOnStartup` 為 `true`，取得鎖並套用待執行的 migration；若為 `false`，檢查資料庫狀態，凡框架資料表已存在卻缺少版本表，或仍有待套用的 migration，皆拒絕啟動。
+3. 在開發環境（Development）執行結構檢查，若有錯誤則拒絕啟動。
+4. 當 `DbType` 為 `SqlServer` 時，查詢資料庫是否已啟用 `READ_COMMITTED_SNAPSHOT`；若未啟用則記錄警告（此設定為必要項目，詳見[第 20 章：部署](20-deployment.md#sql-server-開啟-read-committed-snapshot)）。
+:::
 
 ## Struo:ContentAssemblies
 
@@ -129,14 +106,13 @@ API 不使用 `Database:MigrationsPath` 與 `Database:AutoSyncSchema` 這兩個�
 |---|---|---|
 | `Struo:ContentAssemblies` | 字串陣列 | `[]` |
 
-清單裡的每個組件名稱都要能被 `Assembly.Load` 解析，通常代表 API 專案要直接參照它；解析不
-到就直接讓啟動失敗，不會被跳過。每個被掃描的組件，不論是內容組件、框架本身或宿主，只要有型別載
-不起來（例如依賴的套件沒有部署），同樣讓啟動失敗，訊息帶出組件名稱、失敗的型別數與載入錯誤；帶
-`[CmsCollection]` 的型別也不會被悄悄丟掉。
+清單中的每個組件名稱都必須能透過 `Assembly.Load` 解析（實務上代表 `Struo.Api` 專案直接參照該組件）。無法解析的名稱會立即導致啟動失敗，不會靜默略過。
 
-這個鍵在 `builder.Build()` 之前就直接從 `builder.Configuration` 讀出，不經過
-`IOptions<T>`；因此它讀得到啟動前裝好的所有一般設定來源，但要是你在 `CreateBuilder` 之後才註
-冊自訂設定提供者，它的內容就看不到，而且不會有任何錯誤訊息。
+對於每個被掃描的組件（包含內容組件、框架組件與宿主組件），只要有任何型別無法載入（例如缺少依賴套件），啟動同樣會中止，並於錯誤訊息中列出組件名稱、失敗的型別數量與載入錯誤，確保帶有 `[CmsCollection]` 的型別不會被悄悄忽略。
+
+::: warning 注意：組態讀取時機
+此鍵會在 `builder.Build()` 之前直接從 `builder.Configuration` 讀取，不經由 `IOptions<T>`。因此它能讀取啟動前已註冊的所有標準組態來源，但若您在 `CreateBuilder` 之後才加入自訂組態提供者，該提供者中的設定將不會被此鍵讀取，且系統不會報錯。
+:::
 
 ## Struo:Files
 
@@ -148,34 +124,25 @@ API 不使用 `Database:MigrationsPath` 與 `Database:AutoSyncSchema` 這兩個�
 | `Struo:Files:DefaultStatus` | 字串 | `"published"` |
 | `Struo:Files:PresignedRedirect` | 布林 | `false` |
 
-`Backend`、`DefaultStatus` 與 `MaxUploadBytes` 是這個區段裡在啟動時真的被驗證的頂層鍵。`Backend` 或
-`DefaultStatus` 的值無法辨識、或 `MaxUploadBytes` 超出範圍，啟動會立刻失敗；所選後端的必要欄位（見下
-面 Local／S3）也一併驗證。`Backend` 是 `local`、`s3` 或 `custom`；`custom` 在核心不建任何儲存，需要
-fork 註冊的 `IFileStorage`（見[第 15 章](15-files-and-media.md)），沒有的話啟動會失敗。
-`MaxUploadBytes` 必須介於 1 與 9223372036854710271 之間，這是留得下下面 64 KiB multipart 外框的最大
-值；訊息指出這個鍵與範圍。`AllowedContentTypes`、`PresignedRedirect` 跟 `ImageTransform` 裡沒在
-[ImageTransform](#imagetransform) 標成會驗證的鍵都沒有驗證規則：型別正確的值不會被檢查。
+在此頂層區段中，僅有 `Backend`、`DefaultStatus` 與 `MaxUploadBytes`（連同所選儲存後端的必要欄位）會在啟動時驗證；`AllowedContentTypes`、`PresignedRedirect` 以及未於 [ImageTransform](#imagetransform) 標註驗證的鍵均無額外驗證規則。
 
-- `MaxUploadBytes`：同時卡住宣告長度與實際位元組數，謊報長度的用戶端一樣受限。請求本文的上限不只一
-  個，見下面的表。
-- `AllowedContentTypes`：留空代表不限制格式，預設設定檔已經列了 18 種 MIME 類型。
-- `DefaultStatus`：新上傳檔案的狀態，`"published"` 或 `"draft"`；其他值會讓啟動失敗，錯誤訊息指出
-  `Struo:Files:DefaultStatus`。已發布的檔案任何持有 id 的人都能讀取；草稿只有已登入且有 `file` 寫入
-  授權的呼叫端能讀取。編輯者之後可以切換狀態（見[第 15 章](15-files-and-media.md)）。設成 `draft` 時，從設定頁上傳的
-  Logo 必須先發布才能儲存，否則儲存回 `400`；匿名頁面與唯讀的媒體庫使用者讀這個檔案會得到 `404`。
-- `PresignedRedirect`：設成 `true` 時，下載改成 302 轉址到儲存端的預簽章網址；預設 `false`
-  由 API 直接串流位元組，適合瀏覽器連不到儲存端的架構。
+- **`Backend`**：可設為 `local`、`s3` 或 `custom`；無法辨識的值會導致啟動失敗。選擇 `custom` 時，核心不建立內建儲存，fork 必須自行註冊 `IFileStorage`（見[第 15 章](15-files-and-media.md)），否則啟動失敗。
+- **`MaxUploadBytes`**：範圍必須介於 `1` 至 `9223372036854710271`（保留 64 KiB multipart 封裝空間的最大值），超出範圍會導致啟動失敗並指出該鍵與範圍。此上限同時檢核請求宣告的長度與實際讀取的位元組數，即使偽造 `Content-Length` 仍受限制。
+- **`AllowedContentTypes`**：留空代表不限制上傳檔案格式；預設的 `appsettings.json` 已預填 18 種常見 MIME 類型。
+- **`DefaultStatus`**：新上傳檔案的預設狀態，僅接受 `"published"` 或 `"draft"`（其他值將導致啟動失敗，並指出 `Struo:Files:DefaultStatus`）。已發布檔案可供任何持有 id 的用戶端讀取；草稿僅供已登入且具備 `file` 寫入權限的用戶端讀取，編輯者可於上傳後切換狀態（見[第 15 章](15-files-and-media.md)）。若設為 `draft`，從網站設定頁上傳的 Logo 必須先發布才能儲存（否則回傳 `400`），且匿名頁面與唯讀媒體庫使用者存取該檔案時會收到 `404`。
+- **`PresignedRedirect`**：設為 `true` 時，檔案下載會回傳 `302` 導向儲存後端的預簽章網址；預設 `false` 由 API 直接串流檔案內容，適用於瀏覽器無法直接連線儲存後端的架構。
 
-請求本文能有多大，看它是什麼請求：
+不同類型請求的 body 大小上限如下：
 
-| 請求 | 上限 | 由誰設定 |
+| 請求類型 | 上限 | 控制設定 |
 |---|---|---|
-| 上傳 `POST /api/files` | `MaxUploadBytes` 加 64 KiB | `Struo:Files:MaxUploadBytes` |
-| JSON 本文與 `POST /graphql` | 4 MiB | `Api:MaxJsonBodyBytes` |
-| 其他請求本文 | 30,000,000 bytes | 伺服器預設 |
+| 上傳 `POST /api/files` | `MaxUploadBytes` + 64 KiB | `Struo:Files:MaxUploadBytes` |
+| JSON body 與 `POST /graphql` | 4 MiB | `Api:MaxJsonBodyBytes` |
+| 其他請求 body | 30,000,000 bytes | 伺服器預設值 |
 
-後台映像的 nginx 有自己的上限，上傳用 `CLIENT_MAX_BODY_SIZE`，調高 `MaxUploadBytes` 時要一起調。見
-[第 20 章](20-deployment.md)。
+::: tip 提示
+管理後台容器的 nginx 另有獨立的請求大小限制（`CLIENT_MAX_BODY_SIZE`）。調高 `MaxUploadBytes` 時，請記得同步調高 nginx 上限，詳見[第 20 章](20-deployment.md)。
+:::
 
 ### Local
 
@@ -183,7 +150,7 @@ fork 註冊的 `IFileStorage`（見[第 15 章](15-files-and-media.md)），沒�
 |---|---|---|
 | `Struo:Files:Local:RootPath` | 字串 | `"App_Data/uploads"` |
 
-`Backend="local"` 時，`RootPath` 是唯一在啟動時被驗證的欄位。`Backend="custom"` 時，Local 與 S3 的鍵都不驗證。
+當 `Backend="local"` 時，`RootPath` 為唯一於啟動時驗證的本機設定欄位。當 `Backend="custom"` 時，Local 與 S3 的所有鍵都不會進行啟動驗證。
 
 ### S3
 
@@ -196,20 +163,12 @@ fork 註冊的 `IFileStorage`（見[第 15 章](15-files-and-media.md)），沒�
 | `Struo:Files:S3:Region` | 字串 | `"us-east-1"` |
 | `Struo:Files:S3:ForcePathStyle` | 布林 | `true` |
 | `Struo:Files:S3:PresignTtlSeconds` | 整數（秒） | `300` |
-| `Struo:Files:S3:ChecksumMode` | `WhenRequired` 或 `WhenSupported` | `"WhenRequired"` |
+| `Struo:Files:S3:ChecksumMode` | 列舉字串 | `"WhenRequired"` |
 | `Struo:Files:S3:UseChunkEncoding` | 布林 | `true` |
 
-`Backend="s3"` 時，`Endpoint`、`Bucket`、`AccessKey`、`SecretKey` 這四個鍵在啟動時一定要有
-值，預設值是待替換的 `REPLACE_ME`；`Region`、`ForcePathStyle`、`PresignTtlSeconds` 設錯也不
-會擋下啟動。`PresignTtlSeconds` 也決定 `custom` 儲存所回傳的預簽章網址的有效時間。
-
-`ChecksumMode` 決定 S3 用戶端何時在請求加上檢查碼、何時檢查回應的檢查碼。`WhenRequired` 只在操作
-要求時才這麼做。`WhenSupported` 則對每個支援檢查碼的操作都這麼做。`Backend="s3"` 時，其他值會讓啟動
-失敗。
-
-`UseChunkEncoding` 決定上傳的簽章方式，跟 `ChecksumMode` 無關。`true` 把上傳簽成 `aws-chunked` 串流，
-每個分塊各帶一個簽章。`false` 用整個內容的 SHA-256 簽章，不送分塊格式。服務不接受分塊上傳時設
-`false`。
+- **必填欄位驗證**：當 `Backend="s3"` 時，`Endpoint`、`Bucket`、`AccessKey` 與 `SecretKey` 於啟動時都必須有值（預設為待替換的 `"REPLACE_ME"`）。`Region`、`ForcePathStyle` 與 `PresignTtlSeconds` 不會阻擋啟動；此外，`PresignTtlSeconds` 亦決定 `custom` 儲存後端產生預簽章網址的有效期限。
+- **`ChecksumMode`**：可設為 `"WhenRequired"`（僅在操作要求時附加與驗證檢查碼）或 `"WhenSupported"`（對所有支援檢查碼的操作皆啟用）。當 `Backend="s3"` 時，設定其他值會導致啟動失敗。
+- **`UseChunkEncoding`**：控制上傳請求的簽章模式（與 `ChecksumMode` 獨立）。`true` 會使用 `aws-chunked` 串流逐塊簽章；`false` 則以整份內容的 SHA-256 簽章且不使用分塊格式。若使用的 S3 相容服務不支援分塊上傳，請設為 `false`。
 
 ### ImageTransform
 
@@ -224,49 +183,30 @@ fork 註冊的 `IFileStorage`（見[第 15 章](15-files-and-media.md)），沒�
 | `Struo:Files:ImageTransform:SizeSteps` | 整數陣列 | 見下文 |
 | `Struo:Files:ImageTransform:TransformableContentTypes` | 字串陣列 | 見下文 |
 | `Struo:Files:ImageTransform:MaxConcurrentTransforms` | 整數 | `2` |
-| `Struo:Files:ImageTransform:QueueTimeoutSeconds` | 整數 | `10` |
-| `Struo:Files:ImageTransform:CacheMaxBytes` | 整數（位元組） | `2147483648` |
+| `Struo:Files:ImageTransform:QueueTimeoutSeconds` | 整數（秒） | `10` |
+| `Struo:Files:ImageTransform:CacheMaxBytes` | 長整數（bytes） | `2147483648` |
 | `Struo:Files:ImageTransform:MaxSourcePixels` | 整數 | `50000000` |
 
-以下是實際值，不是 `appsettings.json` 的巢狀寫法：
+`AllowedFormats` 預設值如下（此為實際展開值，非 `appsettings.json` 巢狀格式）：
+
 ```text
 Struo:Files:ImageTransform:AllowedFormats = ["webp", "jpeg", "png", "avif"]
 ```
 
-`AllowedFormats` 留空或整段刪掉，啟動時都會補回內建的 `webp`／`jpeg`／`png`／`avif`，所以設不出「一
-種格式都不允許」的狀態；而且這份清單只在呼叫端明確指定 `format` 時才檢查。要完全關掉轉換，
-用 `Enabled=false`。轉換只在呼叫端要求寬、高或格式其中一項、該筆檔案的內容類型在 `TransformableContentTypes` 裡，而且
-`Enabled` 為 `true` 時才會發生，否則直接串流原始檔案。
+- **觸發條件與格式限制**：僅在 `Enabled=true`、用戶端明確指定寬度、高度或輸出格式其中之一，且來源檔案的 MIME 類型位於 `TransformableContentTypes` 時才會執行轉換，否則直接串流原始檔案。`AllowedFormats` 留空或整段刪除時，啟動會自動補回內建四種格式，無法設成「完全不允許任何格式」，且僅於用戶端明確要求 `format` 時檢查；要停用轉換功能請設 `Enabled=false`。
+- **快取路徑（`CachePath`）**：若設定為相對路徑，會以應用程式的 content root（而非行程當前工作目錄）為基準解析——透過 systemd 等服務管理工具從其他目錄啟動時須留意此差異。目錄結構、永久刪除清理與啟動整理機制見[第 15 章](15-files-and-media.md)「變體快取」；StruoCMS 不會動用非標準格式的檔案或目錄，但名稱為標準小寫 GUID（檔案 id）的目錄屬於快取範圍，會在檔案永久刪除時連同其中所有內容一併移除。只要不將其他檔案放入符合檔案 id 命名的目錄內，此路徑可安全共用。
 
-`CachePath` 是相對路徑時，是相對於應用程式的 content root，不是行程當下的工作目錄——用
-systemd 之類會從別的目錄啟動行程時，這點會影響快取實際落在哪裡。
+以下設定用於限制單一用戶端可耗用的運算與磁碟資源：
 
-`CachePath` 底下的目錄結構、永久刪除檔案時的清理，以及啟動時的整理，見
-[第 15 章](15-files-and-media.md)的「變體快取」。其他形狀的檔案與目錄 StruoCMS 不會動；名稱是標準
-小寫 GUID（檔案 id）的目錄屬於快取，連同裡面的任何內容，會在該檔案永久刪除時整個刪掉。所以
-這個目錄可以跟其他檔案共用，只要別的東西不放在名稱像檔案 id 的目錄裡。
+- **`SizeSteps`**：允許輸出的寬高階梯，預設為 `[64, 128, 256, 320, 480, 640, 768, 1024, 1280, 1600, 1920, 2560, 3840, 4096]`。請求的寬高會向上對齊至最接近的階梯；超過最大階梯時取最後一階（同時仍受 `MaxWidth`／`MaxHeight` 封頂）。階梯越精簡，產生的快取變體越少。留空會補回預設值，且所有元素皆須為正數。
+- **`TransformableContentTypes`**：允許進行轉換的來源類型，預設為 `image/jpeg`、`image/png`、`image/webp`、`image/avif` 與 `image/gif`。其他格式（包括 SVG）即使附帶轉換參數，也一律回傳原始位元組。
+- **`MaxConcurrentTransforms` 與 `QueueTimeoutSeconds`**：`MaxConcurrentTransforms` 限制同時執行的轉換數量（至少 `2`）；匿名請求最多只能占用總數減一個名額，確保已驗證請求（session cookie 或 bearer token）永遠保留至少一個可用名額。無可用名額時，請求最多等待 `QueueTimeoutSeconds` 秒（`0` 以上；`0` 代表立即拒絕），逾時則回傳 `503` `IMAGE_TRANSFORM_BUSY` 並附帶 `Retry-After` 標頭。
+- **`CacheMaxBytes`**：磁碟上變體快取的容量上限。當寫入後超出上限時，系統會依最久未讀取（LRU）順序清除變體，直到容量降至上限的 90%，避免後續寫入立即再次觸發清理。設為 `0` 或負數代表不設上限。僅變體檔案計入容量（不含暫存檔）；刪除失敗僅記錄日誌，不會導致請求失敗。
+- **`MaxSourcePixels`**：允許解碼的來源圖片最大總像素數（寬 × 高，至少 `1`）。系統僅讀取檔案標頭即可取得尺寸（不進行完整解碼）：GIF 取影格所需畫布大小，AVIF 取標頭宣告的最大影像尺寸。超出上限或標頭無法解析的檔案會直接回傳原始位元組。
 
-下面這幾個鍵限制單一呼叫端能讓伺服器計算與儲存多少東西。
-
-- `SizeSteps`：請求能拿到的輸出寬高。請求的 `width` 或 `height` 會往上對齊到下一個階梯；超過最後
-  一階就用最後一階（`MaxWidth`／`MaxHeight` 仍然封頂）。預設是 `[64, 128, 256, 320, 480, 640, 768,
-  1024, 1280, 1600, 1920, 2560, 3840, 4096]`。階梯越少，快取的變體越少。留空會補回預設值；每個元素都
-  必須是正數。
-- `TransformableContentTypes`：會被轉換的來源類型，預設是 `image/jpeg`、`image/png`、`image/webp`、
-  `image/avif`、`image/gif`。其他圖片（包含 SVG）即使帶了轉換參數，也一律送出原始位元組。
-- `MaxConcurrentTransforms`：所有請求加起來同時進行的轉換數（至少 `2`）。匿名請求最多只能占用總數減
-  一個名額，所以已驗證的請求（session cookie 或 bearer token）永遠有一個名額可用。請求遇到沒有自己能用的空名額時，最多等
-  `QueueTimeoutSeconds` 秒（`0` 以上；`0` 代表不等），之後回 `503` `IMAGE_TRANSFORM_BUSY`，並帶
-  `Retry-After` 標頭。
-- `CacheMaxBytes`：磁碟上變體快取的容量上限。一次寫入讓快取超過上限時，會從最久沒被讀取的變體開始
-  刪，直到快取降到上限的 90%，讓接下來的寫入不必再次清理。設成 `0` 或更小代表不設上限。只有變體算
-  進容量，暫存檔不算。刪除失敗會記錄下來，不會讓請求失敗。
-- `MaxSourcePixels`：會被解碼的來源大小上限，寬乘高（至少 `1`）。大小從檔案標頭讀出；超過上限的來源，
-  或標頭讀不出來的來源，一律送出原始位元組。大小是不解碼、只讀標頭得到的；GIF 取其影格所需的畫布大小，
-  AVIF 取標頭宣告的最大影像尺寸。
-
-`MaxWidth` 與 `MaxHeight`（至少 `1`）、`DefaultQuality`（1 到 100）、`MaxConcurrentTransforms`（至少 `2`）、
-`QueueTimeoutSeconds`、`MaxSourcePixels` 與 `SizeSteps` 的各個元素在啟動時驗證；值超出範圍會讓啟動失敗，並指出是哪個鍵。
+::: warning 注意：啟動驗證範圍
+`MaxWidth`（≥ `1`）、`MaxHeight`（≥ `1`）、`DefaultQuality`（`1`–`100`）、`MaxConcurrentTransforms`（≥ `2`）、`QueueTimeoutSeconds`（≥ `0`）、`MaxSourcePixels`（≥ `1`）以及 `SizeSteps` 中的每個元素都會在啟動時驗證；超出範圍將直接中止啟動並指出對應設定鍵。
+:::
 
 ## Struo:Cors
 
@@ -274,34 +214,26 @@ systemd 之類會從別的目錄啟動行程時，這點會影響快取實際落
 |---|---|---|
 | `Struo:Cors:AllowedOrigins` | 字串陣列 | `[]` |
 
-`AllowedOrigins` 留空時，`UseCors` 根本不會被呼叫，任何回應都不會帶 CORS header；同源架構（Vite 開發
-代理、後台與 API 同網域部署）都該留空。這個鍵直接讀 `IConfiguration`，本身沒有驗證
-規則。
+留空時，系統完全不會呼叫 `UseCors`，任何回應皆不帶 CORS 標頭；同源部署（例如 Vite 開發代理，或管理後台與 API 同網域部署）皆應保持留空。此鍵直接讀取自 `IConfiguration`，本身無驗證規則。
 
-只要設定了任何一個來源，就會強制 session cookie 的 `SecurePolicy=Always`（`SameSite` 維持
-`Lax`），並讓 CORS 政策對這些來源開放 `AllowCredentials`、任意 header 與任意方法。`Secure`
-的 cookie 只在 HTTPS 下才會送回，所以一旦這個鍵非空，前後端都要走 HTTPS，否則驗證會悄悄失效。
+::: warning 注意：跨來源設定的 HTTPS 與 `SameSite=Lax` 限制
+一旦設定任何允許來源，系統便會強制將 session cookie 設為 `SecurePolicy=Always`（`SameSite` 維持 `Lax`），並對清單中的來源啟用 `AllowCredentials`、任意標頭與任意 HTTP 方法。
 
-因為 cookie 維持 `SameSite=Lax`，只有同一個主網域底下的兄弟子網域能用，例如
-`https://admin.example.com` 搭配 `https://api.example.com`。後台與 API 在不同主網域不支援：這時 SPA
-對 API 的請求是跨站請求，`SameSite=Lax` 的 cookie 不會隨之送出。
+- **前後端皆須使用 HTTPS**：帶有 `Secure` 屬性的 cookie 僅透過 HTTPS 傳送，否則登入驗證會靜默失效。
+- **僅支援同主網域的兄弟子網域**：由於 cookie 維持 `SameSite=Lax`，僅支援例如 `https://admin.example.com` 搭配 `https://api.example.com` 的部署模式。不支援管理後台與 API 分屬不同主網域的架構（瀏覽器將視為跨站請求而不傳送 cookie）。
+:::
 
-每一筆要寫成精確的來源，例如 `https://admin.example.com`。比對方式與 ASP.NET Core 的 CORS 政策相同：
-項目以小寫比對，主機含非 ASCII 字元時先轉成 punycode。結尾有斜線、帶路徑、帶萬用字元，或明寫預設埠
-（`https://admin.example.com:443`）的項目不與任何來源相符，在 CORS 與下面的登入轉址都一樣
-（主機為非 ASCII 或 IPv6 的項目會先重建，不在此限）。同一份清單也決定
-OIDC 登入接受哪些絕對的 `returnUrl`，見[第 16 章](16-authentication.md)。把後台放在靜態託管服務的做法見
-[第 20 章](20-deployment.md)。
+每個項目都必須填寫精確來源（例如 `https://admin.example.com`），比對規則與 ASP.NET Core CORS 政策一致：以小寫比對，非 ASCII 主機名稱會先轉為 punycode。結尾帶有斜線、包含路徑、使用萬用字元，或明寫預設埠（例如 `https://admin.example.com:443`）的項目皆無法與任何來源相符（此規則同時適用於 CORS 與下方的登入轉址；主機為非 ASCII 或 IPv6 的項目會先正規化重建，不受此限）。同一份清單亦決定 OIDC 登入所接受的絕對 `returnUrl`（見[第 16 章](16-authentication.md)）；靜態託管後台的部署方式見[第 20 章](20-deployment.md)。
 
 ## Api
 
 | 鍵 | 型別 | 預設值 |
 |---|---|---|
-| `Api:MaxJsonBodyBytes` | 整數 | `4194304`（4 MB） |
+| `Api:MaxJsonBodyBytes` | 整數（bytes） | `4194304`（4 MB） |
 
-`MaxJsonBodyBytes` 限制 JSON 請求的 body：每個收 JSON 的 REST 端點，以及 `POST /graphql`。body 超過時回
-`413`，錯誤代碼 `PAYLOAD_TOO_LARGE`，見[第 12 章](12-rest-conventions.md)。值必須大於 0，否則啟動失敗。
-檔案上傳不是 JSON，改由 `Struo:Files:MaxUploadBytes` 限制，所以大檔上傳從來不必調高這個鍵。
+限制所有接收 JSON 的 REST 端點以及 `POST /graphql` 的請求 body 大小。超過上限時回傳 `413` 與錯誤代碼 `PAYLOAD_TOO_LARGE`（見[第 12 章](12-rest-conventions.md)）。設定值必須大於 `0`，否則啟動失敗。
+
+檔案上傳不屬於 JSON 請求，改受 `Struo:Files:MaxUploadBytes` 管控，因此調整大檔上傳上限時無須更動此鍵。
 
 ## Query
 
@@ -322,41 +254,19 @@ OIDC 登入接受哪些絕對的 `returnUrl`，見[第 16 章](16-authentication
 | `Query:MaxInValues` | 整數 | `500` |
 | `Query:MaxRelationLinks` | 整數 | `1000` |
 
-十四個鍵都有 `[Range(1, int.MaxValue)]` 驗證，只有 `MaxInValues` 是 `[Range(1, 900)]`，並用
-`ValidateOnStart` 綁定，改成 0、負數，或把 `MaxInValues` 設到 900 以上，會直接讓啟動失敗；宣告以外
-的鍵名（例如打錯字）則會被靜靜忽略，不會報錯。
+所有十四個鍵皆透過 `ValidateOnStart` 綁定：除 `MaxInValues` 驗證範圍為 `[Range(1, 900)]` 之外，其餘十三個鍵皆為 `[Range(1, int.MaxValue)]`。此外，`DefaultLimit` 不可大於 `MaxLimit`（違反時啟動失敗，錯誤訊息會同時列出這兩個鍵）。任何超出範圍的值皆會直接中止啟動；未宣告的鍵名（例如拼錯字）則會被靜默忽略。
 
-`DefaultLimit` 不可大於 `MaxLimit`。`DefaultLimit` 較大時啟動會失敗，錯誤訊息同時點名這兩個鍵。
+### 各項查詢上限的執行行為
 
-`limit` 超過 `MaxLimit` 會被夾到上限，不會被拒絕；沒帶 `limit` 或給了非正值，改用
-`DefaultLimit`。超過 `MaxFilterConditions`、`MaxFacets` 或 `MaxAggregates` 則是直接丟出例
-外，訊息會點名是哪個上限，查詢在執行前就先被擋下來。`MaxSortFields` 也一樣：頂層 `sort` 與每個巢狀清單的 `sort` 各自計算欄位數；
-`MaxDeepRelations` 計算一次請求的 `deep` 樹裡所有關聯節點。`MaxFilterConditions` 是整個 REST 請求共用的一份
-額度：根層 `filter` 與每個巢狀 `deep` 篩選一起從裡面扣；GraphQL 一個 operation 裡的每個集合查詢欄位各扣各的。
-
-`MaxInValues` 計算一次 REST 請求裡所有 `_in` 與 `_nin` 的值：根層 `filter`、關聯量詞與每個巢狀
-`deep` 篩選一起從裡面扣。GraphQL 一個 operation 裡的每個集合查詢欄位各自計算，和
-`MaxFilterConditions` 一樣。查詢字串的清單依逗號切開，一個元素算一個；JSON 陣列也是一個元素算一個。
-超過時 REST 回 400，GraphQL 回 `200` 配 `BAD_USER_INPUT` 錯誤，訊息都點名這個上限與鍵名，查詢不會
-執行。文字欄位的 `_in`／`_nin` 每個值綁一個參數，上限定在 900 以內，是為了不碰到 SQLite 的運算式深度
-1000，也低於 SQL Server 每個命令 2100 個參數。
-
-`MaxRelationLinks` 限制一次寫入時單一多對多關聯收下的 id 數，REST 與 GraphQL 都適用。陣列更長時，
-REST 回 400，GraphQL 回 `200` 配 `BAD_USER_INPUT` 錯誤，訊息都點名該關聯與鍵名，什麼都不會寫入。
-還原修訂不受此限，快照是系統自己存的資料。
-
-`MaxExpandRows` 限制 `deep` 展開一頁資料時，單次關聯讀取最多讀幾列。讀到超過 `MaxExpandRows` 列就回
-400 並點名該關聯，不會截斷結果。唯一的例外是只展開一個父列、經由一對多關聯，而且巢狀清單帶有 `limit`：
-視窗由資料庫套用，所以不受這個上限限制。
-
-`MaxOffset` 限制清單請求的 `offset`，頂層或巢狀在 `deep` 裡的都算，REST、`POST .../query` 與
-GraphQL 都適用。`offset` 等於 `MaxOffset` 時照常回傳；更大的值在 REST 與 `POST .../query` 回 400，
-在 GraphQL 回 `200` 配 `BAD_USER_INPUT` 錯誤，訊息都點名這個上限，並建議用篩選條件縮小範圍。要翻
-更深就調高這個鍵。
-
-`MaxRelationDepth` 算的是路徑裡的關聯跳轉次數，最後一個欄位本身跟 `_junction` 虛擬區段都不算
-在內。超過 `MaxSearchCandidates` 不是截斷結果，而是視為 `ISearchProvider` 回傳了不該回傳的
-量，直接丟出例外（500）。
+- **`MaxLimit` 與 `DefaultLimit`**：請求的 `limit` 超過 `MaxLimit` 時會自動夾緊至上限（不會報錯）；省略 `limit` 或傳入非正值時則改用 `DefaultLimit`。
+- **`MaxOffset`**：限制頂層與 `deep` 巢狀清單的 `offset`（適用於 REST、`POST .../query` 與 GraphQL）。等於 `MaxOffset` 時正常回傳；超過上限時，REST 與 `POST .../query` 回傳 `400`，GraphQL 回傳 `200` 附帶 `BAD_USER_INPUT` 錯誤，訊息會指出上限並建議改以篩選條件縮小範圍。
+- **`MaxFilterConditions`**：超過時查詢在執行前即被拒絕並指出上限名稱。在 REST 中為整筆請求共用的額度（根層 `filter` 與所有巢狀 `deep` 篩選合併計算）；在 GraphQL 中則由同一個 operation 內的每個集合查詢欄位各自獨立計算。
+- **`MaxInValues`**：累計 `_in` 與 `_nin` 中的值總數（查詢字串清單依逗號切分計數，JSON 陣列逐元素計數）。REST 由根層 `filter`、關聯量詞與所有巢狀 `deep` 篩選共用額度；GraphQL 則依每個集合查詢欄位分別計算。超過上限時不執行查詢，REST 回傳 `400`，GraphQL 回傳 `200` 附帶 `BAD_USER_INPUT` 錯誤（訊息列出上限與鍵名）。文字欄位的 `_in`／`_nin` 每個值都會綁定一個參數，將上限定於 `900` 以內是為了避開 SQLite 的 1000 層運算式深度上限與 SQL Server 單一命令 2100 個參數限制。
+- **`MaxFacets`、`MaxAggregates`、`MaxSortFields` 與 `MaxDeepRelations`**：任一超限皆在執行前直接拒絕並指出上限名稱。`MaxSortFields` 對頂層 `sort` 與每個巢狀清單的 `sort` 分別計算欄位數；`MaxDeepRelations` 累計單次請求的 `deep` 樹中所有關聯節點總數。
+- **`MaxRelationDepth`**：計算路徑中的關聯跳轉次數，最終欄位名稱本身與 `_junction` 虛擬區段皆不計入。
+- **`MaxExpandRows`**：限制 `deep` 展開一頁資料時，單次關聯查詢最多讀取的列數；超出即回傳 `400` 並指出該關聯名稱，絕不靜默截斷結果。唯一例外是展開單一父列的一對多關聯且巢狀清單帶有 `limit` 時，因由資料庫直接套用視窗而不受此上限限制。
+- **`MaxRelationLinks`**：限制單次寫入（REST 與 GraphQL）時，單一多對多關聯可接受的 id 數量。超限時不寫入任何資料，REST 回傳 `400`，GraphQL 回傳 `200` 附帶 `BAD_USER_INPUT` 錯誤（訊息指出關聯名稱與設定鍵）。還原版本紀錄不受此限，因快照屬系統內部保存資料。
+- **`MaxSearchCandidates`**：超過上限時不會截斷結果，而是視為 `ISearchProvider` 回傳了異常數量，直接拋出 `500` 例外。
 
 ## Auth
 
@@ -369,33 +279,27 @@ GraphQL 都適用。`offset` 等於 `MaxOffset` 時照常回傳；更大的值�
 | `Auth:Cookie:RequireSecure` | 布林（可留空） | 無（依環境判斷） |
 | `Auth:Cookie:Name` | 字串（可留空） | 無（依 `Secure` 判斷） |
 
-`Auth:Cookie:Name` 留空時，cookie 一律帶 `Secure` 的環境（Development 之外的預設、設了 CORS 來源、
-`RequireSecure=true`）用 `__Host-struo.session`，其餘用 `struo.session`。明確設了名稱就照設定。
-帶 `__Host-` 或 `__Secure-` 前綴的名稱要求 cookie 一律帶 `Secure`，否則啟動失敗。
+### 初始管理員帳號（Bootstrap Admin）
 
-這組帳密由核心的 seed migration（`SeedCoreData`）在空資料庫上套用一次，不會補到已經存在的資料
-庫上。這兩個鍵沒有選項類別，seed migration 直接從設定讀成字串，所以跑 `migrate` 的環境裡就要有它們。
-建立管理員一定要有密碼，範本出貨時是空的；不會產生，也不會印出任何密碼。
-預設 email `admin@admin.com` 可以用，但請改掉。自己指定的密碼必須符合 `Auth:Password`，而且不能是 `admin`
-（不分大小寫）。seed 要執行的時候，密碼是空的或弱值，`migrate`、`migrate:preview`
-與 `Database:MigrateOnStartup` 啟動都會拒絕，錯誤訊息點名 `Auth__BootstrapAdmin__Password`。seed 套用過之後
-就用不到這個值，可以移除。
+`Auth:BootstrapAdmin:Email` 與 `Auth:BootstrapAdmin:Password` 由核心種子 migration（`SeedCoreData`）在空資料庫上套用一次，不會回補至既有資料庫。這兩個鍵沒有對應的選項類別，而是由種子 migration 直接從組態讀取字串，因此執行 `migrate` 的環境中必須提供它們。
 
-密碼原則在 `POST /api/users` 與 `PUT /api/users/{id}/password` 共用同一個驗證；
-`MinLength`／`MaxLength` 只是輸入合理性的界線。這兩個鍵本身有
-`MinLength >= 1 && MinLength <= MaxLength` 的啟動驗證，設反了會讓啟動失敗；只有 `MinLength`
-會透過 `GET /api/config` 回傳給前端。
+- 範本出貨時密碼留空，系統不會自動產生也不會輸出任何隨機密碼；預設信箱 `admin@admin.com` 雖可運作，仍建議更改。
+- 指定的密碼必須通過 `Auth:Password` 原則，且不可為 `admin`（不分大小寫）。
+- 種子 migration 執行時若密碼為空或不符合原則，`migrate`、`migrate:preview` 與 `Database:MigrateOnStartup` 皆會拒絕執行，並於錯誤訊息中指出 `Auth__BootstrapAdmin__Password`。
+- 初始資料植入完成後即無須再保留此密碼設定，可直接移除。
 
-`Auth:Cookie:RequireSecure` 決定 session cookie 是否一律帶 `Secure`。留空時，除了 Development 之外的環境
-一律是 `Always`，Development 則跟隨請求本身；`true` 在所有環境強制 `Secure`；`false` 讓 cookie 可以走純
-HTTP，前面沒有 TLS 的類 Staging 主機需要這樣設。只要設定了任何 `Struo:Cors` 來源，不論這個鍵怎麼設，
-都會強制 `Secure`。
+### 密碼原則
 
-`Auth:Cookie:Name` 是 session cookie 的名稱，留空就用預設值。CSRF 防護與 session 輪替都跟著它走。名稱不是
-有效的 cookie 名稱（字母、數字與 ``! # $ % & ' * + - . ^ _ ` | ~``），或 `__Secure-`、`__Host-` 名稱碰上不是
-一律 `Secure` 的 cookie，或 `__Host-` 名稱碰上帶 `Domain` 或 `Path` 不是 `/` 的 cookie，啟動都會失敗，
-訊息會點出這個鍵。StruoCMS 不送 `Domain`，也不送 `/` 以外的 `Path`。見
-[第 25 章](25-after-forking.md)的 `__Host-` 前綴那一節。
+`Auth:Password:MinLength` 與 `Auth:Password:MaxLength` 共用於 `POST /api/users` 與 `PUT /api/users/{id}/password` 驗證。啟動時會檢核 `MinLength >= 1 && MinLength <= MaxLength`，設定錯誤會中止啟動。前端僅透過 `GET /api/config` 取得 `MinLength`。
+
+### Session Cookie 設定
+
+- **`Auth:Cookie:RequireSecure`**：控制 session cookie 是否一律帶有 `Secure` 屬性。留空時，開發環境（Development）以外預設為 `Always`，開發環境則跟隨請求協定；設為 `true` 在所有環境強制啟用；設為 `false` 則允許透過純 HTTP 傳送（例如前方尚未配置 TLS 的類 Staging 環境）。請注意，只要 `Struo:Cors:AllowedOrigins` 設有任何來源，不論此鍵為何，都會強制設為 `Secure`。
+- **`Auth:Cookie:Name`**：Session cookie 名稱；CSRF 防護與 session 輪替皆自動跟隨此名稱。留空時，凡 cookie 一律帶 `Secure` 的環境（開發環境以外的預設、已設定 CORS 來源、或 `RequireSecure=true`）會自動採用 `__Host-struo.session`，其餘環境採用 `struo.session`。
+
+::: warning 注意：Cookie 名稱與安全前綴的啟動驗證
+若 `Auth:Cookie:Name` 包含無效的 cookie 字元（僅允許字母、數字與 ``! # $ % & ' * + - . ^ _ ` | ~``），或使用 `__Secure-`／`__Host-` 前綴但 cookie 並非一律 `Secure`，又或使用 `__Host-` 前綴但 cookie 帶有 `Domain` 或 `Path` 非 `/`，主機啟動時會立即中止並指出該設定鍵。StruoCMS 不送 `Domain`，也不送 `/` 以外的 `Path`。詳見[第 25 章](25-after-forking.md)關於 `__Host-` 前綴的說明。
+:::
 
 ## OpenApi
 
@@ -403,9 +307,11 @@ HTTP，前面沒有 TLS 的類 Staging 主機需要這樣設。只要設定了�
 |---|---|---|
 | `OpenApi:Enabled` | 布林（可留空） | 無（依環境判斷） |
 
-留空時，`/openapi/v1.json` 與 `/scalar` 只在 Development 存在；其他環境（含 Production）一律回 404。
-`true` 在任何環境都開，`false` 在所有環境都關。這兩個路由沒有任何驗證就公開整份 API 規格，要在
-Development 之外打開之前，前面要自己加一層驗證。
+留空時，`/openapi/v1.json` 與 `/scalar` 僅於開發環境（Development）開放，其餘環境（含正式環境）一律回傳 `404`。設為 `true` 在所有環境皆開放，設為 `false` 則全面關閉。
+
+::: danger 重要安全提醒
+`/openapi/v1.json` 與 `/scalar` 皆未經身分驗證即公開完整的 API 規格。若需在開發環境（Development）以外啟用，請務必於前方自行建置驗證保護層。
+:::
 
 ## Rbac
 
@@ -413,54 +319,48 @@ Development 之外打開之前，前面要自己加一層驗證。
 |---|---|---|
 | `Rbac:PublicReadCollections` | 字串陣列 | `[]` |
 
-這個鍵只在核心的 seed migration 執行時套用一次；改了鍵值再重開，不會回頭幫既有資料庫加上公開讀取
-權限——要嘛在第一次跑 `migrate` 前先設好，要嘛之後直接在後台或 API 補授權。
+::: info 說明
+此設定僅在核心種子 migration 首次執行時套用一次。事後修改並重啟服務不會回溯授予既有資料庫的公開讀取權限；請在首次執行 `migrate` 前設定妥當，或於系統運作後透過管理後台與 API 補授權限。
+:::
 
 ## GraphQl
 
 | 鍵 | 型別 | 預設值 |
 |---|---|---|
 | `GraphQl:ExposeSchema` | 布林（可留空） | 無（依環境判斷） |
-| `GraphQl:MaxExecutionDepth` | 整數，至少 1 | `12` |
-| `GraphQl:MaxFieldCost` | 數字，大於 0 | `150` |
-| `GraphQl:MaxTypeCost` | 數字，大於 0 | `150` |
-| `GraphQl:MaxFieldCycleDepth` | 整數，1 到 65535 | `3` |
+| `GraphQl:MaxExecutionDepth` | 整數（≥ 1） | `12` |
+| `GraphQl:MaxFieldCost` | 數值（> 0） | `150` |
+| `GraphQl:MaxTypeCost` | 數值（> 0） | `150` |
+| `GraphQl:MaxFieldCycleDepth` | 整數（1–65535） | `3` |
 
-留空時只有 Development 預設開放，其他環境（含 Production）一律預設關閉；管的只是 schema 能不能被
-查詢（introspection 與 `GET /graphql?sdl`），`POST /graphql` 本身不受影響。內建的 Nitro 瀏覽器
-IDE 另外只認開發環境，不受這個鍵控制。
-
-另外四個鍵是單一操作的上限：選擇集最多能巢狀幾層、最多能累積多少欄位成本與型別成本，以及同一個欄位
-在一條路徑上最多出現幾次。設成 0 或更小，啟動會失敗，訊息會點出是哪一個鍵；
-`GraphQl:MaxFieldCycleDepth` 大於 65535 也一樣。成本上限的預設值是只針對核心 schema 量出來的。
-fork 加了比較重的查詢，就把成本上限調高到合適的值，見
-[第 14 章：GraphQL API](14-graphql.md)的〈深度上限〉。這幾個鍵只從設定讀取：在程式碼裡設定
-`GraphQlOptions` 對它們沒有作用。
+- **`ExposeSchema`**：留空時僅在開發環境（Development）預設開放，其餘環境（含正式環境）預設關閉。此鍵僅控制 schema 探索能力（introspection 與 `GET /graphql?sdl`），不影響 `POST /graphql` 查詢本身。內建的 Nitro 瀏覽器 IDE 僅依開發環境獨立判斷，不受此鍵控制。
+- **操作複雜度上限**：其餘四個鍵分別限制單一操作的選擇集最大巢狀深度、欄位成本上限、型別成本上限，以及同一欄位在單一路徑上的最大出現次數。任一值設為 `0` 或負數（或 `MaxFieldCycleDepth` 大於 `65535`）皆會導致啟動失敗並指出該鍵。預設成本上限是以核心 schema 測得；若 fork 加入較複雜的查詢，請依需求調高上限，見[第 14 章：GraphQL API](14-graphql.md)〈深度上限〉。這四個鍵僅從組態讀取，在程式碼中設定 `GraphQlOptions` 不具作用。
 
 ## ForwardedHeaders
 
 | 鍵 | 型別 | 預設值 |
 |---|---|---|
 | `ForwardedHeaders:Enabled` | 布林 | `false` |
-| `ForwardedHeaders:KnownProxies` | 字串陣列（IP 位址） | `[]` |
-| `ForwardedHeaders:KnownNetworks` | 字串陣列（CIDR 範圍） | `[]` |
-| `ForwardedHeaders:ForwardLimit` | 整數（至少 1） | `1` |
+| `ForwardedHeaders:KnownProxies` | 字串陣列（IP） | `[]` |
+| `ForwardedHeaders:KnownNetworks` | 字串陣列（CIDR） | `[]` |
+| `ForwardedHeaders:ForwardLimit` | 整數（≥ 1） | `1` |
 
-預設關閉，`X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` 都會被忽略，API 看到的是它實際
-收到的那條連線的位址、scheme 與 host。反向代理擋在 API 前面、而 API 需要知道真正的用戶端時才打開：
-每個 IP 的登入限流依這個位址分桶，OIDC 也靠 scheme 與 host 組出重新導向網址。
+預設關閉，系統會忽略 `X-Forwarded-For`、`X-Forwarded-Proto` 與 `X-Forwarded-Host`，僅採用實際 TCP 連線的來源位址、協定與主機名稱。當 API 部署於反向代理後方，且需辨識真實用戶端資訊（例如依 IP 進行登入限流，或讓 OIDC 組出正確的重新導向網址）時，請啟用此區段。
 
-`Enabled=true` 時，只有 TCP 來源列在 `KnownProxies`（單一位址）、或落在 `KnownNetworks`（CIDR，例如
-`172.16.0.0/12`）某個範圍內的請求才受信任，其他來源送的標頭一律忽略。至少要有一筆。值不是 IP 位址或
-CIDR 範圍，或兩個清單都空，主機會在啟動時拒絕，並在錯誤訊息點名鍵，例如
-`ForwardedHeaders:KnownNetworks:0`。`Enabled=false` 時不會讀這兩個清單。
+此中介軟體排列於請求紀錄、身分驗證、session 輪替與速率限制之前，並依 `ForwardLimit` 採信代理層數。透過環境變數指定陣列時請使用索引格式，例如 `ForwardedHeaders__KnownNetworks__0=172.16.0.0/12`。
 
-這個中介軟體排在請求記錄、驗證、工作階段輪替與速率限制之前，認 `ForwardLimit` 層代理。環境變數用索引給陣列，
-例如 `ForwardedHeaders__KnownNetworks__0=172.16.0.0/12`。
+- **`ForwardLimit`**：用戶端與 API 之間的代理層數。預設 `1` 適用於單層反向代理；若架構為「負載平衡器 → nginx → API」，請設為 `2` 並將兩層代理皆加入信任清單（若維持 `1`，API 會誤將負載平衡器 IP 視為真實用戶端）。
 
-`ForwardLimit` 是用戶端與 API 之間的代理層數。預設 `1` 適合單一反向代理。負載平衡器後面接 nginx、
-nginx 後面才是 API 時，設成 `2`，並把兩層代理都列進清單：設 `1` 的話，API 會把負載平衡器的位址當成
-用戶端。小於 1 的值，會在 `Enabled=true` 時讓主機啟動失敗。
+::: warning 注意：`Enabled=true` 時的啟動驗證
+啟用後，系統僅信任 TCP 來源符合 `KnownProxies`（單一 IP）或落在 `KnownNetworks`（CIDR 範圍，例如 `172.16.0.0/12`）的請求，其餘來源的轉發標頭一律忽略。
+
+以下任一情況皆會導致主機啟動失敗並指出對應鍵（例如 `ForwardedHeaders:KnownNetworks:0`）：
+- `KnownProxies` 與 `KnownNetworks` 兩者皆為空。
+- 清單中包含無效的 IP 位址或 CIDR 格式。
+- `ForwardLimit` 小於 `1`。
+
+當 `Enabled=false` 時，不會讀取上述兩個清單。
+:::
 
 ## RateLimiting
 
@@ -479,43 +379,27 @@ nginx 後面才是 API 時，設成 `2`，並把兩層代理都列進清單：�
 | `RateLimiting:Password:PermitLimit` | 整數 | `5` |
 | `RateLimiting:Password:WindowSeconds` | 整數（秒） | `60` |
 
-八個數值鍵在主機啟動時檢查，不論所屬區段有沒有啟用；超出範圍就擋下啟動，訊息帶出完整的鍵與允許
-的範圍。沒有「不限制」的值，要關掉限流器請設 `Enabled=false`。`Login`、`LoginAccount` 與 `Password`
-的 `PermitLimit` 為 1 到 1000000、`WindowSeconds` 為 1 到 86400；`LoginConcurrency` 的 `PermitLimit`
-為 1 到 1000、`QueueLimit` 為 0 到 10000。
+::: warning 注意：數值範圍於啟動時一律驗證
+全部八個數值鍵在主機啟動時皆會接受驗證（不論其所屬政策是否啟用）；超出範圍將直接中止啟動，並列出完整鍵名與合法範圍。系統不提供代表「無上限」的數值，若要停用某項限流請將對應的 `Enabled` 設為 `false`。
 
-`Login:*`、`LoginConcurrency:*` 與 `Password:*` 這幾個限流政策
-被擋下時回 429，訊息依政策命名，並帶 `Retry-After`；`LoginAccount` 的 429 由登入端點
-自己回，訊息固定。
+- `Login`、`LoginAccount`、`Password`：`PermitLimit` 為 `1`–`1000000`，`WindowSeconds` 為 `1`–`86400`。
+- `LoginConcurrency`：`PermitLimit` 為 `1`–`1000`，`QueueLimit` 為 `0`–`10000`。
+:::
 
-`Login:*` 是以用戶端 IP 分桶的固定視窗限制，只保護 `POST /api/auth/login`；預設關閉，因為後
-台使用者常共用同一個對外 IP，開啟後容易連坐擋下整個辦公室，即使 `ForwardedHeaders` 設定正
-確也一樣。
+當 `Login:*`、`LoginConcurrency:*` 或 `Password:*` 觸發限流時，系統回傳 `429`、標示政策名稱的錯誤訊息與 `Retry-After` 標頭；`LoginAccount` 的 `429` 則由登入端點直接回傳固定訊息。
 
-要在反向代理後面啟用，也要設 `ForwardedHeaders:Enabled`，並把代理列在 `KnownProxies` 或
-`KnownNetworks`（上面的 `ForwardedHeaders` 一節）；不設，所有用戶端都擠在代理自己的那個桶裡。
-這層狀態留在行程記憶體，不會跨副本共用；跨副本的 IP 限制要放在前面的閘道或 WAF。
+### 各項限流政策說明
 
-`LoginAccount:*` 依請求帶的 email 分桶，在驗證密碼之前就先把這次嘗試記上，被擋下的請求不會消耗
-Argon2id 運算，同時發出的猜測也不可能一起溜過上限；登入成功會清空該帳號的計數。不論帳號存不存
-在、密碼錯還是帳號被停用，都算一次嘗試，而且一律回同一種 429，這是防止帳號列舉的關鍵。
+- **`Login:*`（依 IP 限流）**：保護 `POST /api/auth/login` 的固定視窗限制。預設關閉，因為後台使用者常共用同一對外 IP，啟用後即便正確設定 `ForwardedHeaders`，仍可能導致整個辦公室同時遭到封鎖。若要在反向代理後方啟用，必須一併設定 `ForwardedHeaders:Enabled` 與信任代理清單，否則所有流量都會被歸入代理 IP 的同一個計數桶。此狀態僅存於各節點記憶體中；若需跨副本的 IP 限流，請配置於前方的 API Gateway 或 WAF。
+- **`LoginAccount:*`（依帳號限流）**：依請求中的 email 分桶，並於密碼驗證**之前**遞增計數，使遭攔截的請求不會耗費 Argon2id 運算，也能防堵併發猜測繞過上限；登入成功後會清除該帳號計數。不論帳號是否存在、密碼錯誤或帳號已停用，皆計為一次嘗試並回傳一致的 `429`，藉此防止帳號列舉。預設 900 秒長視窗旨在防範針對單一帳號的持續密碼噴灑。
+  - 設定 `Redis:ConnectionString` 時，每個帳號採用跨副本共用的 Redis 原子計數器；Redis 無法連線時登入將回傳 `5xx`，不會跳過檢查。
+  - 未設定 Redis 時，計數存於單一節點的記憶體快取（搭配每帳號鎖序列化），各副本獨立計算。
+- **`LoginConcurrency:*`（登入併發上限）**：限制單一節點內同時執行密碼雜湊驗證的登入請求數——同時執行 `PermitLimit` 個，最多另允許 `QueueLimit` 個排隊等待，其餘立即回傳 `429`。此機制能不問來源 IP 或帳號，有效控管 Argon2id 的 CPU 與記憶體用量；各副本獨立執行。
+- **`Password:*`（修改密碼限流）**：保護 `PUT /api/users/{id}/password`，以操作者自身的 user id 分桶（僅在無法取得 user id 時退回 IP，但因該端點需登入，實務上不會發生）。因此 super-admin 批次替其他使用者重設密碼時，消耗的是自身額度，不會鎖定目標使用者。
 
-設了 `Redis:ConnectionString` 時，每個帳號是一個跨副本共用的 Redis 原子計數器，Redis 連不上時登
-入會回 5xx，不會跳過檢查；留空則計數存在行程內的分散式快取，由各副本內的每帳號鎖序列化，副本之
-間各自計數。
-
-預設值比 IP 限流寬鬆、視窗長（900 秒），擋的是長時間針對單一帳號的密碼噴灑。
-
-因為每一次嘗試都會計數，知道某個帳號 email 的人可以把它的額度用光，讓該帳號在視窗剩下的時間內
-無法用密碼登入。這是刻意接受的取捨；SSO 登入不受影響。
-
-`LoginConcurrency:*` 限制單一行程內同時驗證密碼的登入數：同時跑 `PermitLimit` 個，最多再有
-`QueueLimit` 個在排隊等空位，其餘回 429。不論來源 IP 或帳號，都能框住 Argon2id 的 CPU 與記憶體用
-量；每個副本各自執行自己的上限。
-
-`Password:*` 只保護 `PUT /api/users/{id}/password`，以呼叫者自己的 user id 分桶，取不到
-user id 時才退回用 IP——這個端點要登入才能呼叫，實務上不會發生。因為分桶鍵是操作者本人，
-super-admin 幫別人大量重設密碼扣的是自己的額度，不會鎖到被重設的使用者。
+::: info 說明：`LoginAccount` 的設計取捨
+由於每次嘗試皆會計數，知曉特定帳號 email 的人可將該帳號的額度耗盡，使其在剩餘視窗時間內暫時無法使用密碼登入。這是刻意接受的取捨；SSO 登入不受此限制影響。
+:::
 
 ## Branding
 
@@ -524,24 +408,20 @@ super-admin 幫別人大量重設密碼扣的是自己的額度，不會鎖到�
 | `Branding:Name` | 字串 | `"StruoCMS"` |
 | `Branding:LogoUrl` | 字串（可留空） | 無 |
 
-品牌名稱與 Logo 平常在後台改，不是改設定檔。這兩個鍵只是資料庫 `struo_site_settings` 還沒有值時的預
-設：`GET /api/config` 兩個欄位各自判斷，只有沒存值（或 logo 檔案已下架）時才退回這裡。
+品牌名稱與 Logo 日常應於管理後台修改，而非透過設定檔。這兩個鍵僅作為資料庫 `struo_site_settings` 尚無儲存值時的備援預設值：`GET /api/config` 會分別檢視這兩個欄位，僅在資料庫尚未設定（或 Logo 檔案已下架）時退回此處設定。
 
 ## Localization
 
 | 鍵 | 型別 | 預設值 |
 |---|---|---|
-| `Localization:Languages` | 陣列（`Code`、`Name`） | `en`／`zh-TW` |
+| `Localization:Languages` | 物件陣列（`Code`、`Name`） | `en`、`zh-TW` |
 | `Localization:DefaultLanguage` | 字串 | `en` |
 
-這一節只是 `struo_languages` 資料表的**種子來源**：核心的 seed migration 執行時（`migrate` 或
-`MigrateOnStartup`），依清單順序種入每一列（`sort` 依序、`enabled` 皆為真、`isDefault` 標在
-`DefaultLanguage` 那一列）。seed migration 只執行一次，用 `migrate:baseline` 接上的資料庫不會
-植入；語言在後台 System › Language 編輯。啟動時驗證：至少一個語言、每個 `Code` 符合
-`[A-Za-z0-9_-]{1,35}` 且不分大小寫唯一、`Name` 非空白、`DefaultLanguage` 在清單內；任一不符啟
-動就失敗。環境變數與 `appsettings.{Environment}.json` 對陣列都是依索引合併：
-可以改某一項或往後新增（`Localization__Languages__2__Code=ja`），
-但刪不掉既有的項目；要拿掉語言，直接改 `appsettings.json`（這個檔案由 fork 擁有）。
+此區段僅為 `struo_languages` 資料表的**初始種子來源**：核心種子 migration 執行時（透過 `migrate` 或 `MigrateOnStartup`），會依清單順序植入語系資料（`sort` 遞增、`enabled` 為 `true`，並於符合 `DefaultLanguage` 的列標記 `isDefault`）。
+
+- 種子 migration 只執行一次，透過 `migrate:baseline` 接軌的既有資料庫不會重新植入；後續語系異動請在後台「System › Language」管理。
+- **啟動驗證**：清單至少須包含一個語系、每個 `Code` 必須符合 `[A-Za-z0-9_-]{1,35}` 且不分大小寫唯一、`Name` 不可空白、`DefaultLanguage` 必須存在於清單內；任一不符皆會中止啟動。
+- 環境變數與 `appsettings.{Environment}.json` 依索引合併陣列，可修改單項或於尾端追加（例如 `Localization__Languages__2__Code=ja`），但無法刪除既有項目；若要移除預先定義的語系，請直接修改 fork 擁有的 `appsettings.json`。
 
 ## Redis
 
@@ -549,10 +429,9 @@ super-admin 幫別人大量重設密碼扣的是自己的額度，不會鎖到�
 |---|---|---|
 | `Redis:ConnectionString` | 字串（可留空） | `""` |
 
-留空時退回記憶體內的分散式快取，session 會在行程每次重啟後消失，只適合短暫的本機測試；有多個
-副本、或需要 session 撐過重啟時，一定要設定這個鍵。預設值是空字串，鍵整個不見時是 `null`，兩
-者都會落到這個記憶體內分支。這個鍵同時決定登入節流的計數存在哪裡：
-留空時用上面的記憶體內快取，設了就直接在 Redis 計數。
+留空（或完全省略該鍵使值為 `null`）時，系統會退回記憶體內的分散式快取，每次重啟應用程式行程後所有 session 皆會遺失，僅適用於短暫本機測試。凡部署多個副本，或需要讓登入 session 在重啟後保留，皆必須設定此連線字串。
+
+此鍵同時決定 `RateLimiting:LoginAccount` 的計數儲存位置：留空時使用本機記憶體快取，設定後則直接使用 Redis 原子計數。
 
 ## DataProtection
 
@@ -560,33 +439,20 @@ super-admin 幫別人大量重設密碼扣的是自己的額度，不會鎖到�
 |---|---|---|
 | `DataProtection:ApplicationName` | 字串（不可空白） | `"StruoCMS"` |
 | `DataProtection:RequireKeyProtection` | 布林 | `false` |
-| `DataProtection:Certificate:Path` | 字串（PFX 檔案） | 空 |
+| `DataProtection:Certificate:Path` | 字串（PFX 路徑） | 空 |
 | `DataProtection:Certificate:Password` | 字串 | 空 |
-| `DataProtection:Certificate:Previous` | `Path` 與 `Password` 的清單 | 空 |
+| `DataProtection:Certificate:Previous` | `Path`／`Password` 清單 | 空 |
 
-DataProtection 金鑰用來簽章、加密認證 cookie、antiforgery token 與 OpenID Connect 的 correlation
-cookie。設了 `Redis:ConnectionString` 時，金鑰圈存在 Redis 的 `DataProtection-Keys` 這個鍵底下，
-每個副本讀到同一組金鑰，請求打到哪個副本都可以。沒有 Redis 時，金鑰圈留在預設的檔案位置。
+DataProtection 金鑰負責簽章與加密身分驗證 cookie、antiforgery token 以及 OpenID Connect 的 correlation cookie。設定 `Redis:ConnectionString` 時，金鑰圈會儲存於 Redis 的 `DataProtection-Keys` 鍵下，讓所有副本共享同一組金鑰；未設定 Redis 時，金鑰圈保存於預設本機檔案路徑。
 
-`ApplicationName` 兩種情況都會套用。共用同一個金鑰圈的副本必須用相同的值，空白的值會讓主機啟動失敗。
-改它會讓所有使用者登出一次。
-
-`Certificate:Path` 指向一個 PFX 檔案。設了它，金鑰圈存的每一把金鑰都用該憑證加密，不論金鑰圈在 Redis
-還是在檔案位置。`Certificate:Password` 是檔案的密碼；檔案沒有密碼就留空，並且用環境變數
-（`DataProtection__Certificate__Password`）或密鑰管理來提供，不要放進提交的檔案。檔案不存在或打不開，
-主機啟動就會失敗，訊息會指名檔案，不會出現密碼。
-
-`Certificate:Previous` 列出較早的憑證，每筆有 `Path` 與 `Password`。它們只用來解密當初用它們寫入的金鑰；
-新金鑰一律用 `Certificate:Path` 加密，只設 `Previous` 而沒設 `Certificate:Path`，主機啟動會失敗。
-換憑證的流程見[第 20 章](20-deployment.md)。
-
-`RequireKeyProtection` 設成 `true` 時，只要 `Certificate:Path` 是空的，主機在任何環境都會啟動失敗。
+- **`ApplicationName`**：不論是否使用 Redis 皆會套用。共享同一金鑰圈的所有副本必須設定相同的值；留空會導致主機啟動失敗；變更此值會使所有已登入使用者登出一次。
+- **`Certificate:Path` 與 `Certificate:Password`**：指定 PFX 憑證檔案後，金鑰圈中的每一把金鑰都會使用該憑證加密（無論存放於 Redis 或本機檔案）。若憑證未設密碼可留空；有密碼時請透過環境變數（`DataProtection__Certificate__Password`）或密鑰管理系統提供，切勿提交至版本庫。檔案不存在或無法開啟時，主機啟動會立即中止，錯誤訊息僅指出檔案名稱，不會暴露密碼。
+- **`Certificate:Previous`**：列出舊版憑證（每筆包含 `Path` 與 `Password`），僅用於解密先前以舊憑證寫入的金鑰；新金鑰一律使用 `Certificate:Path` 加密。若只設定 `Previous` 而未設定 `Certificate:Path`，主機啟動會失敗。憑證輪替流程見[第 20 章](20-deployment.md)。
+- **`RequireKeyProtection`**：設為 `true` 時，只要 `Certificate:Path` 為空，主機在任何環境下都會拒絕啟動。
 
 ## Oidc
 
-外部登入以身分提供者為單位設定。`Oidc:ReturnUrlDefault` 對所有提供者通用，每個提供者是
-`Oidc:Providers:{id}` 底下的一筆。id 只能用小寫字母、數字與連字號（`[a-z0-9-]`），因為它會出現在網址
-裡：`microsoft`、`google`、`acme-sso` 可以，`Google`、`acme_sso` 不行。
+外部單一登入以身分提供者（provider）為單位設定。`Oidc:ReturnUrlDefault` 為全域共用設定，每個提供者則定義於 `Oidc:Providers:{id}` 之下。提供者 `id` 會出現於 URL 路徑中，因此僅允許小寫字母、數字與連字號（`[a-z0-9-]`），例如 `microsoft`、`google`、`acme-sso` 為合法值，而 `Google`、`acme_sso` 不合法。
 
 | 鍵 | 型別 | 預設值 |
 |---|---|---|
@@ -605,8 +471,7 @@ cookie。設了 `Redis:ConnectionString` 時，金鑰圈存在 Redis 的 `DataPr
 | `Oidc:Providers:{id}:AllowedTenantId` | 字串 | 無 |
 | `Oidc:Providers:{id}:AllowedEmailDomains` | 字串陣列 | `[]` |
 
-預設值指的是鍵不存在時的行為。隨附的 `appsettings.json` 放了兩筆停用的項目，`microsoft` 與 `google`，
-各自填好自己的值：
+上表預設值指鍵不存在時的行為。隨附的 `appsettings.json` 內建兩筆預設停用的範例項目（`microsoft` 與 `google`）：
 
 ```json
 "Oidc": {
@@ -636,59 +501,36 @@ cookie。設了 `Redis:ConnectionString` 時，金鑰圈存在 Redis 的 `DataPr
 }
 ```
 
-檔案裡還列了 `Scopes`、`Prompt`、`AllowedEmailDomains` 與其他跟預設值相同的鍵（`microsoft` 的
-`RequireEmailVerified`、`google` 的 `AllowedTenantId`），上面省略了。
+設定檔中另包含與預設值相同的鍵（`Scopes`、`Prompt`、`AllowedEmailDomains`，以及 `microsoft` 的 `RequireEmailVerified` 與 `google` 的 `AllowedTenantId`），上述範例予以略過。
 
-停用的提供者完全不驗證，所以佔位的項目可以留在檔案裡。啟用的提供者必須有 `DisplayName`、`Authority`、
-`ClientId`、`ClientSecret`，少了啟動就失敗，錯誤訊息會點名那個提供者的鍵。下列規則也一樣：
+::: warning 注意：啟動驗證規則
+停用的提供者不進行驗證，因此佔位項目可保留在設定檔中；但若提供者 `id` 違反命名規則，不論是否啟用都會導致啟動失敗。存取已停用或不存在的提供者時，`/api/auth/login/oidc/{provider}` 會回傳 `404`（不屬設定錯誤）。
 
-- 有設 `CallbackPath` 時，要以 `/` 開頭。
-- `Prompt` 是空字串或合法值（見下文）。
-- 多租用戶的 Entra `Authority`（`common`、`organizations`、`consumers` 或 consumers tenant 的 GUID）要搭配 `AllowedTenantId` 或
-  `AllowedEmailDomains`。
-- Google 的 `Authority`（`https://accounts.google.com`）要搭配非空的 `AllowedEmailDomains`，因為 Google
-  沒有 tenant 可釘，否則任何 Google 帳號都能登入。
-- 啟用中的提供者之間不能共用路徑。每個提供者還有一條由 id 推導的登出回呼路徑，
-  `/signout-callback-oidc-{id}`，它不能設定，自訂的 `CallbackPath` 也不能跟它相撞。
+啟用中的提供者若違反以下任一規則，啟動皆會失敗並指出對應鍵名：
+- 必須設定 `DisplayName`、`Authority`、`ClientId` 與 `ClientSecret`。
+- 若設定了 `CallbackPath`，必須以 `/` 開頭。
+- `Prompt` 須為空字串或合法值（見下方細節）。
+- 多租戶 Entra `Authority`（`common`、`organizations`、`consumers` 或 consumers tenant GUID）必須搭配 `AllowedTenantId` 或 `AllowedEmailDomains`。
+- Google `Authority`（`https://accounts.google.com`）必須搭配非空的 `AllowedEmailDomains`（因 Google 無 tenant 可限定，未設將允許任何 Google 帳號登入）。
+- 啟用中的提供者不可共用路徑；每個提供者亦保有不可設定的登出回呼路徑 `/signout-callback-oidc-{id}`，自訂 `CallbackPath` 不可與其衝突。
 
-提供者 id 不符合 id 規則時，不論有沒有啟用，啟動都會失敗。提供者停用或不存在時，
-`/api/auth/login/oidc/{provider}` 回 404，這不是設定錯誤。
+`Oidc:ReturnUrlDefault` 不論是否有提供者啟用都會檢查：必須是以 `/` 開頭的站內相對路徑，或來源列於 `Struo:Cors:AllowedOrigins` 的絕對網址。其他值會讓啟動失敗並指出該鍵，不論是否設定 CORS；未設定 CORS 時僅接受相對路徑。
+:::
 
-`Oidc:ReturnUrlDefault` 是請求沒帶可用的 `returnUrl` 時，登入結束後去的地方。它要嘛是以 `/` 開頭的站內相對路徑，
-要嘛是絕對網址，且它的來源列在 `Struo:Cors:AllowedOrigins`（SPA 在另一個來源的情形）。其他任何值都會讓啟動失敗，
-錯誤訊息指名這個鍵，不論有沒有設 CORS。沒設 CORS 時，只有相對路徑合法。
+::: danger 重要安全提醒：帳號綁定安全與 `ClientSecret` 管理
+**防止帳號接管**：首次以 OIDC 登入時，StruoCMS 會以 email 比對既有的本機密碼帳號進行綁定，但僅在 `AllowedTenantId`、`RequireEmailVerified` 與 `AllowedEmailDomains` 三項檢查全數通過後才會執行。若放寬這些限制，該提供者中任何持有相同 email 的使用者都可能接管既有帳號：
+- `RequireEmailVerified` 與 `AllowedEmailDomains` 的程式預設值皆為放行；`AllowedTenantId` 留空會略過 tenant 檢查。
+- 隨附設定中，`microsoft` 預設填入 `AllowedTenantId: "REPLACE_TENANT_ID"`（不會符合任何真實 tenant，替換前會阻擋所有外部登入）；`google` 已啟用 `RequireEmailVerified`，啟用前仍須填妥 `AllowedEmailDomains`（啟用中的 Google 提供者若清單為空，啟動會失敗）。
+- 正式環境（Production）啟用任何提供者時，請務必針對該提供者明確釘死所有適用的檢查條件，切勿依賴寬鬆預設值。
 
-`DisplayName` 是該提供者登入按鈕上的文字。`Icon` 是一個代號，由後台介面對應到圖示；內建的代號與新增
-的做法見[第 16 章](16-authentication.md)。按鈕依 `Order` 由小到大排列，相同時依 id。之所以要有
-`Order`，是因為設定不會保留檔案裡鍵的順序。
+**密鑰管理**：`ClientSecret` 刻意未出現在 `appsettings.json` 中，也絕不可提交至版本庫。請使用環境變數 `Oidc__Providers__<id>__ClientSecret`（例如 `Oidc__Providers__google__ClientSecret`）、user-secrets（`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <值> --project src/Struo.Api`）或未納入版控的 `appsettings.Development.json` 提供。其他鍵亦採相同覆寫方式（例如 `Oidc__Providers__google__Enabled=true`）。
+:::
 
-第一次用外部身分登入時，會用 email 相同去對應既有的本機帳號；該提供者的 `AllowedTenantId`、
-`RequireEmailVerified`、`AllowedEmailDomains` 這三道檢查都通過才會這麼做——放寬了它們，那個身分提供者裡
-email 對得上的人都能接管一個密碼帳號。`AllowedTenantId` 留空會略過 tenant 檢查。提供者若不驗證 email，
-就打開 `RequireEmailVerified`，或用 `AllowedEmailDomains` 釘住網域。
-
-`ClientSecret` 刻意不放在 `appsettings.json`，也絕不能提交進版本庫。用環境變數
-`Oidc__Providers__<id>__ClientSecret`（例如 `Oidc__Providers__google__ClientSecret`）、
-user-secrets（`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <值> --project src/Struo.Api`），
-或不納入版控的 `appsettings.Development.json` 設定。其他鍵也用同樣方式覆寫，例如
-`Oidc__Providers__google__Enabled=true`。
-
-`Prompt` 會原樣送成授權請求的 `prompt` 參數。`select_account`（預設）一律顯示提供者的帳號挑選畫面，
-不會有人因為瀏覽器剛好持有某個帳號就被靜默登入。`login` 強制使用者重新輸入帳密，`consent` 重新詢問同意，
-`none` 完全不顯示頁面，使用者尚未登入時會失敗。可以用空格組合多個值，例如 `login consent`。設為空字串就不送
-`prompt`，由提供者決定；JSON 的 `null` 則維持預設值。其他任何值在提供者啟用時會讓啟動失敗，錯誤訊息點名
-`Oidc:Providers:<id>:Prompt`。
-
-`CallbackPath` 是身分提供者把瀏覽器導回來的路徑。隨附的項目都明確設了：`microsoft` 是 `/signin-oidc`，`google` 是
-`/signin-oidc-google`；沒設的項目用 `/signin-oidc-{id}`。每個提供者要有自己的路徑，兩個提供者不能共用同一條，
-因為第一個處理程序會接走所有回呼。要向提供者登記的重新導向網址，是使用者開啟管理介面的來源加上這個路徑；
-代理端的做法見[第 16 章](16-authentication.md)。
-
-`RequireEmailVerified` 跟 `AllowedEmailDomains` 預設是放行的。隨附檔案的 `microsoft` 項目帶著
-`AllowedTenantId: "REPLACE_TENANT_ID"`，這個值打不中任何 tenant，替換之前會擋掉所有外部登入；`google`
-沒有 tenant 可釘，隨附時已打開 `RequireEmailVerified`，啟用前還要設好 `AllowedEmailDomains`（啟用中的 Google
-提供者清單為空時，啟動會失敗）。正式環境啟用提供者時，適用於它的檢查都該釘死，
-不要依賴預設值：有 tenant 的提供者釘 tenant，再加上 `RequireEmailVerified` 與 `AllowedEmailDomains`。
+::: details 進階細節：`DisplayName`、`Icon`、`Order`、`Prompt` 與 `CallbackPath`
+- **`DisplayName`、`Icon` 與 `Order`**：`DisplayName` 為登入按鈕文字；`Icon` 為對應後台圖示的代號（內建代號與擴充方式見[第 16 章](16-authentication.md)）。登入按鈕依 `Order` 遞增排序，相同時再依 `id` 排序（因設定讀取不保留檔案中的鍵順序）。
+- **`Prompt`**：原樣帶入授權請求的 `prompt` 參數。預設 `select_account` 會強制顯示帳號選擇器，避免瀏覽器自動以現有帳號靜默登入；亦支援 `login`（強制重新輸入帳密）、`consent`（重新要求同意）、`none`（不顯示頁面，未登入即失敗），以及以空格組合的多個值（例如 `login consent`）。設為空字串 `""` 表示不送出 `prompt`（由提供者決定）；JSON 的 `null` 則維持預設值。啟用提供者時填入其他值會導致啟動失敗，並指出 `Oidc:Providers:<id>:Prompt`。
+- **`CallbackPath`**：身分提供者導回瀏覽器的路徑。隨附項目分別明確指定為 `/signin-oidc`（`microsoft`）與 `/signin-oidc-google`（`google`）；未指定時預設為 `/signin-oidc-{id}`。每個提供者必須使用獨立路徑，否則第一個處理程序會攔截所有回呼。向身分提供者登記的重新導向網址為「使用者存取管理後台的來源 + `CallbackPath`」；反向代理設定詳見[第 16 章](16-authentication.md)。
+:::
 
 ## Serilog
 
@@ -701,42 +543,29 @@ user-secrets（`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <�
 | `Struo:Logging:ConsoleFormat` | 字串 | `"Text"` |
 | `Struo:Logging:FileEnabled` | 布林 | `true` |
 
-內建兩個 sink，由程式依 `Struo:Logging` 加上去：主控台（格式是 `Text` 或 `Json`），以及每日輪替的
-`logs/struo-.log`（`shared: true`）。`ConsoleEnabled` 與 `FileEnabled` 可以把它們關掉。列在
-`Serilog:WriteTo` 底下的 sink 會疊加在它們之上。Production 的設定見[第 20 章](20-deployment.md)。
-
-兩個 sink 都會印出該請求的 trace id：文字格式印在每則訊息前，`Json` 則是 `@tr` 屬性（有的話才有）。
-它就是錯誤回應裡的 `traceId`，所以呼叫端回報的 id 可以找到該請求的日誌行，見
-[第 12 章](12-rest-conventions.md)。
-
-`Serilog:*` 不綁自訂選項類別，直接交給 Serilog 自己的設定讀取器解析。兩個 logger 都在啟動時建立一次，
-所以改等級或 `Struo:Logging` 的鍵要重開行程；主機的 logger 建好之前的最初幾行，只會寫到主控台。
+- **內建 Sink**：程式會依 `Struo:Logging` 自動加入兩個 sink——主控台（`Text` 或 `Json` 格式）與每日輪替的 `logs/struo-.log`（`shared: true`），可分別透過 `ConsoleEnabled` 與 `FileEnabled` 關閉。列於 `Serilog:WriteTo` 下的自訂 sink 會額外疊加在兩者之上。正式環境（Production）建議組態見[第 20 章](20-deployment.md)。
+- **Trace ID 關聯**：兩個內建 sink 皆會輸出請求的 trace id——`Text` 格式顯示於每則訊息前，`Json` 格式則輸出於 `@tr` 屬性（若有值）。此 id 與錯誤回應中的 `traceId` 一致，便於依據用戶端回報迅速定位對應日誌（見[第 12 章](12-rest-conventions.md)）。
+- **載入特性**：`Serilog:*` 不綁定自訂選項類別，直接交由 Serilog 組態讀取器解析。主機與啟動兩個 logger 皆於啟動時建立一次，變更等級或 `Struo:Logging` 設定後皆須重啟行程；主機 logger 建立前最初幾筆啟動日誌只會輸出至主控台。
 
 ## Testing
 
-| 鍵 | 覆寫用的環境變數 |
+| 鍵 | 覆寫環境變數 |
 |---|---|
 | `Testing:PostgresConnection` | `STRUO_TEST_PG_CONNECTION` |
 | `Testing:SqlServerConnection` | `STRUO_TEST_SQLSERVER_CONNECTION` |
 | `Testing:MySqlConnection` | `STRUO_TEST_MYSQL_CONNECTION` |
 | `Testing:MariaDbConnection` | `STRUO_TEST_MARIADB_CONNECTION` |
 
-四個鍵的預設值都是 `""`。執行中的 API 完全不讀這個區段，只有測試專案自己的
-`ConfigurationBuilder` 會讀：先看表上的環境變數，沒有才讀 `appsettings.json` 與
-`appsettings.Development.json` 裡的鍵。它們是整個設定面唯一不適用 `__` 覆寫規則的鍵，
-`Testing__PostgresConnection` 這類變數沒有作用。
+這四個鍵預設皆為 `""`，執行中的 API 服務完全不會讀取此區段，僅由測試專案自身的 `ConfigurationBuilder` 讀取：優先檢查上表對應的環境變數，未設定時才回頭讀取 `appsettings.json` 與 `appsettings.Development.json`。
 
-每個連線各自打開那個後端的實機測試：migration 測試、`LiveRepositoryTests`、`TestDatabaseLiveTests`，PostgreSQL
-另外還有 `PostgresOnlyTests`。指到的資料庫名稱要包含 `test` 字樣、而且要事先建好，登入帳號要有建立與刪除
-資料庫的權限。
+::: warning 注意：不適用 `__` 環境變數規則
+這四個鍵是整個設定系統中唯一不適用 `:` → `__` 覆寫慣例的項目，例如 `Testing__PostgresConnection` 不會生效，請務必使用上表所列的 `STRUO_TEST_*_CONNECTION` 環境變數名稱。
+:::
 
-留空時，那個後端的實機測試會顯示為略過，原因欄寫明缺的是哪個環境變數。
-SQLite 那組資料庫測試不受影響，照樣會跑。
+- **開啟實機測試**：每個連線設定會啟用對應資料庫後端的實機測試（migration 測試、`LiveRepositoryTests`、`TestDatabaseLiveTests`，PostgreSQL 另含 `PostgresOnlyTests`）。目標資料庫名稱必須包含 `test` 字樣且已事先建立，連線帳號亦須具備建立與刪除資料庫的權限。
+- **留空行為**：未設定連線字串時，該後端的實機測試會標記為略過（Skipped）並於原因欄指出缺少的環境變數；SQLite 測試群組不受影響，仍會正常執行。
+- **切換測試後端（`STRUO_TEST_BACKEND`）**：可設為 `Sqlite`（預設）、`PostgreSQL`、`SqlServer`、`MySql` 或 `MariaDb`。指定實機後端時，API 測試主機與單元測試資料庫皆會切換至該後端；若對應連線未設定，整輪測試會直接失敗而不會靜默通過。完整測試分層請參閱[第 22 章：測試與 CI](22-testing.md)。
 
-環境變數 `STRUO_TEST_BACKEND` 選測試跑在哪個後端：`Sqlite`（預設）、`PostgreSQL`、`SqlServer`、
-`MySql` 或 `MariaDb`。選了實機後端，API 測試主機與單元測試的資料庫也搬到那個後端；那個後端的連
-線沒設定時，整個測試執行直接失敗，不會悄悄通過。測試分層見[第 22 章：測試與 CI](22-testing.md)。
+## 下一步
 
-## 接下來
-
-設定就緒之後，下一步是定義你自己的第一個內容集合——這是下一章的主題。
+完成組態設定後，下一章將帶您定義自己的第一個內容集合。

@@ -1,93 +1,78 @@
 # 1. StruoCMS 是什麼
 
-每次要自己做一套內容管理系統，都得重新處理同一批基礎建設：使用者與權限、檔案儲存、多語內容、
-REST 與 GraphQL API。StruoCMS 是一個可以直接 fork 的 headless CMS template，建構在 .NET 10 與
-SqlSugar 之上，實際驗證過的資料庫有 PostgreSQL、SQL Server、MySQL 與 MariaDB，管理後台是一個
-Vue 3 單頁應用程式。
+每當從零打造一套內容管理系統時，團隊往往得重複實作相同的基礎建設：使用者與權限管理、檔案儲存、多語系內容，以及 REST 與 GraphQL API。StruoCMS 是一個可直接 fork 的 headless CMS template，建構於 .NET 10 與 SqlSugar 之上，已完整驗證的資料庫包含 PostgreSQL、SQL Server、MySQL 與 MariaDB，並搭配以 Vue 3 打造的單頁管理後台。
 
-fork 之後，你在自己的專案裡宣告內容集合，StruoCMS 把它們變成資料表、API 與後台介面，基礎建設的
-部分不用你再重做一次。
+Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會將它們轉化為資料表結構、API 與後台管理介面，讓團隊專注於業務內容模型本身，免去重造基礎建設的成本。
 
-## 它包含什麼
+## 核心功能
 
-- **集合引擎**：一個 C# entity 宣告，同時驅動資料表結構、REST 端點、GraphQL schema、查詢 DSL，
-  以及後台的表單畫面——改一個地方，五個介面一起更新。
-- **REST API**：每個回應都包在同一個信封格式裡：成功時是 `{success, data, meta?}`，失敗時是
-  `{success:false, error:{code, message, details?, traceId?}}`，呼叫端不用猜回應長什麼樣子。
-- **GraphQL API**：schema 由和 REST 同一份集合 metadata 產生，兩邊看到的是同一套資料形狀。
-- **查詢 DSL**：每一個篩選條件、排序與關聯路徑，都會先對照 metadata 驗證過，才組出 SQL，寫錯
-  欄位名稱在組 SQL 之前就會被擋下來。
-- **身分驗證**：支援 cookie 與 bearer token 兩種方式，密碼一律以 Argon2id 雜湊；需要對接既有
-  身分系統時，OpenID Connect 單一登入也是核心功能，只是預設關閉。
-- **角色式權限**：讀取、寫入、刪除權限以集合為單位授予。
-- **檔案與媒體**：可以選擇本機硬碟或 S3 相容的儲存後端，下載檔案時能即時做圖片轉換，不用另外
-  跑一套轉檔服務。
-- **版本與軟刪除**：兩者都是核心功能，而且都是每個集合各自開關——需要的集合才開，不是全站強制
-  啟用。
-- **多語內容**：欄位可以各語言分開存翻譯，同一筆資料的不同語言版本互不干擾。
-- **網站設定與品牌**：整站共用一筆設定，super-admin 直接在後台改，不用動設定檔或重新部署。
-- **管理後台**：一個 Vue 3 單頁應用程式，把以上所有功能收在同一個操作介面裡。
+- **集合引擎**：透過單一 C# entity 宣告，同時驅動資料表結構、REST 端點、GraphQL schema、查詢 DSL 與後台表單畫面——只需修改一處，五個層面同步更新。
+- **REST API**：所有回應皆採用統一回應格式——成功時為 `{success, data, meta?}`，失敗時為 `{success:false, error:{code, message, details?, traceId?}}`，讓用戶端能以一致的方式處理回應。
+- **GraphQL API**：Schema 由與 REST 相同的集合 metadata 產生，兩套 API 對外呈現完全一致的資料結構。
+- **查詢 DSL**：所有篩選條件、排序規則與關聯路徑，在組裝 SQL 之前都會先對照 metadata 進行驗證；拼錯的欄位名稱會立即遭到拒絕。
+- **身分驗證**：支援 cookie 與 bearer token 兩種機制，密碼一律使用 Argon2id 雜湊儲存；若需整合既有身分系統，核心亦內建 OpenID Connect（OIDC）單一登入（預設關閉）。
+- **角色式權限（RBAC）**：以集合為單位授予讀取、寫入與刪除權限。
+- **檔案與媒體管理**：支援本機硬碟或 S3 相容儲存後端，並於檔案下載時提供即時圖片轉換，無須另外架設轉檔服務。
+- **版本紀錄與軟刪除**：兩者皆為核心功能，並可依個別集合需求獨立啟用或停用，不強制全站開啟。
+- **多語內容**：欄位可依語系獨立儲存翻譯，同一筆資料的不同語言版本互不干擾。
+- **網站設定與品牌**：全站共用一筆設定資料，super-admin 可直接於後台修改，無須異動設定檔或重新部署。
+- **管理後台**：以 Vue 3 建構的單頁應用程式，將上述所有功能整合於單一操作介面。
 
-## 你要自己完成的部分
+## 由您自行定義的部分
 
-內容模型從你這邊開始：剛裝好的 StruoCMS，集合數量是零，Article、Tag、Category 這些集合都由你
-自己宣告。fork 之後，把你的集合類別放進 `Struo:ContentAssemblies` 指定的組件，StruoCMS 會連同
-API 專案（`Struo.Api`）的組件一起掃描，自動變成 REST 端點與 GraphQL schema。資料表則由
-migration 建立，`make:migration` 從同一個類別產生它。
+內容模型從您的專案開始：全新安裝的 StruoCMS 不含任何業務集合，Article、Tag、Category 等集合都由您自行宣告。Fork 之後，將您的集合類別放入 `Struo:ContentAssemblies` 指定的組件中，StruoCMS 啟動時會連同 API 主機專案（`Struo.Api`）的組件一併掃描，自動產生 REST 端點與 GraphQL schema；資料表則由 migration 建立，可透過 `make:migration` 從同一個類別直接產生。
 
-你也需要處理三件事：
+除了宣告集合之外，以下三項工作由您負責：
 
-- 幫自己的集合寫資料庫 migration。
-- 把商業邏輯放進你自己的服務或集合裡。
-- 把整個專案部署到你自己的環境。
+- 為自訂集合撰寫資料庫 migration。
+- 在自訂服務或集合中實作商業邏輯。
+- 將整個專案部署至目標環境。
 
-核心只負責框架本身這一層。
+核心僅負責框架層，不介入業務領域。
 
-`samples/Struo.Sample.Blog` 是一個可選的示範專案，用 Article、Category 這類集合示範怎麼用核心
-提供的工具定義自己的內容模型；API 專案完全不會參照到它，學完之後就可以刪掉。
+::: tip 選用的範例專案：`samples/Struo.Sample.Blog`
+`samples/Struo.Sample.Blog` 是一個選用的示範專案，透過 Article、Category 等集合展示如何運用核心工具定義內容模型。API 主機專案完全不參照它，熟悉用法後即可刪除。
 
-刪除它不只是刪資料夾：它同時寫進了 solution 檔，直接刪除資料夾會讓 solution 層級的
-build 失敗；完整的移除步驟見[第 23 章：範例專案導覽](23-sample-walkthrough.md)。
+請注意，該範例專案已註冊於 solution 檔中，僅刪除資料夾會導致 solution 層級的建置失敗。完整的移除步驟請參閱[第 23 章：範例專案導覽](23-sample-walkthrough.md)。
+:::
 
-## 全新安裝看起來是什麼樣
+## 全新安裝的預設狀態
 
-剛裝好、還沒加入任何集合的 StruoCMS，長這樣：
+剛完成安裝、尚未加入任何自訂集合的 StruoCMS 具備以下狀態：
 
-- 跑過 `migrate` 之後，資料庫裡剛好十二張表：十一張框架資料表，加上記錄已套用 migration 的版
-  本表 `struo_schema_versions`。
-- 後台側欄沒有內容群組，只有 System：對 super-admin 來說，裡面是 Language、Role、User。System
-  只列出這三項，是因為 File、MediaFolder、Permission、UserRole 這四個框架集合宣告了
-  `Hidden = true`——這是顯示層的旗標，不是權限。
-- Dashboard 固定顯示；Media Library 要有 `file.read` 權限（或 super-admin），Settings 只有
-  super-admin 看得到。
+- **資料庫**：執行 `migrate` 後，資料庫中共有十二張表——十一張框架資料表，加上記錄已套用 migration 的版本表 `struo_schema_versions`。
+- **後台側欄**：沒有內容群組，僅有 System 群組。對 super-admin 而言，System 下只顯示 Language、Role 與 User；File、MediaFolder、Permission 與 UserRole 這四個框架集合宣告了 `Hidden = true`（此為介面顯示旗標，而非權限控制），因此不會列於側欄。
+- **固定項目**：Dashboard 一律顯示；Media Library 需具備 `file.read` 權限（或 super-admin）才會顯示；Settings 僅對 super-admin 顯示。
 
-這是正確的狀態，不是安裝有問題——核心刻意不帶任何內容，等你自己的集合加進來把它填滿。
+::: info 說明
+這是完全正常的初始狀態，並非安裝異常。核心刻意不預載任何業務內容，留待您的自訂集合填入。
+:::
 
 ## 支援的資料庫
 
-`Database:DbType` 可以設成五種值：PostgreSQL、MySql、SqlServer、Sqlite、Oracle。
+`Database:DbType` 支援五種設定值：`PostgreSQL`、`MySql`、`SqlServer`、`Sqlite` 與 `Oracle`。
 
-| `DbType` | 狀態 |
+| `DbType` | 驗證狀態 |
 |---|---|
-| `PostgreSQL` | 驗證過：PostgreSQL 13.2 |
-| `SqlServer` | 驗證過：SQL Server 2025 |
-| `MySql` | 驗證過：MySQL 8.4、MariaDB 11.8 |
-| `Sqlite` | 只用在測試套件 |
-| `Oracle` | 有型別對應，未經驗證 |
+| `PostgreSQL` | 已驗證（PostgreSQL 13.2） |
+| `SqlServer` | 已驗證（SQL Server 2025） |
+| `MySql` | 已驗證（MySQL 8.4、MariaDB 11.8） |
+| `Sqlite` | 僅供測試套件使用 |
+| `Oracle` | 具備型別對應，未經驗證 |
 
-驗證過的意思是整套測試在那個後端上全數通過。MariaDB 用 `MySql` 這個值。框架資料表在每個後端上
-都由同一組核心 migration 建立。
+「已驗證」代表完整測試套件皆於該資料庫後端全數通過。使用 MariaDB 時，請將 `DbType` 設為 `MySql`。在所有後端上，框架資料表均由同一組核心 migration 建立。
 
-後端之間還是有幾處行為差異：
+各資料庫後端之間仍存在少數行為差異：
 
-- SQL Server 上 id 的排序順序，見[第 10 章](10-query-basics.md)。
-- 平均值的精度，見[第 11 章](11-query-advanced.md)。
-- MySQL／MariaDB 的字元集與 `sql_mode`，以及 Oracle 的限制，見
-  [第 21 章的〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)。
+- SQL Server 的 `id` 排序順序：見[第 10 章](10-query-basics.md)。
+- 平均值計算的精度：見[第 11 章](11-query-advanced.md)。
+- MySQL／MariaDB 的字元集與 `sql_mode`，以及 Oracle 的限制：見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)。
 
-Oracle 沒有實測過，上線前要自己先驗證。
+::: warning 注意
+Oracle 後端尚未經過實機測試。若計畫於正式環境（Production）使用 Oracle，請務必自行完成完整驗證。
+:::
 
-## 接下來
+## 下一步
 
-想先弄懂內部怎麼分工、核心與範例的界線畫在哪裡，讀[第 2 章：系統架構](02-architecture.md)；想
-跳過理論、直接把 API 與後台跑起來看看，讀[第 3 章：快速開始](03-getting-started.md)。
+- 想先了解系統內部如何分層，以及核心與範例的邊界：繼續閱讀[第 2 章：系統架構](02-architecture.md)。
+- 想直接啟動 API 與管理後台進行體驗：直接前往[第 3 章：快速開始](03-getting-started.md)。

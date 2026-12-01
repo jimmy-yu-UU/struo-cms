@@ -1,324 +1,169 @@
 # 19. Admin Customization
 
-The admin UI is a Vue SPA, and most customization needs are met by metadata alone. This chapter
-covers what's left — which file under `frontend/src` to change, and what that costs.
+The StruoCMS admin UI is a Vue 3 SPA designed so that most customization happens through backend metadata alone. This chapter explains when editing `frontend/src` is actually necessary, how the frontend is organized, and how to customize themes, icons, the rich-text editor, UI languages, branding, and proxy settings.
 
 ## Ask whether metadata is enough
 
-A class carrying `[CmsCollection]` and `[CmsField]` alone produces a sidebar entry, a schema-driven
-paginated list, and a create/edit form — without touching a line of Vue. Every field, list column,
-and label in the admin UI comes from `GET /api/schema`; there's no second source.
+Defining a backend class with `[CmsCollection]` and `[CmsField]` automatically generates a sidebar entry, a schema-driven paginated list, and a create/edit form — without touching a single line of Vue. Every field, table column, and label comes from one source of truth: `GET /api/schema`.
 
-The display name, `Icon` (valid values are the keys of `ICON_MAP`; a name the table doesn't have
-always falls back to a generic file icon — see
-[Chapter 5: Defining Collections](05-collections.md)), field interfaces (see
-[Chapter 6: Field Types and Editors](06-field-types.md)), and `Hidden` are all metadata this schema
-governs — change the metadata and the change follows, with no need to touch `frontend/src`.
+Metadata alone covers:
 
-`frontend/src` is for what metadata can't express: a field needs an editor no built-in interface
-provides; branding needs to change more than a name and a logo; the admin UI itself needs to speak
-another human language; or an entire workflow doesn't fit the generic list/form template at all.
+- Collection display names and `Icon` (valid keys of `ICON_MAP`, with unknown names falling back to a generic file icon — see [Chapter 5: Defining Collections](05-collections.md))
+- Field editor interfaces and validation rules ([Chapter 6: Field Types and Editors](06-field-types.md))
+- Collection- and field-level `Hidden`, relations ([Chapter 8: Relations](08-relations.md)), and RBAC grants ([Chapter 17: Roles and Permissions](17-roles-and-permissions.md))
 
-Beyond that — adding a collection, a field, a relation, validation, permissions — belongs to
-[Chapter 5](05-collections.md), [Chapter 6](06-field-types.md),
-[Chapter 8: Relations](08-relations.md), and
-[Chapter 17: Roles and Permissions](17-roles-and-permissions.md); none of it changes a line of the
-admin SPA.
+Edit `frontend/src` only when you need something metadata cannot express:
+
+1. A custom field editor not provided by any built-in interface.
+2. Visual theming beyond changing the brand name and logo.
+3. A new human language for the admin UI itself.
+4. A bespoke workflow that does not fit the generic list/form layout.
 
 ## The `frontend/src` map
 
-Two files sit at the root, `App.vue` and `main.ts`; everything else is a subdirectory. Each module
-usually keeps a same-named `.test.ts` beside it — the test file lives next to the module.
+Two entry files sit at the root (`App.vue` and `main.ts`), with everything else organized by concern. Unit tests (`.test.ts`) live alongside their modules:
 
-- `api/`: one module per REST resource, plus a shared fetch wrapper that understands the envelope
-  format.
-- `assets/`: the source of the admin UI's entire look — `tokens.css` and `theme.css`, covered in
-  the next section.
-- `components/`: `ItemForm.vue` sits at this level; everything else is a subdirectory by purpose,
-  including the vendored `ui/` (see "Restyling a vendored `ui/` component").
-- `composables/`: logic shared across components — `useConfirm.ts`, `useToast.ts`.
-- `i18n/`: the `vue-i18n` instance, wired to `locales/`.
-- `layouts/`: `AppShell.vue`, the top bar/sidebar/content layout shared by every signed-in
-  route.
-- `lib/`: helpers with no Vue dependency, including the field-interface registry under
-  `fieldTypes/`.
-- `locales/`: the admin UI's own message catalogs, `en.ts` and `zh-TW.ts` — a separate concern
-  from content locales.
-- `router/`: the route table, navigation guards for auth and permissions, a recovery routine that
-  reloads the page on a chunk-404, and the route meta type declarations.
-- `stores/`: Pinia stores — `authStore`, `appConfigStore`, `schemaStore`, `themeStore`,
-  `uiLocaleStore`, `languageStore`, `confirmStore`.
-- `theme/`: the theme and UI language decided before the first render, reading `localStorage` and
-  media queries — before Pinia or Vue is even running.
-- `types/`: TypeScript counterparts to backend DTOs, plus form-component-specific types.
-- `views/`: one component per route — dashboard, collection list, form, media library, settings,
-  login.
+- `api/`: One module per REST resource plus a shared fetch wrapper aware of the unified response envelope.
+- `assets/`: Global styling and design tokens — `tokens.css` and `theme.css`.
+- `components/`: `ItemForm.vue` at the root, feature subdirectories, and vendored shadcn-vue primitives under `ui/`.
+- `composables/`: Shared UI logic (`useConfirm.ts`, `useToast.ts`).
+- `i18n/`: The `vue-i18n` instance wired to `locales/`.
+- `layouts/`: `AppShell.vue`, the top bar, sidebar, and content frame shared across authenticated routes.
+- `lib/`: Framework-independent TypeScript helpers, including the field-interface registry (`fieldTypes/`) and icon map.
+- `locales/`: Admin UI message catalogs (`en.ts`, `zh-TW.ts`), completely separate from content locales.
+- `router/`: Route definitions, auth/permission navigation guards, chunk-404 reload recovery, and route meta types.
+- `stores/`: Pinia stores (`authStore`, `appConfigStore`, `schemaStore`, `themeStore`, `uiLocaleStore`, `languageStore`, `confirmStore`).
+- `theme/`: Pre-mount bootstrap reading `localStorage` and media queries before Pinia or Vue initializes.
+- `types/`: TypeScript counterparts to backend DTOs and form-component types.
+- `views/`: One component per route (dashboard, collection list, form, media library, settings, login).
 
-The sections below go deeper into `assets/` (design tokens), the icon table in `lib/`,
-`components/ui/`, the rich-text editor under `components/fields/`, and `locales/`; this chapter
-doesn't expand on the rest.
+The sections below cover `assets/`, the icon table in `lib/`, `components/ui/`, the rich-text editor under `components/fields/`, and `locales/`.
 
 ## Design tokens and the theme
 
-`tokens.css` and `theme.css` work together, switching between light and dark via the same
-`.app-dark` class on the root element — there's no second place to keep in sync.
+`tokens.css` and `theme.css` coordinate light and dark modes through a single `.app-dark` class on the root element — there is no second switch to keep in sync.
 
-`tokens.css` is Tailwind's entry point and also shadcn's semantic token layer (`--background`,
-`--foreground`, `--primary`, `--radius`, the sidebar's own tokens, and more), declared once under
-`:root` and again, as the dark variant, under `.app-dark`; a `@theme inline` block maps every token
-to a Tailwind utility class (`bg-background`, `text-primary`, and so on), and the vendored `ui/`
-components and first-party components read the same mapping.
+- **`tokens.css`**: Tailwind CSS entry point and shadcn semantic token layer (`--background`, `--foreground`, `--primary`, `--radius`, sidebar tokens, etc.), declared under `:root` and `.app-dark`. A `@theme inline` block maps tokens to Tailwind utilities (`bg-background`, `text-primary`), shared by vendored `ui/` and first-party components. It also repoints shadcn's `.dark` convention to `.app-dark` — do not rename `.app-dark`, as both e2e tests and the pre-mount paint script depend on it.
+- **`theme.css`**: Global **unlayered** CSS defining custom properties (page/surface/foreground, status, shadow, overlay, font) consumed by first-party scoped CSS, plus `html`/`body` resets and theme-switch transition rules.
 
-`tokens.css` also repoints shadcn's own `.dark` dark-mode convention to this project's `.app-dark`,
-rather than renaming this project's class to match shadcn's; both the e2e tests and the script that
-paints the page once before Vue mounts depend tightly on this exact class name, so it can't be
-renamed casually.
+Both stylesheets are imported once in `main.ts` (`tokens.css` first, followed by `theme.css` and the toast library's stylesheet, which does not self-import). `themeStore` toggles `.app-dark` on the root element and persists `struo.theme` in `localStorage`. Before Vue mounts, initial theme resolution checks `localStorage` (`struo.theme`) → `prefers-color-scheme` → light.
 
-`theme.css` is global style with no Tailwind layer at all: custom properties for
-page/surface/foreground, status, shadow, overlay and font, which first-party scoped CSS reads, plus
-the `html`/`body` reset and the theme-switch transition rule.
+To re-theme colors, edit the semantic custom properties under `:root` and `.app-dark` in `tokens.css`; when customizing first-party shell chrome such as the sidebar or breadcrumbs, update the matching properties in `theme.css` as well. In dark mode, cards and page backgrounds converge to the same shade, so the recessed surface one step below cards has its own token in `tokens.css`. Note that `Branding:Name` and `Branding:LogoUrl` change only the name and logo; the color palette lives in source code, not runtime configuration.
 
-Because none of these rules sit in any layer, an unlayered declaration always beats a layered one on
-the same element, whatever the utility class's own specificity — unless the layered side carries its
-own `!important`, which flips the outcome. A hand-written CSS override that quietly does nothing is,
-nine times out of ten, this rule at work.
-
-Both stylesheets are imported once, in `main.ts`, the SPA's entry point — `tokens.css` first, and a
-third line imports the toast library's own stylesheet (that package doesn't import itself). The
-theme store toggles `.app-dark` on the root element, flipping both files' custom properties in one
-step with nothing to notify, and persists the choice; the initial mode is decided before Pinia or
-Vue runs — `localStorage`'s `struo.theme` first, then `prefers-color-scheme`, and light otherwise.
-
-To change the color scheme, edit the semantic custom properties under `tokens.css`'s `:root` and
-`.app-dark` (both the vendored components and the utility classes read this contract); when the
-change touches a first-party shell piece like the sidebar or breadcrumbs, the matching property in
-`theme.css` needs the same edit.
-
-`Branding:Name` and `Branding:LogoUrl` only change the brand name and logo, never the color scheme —
-the palette is a source-code default, not a per-deployment setting key. In dark mode, cards and the
-page background converge to the same value, so the surface color one step further down from the card
-has its own token in `tokens.css`, rather than being computed from `theme.css`.
+::: warning Caution: Unlayered styles beat Tailwind layers
+Because `theme.css` sits outside any CSS `@layer`, its declarations beat layered Tailwind utilities on the same element regardless of specificity (unless the layered rule adds `!important`). A hand-written CSS override that quietly does nothing is, nine times out of ten, this rule at work.
+:::
 
 ## Adding a sidebar icon
 
-`ICON_MAP` maps a fixed set of keys to Lucide components; a collection's declared `Icon` value goes
-through `resolveIcon`, which accepts the key itself or a legacy `pi …`/`pi-…` class string, picking
-the real token out of it. An unknown name always falls back to the generic file icon, without
-breaking the sidebar. The keys are grouped by purpose:
+`ICON_MAP` maps fixed string keys to Lucide components. `resolveIcon` accepts either the key itself or a legacy `pi …`/`pi-…` class string, falling back to a generic file icon for unknown names so the sidebar never breaks.
 
-- **Navigation and shell:** `th-large`, `images`, `cog`, `bars`, `user`, `sign-out`, `sun`,
-  `moon`, `angle-down`, `angle-left`, `angle-right`, `chevron-left`
-- **Actions:** `plus`, `search`, `pencil`, `eye`, `trash`, `undo`, `check`, `times`, `upload`,
-  `copy`, `history`, `replay`
-- **Sorting and alignment:** `arrow-up`, `arrow-down`, `align-left`, `align-center`,
-  `align-right`, `align-justify`
-- **Rich-text lists and tables:** `list`, `sort-numeric-down`, `table`
-- **File and media kinds:** `file`, `file-edit`, `file-pdf`, `file-word`, `file-excel`, `image`,
-  `video`, `volume-up`, `folder`, `folder-plus`
-- **Semantic names the `Icon` property itself hands out:** `article`, `tag`, `megaphone`
+Built-in keys by category:
 
-Adding a sidebar icon: import the icon component in `frontend/src/lib/icons.ts`, add a key to
-`ICON_MAP`, and put that key into the collection's `[CmsCollection(Icon = ...)]`. A coverage test
-guards the other direction: every `pi-` icon token still present in the source must have a key in
-`ICON_MAP`, so a template that names an unmapped icon turns the admin SPA's test suite red. A key
-nobody uses does not fail it.
+- **Navigation and shell**: `th-large`, `images`, `cog`, `bars`, `user`, `sign-out`, `sun`, `moon`, `angle-down`, `angle-left`, `angle-right`, `chevron-left`
+- **Actions**: `plus`, `search`, `pencil`, `eye`, `trash`, `undo`, `check`, `times`, `upload`, `copy`, `history`, `replay`
+- **Sorting and alignment**: `arrow-up`, `arrow-down`, `align-left`, `align-center`, `align-right`, `align-justify`
+- **Rich-text lists and tables**: `list`, `sort-numeric-down`, `table`
+- **File and media kinds**: `file`, `file-edit`, `file-pdf`, `file-word`, `file-excel`, `image`, `video`, `volume-up`, `folder`, `folder-plus`
+- **Collection semantic names**: `article`, `tag`, `megaphone`
+
+To add a sidebar icon: import the Lucide component in `frontend/src/lib/icons.ts`, register a key in `ICON_MAP`, and reference that key in `[CmsCollection(Icon = ...)]`. A coverage test enforces that every `pi-` icon token still referenced in source exists in `ICON_MAP` (extra unused keys do not fail the test).
 
 ## Restyling a vendored `ui/` component
 
-`frontend/src/components/ui/` is vendored, generated, read-only output — 33 component directories,
-`button`, `dialog`, `table`, `select`, and `sidebar` among them.
+`frontend/src/components/ui/` contains 33 vendored, generated, read-only component directories (`button`, `dialog`, `table`, `select`, `sidebar`, and more).
 
-Don't edit the files inside `ui/`, and don't reach in with a deep selector: Vue's scope id lands
-only on a child component's **root** element, never on the nodes it renders internally, so a deep
-selector never reaches them; the one path that does is the token layer, because those internal
-nodes are already reading the same custom properties.
+::: warning Caution: Do not edit `ui/` or rely on deep selectors
+Treat `ui/` as read-only and avoid reaching inside with deep selectors: Vue attaches its scope id only to a child component's **root** element, never to internal nodes. Only the CSS token layer reaches those internal nodes reliably.
+:::
 
-Recoloring always moves one layer outward, in this order: the token layer, for anything already
-exposed as a semantic custom property, which changes every place that uses it in one move; the
-`class` prop at the call site, for anything expressible as a utility class; or a wrapping component
-of your own, for whatever neither of the first two can express.
+Restyle from the outside in, avoiding `!important`:
 
-Every vendored component that renders styling merges its own `class` prop into a shared class
-helper, so passing extra utility classes at the call site changes only that one usage, without
-touching `ui/`. A wrapper component's own scoped style is likewise unlayered, which makes it a
-reliable place to override (see "Design tokens and the theme" for why).
-
-Avoid `!important`: it wins this one override, but leaves the next one — yours or a fork's —
-fighting the same battle from a worse position.
+1. **Token layer**: Edit semantic custom properties in `tokens.css` to update every usage globally.
+2. **Call-site `class` prop**: Every styled vendored component merges its `class` prop through a shared class helper, letting you override a single instance with utility classes.
+3. **Wrapper component**: For overrides beyond tokens and utilities, wrap the component and style it in your wrapper's unlayered scoped CSS.
 
 ## The rich-text editor
 
-The `richText` field's interactive surfaces each own one job: the toolbar, the always-visible full
-command set; the bubble menu, inline formatting when text is selected; the context menu, structural
-actions on a table or image; the node view, an object's own direct manipulation handles; and the
-slash menu, keyboard-driven block insertion. What customization actually reaches is the command
-registry, the link dialog, image sizing, and typography.
+The `richText` editor separates interaction into five surfaces: the always-visible **toolbar**, the text-selection **bubble menu**, the table/image **context menu**, direct-manipulation **node views**, and the keyboard-driven **slash menu**.
 
-Commands themselves live in one registry: an array in `richTextCommands.ts`, each entry
-`{ id, labelKey, group, icon, glyph, glyphTag, isActive, run }`. `group` is one of `inline`,
-`align`, `block`, `insert`, `history`.
+### Command registry and slash menu
 
-The toolbar renders the whole registry as buttons, plus three controls that don't fit that shape
-(heading level, color, insert-table) and stay outside it; the bubble menu picks only the `inline`
-group, and appears only when text is selected. Adding a `group: 'block'` or `group: 'insert'` entry
-to the registry reaches both the toolbar and the slash menu together, with no per-surface wiring
-needed; the bubble menu takes only `inline`, and never sees either of those two groups.
+Commands live in `richTextCommands.ts` as `{ id, labelKey, group, icon, glyph, glyphTag, isActive, run }` entries, where `group` is `inline`, `align`, `block`, `insert`, or `history`:
 
-The slash menu's list is four segments in a fixed order: heading levels (`HEADING_LEVELS` in
-`richTextHeadings.ts`, H2 through H6), the registry's `group: 'block'` entries, one hand-written
-table entry, and finally the `group: 'insert'` entries. The toolbar's own table control inserts a
-size the user picks, independent of the registry — its shape doesn't fit a single command; the
-hand-written slash entry always inserts a fixed 3×3 table with a header row.
+- **Toolbar**: Renders the full registry plus three custom controls that do not fit a single command (heading level, color, size-picking table insert).
+- **Bubble menu**: Displays only the `inline` group when text is selected.
+- **Slash menu**: Assembled in four fixed segments — heading levels (`HEADING_LEVELS` in `richTextHeadings.ts`, H2–H6) → `block` entries → one hand-written 3×3 header-row table entry → `insert` entries. Adding a `block` or `insert` entry to the registry automatically surfaces it in both the toolbar and slash menu. Aliases must be **lowercase ASCII** (search terms are lowercased, while aliases are compared verbatim). `/` trigger and keyboard handling live in `richTextSlashExtension.ts`.
 
-Aliases must be lowercase ASCII: the query string is lowercased before matching, but an alias is
-compared as written, so an alias with any uppercase letter never matches.
+### File quick reference
 
-A hand-written entry carries two extra obligations. If its `labelKey` doesn't appear in `EN_LABELS`,
-the failure doesn't surface at load time — the slash menu throws as soon as it opens, because
-`EN_LABELS` is assembled from the heading levels, the registry, and the table entry at module load,
-and the candidate list is recomputed on every keystroke.
+All files below live under `frontend/src/components/fields/` except `tokens.css`:
 
-Its English label (`enLabel`) also has to be computed through the shared resolver, not written as
-`t(key)` the way the display `label` is — that compiles, but ties the English name to the current UI
-language, and any match keyed on the English name quietly stops working once the interface leaves
-English. `richTextSlashExtension.ts` owns when `/` opens and how the keyboard drives it.
-
-The link dialog (`RichTextLinkDialog.vue`) is one popup shared by the toolbar and bubble-menu link
-buttons — not a native browser prompt — both triggered by the same `link` command. The user fills in
-a URL and an "open in a new tab" checkbox; when the selection is already inside a link, a remove
-button appears too. The dialog decides only `target`; the sanitizer derives `rel` from `target`
-server-side, and the rule is in [Chapter 6](06-field-types.md).
-
-Resizing an image is two steps: click once to select it, then drag one of eight handles (the four
-corners plus the four edge midpoints), which appear only while this image is selected. The drag
-behavior itself — minimum width, eight directions, aspect-ratio lock — is the upstream image
-extension's own setting; what's added here is when the handles appear and what they look like,
-written in `RichTextInput.vue`'s own scoped style.
-
-The handles are 10px-square drag targets, smaller than the 24×24 WCAG 2.2 recommends — enlarging the
-target means editing this same block. A single drag wants to write both width and height, but the
-field overrides the `height` attribute to not serialize, so the `<img>` that ends up stored carries
-only a width; height is derived back from that width's ratio.
-
-The editing surface itself carries `class="prose dark:prose-invert"`, reading the typography
-plugin's default style directly, so editing stays as close as possible to how the piece looks once
-published; changing that look means editing the `--tw-prose-*` custom properties where the plugin is
-registered in `tokens.css`, and writing them as unlayered rules — the same "unlayered beats layered"
-rule from the design-tokens section above.
-
-The table header row is the one gap the server fills in: the editor's schema has no `thead` node, so
-the sanitizer, on the way out, wraps a table's first row in `<thead>` whenever every cell in it is a
-`<th>` and there's no `<thead>` yet. This runs on every `RichText` write, not only on content from
-the editor, and it isn't backfilled — content already stored waits for its next save to pick it up.
-
-The check looks only at a table's first row, but the editor's table context menu can mark any row as
-a header row; a header row marked anywhere but the first stays sitting in `<tbody>` once stored,
-because the sanitizer never moves table content, and the editor's own header-mimicking CSS covers
-only the first row too — that row looks like an ordinary row inside the editor, which is genuinely
-how it looks once published, not an editor rendering mistake.
-
-Two places here look like flipping one option, but actually swallow whole chunks of data, because
-the sanitizer drops a non-allowlisted tag with its whole subtree. The table extension has a
-"generate a wrapping `<div>`" option; turn it on and every table is deleted whole on save, not
-unwrapped — leave this option off unless `div` is added to the sanitizer's allowlist first.
-
-Adding H1 to the slash menu is the same trap: the allowlist starts at `h2`, since the page title is
-already an H1, so an `<h1>` is stripped with its text. Actually adding it means editing the
-sanitizer's allowlist first, widening the heading-level type, and adding one label key to each
-locale file.
-
-Which file to open for what:
-
-- Commands and the toolbar/bubble menu: `richTextCommands.ts`
+- Commands and toolbar/bubble menu: `richTextCommands.ts`
 - Slash menu entries and aliases: `richTextSlashCommands.ts`
 - Heading levels: `richTextHeadings.ts`
 - Link dialog: `RichTextLinkDialog.vue`
-- Table and image context-menu actions:
-  `richTextTableActions.ts`/`richTextImageActions.ts`
-- Image resize behavior and handle style: `RichTextInput.vue`
-- Typography: `tokens.css`
+- Table and image context actions: `richTextTableActions.ts`, `richTextImageActions.ts`
+- Image resize behavior and handle styles: `RichTextInput.vue`
+- Typography tokens: `tokens.css`
 
-Every file except `tokens.css` is under `frontend/src/components/fields/`.
+::: danger Security Warning: Sanitizer drops non-allowlisted tags with their entire subtree
+When the server-side HTML sanitizer encounters a disallowed tag, it removes the tag **together with its entire subtree**, not merely the wrapper. Watch out for two data-loss traps:
+
+1. **Table wrapper `<div>` option**: Enabling the table extension's "wrapping `<div>`" option deletes every table completely on save unless `div` is added to the sanitizer allowlist first.
+2. **Adding `<h1>` to the slash menu**: The allowlist starts at `h2` (the page title is already an H1), so `<h1>` elements and their text are stripped on save. Supporting H1 requires updating the sanitizer allowlist first, widening the heading-level type, and adding a label key to every locale file.
+:::
+
+::: details Advanced details: Hand-written slash entries, links, image resizing, typography, and `<thead>`
+- **Hand-written slash entries**: Missing a `labelKey` from `EN_LABELS` (assembled at module load from headings, the registry, and the table entry) throws as soon as the slash menu opens. Compute `enLabel` through the shared resolver — not `t(key)` — or English-name matching silently breaks when the UI is not in English.
+- **Link dialog (`RichTextLinkDialog.vue`)**: Shared by the toolbar and bubble menu via the `link` command. Collects URL, an "open in a new tab" toggle, and a remove button when inside an existing link. Sets `target` only; `rel` is derived server-side by the sanitizer (see [Chapter 6](06-field-types.md)).
+- **Image resizing**: Click to select an image, then drag any of its eight handles (four corners and four edge midpoints). Drag mechanics (minimum width, eight directions, aspect lock) come from the upstream extension; handle visibility and 10px-square styling (smaller than WCAG 2.2's recommended 24×24) live in `RichTextInput.vue`'s scoped style. The field overrides `height` not to serialize, so saved `<img>` tags persist `width` only and derive height proportionally.
+- **Typography**: The editor carries `class="prose dark:prose-invert"`; override `--tw-prose-*` custom properties in `tokens.css` as **unlayered** rules.
+- **Server-side `<thead>` promotion**: Because the editor schema has no `thead` node, the sanitizer wraps a table's first row in `<thead>` whenever every cell in that row is a `<th>` and no `<thead>` exists (runs on every `RichText` write, without backfilling existing rows). Rows below the first marked as headers via the context menu remain inside `<tbody>` and render as normal rows both in the editor and once published.
+:::
 
 ## UI language
 
-The admin UI's own language is independent of content locales; the chosen locale is never sent to
-the API, and the set on offer is the registered catalogs, not server configuration —
-see [Chapter 7: Multilingual Content](07-i18n.md). It runs `vue-i18n`'s non-legacy mode; the
-message catalogs are registered in one place, the `catalogs` object in
-`frontend/src/locales/index.ts`, and two ship: `zh-TW.ts` and `en.ts`, each a nested object with
-top-level namespaces by screen (`nav`, `login`, `itemForm`, `settings`, and so on) and a `richtext`
-sub-namespace under `fields`. The `UiLocale` type, the i18n message table, the switcher's options and
-the key-symmetry test are all derived from that registry.
+The admin interface language is independent of content locales: it is never sent to the API, and available choices come from registered frontend catalogs rather than server configuration (see [Chapter 7: Multilingual Content](07-i18n.md)).
 
-Every catalog in the registry is offered. The default is `en`; a build overrides it with
-`VITE_DEFAULT_UI_LOCALE` (a registered code; a dev server reads `frontend/.env`, an image build
-reads a committed `frontend/.env.production`), and a value with no catalog logs a console warning
-and falls back to `en`. `en` is the fallback catalog and must stay registered: removing it fails the
-type check. The language in effect is decided before the app mounts: `struo.uiLocale` from
-`localStorage` when it names a registered catalog, otherwise the default; the i18n fallback points
-at the default too, and `<html lang>` follows the locale. A Pinia store's `set()` switches i18n,
-updates `<html>`'s `lang` attribute, persists the choice, and refuses a value that has no catalog.
-`UiLanguageSwitcher`, in the app shell, is the only component that calls it; with a single
-registered catalog the component is not rendered.
+StruoCMS runs `vue-i18n` in non-legacy mode, registering catalogs centrally in the `catalogs` object of `frontend/src/locales/index.ts`. Two catalogs ship (`zh-TW.ts` and `en.ts`), structured into screen namespaces (`nav`, `login`, `itemForm`, `settings`, etc.) plus `fields.richtext`. The `UiLocale` type, i18n message table, switcher options, and key-symmetry test all derive from `catalogs`.
 
-Adding an interface language:
+- **Default and build-time override**: Defaults to `en`. Override at build time with `VITE_DEFAULT_UI_LOCALE` (dev server reads `frontend/.env`; image builds read committed `frontend/.env.production`). An unregistered value logs a console warning and falls back to `en`. Keep `en` registered as the fallback catalog — removing it breaks type checking.
+- **Initialization and switching**: Before mount, the app uses `struo.uiLocale` from `localStorage` when it names a registered catalog, otherwise the default; the i18n fallback points at the default, and `<html lang>` follows the locale in effect. `uiLocaleStore.set()` updates i18n, sets `<html lang>`, persists the choice, and rejects unregistered codes. `UiLanguageSwitcher` in the app shell is its sole caller and does not render when only one catalog is registered.
 
-1. Add a catalog file with the same key structure as the existing ones.
+### Adding a UI language
+
+1. Add a new catalog file matching the key structure of existing catalogs.
 2. Register it in `catalogs` in `frontend/src/locales/index.ts`.
-3. Add a `lang.<code>` key (the switcher's option text) to every catalog.
-4. Optionally set `VITE_DEFAULT_UI_LOCALE` to the code if it should be the default.
-5. Rebuild the SPA: both the registry and the variable are read at build time.
+3. Add a `lang.<code>` entry (the switcher option label) to **every** catalog.
+4. Optionally set `VITE_DEFAULT_UI_LOCALE` to make it the default.
+5. Rebuild the SPA (both the registry and env variable are read at build time).
 
-One unit test compares every registered catalog's key set with the others; a key added to one but
-not the others fails the admin SPA's test suite. A missing key at runtime falls back to the default
-locale's catalog rather than breaking outright.
+A unit test checks key symmetry across every registered catalog and fails if any key is missing in one catalog; at runtime, a missing key falls back to the default catalog.
 
-The names of the core collections, the labels of their fields and relations, the option texts of
-`file.status` and the `System` group name live in the `core` namespace of a catalog. When a label
-the server sends equals the value in the `en` catalog, the admin UI shows the text of the current
-interface language; when it differs (the fork changed a core label) or the catalog's `core` has no
-value for it (the fork's own collections and fields, or a core key the catalog does not
-translate), the label is shown as the server sends it, with no fallback to the default locale's
-catalog. Two things apply to every collection, a fork's own included: a group name is matched by
-its text, so a fork collection placed in the `System` group shows the translated group name too;
-and the labels of the four audit fields (`createdAt`, `createdBy`, `updatedAt`, `updatedBy`) live
-in `core.audit`, which translates those four system fields in any collection.
-`frontend/tests/coreLabels.test.ts` compares the catalogs with
-`schema/core-collections.json` key by key: the `en` value must equal the snapshot's English and
-`zh-TW` must hold a translation that is not empty; a field added to core without a catalog entry
-fails the test.
+### Translating core collections and audit fields
+
+Names of core collections, field and relation labels, `file.status` options, and the `System` group name live under each catalog's `core` namespace:
+
+- When a server-sent label matches the `en` catalog value, the UI displays the current interface language's translation. When it differs (a fork customized a core label) or `core` has no entry (fork-owned collections/fields or untranslated keys), the server label is displayed verbatim without falling back to the default catalog.
+- Two translations apply to **every collection, including fork collections**: group names matched by text (putting a fork collection in `System` translates the group label too) and the four system audit fields (`createdAt`, `createdBy`, `updatedAt`, `updatedBy`) via `core.audit`.
+- `frontend/tests/coreLabels.test.ts` checks every key against `schema/core-collections.json`, ensuring `en` matches the snapshot and `zh-TW` has non-empty translations.
 
 ## Branding
 
-Brand name and logo have two layers: the value edited in site settings wins, and
-`Branding:Name`/`Branding:LogoUrl` are only the deployment-time defaults on the configuration side —
-the keys are in the `Branding` section of [Chapter 4: Configuration Reference](04-configuration.md).
+Brand name and logo follow two layers: values saved in **Site Settings** take precedence, while `Branding:Name` and `Branding:LogoUrl` serve as deployment-time defaults (see `Branding` in [Chapter 4: Configuration Reference](04-configuration.md)).
 
-The in-app editor is a form under Site Settings visible only to a super-admin, submitting the brand
-name and the logo's file id, and getting back the name and a resolved logo URL. The anonymous
-`GET /api/config` computes this effective set field by field, cached server-side for 30 seconds and
-evicted immediately on save, so a deliberate change is never held back by the TTL.
-
-Saving blocks a logo file that isn't published; the config endpoint re-checks that file's published
-status every time it recomputes the effective value, so a file later unpublished or trashed makes
-the endpoint fall back to the deployment-time default rather than returning a dead URL.
-
-The admin SPA fetches this config once before it mounts and stores it; the brand mark shows the logo
-image when a URL resolves, and a single-letter mark otherwise. A watcher keeps the browser tab title
-following the brand name continuously, not set once — renaming in-app takes effect immediately, and
-restarting the API is needed only to change the deployment-time default.
+- **In-app editor**: A super-admin-only form under Site Settings submitting the brand name and logo file id.
+- **Caching and validation**: Anonymous `GET /api/config` resolves effective values field by field, cached server-side for 30 seconds and evicted immediately on save. Saving rejects unpublished logo files, and every cache recomputation re-verifies that the logo file is still `published` — falling back to the deployment default if the file is later unpublished or trashed.
+- **Live SPA updates**: The SPA fetches config once before mount into `appConfigStore` (rendering a single-letter mark when no logo URL resolves) and uses a watcher to keep the browser tab title synced live. In-app renames apply immediately; restarting the API is required only when changing deployment-time defaults.
 
 ## Custom field editors
 
-To swap the field editor component an interface uses by default, change the component on its entry
-in `frontend/src/lib/fieldTypes/registry.ts`; everything else stays correct as-is. The full
-walkthrough is in [Chapter 6](06-field-types.md).
+To replace the default editor component for a field interface, swap the component on its entry in `frontend/src/lib/fieldTypes/registry.ts`. See [Chapter 6: Field Types and Editors](06-field-types.md) for the complete walkthrough.
 
 ## The dev proxy and `VITE_API_BASE_URL`
 
-During development, `frontend/vite.config.ts`'s `server` block (excerpt) decides how the dev server
-runs:
+In development, the `server` block in `frontend/vite.config.ts` (excerpt) governs the dev server:
 
 ```ts
   server: {
@@ -328,34 +173,16 @@ runs:
   },
 ```
 
-`host` pins IPv4 loopback because, on some Windows setups, `localhost` resolves to IPv6 loopback
-first and Vite then binds only `[::1]` — without pinning it, a browser hitting
-`http://localhost:5173` can't connect at all. `proxy` is `devProxy` from `frontend/vite.proxy.ts`:
-it forwards the same-origin `/api`, plus each provider's OIDC callback and sign-out callback paths (`/signin-oidc`, `/signin-oidc-{id}`
-and `/signout-callback-oidc-{id}`), to the API on `:5221`, without `changeOrigin`, so the API sees the
-browser's `Host` and builds the OIDC redirect URI on `:5173`. That same-origin setup is also why
-[Chapter 3: Getting Started](03-getting-started.md)'s walkthrough needs no separate CORS
-configuration at all — the browser sees only Vite as its one origin.
+- **Pinning `127.0.0.1`**: Prevents Windows environments that resolve `localhost` to IPv6 (`[::1]`) first from breaking connections to `http://localhost:5173`.
+- **Same-origin dev proxy**: `devProxy` in `frontend/vite.proxy.ts` forwards `/api` plus OIDC callback paths (`/signin-oidc`, `/signin-oidc-{id}`, `/signout-callback-oidc-{id}`) to the API on `:5221` **without** `changeOrigin`, preserving the browser's `Host` so OIDC redirect URIs resolve to `:5173` and [Chapter 3: Getting Started](03-getting-started.md) requires no CORS configuration.
+- **Targeting another dev API**: Change `API_TARGET` in `frontend/vite.proxy.ts`. For a host-routed remote API, also set `changeOrigin: true` on `/api` (note that this shifts OIDC `redirect_uri` to the remote host, which must be registered with your provider).
 
-Pointing the dev SPA at a different API instance means changing `API_TARGET` in
-`frontend/vite.proxy.ts`; this same-origin pattern has no admin-SPA-specific base-URL setting. A
-remote API that routes by host name also needs `changeOrigin: true` on `/api`, because the
-browser's `localhost:5173` `Host` would not match it. That moves the OIDC `redirect_uri` off
-`:5173`, so register that host's callback with the provider instead.
+::: warning Caution: Cross-origin deployment and `VITE_API_BASE_URL`
+Set `VITE_API_BASE_URL` in `frontend/.env` (copied from `frontend/.env.example`) only when hosting the SPA on a different origin from the API. It is a build-time variable read in `apiClient.ts`, `filesApi.ts`, and `richTextImages.ts` (falling back to `/api` when unset), requiring a dev-server restart or rebuild after changes.
 
-`VITE_API_BASE_URL` is needed only when the SPA runs on a different origin from the API; set it in
-`frontend/.env` (copied from the tracked `frontend/.env.example`) to the API's full origin. This
-variable is read in exactly three places — `apiClient.ts`, `filesApi.ts`, `richTextImages.ts` — each
-falling back to the relative path `/api` when it isn't set. It's a Vite build-time variable;
-changing it needs a dev-server restart or a rebuild, and a plain page refresh doesn't pick it up.
-
-This pattern also needs the backend's cooperation: `Struo:Cors:AllowedOrigins` has to list the SPA's
-origin. Setting it forces a `Secure` session cookie, so both sides have to run over HTTPS, and only
-an SPA and an API that are sibling subdomains of one registrable domain are supported; see
-[Chapter 4](04-configuration.md). The full setup for a static host, with the response headers it
-needs, is in "Hosting the admin SPA on a static host" in [Chapter 20](20-deployment.md).
+Cross-origin hosting also requires `Struo:Cors:AllowedOrigins` on the API, which forces `Secure` session cookies (HTTPS on both sides) and supports **only sibling subdomains of one registrable domain** (see [Chapter 4](04-configuration.md)). For full static-hosting setup and required response headers, see "Hosting the admin SPA on a static host" in [Chapter 20: Deployment](20-deployment.md).
+:::
 
 ## What's next
 
-That covers admin customization; the next step is deploying the whole system to production — see
-[Chapter 20: Deployment](20-deployment.md).
+With admin customization covered, continue to [Chapter 20: Deployment](20-deployment.md) for production container setup, reverse proxies, TLS, and operational checks.

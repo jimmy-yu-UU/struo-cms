@@ -1,143 +1,112 @@
 # 25. Fork 之後要做的事
 
-這一章是 fork 完 StruoCMS 之後的一份清單：有幾樣東西帶著模板作者的名字、金鑰存放區或回報管道，
-fork 要換成自己的。每一項都寫了做什麼、為什麼、怎麼做，不必照順序，用得到哪項做哪項。
+本章整理 fork StruoCMS 之後的設定與清理清單。儲存庫中部分項目帶有範本原作者的名稱、密鑰存放區或漏洞回報管道，fork 應替換為自己的資訊。各項彼此獨立，可視實際需求挑選執行。
 
-## 1. LICENSE：保留 MIT 聲明，加上自己的著作權行
+## 1. `LICENSE`：保留 MIT 聲明並加上你的著作權行
 
-根目錄的 `LICENSE` 是 MIT。MIT 要求每一份副本都附上原本的著作權聲明與授權全文，所以不要刪掉
-原來那一行。
+根目錄的 `LICENSE` 採 MIT 授權。MIT 條款要求每份副本均須保留原始著作權聲明與授權全文，因此**不可刪除既有的著作權行**。
 
-在原有的 `Copyright (c) …` 之下加一行自己的，例如 `Copyright (c) <year> Your Name`。fork 加進
-來的程式碼是你的，原本的部分仍屬於原作者。
+請在原有的 `Copyright (c) …` 下方新增一行自己的聲明，例如 `Copyright (c) <year> Your Name`。你在 fork 中新增的程式碼歸你所有，原始框架部分仍屬原作者。
 
-## 2. `UserSecretsId`：重新產生
+## 2. `UserSecretsId`：重新產生獨立 ID
 
-`src/Struo.Api/Struo.Api.csproj` 裡寫死了一個 `UserSecretsId`。同一台機器上，每個帶著這個 ID
-的 clone 都讀寫同一個 user-secrets 存放區，兩個專案的連線字串與 OIDC secret 就會互相覆蓋。
+`src/Struo.Api/Struo.Api.csproj` 內含固定的 `UserSecretsId`。若同一台開發機器上有多個專案共用同一個 ID，彼此的 user secrets（資料庫連線字串、OIDC secret 等）會互相覆蓋。
 
-刪掉 csproj 裡的 `<UserSecretsId>` 元素，再執行：
+請先刪除 `Struo.Api.csproj` 中的 `<UserSecretsId>` 元素，再執行：
 
 ```bash
 dotnet user-secrets init --project src/Struo.Api
 ```
 
-指令會寫入一個新的 GUID。已經用舊 ID 存過的 secret 不會跟過去，要重新設定。
+此指令會寫入一組全新的 GUID。先前存於舊識別碼底下的密鑰不會自動搬移，請重新設定。
 
-## 3. SonarQube Cloud：設定自己的變數與 secret
+## 3. SonarQube Cloud：設定專屬變數與 Secret
 
-`.github/workflows/ci.yml` 的 `sonar-backend`、`sonar-frontend` 兩個 job 從儲存庫變數讀組織與專案
-鍵：`SONAR_ORGANIZATION`、`SONAR_BACKEND_PROJECT_KEY`、`SONAR_FRONTEND_PROJECT_KEY`，token 則是
-secret `SONAR_TOKEN`。變數與 secret 都在儲存庫的 Settings → Secrets and variables → Actions 裡設定。
+`.github/workflows/ci.yml` 中的 `sonar-backend` 與 `sonar-frontend` 會從儲存庫變數讀取 `SONAR_ORGANIZATION`、`SONAR_BACKEND_PROJECT_KEY`、`SONAR_FRONTEND_PROJECT_KEY`，並從 secret 讀取 `SONAR_TOKEN`（設定路徑：GitHub 儲存庫的 **Settings → Secrets and variables → Actions**）。
 
-`SONAR_ORGANIZATION` 沒設時，兩個 job 都會跳過，所以不用 Sonar 的 fork 什麼都不必做。一旦設了
-它，就要把另外三個一起設齊，否則 job 會在缺值的情況下失敗。fork 的 pull request 與 Dependabot
-的 pull request 讀不到 secret，這兩種情況 job 一律跳過。
+- 若不使用 Sonar，維持 `SONAR_ORGANIZATION` 未設定即可，兩個 job 會自動跳過。
+- 一旦設定了 `SONAR_ORGANIZATION`，其餘三個值皆必須補齊，否則 job 會因缺值失敗。
+- 來自外部 fork 或 Dependabot 的 pull request 無法存取 secret，這兩種情況一律跳過。
 
-## 4. `samples/Struo.Sample.Blog`：刪掉
+## 4. `samples/Struo.Sample.Blog`：移除範例專案
 
-`samples/Struo.Sample.Blog` 是學習用的範例，不是你的專案的一部分。看完就刪；它附帶自己的測試專案，
-solution 檔與 `frontend/e2e/sample/` 的規格也都指向它，所以要按清單清乾淨。`tests/` 不用動。完整步驟在
-[第 23 章：範例專案導覽](23-sample-walkthrough.md)的〈完全移除範例〉。
+`samples/Struo.Sample.Blog` 僅供學習參考，非正式專案成員。閱讀完畢後，請依[第 23 章：範例專案導覽](23-sample-walkthrough.md)的「完全移除範例」步驟一併清理其測試專案、方案檔區塊與 `frontend/e2e/sample/`（核心 `tests/` 無須更動）。
 
-## 5. `SECURITY.md`：換成自己的回報管道
+## 5. `SECURITY.md`：替換為你的漏洞回報管道
 
-根目錄的 `SECURITY.md` 寫的是這個模板的漏洞回報方式：透過這個儲存庫的 GitHub「Report a
-vulnerability」私下回報。fork 不是同一個儲存庫，這份文件對你的使用者是錯的。
+根目錄的 `SECURITY.md` 指向範本儲存庫的 GitHub「Report a vulnerability」回報管道，並不適用於你的 fork。請改寫為自己的聯絡或回報方式：在 fork 的 **Settings → Code security** 開啟 private vulnerability reporting，並調整支援版本範圍與回覆時限。
 
-改寫成你自己的管道：在 fork 的 Settings → Code security 開啟 private vulnerability reporting，
-並把支援的版本範圍與回覆時限改成你能做到的。
+## 6. 後台預設介面語言
 
-## 6. 後台預設語言
+後台 UI 預設語言為 `en`。若要調整預設值，請於建置期設定 `VITE_DEFAULT_UI_LOCALE`：
 
-後台 UI 預設是 `en`。要換成別的語言，在建置時設 `VITE_DEFAULT_UI_LOCALE`：開發伺服器讀
-`frontend/.env`，映像建置讀你自己加進版控的 `frontend/.env.production`。使用者在語言切換器選過的
-語言，永遠優先。怎麼註冊新語言與這個變數的細節，見
-[第 19 章：後台客製化](19-admin-customization.md)的〈UI 語言〉。
+- 開發伺服器讀取 `frontend/.env`。
+- 容器映像建置讀取自行建立並納入版控的 `frontend/.env.production`。
 
-## 7. 正式網域在共用的上層網域下：`__Host-` cookie 前綴
+使用者於介面語言切換器選定的語言永遠優先於此預設值。註冊新語系與完整設定見[第 19 章：後台客製化](19-admin-customization.md)的「UI 語言」。
 
-登入 cookie 在一律帶 `Secure` 的環境預設叫 `__Host-struo.session`，否則叫 `struo.session`。Development
-之外的環境預設一律帶 `Secure`，設了任何 CORS 來源也是。
+## 7. 共用上層網域下的 `__Host-` Cookie 前綴
 
-如果你的正式網站是某個共用上層網域底下的子網域（例如 `app.example.com`，而同一個上層網域下還有
-別人控制的子網域），那些兄弟子網域可以替整個上層網域寫入同名的 cookie，蓋掉或塞入你的 session
-cookie。`__Host-` 前綴讓瀏覽器拒收這類 cookie：帶這個前綴的 cookie 必須有 `Secure`、`Path=/`，而且
-不能帶 `Domain`，所以兄弟子網域寫不進來。
+當環境一律強制 `Secure` cookie 時（包含所有非 Development 環境，以及任何設定了 CORS 允許來源的部署），登入 cookie 預設命名為 `__Host-struo.session`；否則為 `struo.session`。
 
-先知道三件事：
+若正式站台位於共用上層網域下（例如 `app.example.com`，同上層網域下還有他人控制的子網域），其他兄弟子網域可對整個上層網域寫入同名 cookie 來覆蓋或植入 session cookie。`__Host-` 前綴可迫使瀏覽器拒收這類 cookie——帶此前綴的 cookie 必須同時具備 `Secure`、`Path=/` 且**不可指定 `Domain`**，從而阻斷兄弟子網域的寫入。
 
-- 前綴要求 `Secure`，但只有面對瀏覽器的來源必須是 HTTPS。Development 之外，不論 API 自己看到的是
-  什麼協定，cookie 都帶 `Secure`，所以 nginx 到 API 之間仍可以走純 http。
-  `RequireSecure=false` 等於 `SameAsRequest`，沒設名稱時預設名稱是 `struo.session`；明確設成帶前綴的
-  名稱，啟動會失敗，訊息會點出 `Auth:Cookie:Name`。
-- Development 的 `Auth:Cookie:RequireSecure` 解析成 `SameAsRequest`，預設名稱是 `struo.session`。
-  在本機執行與 e2e 的主機設 `Auth__Cookie__RequireSecure=true`，名稱就變成 `__Host-struo.session`，
-  cookie 帶 `Secure`；Chrome 與 Firefox 接受 `http://localhost` 上的 `Secure` cookie，不接受的
-  瀏覽器（Safari）本機就得走 HTTPS。
-- 明確設了 `Auth:Cookie:Name` 就照設定，不受預設影響。
+使用時請留意三點：
 
-如果 fork 必須跨子網域共用 session cookie（在程式裡替 cookie 設 `Domain`），就不能用 `__Host-`
-名稱，因為前綴不允許 `Domain`。這時要自己設 `Auth:Cookie:Name`（例如 `struo.session`）。代價是兄弟
-子網域可以注入同名 cookie，讓使用者被登出。
+- **僅面向瀏覽器的來源需為 HTTPS**：在開發環境之外，無論 API 自身收到的是何種協定，cookie 都會帶 `Secure`，因此 nginx 與 API 之間仍可走明文 HTTP。將 `RequireSecure` 設為 `false`（即 `SameAsRequest`）時，未指定名稱會回退為 `struo.session`；若同時明確指定帶 `__Host-` 或 `__Secure-` 前綴的名稱，啟動會失敗並指出 `Auth:Cookie:Name`。
+- **開發環境本機測試**：在 Development 中，`Auth:Cookie:RequireSecure` 預設解析為 `SameAsRequest`（預設名稱為 `struo.session`）。若於本機或 E2E 主機設為 `Auth__Cookie__RequireSecure=true`，名稱會切換為 `__Host-struo.session` 並附帶 `Secure`（Chrome 與 Firefox 接受 `http://localhost` 上的 `Secure` cookie；不接受的瀏覽器如 Safari 則須在本機啟用 HTTPS）。
+- **自訂名稱優先**：若明確設定了 `Auth:Cookie:Name`，一律採用指定值。
 
-## 8. 圖片或 API 在另一個來源：`CSP_IMG_EXTRA` 與 `CSP_CONNECT_EXTRA`
+::: warning 跨子網域共用 Cookie 的取捨
+若你的 fork 必須跨子網域共用 session cookie（在程式碼中為 cookie 設定 `Domain`），則不能使用 `__Host-` 前綴，須明確將 `Auth:Cookie:Name` 設為無前綴名稱（如 `struo.session`）。其代價是兄弟子網域仍可能注入同名 cookie 導致使用者被登出。
+:::
 
-後台映像送出的 `Content-Security-Policy` 只放行自己的來源。圖片放在別的來源（CDN、儲存桶的
-presigned URL、另一個主機上的 `Branding:LogoUrl`）時，瀏覽器會擋掉；SPA 直接呼叫另一個來源的
-API 也一樣。
+## 8. 圖片或 API 位於其他來源：`CSP_IMG_EXTRA` 與 `CSP_CONNECT_EXTRA`
 
-容器啟動時，用環境變數 `CSP_IMG_EXTRA`（附加到 `img-src`）與 `CSP_CONNECT_EXTRA`（附加到
-`connect-src`）補上。nginx 範本在那時才渲染，不必重新建置映像。值是以空白分隔的來源，例如
-`https://cdn.example.com`。完整說明見[第 20 章：部署](20-deployment.md)的〈後台 SPA 映像〉。
+後台映像送出的 `Content-Security-Policy` 預設僅放行同來源。當圖片來自外部來源（CDN、儲存桶 presigned URL、外部主機的 `Branding:LogoUrl`），或 SPA 直接呼叫其他來源的 API 時，瀏覽器會予以攔截。
 
-## 9. 後台前面還有一層反向代理：`ForwardedHeaders`
+在容器啟動時透過環境變數傳入空白分隔的額外來源（例如 `https://cdn.example.com`）：
 
-API 預設不信任 `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host`。不信任的話，API 看到的
-客戶端位址就是直接呼叫它的那一端，啟用登入的 IP 限流時會因此失準，TLS 在代理終止時 OIDC 也會組出
-`http` 的 redirect URI。
+- `CSP_IMG_EXTRA`：附加至 `img-src`
+- `CSP_CONNECT_EXTRA`：附加至 `connect-src`
 
-設 `ForwardedHeaders__Enabled=true`，並用 `ForwardedHeaders__KnownProxies__0` 或
-`ForwardedHeaders__KnownNetworks__0` 列出 API 自己的那一層代理。API 前面是後台映像時，那一層就是
-後台 nginx 容器：API 看到的客戶端是那個容器，所以要列容器的位址（或專用網路的範圍），而不是你外層的
-代理。外層代理多出來的是第二跳，API 不會採信。細節與外層代理要設的標頭見
-[第 20 章：部署](20-deployment.md)的〈反向代理後面要啟用 `ForwardedHeaders`〉那一節。
+由於 nginx 範本在容器啟動時才動態渲染，修改這兩個變數無須重新建置映像。完整說明見[第 20 章：部署](20-deployment.md)的「後台 SPA 映像」。
 
-## 10. 單一登入提供者：加上你的提供者並登記重新導向網址
+## 9. 反向代理與 `ForwardedHeaders`
 
-範本在 `src/Struo.Api/appsettings.json` 的 `Oidc:Providers` 底下，隨附 `microsoft` 與 `google` 兩筆停用
-的項目。用得到的留著，用不到的刪掉，使用者會用到的其他 OpenID Connect 提供者，每個再加一筆。每一筆都要
-有自己的 id、`DisplayName`、`Authority`、`ClientId` 與 `ClientSecret`；密鑰用
-`Oidc__Providers__<id>__ClientSecret` 這類環境變數提供，絕不寫進提交的檔案。
+API 預設忽略 `X-Forwarded-For`、`X-Forwarded-Proto` 與 `X-Forwarded-Host`。若未啟用信任，API 看到的用戶端位址將停留在直接連線它的上一跳，導致 IP 層登入限流失準，且 TLS 終結於代理時 OIDC 會產生 `http` 重新導向網址。
 
-提供者的按鈕會顯示 `Icon` 指名的圖示，內建的代號是 `microsoft` 與 `google`。要用別的品牌，就在
-`frontend/src/lib/ssoIcons.ts` 的 `ICONS` 表加一筆 SVG，把它的名稱設成該項目的 `Icon`，再重新建置後台。
-沒有對應的項目時，按鈕顯示通用的鑰匙圖示。
+請設 `ForwardedHeaders__Enabled=true`，並透過 `ForwardedHeaders__KnownProxies__0` 或 `ForwardedHeaders__KnownNetworks__0` 列出 API 的前置代理：
 
-到每個提供者的主控台登記重新導向網址：你的正式環境來源加上該提供者的回呼路徑，就是它的 `CallbackPath`，項目沒設時
-是 `/signin-oidc-<id>`。測試環境的來源同樣要登記，開發時再登記 `http://localhost:5173` 加上同一條路徑。
-`/api/` 之外的自訂 `CallbackPath`，還要在 `frontend/nginx/default.conf.template` 加一個 `location` 區塊，開發伺服器則要在 `frontend/vite.proxy.ts` 加一筆。
-各提供者的設定步驟見[第 16 章：認證與 SSO](16-authentication.md)。
+- 當 API 前方是後台映像時，直接呼叫 API 的即為該 nginx 容器，應列出該容器位址（或兩者專用網路的 CIDR 範圍），而非僅列最外層代理——在預設 `ForwardLimit=1` 下，外層代理屬第二跳，API 不會採信。
+- 若需信任多層代理（外層負載平衡器 + nginx），請同時調整 `ForwardedHeaders:ForwardLimit` 並信任鏈上每一層代理。完整設定與外層代理標頭要求見[第 20 章：部署](20-deployment.md)的「反向代理後方必須啟用 `ForwardedHeaders`」。
 
-## 11. `Program.cs`：從現在起歸你
+## 10. 單一登入（OIDC）提供者與重新導向網址
 
-`src/Struo.Api/Program.cs` 屬於你的 fork。範本自己的組裝放在 `src/Struo.Api/Hosting/`，藏在
-`builder.AddStruoCms()` 與 `app.UseStruoCmsAsync()` 後面，所以上游不會再在 `Program.cs` 裡改動
-組裝的內容。這個檔案本身由你自己改。
+範本在 `src/Struo.Api/appsettings.json` 的 `Oidc:Providers` 下內建了停用中的 `microsoft` 與 `google` 兩筆範例。保留需要的項目、移除不用的項目，並為其他 OpenID Connect 提供者新增設定。每筆項目皆須具備唯一 id、`DisplayName`、`Authority`、`ClientId` 與 `ClientSecret`。
 
-自己的服務在 `Program.cs` 裡、`AddStruoCms()` 之後註冊，那裡的註冊贏過核心的預設。核心用 `TryAdd`
-註冊的服務，寫在 `AddStruoCms()` 之前的註冊也會被保留。設定來源要在呼叫之前加。可以接上的擴充點見
-[第 18 章：擴充點](18-extension-points.md)。
+::: warning 切勿將 OIDC `ClientSecret` 提交至版本控制
+請透過 `Oidc__Providers__<id>__ClientSecret` 等環境變數或密鑰管理系統注入密鑰，絕不寫入版控檔案。
+:::
 
-## 12. 測試：拿掉模板的守衛，加上自己的專案
+- **按鈕圖示**：依項目的 `Icon` 對應顯示（內建 `microsoft` 與 `google`）。若使用其他品牌，請在 `frontend/src/lib/ssoIcons.ts` 的 `ICONS` 新增 SVG 並將其名稱填入 `Icon`，再重新建置後台；查無對應時會顯示通用鑰匙圖示。
+- **登記重新導向網址**：到各提供者主控台登記「來源 + 回呼路徑（`CallbackPath`，未設時預設為 `/signin-oidc-<id>`）」，涵蓋正式環境、測試環境，以及開發環境 `http://localhost:5173`。若自訂的 `CallbackPath` 位於 `/api/` 之外，須同步於 `frontend/nginx/default.conf.template` 新增 `location` 區塊，並於 `frontend/vite.proxy.ts` 加入開發代理項目。各提供者設定細節見[第 16 章：認證與 SSO](16-authentication.md)。
 
-`tests/Struo.Tests.Template` 放的是模板自己的儲存庫守衛：文件慣例、模板不變式，以及 CI、Docker 與
-健康檢查的慣例。它們檢查的是這個儲存庫的檔案，不是你的產品。可以把專案資料夾連同 `StruoCMS.slnx`
-裡那一行整個刪掉，也可以留下想要的守衛。沒有別的東西參照它。
+## 11. `Program.cs`：完全由 Fork 擁有
 
-自己的測試寫在自己的專案裡，參照 `Struo.Tests.Support` 與你的內容專案。測試套件的版本集中在
-`Directory.Packages.props`，所以 `PackageReference` 不寫版本。以下假設專案在 `tests/MyFork.Tests`，內容專案在
-`src/MyFork.Content`：
+`src/Struo.Api/Program.cs` 歸你的 fork 自由編輯。範本自身的組裝邏輯封裝於 `src/Struo.Api/Hosting/` 內的 `builder.AddStruoCms()` 與 `app.UseStruoCmsAsync()` 之中，上游更新不會介入 `Program.cs` 的客製內容。
+
+- 在 `AddStruoCms()` **之後**註冊你的服務，即可覆蓋核心預設實作。
+- 核心以 `TryAdd` 註冊的服務，寫在 `AddStruoCms()` **之前**亦會被保留。
+- 自訂設定來源請於呼叫 `AddStruoCms()` 之前加入。
+
+所有可用擴充點見[第 18 章：擴充點](18-extension-points.md)。
+
+## 12. 測試專案：移除範本守衛並建立 Fork 測試
+
+`tests/Struo.Tests.Template` 存放範本自身的儲存庫守衛（文件慣例、範本不變式、CI／Docker／健康檢查規範），檢查對象是範本儲存庫而非你的產品。沒有任何專案參照它，可直接刪除該資料夾與 `StruoCMS.slnx` 中的對應項目（或挑選想留下的守衛）。
+
+請為你的 fork 建立專屬測試專案，參照 `Struo.Tests.Support` 與你的內容專案（測試套件版本統一由 `Directory.Packages.props` 管理，`PackageReference` 不寫版本）。以下以 `tests/MyFork.Tests` 搭配 `src/MyFork.Content` 為例：
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -157,9 +126,7 @@ API 預設不信任 `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host`
 </Project>
 ```
 
-有兩件設定屬於你的專案，跟 `tests/Struo.Tests` 一樣。`TestFramework` 屬性指向
-`StruoTestFramework`；`[ModuleInitializer]` 透過 `TestHostEnvironment.Pin` 釘住你的內容組件，這要
-在任何主機建起來之前執行。繼承 `StruoApiFactory` 的主機類別列出公開可讀的集合：
+比照 `tests/Struo.Tests` 完成 `TestFramework` 屬性、`[ModuleInitializer]`（在任何主機建置前以 `TestHostEnvironment.Pin` 釘住內容組件），以及繼承 `StruoApiFactory` 的主機類別：
 
 ```csharp
 using System.Runtime.CompilerServices;
@@ -185,15 +152,18 @@ public sealed class MyApiFactory : StruoApiFactory
 public sealed class MyApiCollection : ICollectionFixture<MyApiFactory>;
 ```
 
-每個主機都會跑 `Program.cs`，它會重設靜態的 Serilog `Log.Logger`，所以用到主機的測試類別不能
-平行執行。把它們都放進這個序列集合：標上 `[Collection("MyApi")]`，並從建構函式取得 factory。
+::: warning 主機測試類別須序列執行
+每個測試主機都會執行 `Program.cs` 並重設靜態的 Serilog `Log.Logger`，因此使用主機的測試類別不可平行執行。請一律加上 `[Collection("MyApi")]` 並透過建構函式注入 factory。
+:::
 
-類別庫的說明見[第 22 章](22-testing.md)。它的公開 API 有變動，會寫在[版本紀錄](changelog.md)。
+`Struo.Tests.Support` 的完整用法見[第 22 章：測試與 CI](22-testing.md)，公開 API 異動會公告於[版本紀錄](changelog.md)。
 
-## 13. Bootstrap 管理員：設密碼，並改掉預設 email
+## 13. Bootstrap 管理員：設定密碼並更換預設 Email
 
-核心的 seed 會在空資料庫上建立一個管理員，任何環境都需要 `Auth__BootstrapAdmin__Password`，不會替你產生。
-請設在跑 `migrate` 的環境裡，Compose 則用 `STRUO_ADMIN_PASSWORD`。預設 email `admin@admin.com` 可以用，但太
-容易被猜到，請把 `Auth__BootstrapAdmin__Email` 設成你自己的地址。你自己會跑核心 migration 的測試主機同樣需要
-密碼；範本的主機用的是 `Struo.Tests.Support` 裡的 `TestBootstrapAdmin.Password`。見
-[第 20 章：部署](20-deployment.md)。
+核心 seed migration 在空資料庫建立初始管理員時，於任何環境皆強制要求 `Auth__BootstrapAdmin__Password`（系統不自動產生密碼）。請於執行 `migrate` 的環境設定此變數（Compose 環境則設 `STRUO_ADMIN_PASSWORD`）。
+
+預設 email `admin@admin.com` 過於容易猜測，正式環境請將 `Auth__BootstrapAdmin__Email` 改為你的管理員地址（詳見[第 20 章：部署](20-deployment.md)）。
+
+::: tip 自訂測試主機的 Bootstrap 密碼
+若你的 fork 自行撰寫會執行核心 migration 的測試主機，同樣必須提供 bootstrap 密碼；範本內建的測試主機皆使用 `Struo.Tests.Support` 提供的 `TestBootstrapAdmin.Password`。
+:::

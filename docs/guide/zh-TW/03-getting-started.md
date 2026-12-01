@@ -1,90 +1,71 @@
 # 3. 快速開始
 
-這一章把 API 與管理後台跑起來，並用植入的管理員帳號登入一次：可以用一道 Docker Compose 指令起整套服務，
-也可以只起需要的服務，其餘在本機自己跑。
+本章將帶您實際啟動 StruoCMS 的 API 與管理後台，並使用初始管理員帳號完成第一次登入。您可以選擇透過單一 Docker Compose 指令啟動完整環境，或僅啟動資料庫與快取容器，並在本機執行後端與前端。
 
 ## 先決條件
 
-用 Docker Compose 起整套服務，只需要 Docker 加上 Compose；下面其餘的工具，是在本機自己跑 API
-與後台時才用得到。
+若使用 Docker Compose 啟動完整服務，只需要 **Docker（含 Compose）**。若要在本機直接執行 API 與管理後台，請另外準備以下工具：
 
-需要準備好這些工具：
+- **.NET SDK 10.0.x**
+- **Node.js 24**（與 CI 使用的版本一致）
+- **pnpm 10.x**（透過 corepack 依 `packageManager` 欄位自動套用，無須手動指定版本）
+- **Docker 與 Compose**（或自行架設的 PostgreSQL 與 Redis；若為自架，請於步驟 2 替換為對應的連線字串）
 
-- .NET SDK 10.0.x。
-- Node.js 24（CI 用的版本）。
-- pnpm 10.x，由 corepack 依 `packageManager` 欄位自動套用，不用自己指定版本。
-- Docker 加上 Compose，或自己架 PostgreSQL 與 Redis；自架的話，第 2 步的連線字串要換成對應的值。
+## 方式一：使用 Docker Compose 啟動完整服務
 
-## 用 Docker Compose 起整套服務
-
-這是最簡單的啟動服務進行開發及測試的方式：
+這是最快速的開發與測試啟動方式。
 
 ```bash
-cp .env.example .env   # 然後設 STRUO_ADMIN_PASSWORD（並改掉 STRUO_ADMIN_EMAIL）
+cp .env.example .env   # 編輯 .env，設定 STRUO_ADMIN_PASSWORD（並更換 STRUO_ADMIN_EMAIL）
 docker compose up -d --build
 ```
 
-這會建置 API 與後台兩個映像，起 `postgres`、`redis`、`api`、`admin` 四個服務。第一次啟動時，
-API 會跑完資料庫 migration，並植入管理員帳號；密碼要先由你決定，上面 `cp` 建出來的 `.env` 就是設它的地方。
+此指令會建置 API 與後台兩個容器映像，並啟動 `postgres`、`redis`、`api` 與 `admin` 四個服務。首次啟動時，API 會自動執行資料庫 migration 並植入管理員帳號；您必須先在上述複製出的 `.env` 檔案中設定管理員密碼，否則 Compose 會拒絕啟動。
 
-等它們都起來：
+等待服務就緒並確認狀態：
 
 ```bash
 docker compose ps
 ```
 
-`postgres`、`redis`、`api` 的狀態要是 `healthy`；`admin` 沒有健康檢查，顯示 `Up` 就好。也可以
-改用 `docker compose up -d --build --wait`，全部就緒才回到命令列。
+`postgres`、`redis` 與 `api` 必須顯示為 `healthy`；`admin` 沒有設定健康檢查，顯示 `Up` 即可。您也可以直接使用 `docker compose up -d --build --wait`，待所有服務就緒後才返回命令列。
 
-打開 `http://localhost:8080`，用 `STRUO_ADMIN_EMAIL`（沒改就是 `admin@admin.com`）與
-`STRUO_ADMIN_PASSWORD` 登入。密碼是空的話，Compose 不會啟動。API 本身在 `http://localhost:8081`。
+啟動完成後，開啟 `http://localhost:8080`，以 `STRUO_ADMIN_EMAIL`（預設為 `admin@admin.com`）與 `STRUO_ADMIN_PASSWORD` 登入。API 服務本身位於 `http://localhost:8081`。
 
-對外的埠預設是後台 8080、API 8081、PostgreSQL 5432、Redis 6379。被佔用的話，複製
-`.env.example` 成 `.env`，用 `STRUO_ADMIN_PORT`、`STRUO_API_PORT`、`STRUO_PG_PORT`、
-`STRUO_REDIS_PORT` 覆寫；改的只是主機這一側，服務之間照樣用服務名稱互連。
+### 常用組態與注意事項
 
-這些埠預設只綁在 `127.0.0.1`，只有本機連得到。要讓網路上的其他機器連進來，把
-`STRUO_BIND_ADDRESS` 設成 `0.0.0.0`；固定的開發密碼與沒有密碼的 Redis 也會跟著公開。
+- **主機連接埠覆寫**：預設對外埠為後台 `8080`、API `8081`、PostgreSQL `5432`、Redis `6379`。若連接埠已被佔用，可在 `.env` 中覆寫 `STRUO_ADMIN_PORT`、`STRUO_API_PORT`、`STRUO_PG_PORT` 或 `STRUO_REDIS_PORT`。此變更僅影響主機端，容器內部仍透過服務名稱互連。
+- **管理員帳號植入時機**：初始管理員帳號僅於首次啟動、資料庫仍為空時植入一次。若要自訂信箱與密碼，請於首次啟動前在 `.env` 設定 `STRUO_ADMIN_EMAIL` 與 `STRUO_ADMIN_PASSWORD`；密碼必須符合密碼原則，且不可為 `admin`。此帳號與容器內的資料庫帳密僅供本機開發使用。
+- **資料保留與清除**：`docker compose down` 會移除容器，但保留資料庫與上傳檔案的 volume；`docker compose down -v` 則會連同 volume 一併刪除，下次啟動將從空白資料庫開始。Compose 未替 Redis 掛載具名 volume，因此執行 `down` 後再 `up` 會清除既有 session（需重新登入）；若僅重啟 API（`docker compose restart api`），登入狀態則會保留。
 
-`api` 以 Production 環境執行，session cookie 帶 `Secure`。瀏覽器把 `http://localhost` 當成安全
-來源，所以本機登入沒問題；用其他主機名稱連進來，前面要先架一層 HTTPS。
+::: warning 注意：網路綁定與 `Secure` Cookie
+- **預設綁定 `127.0.0.1`**：所有連接埠預設僅允許本機連線。若將 `STRUO_BIND_ADDRESS` 設為 `0.0.0.0` 以開放外部存取，固定的開發密碼與未設密碼的 Redis 也會一併暴露於網路上。
+- **正式環境模式與 HTTPS**：Compose 中的 `api` 服務以正式環境（Production）執行，session cookie 會帶有 `Secure` 屬性。瀏覽器會將 `http://localhost` 視為安全來源，因此本機登入不受影響；若透過其他主機名稱存取後台，前方必須配置 HTTPS。
+:::
 
-這個帳號只在第一次啟動、資料庫還是空的時候植入。要自己指定帳號密碼，第一次啟動前在 `.env`
-設 `STRUO_ADMIN_EMAIL`／`STRUO_ADMIN_PASSWORD`；指定的密碼必須通過密碼原則，而且不能是 `admin`。
-這個帳號與資料庫的帳密都只給本機開發用。
+## 方式二：在本機執行 API 與管理後台
 
-`docker compose down` 會移除容器，資料庫與上傳的檔案留在 volume 裡；`docker compose down -v`
-連 volume 一起刪，下次從空資料庫開始。Compose 沒有替 Redis 掛具名 volume，session 跟著消失，
-所以 `down` 再 `up` 之後要重新登入；只重啟 API（`docker compose restart api`），登入狀態還在。
-
-## 自己起需要的服務
-
-做開發或有特殊需求時，只起你需要的服務，其餘自己跑。下面六個步驟只用 Compose 起 PostgreSQL
-與 Redis，API 與管理後台在本機執行。
+進行程式碼開發或有客製化需求時，以下六個步驟僅使用 Compose 啟動 PostgreSQL 與 Redis，並在本機直接執行 API 與管理後台。
 
 ### 1. 啟動 PostgreSQL 與 Redis
 
-Compose 每個指令都會讀整份 `docker-compose.yml`，所以即使這裡不起 `api`，也要先在 `.env` 或環境變數
-設好 `STRUO_ADMIN_PASSWORD`。密碼是空的，這個指令會失敗。這一步任何非空的值都可以，因為不會起
-`api`；管理員密碼在第 2 步設定。
+::: info 說明
+Compose 執行任何指令都會解析整份 `docker-compose.yml`，因此即使此處不啟動 `api`，仍須先在 `.env` 或環境變數中設定非空的 `STRUO_ADMIN_PASSWORD`，否則指令會失敗。此步驟填入任意非空字串即可，實際的管理員密碼將於步驟 2 設定。
+:::
 
 ```bash
 docker compose up -d postgres redis
 ```
 
-會起 `postgres` 與 `redis` 兩個服務。確認它們都通過健康檢查：
+確認兩個服務皆已通過健康檢查：
 
 ```bash
 docker compose ps
 ```
 
-狀態要是 `healthy`，只有 `running` 還不算好。
+狀態必須為 `healthy`，僅顯示 `running` 尚未就緒。
 
-容器用的是開發專用帳密（`struo`／`struo`／`struo`），下一步的設定檔直接沿用。
-
-對外的埠預設是 PostgreSQL 5432、Redis 6379；如果本機已經有服務佔用這兩個埠，複製
-`.env.example` 成 `.env`，用 `STRUO_PG_PORT`、`STRUO_REDIS_PORT` 覆寫即可。改了
-`STRUO_PG_PORT` 的話，下一步連線字串裡的 `Port=` 也要跟著改。
+容器採用開發專用帳密（`struo`／`struo`／`struo`），可直接搭配下一步的設定檔使用。預設連接埠為 PostgreSQL `5432` 與 Redis `6379`；若與本機服務衝突，請複製 `.env.example` 為 `.env` 並覆寫 `STRUO_PG_PORT`、`STRUO_REDIS_PORT`。若更改了 `STRUO_PG_PORT`，請記得同步修改步驟 2 連線字串中的 `Port=`。
 
 ### 2. 設定 API
 
@@ -92,14 +73,9 @@ docker compose ps
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 ```
 
-打開複製出來的檔案，把 `Auth:BootstrapAdmin:Password` 設成管理員帳號的密碼；沒設的話，下一步的 seed
-會拒絕執行。`Auth:BootstrapAdmin:Email` 也請改掉預設的 `admin@admin.com`。其餘照樣能直接用：連線字串與
-`Redis:ConnectionString` 都對上上一步容器的預設值。
-`appsettings.Development.json` 有列進 `.gitignore`，不會被提交。
+開啟複製出的設定檔，將 `Auth:BootstrapAdmin:Password` 設為管理員密碼（未設定時，下一步的初始資料植入會拒絕執行），並建議同時更改 `Auth:BootstrapAdmin:Email`（預設為 `admin@admin.com`）。檔案中其餘設定（資料庫連線字串與 `Redis:ConnectionString`）皆已對應步驟 1 的容器預設值，無須修改。`appsettings.Development.json` 已列於 `.gitignore`，不會納入版控。
 
-任何一個設定鍵都可以用環境變數覆寫，把 `:` 換成 `__`，例如 `Database__ConnectionString`；例
-外是測試用的四個 `Testing:*Connection` 鍵，各自只認一個 `STRUO_TEST_*_CONNECTION` 環境變數，見
-[第 4 章](04-configuration.md)最後一節。
+所有設定鍵皆可透過環境變數覆寫，只需將 `:` 替換為 `__`（例如 `Database__ConnectionString`）；唯一的例外是測試用的四個 `Testing:*Connection` 鍵，它們各自只接受專屬的 `STRUO_TEST_*_CONNECTION` 環境變數，詳見[第 4 章](04-configuration.md)最後一節。
 
 ### 3. 建立資料表與初始資料
 
@@ -107,9 +83,7 @@ cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.
 dotnet run --project src/Struo.Api -- migrate
 ```
 
-`migrate` 依序套用 migration：先建框架資料表，再植入語言、`admin` 與 `public` 兩個角色，以及管理員
-帳號。輸出前段是 FluentMigrator 每一步的紀錄，接著每套用一支印一行 `Applied`，最後一行說明有沒有
-建立管理員帳號，結束代碼 `0`：
+`migrate` 會依序套用 migration：建立框架資料表，接著植入語系、`admin` 與 `public` 兩個角色，以及管理員帳號。輸出前段為 FluentMigrator 的執行紀錄，隨後逐筆印出 `Applied`，最後一行說明是否已建立管理員帳號，並以結束碼 `0` 結束：
 
 ```text
 $ dotnet run --project src/Struo.Api -- migrate
@@ -130,12 +104,11 @@ Applied 202611170000  ConvertStringColumnsToUtf8Mb4
 Bootstrap admin created: admin@example.com.
 ```
 
-這一步不能省：複製過來的設定檔把 `Database:MigrateOnStartup` 設成 `false`，資料庫還有待套用的
-migration 時，API 會拒絕啟動。也可以把它改成 `true`，讓 API 每次啟動時自己套用；六個命令與啟動
-時的檢查見[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)。
+::: warning 注意：不可省略此步驟
+範例設定檔將 `Database:MigrateOnStartup` 設為 `false`。若資料庫尚有待套用的 migration，API 啟動時會直接拒絕啟動。若希望每次啟動時自動套用，可將其改為 `true`；完整的六個 migration 命令與啟動檢查機制請參閱[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)。
+:::
 
-資料庫已經被前面的 Compose 整套服務建好時（兩者共用同一個 PostgreSQL volume），`migrate` 只印
-`Nothing to migrate.`。
+若資料庫先前已由方式一的 Compose 完整堆疊初始化（兩者共用同一個 PostgreSQL volume），`migrate` 僅會輸出 `Nothing to migrate.`。
 
 ### 4. 執行 API
 
@@ -143,10 +116,9 @@ migration 時，API 會拒絕啟動。也可以把它改成 `true`，讓 API 每
 dotnet run --project src/Struo.Api
 ```
 
-預設走 `http` profile：監聽 `http://localhost:5221`，`ASPNETCORE_ENVIRONMENT` 是
-`Development`。
+預設採用 `http` profile，監聽 `http://localhost:5221`，並將 `ASPNETCORE_ENVIRONMENT` 設為 `Development`。
 
-啟動成功會看到：
+啟動成功會看到類似以下輸出：
 
 ```text
 [07:39:11 INF]  Now listening on: http://localhost:5221 <s:Microsoft.Hosting.Lifetime>
@@ -155,11 +127,10 @@ dotnet run --project src/Struo.Api
 …
 ```
 
-`MigrateOnStartup` 是 `false` 時，這幾行前面沒有任何資料庫的紀錄；設成 `true` 時，前面是
-FluentMigrator 自己的紀錄，加上每套用一支 migration 一行 `Applied migration <version> <name>.`；
-套用到植入 migration 的那一次，再多一行說明有沒有建立管理員。
+- 當 `MigrateOnStartup` 為 `false` 時，上述訊息前不會出現任何資料庫 migration 日誌。
+- 當 `MigrateOnStartup` 為 `true` 時，前方會先顯示 FluentMigrator 日誌與每支已套用 migration 的 `Applied migration <version> <name>.` 紀錄；首次套用種子 migration 時，亦會加印一行說明管理員帳號是否建立。
 
-啟動失敗時，log 會印一筆 Fatal，並以結束碼 1 結束。漏了上一步，訊息是這樣（堆疊追蹤省略）：
+若啟動失敗，日誌會記下一筆 `Fatal` 紀錄並以結束碼 `1` 中止。例如省略步驟 3 時會出現以下訊息（已略去堆疊追蹤）：
 
 ```text
 [07:38:36 FTL]  StruoCMS host terminated unexpectedly <s:>
@@ -167,7 +138,7 @@ System.InvalidOperationException: 6 migration(s) pending, the lowest is 20261008
 …
 ```
 
-另開一個終端機確認 API 有回應：
+另開一個終端機，確認 API 正常回應：
 
 ```bash
 curl -s -w "\nHTTP_STATUS:%{http_code}\n" http://localhost:5221/api/ping
@@ -180,7 +151,7 @@ HTTP_STATUS:200
 
 ### 5. 執行管理後台
 
-回到剛才跑 `curl` 的那個終端機：
+在剛剛執行 `curl` 的終端機中啟動前端開發伺服器：
 
 ```bash
 cd frontend
@@ -197,40 +168,39 @@ pnpm dev
   ➜  Local:   http://127.0.0.1:5173/
 ```
 
-橫幅印的是 `127.0.0.1`（dev server 綁在 IPv4），打 `http://localhost:5173` 一樣連得到。
+啟動橫幅顯示 `127.0.0.1`（開發伺服器綁定於 IPv4），直接開啟 `http://localhost:5173` 同樣可以連線。
 
-開發伺服器把 `/api` 轉發到 `http://localhost:5221`，後台與 API 在瀏覽器眼裡是同一個來源，開
-發環境不需要另外設定 CORS。它也會轉發每個提供者的 OIDC 回呼與登出路徑；要試外部
-登入的話，向提供者登記 `http://localhost:5173` 加上該提供者的回呼路徑：Entra 是
-`http://localhost:5173/signin-oidc`，Google 是 `http://localhost:5173/signin-oidc-google`（[第 16 章](16-authentication.md)）。
+Vite 開發伺服器會自動將 `/api` 代理至 `http://localhost:5221`，使瀏覽器將管理後台與 API 視為同源，因此開發環境（Development）無須另外設定 CORS。同時，它也會轉發各身分提供者的 OIDC 回呼與登出路徑；若要測試外部登入，請向提供者登記 `http://localhost:5173` 加上對應的回呼路徑——Entra 為 `http://localhost:5173/signin-oidc`，Google 為 `http://localhost:5173/signin-oidc-google`（詳見[第 16 章](16-authentication.md)）。
 
 ### 6. 第一次登入
 
-打開 `http://localhost:5173`，用 `admin@admin.com` 與第 2 步設的密碼登入。
-若改過 `Auth:BootstrapAdmin:Email`，就用改過的 email。
+開啟 `http://localhost:5173`，輸入 `admin@admin.com`（若您在步驟 2 更換過 `Auth:BootstrapAdmin:Email`，則改用新信箱）與步驟 2 設定的密碼登入。
 
-這組帳密由第 3 步的 `migrate` 植入，只在空資料庫上植入一次。它讀
-`Auth__BootstrapAdmin__Email`／`Auth__BootstrapAdmin__Password`（或設定檔裡同名的鍵），沒有密碼就
-失敗；植入之後，只能登入後台改。
+此組帳號由步驟 3 的 `migrate` 在空資料庫上植入一次，讀取自 `Auth__BootstrapAdmin__Email`／`Auth__BootstrapAdmin__Password`（或設定檔內的同名鍵）；未提供密碼則會失敗。帳號植入完成後，如需變更信箱或密碼，只能透過登入後台修改。
 
-## 你會看到什麼
+## 啟動後的驗證與可用端點
 
-登入後側欄只有 System 群組，沒有任何內容集合——這是預期中的狀態，原因在[第 1 章：StruoCMS
-是什麼](01-what-is-struocms.md)說過了。
+登入後，側欄僅會顯示 System 群組而沒有內容集合——這是預期中的正常狀態，原因可參閱[第 1 章：StruoCMS 是什麼](01-what-is-struocms.md)。
 
-同樣可以打 API 的 `/health/live`（行程活著就回 200，不跑任何檢查）與 `/health/ready`（資料庫
-與快取都通過才回 200）。這兩個端點在 API 自己的埠上：自己跑是 `http://localhost:5221`，用
-Compose 是 `http://localhost:8081`；從後台的埠（8080）打，拿到的是 SPA 頁面。
+### 健康檢查端點
 
-`/health/ready` 有一個要注意的地方：快取檢查在沒設定
-`Redis:ConnectionString` 時，會改用記憶體內的暫存，一樣會通過，所以這個綠燈不能當成 Redis
-真的連得上的證明。
+API 提供兩個健康檢查端點，皆位於 API 自身的連接埠上（本機執行為 `http://localhost:5221`，Compose 為 `http://localhost:8081`；若存取後台連接埠 `8080`，只會回傳 SPA 頁面）：
 
-API 文件在 `/scalar`，原始的 OpenAPI 規格在 `/openapi/v1.json`；兩個路由都只在 Development
-環境開放，其他環境（含 Production）回 404，除非 `OpenApi:Enabled` 設為 `true`。這兩個路由沒有任何驗證就公開整份 API 規格；如果你要在
-Development 之外打開它們，前面要自己加一層驗證。
+- **`/health/live`**：只要應用程式行程仍在運作即回傳 `200`，不執行任何外部依賴檢查。
+- **`/health/ready`**：待資料庫與快取檢查皆通過後才回傳 `200`。
 
-## 接下來
+::: warning 注意：`/health/ready` 的快取檢查行為
+未設定 `Redis:ConnectionString` 時，快取檢查會退回記憶體快取並回傳通過。因此，`/health/ready` 回傳 `200` 並不能單獨證明 Redis 實際可連線。
+:::
 
-跑起來之後，下一步是定義你自己的第一個內容集合，這留到後面專門介紹定義集合的章節。設定的完
-整參考在[第 4 章：設定參考](04-configuration.md)。
+### OpenAPI 與 Scalar 文件
+
+互動式 API 文件位於 `/scalar`，原始 OpenAPI 規格位於 `/openapi/v1.json`。預設情況下，這兩個路由僅於開發環境（Development）啟用；其他環境（包含正式環境）一律回傳 `404`，除非將 `OpenApi:Enabled` 設為 `true`。
+
+::: danger 重要安全提醒：OpenAPI 端點未設驗證
+`/scalar` 與 `/openapi/v1.json` 皆未經身分驗證即公開整份 API 規格。若您決定在開發環境（Development）以外啟用它們，請務必在前方自行加上驗證保護層。
+:::
+
+## 下一步
+
+服務已順利啟動，接著您可以定義自己的第一個內容集合（後續章節將詳細說明）。若想查閱所有設定鍵、預設值與驗證規則，請閱讀[第 4 章：設定參考](04-configuration.md)。

@@ -1,202 +1,144 @@
 # 22. 測試與 CI
 
-這個專案的測試分成好幾層，各自用不同的指令跑；這一章談每一層測試什麼、CI 又跑了哪些 job，
-以及刻意不跑什麼。
+本專案的測試分為多層，各自以不同指令執行。本章說明各層測試的涵蓋範圍、CI 管線執行的 job，以及 CI 刻意排除的項目。
 
 ## 後端測試
 
-後端測試分在 `tests/` 與 `samples/` 底下的幾個專案，用 xUnit，在儲存庫根目錄執行 `dotnet test`：
+後端測試採 xUnit 架構，分佈於 `tests/` 與 `samples/` 底下的專案，在儲存庫根目錄執行 `dotnet test` 即可一次跑完：
 
-- `tests/Struo.Tests` 放核心的單元與整合測試。
-- `samples/Struo.Sample.Blog.Tests` 放範例自己的測試，和範例一起刪除。
-- `tests/Struo.Tests.Template` 放模板自己的儲存庫守衛：文件慣例、模板不變式，以及 CI、Docker 與
-  健康檢查的慣例。fork 可以整個刪掉（見[第 25 章](25-after-forking.md)）。
-- `tests/Struo.Tests.Fixtures` 是只給測試用的內容專案，下面會談。
-- `tests/Struo.Tests.InvalidFixtures` 是只給測試用的內容專案，裡面的集合會被中繼資料掃描擋下。
-  測試把它當內容組件，用來看啟動失敗。
-- `tests/Struo.Tests.Support` 是類別庫，不是測試專案，放各測試專案共用的輔助程式。
+- **`tests/Struo.Tests`**：核心的單元測試與整合測試。
+- **`samples/Struo.Sample.Blog.Tests`**：範例專屬測試，移除範例時一併刪除。
+- **`tests/Struo.Tests.Template`**：範本本身的儲存庫守衛測試（涵蓋文件慣例、範本不變式，以及 CI、Docker 與健康檢查規範）。Fork 後可整包刪除（見[第 25 章](25-after-forking.md)）。
+- **`tests/Struo.Tests.Fixtures`**：僅供測試使用的內容專案（見下文）。
+- **`tests/Struo.Tests.InvalidFixtures`**：僅供測試使用的無效集合專案，用於驗證 metadata 掃描會在啟動期拒絕錯誤宣告。
+- **`tests/Struo.Tests.Support`**：共用輔助程式庫（非測試專案）。
 
-預設後端是 SQLite：單元測試從 `TestBackend.CreateUnitDatabase()` 拿資料庫，沒有切換後端時那是
-一個暫存的 SQLite 檔，測試結束就刪除，彼此不共用狀態。測試直接用 `SqliteTestDatabase` 的話，
-`SqliteTestDatabaseUsageTests` 會失敗，所以每個測試都跟著後端切換走；只有 Support 類別庫與各專案
-自己最上層的 `Support/` 資料夾可以用它。
+預設測試後端為 SQLite：單元測試皆透過 `TestBackend.CreateUnitDatabase()` 取得資料庫，未切換後端時會建立獨立的暫存 SQLite 檔案並於測試結束後刪除，彼此不共用狀態。為確保所有測試都能跟隨後端切換，`SqliteTestDatabaseUsageTests` 會攔截直接使用 `SqliteTestDatabase` 的測試（僅允許 `Struo.Tests.Support` 與各專案頂層 `Support/` 目錄使用）。
 
 ### Support 類別庫
 
-`Struo.Tests.Support`（命名空間 `Struo.Tests.Support`）裝著測試主機的基底 `StruoApiFactory`；
-`TestBackend` 與下面後端切換背後的實機資料庫輔助程式；`TestHostEnvironment`；以及
-`StruoTestFramework`，它在最後一個測試跑完後放掉實機資料庫池。
+`Struo.Tests.Support`（命名空間 `Struo.Tests.Support`）提供四項核心測試基礎設施：測試主機基底類別 `StruoApiFactory`、`TestBackend` 與實機資料庫輔助工具、`TestHostEnvironment`，以及在最後一個測試結束後清理實機資料庫池的 `StruoTestFramework`。
 
-每個會起 API 主機、或會租用實機資料庫池的測試專案，要自己設兩樣東西。一個組件屬性指定測試框架，
-沒有它的話，資料庫池會在程序結束時才被放掉，留下沒清的資料庫：
-`[assembly: TestFramework("Struo.Tests.Support.StruoTestFramework", "Struo.Tests.Support")]`。
-一個 module initializer 呼叫 `TestHostEnvironment.Pin`，帶入該專案的主機要載入的內容組件。
-`Pin` 同時讓測試不連 Redis、關掉內建的兩個 OIDC 提供者 `microsoft` 與 `google`，開發者那份不進
-版本控制的 Development 設定就碰不到測試；fork 自己加的提供者不在此列。它設的是環境變數，因為
-環境變數是唯一趕得上 `AddStruoCms` 的覆寫方式。`tests/Struo.Tests` 裡這個 initializer 是
-`ContentAssemblyEnvBootstrap`。
+每個會啟動 API 主機或租用實機資料庫池的測試專案，皆須完成兩項初始化設定：
 
-測試程序不會讀開發者的 user secrets，那個檔裡放的是真實連線。`Pin` 把 `APPDATA` 指到一個不存在的
-目錄，框架要找的檔案就不在那裡；測試啟動的每個子程序也繼承這個值。`StruoApiFactory` 另外在主機
-建好時，把 user-secrets 來源從它的設定中移除。自己另寫、直接繼承 `WebApplicationFactory<Program>`
-的測試主機，要在 `ConfigureAppConfiguration` 裡呼叫 `HostIsolation.RemoveUserSecrets`。
+1. **指定測試框架組件屬性**：缺少此屬性會導致資料庫池延遲至行程結束時才釋放，留下未清理的資料庫：
+   ```csharp
+   [assembly: TestFramework("Struo.Tests.Support.StruoTestFramework", "Struo.Tests.Support")]
+   ```
+2. **在 Module Initializer 中呼叫 `TestHostEnvironment.Pin`**：傳入該專案主機要載入的內容組件（在 `tests/Struo.Tests` 中為 `ContentAssemblyEnvBootstrap`）。
 
-`StruoApiFactory` 建出的 Development 主機，會從 API 專案的目錄載入那份不進版本控制的
-`appsettings.Development.json`（檔案存在時）。`ForkHost` 載入的是建置時複製到測試輸出目錄的那一份
-（有的話）。
+::: info 測試環境隔離機制（`TestHostEnvironment.Pin` 與 User Secrets）
+- `Pin` 會透過環境變數（唯一早於 `AddStruoCms` 生效的覆寫方式）關閉 Redis 連線與內建的 `microsoft`、`google` 兩個 OIDC 提供者，避免本機未納版控的 Development 設定干擾測試（fork 自行新增的提供者不受影響）。
+- 測試不會讀取開發者的 user secrets：`Pin` 會將 `APPDATA` 指向不存在的目錄（所有子行程亦繼承此設定），`StruoApiFactory` 建置主機時也會主動移除 user-secrets 設定來源。若自行直接繼承 `WebApplicationFactory<Program>`，請在 `ConfigureAppConfiguration` 呼叫 `HostIsolation.RemoveUserSecrets`。
+- 在 Development 環境下，`StruoApiFactory` 會載入 API 專案目錄中未納版控的 `appsettings.Development.json`（若存在）；`ForkHost` 則載入建置時複製至測試輸出目錄的副本。
+:::
 
-`tests/Struo.Tests` 的 `ApiFactory` 繼承 `StruoApiFactory`，並指定主機公開可讀的集合。fork 的測試
-專案照樣做；設定方式見[第 25 章](25-after-forking.md)。
-
-這些單元測試用 CodeFirst 從 entity 建表。fork 自己的測試 entity 宣告了唯一群組索引時，名稱要
-控制在 63 個字元以內，見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)。
+`tests/Struo.Tests` 中的 `ApiFactory` 繼承自 `StruoApiFactory` 並指定公開可讀集合；fork 的測試專案採用相同模式（設定步驟見[第 25 章](25-after-forking.md)）。單元測試使用 CodeFirst 建立資料表，若 fork 的測試 entity 宣告了唯一群組索引，名稱請控制在 63 字元以內（見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)）。
 
 ### 實機後端的測試
 
-四條測試連線各自打開一個後端的實機測試：`Testing:PostgresConnection`、
-`Testing:SqlServerConnection`、`Testing:MySqlConnection` 與 `Testing:MariaDbConnection`。每個鍵
-先看自己的環境變數，例如 `STRUO_TEST_PG_CONNECTION`，沒有才讀設定檔。這四個鍵不吃
-`Section__Key` 覆寫規則，鍵與變數的對照見[第 4 章：設定參考](04-configuration.md)的 `Testing`
-一節；讀取由測試自己的 `ConfigurationBuilder` 做，不經過應用程式的選項繫結。
+四個測試連線設定分別對應四種實機後端：`Testing:PostgresConnection`、`Testing:SqlServerConnection`、`Testing:MySqlConnection` 與 `Testing:MariaDbConnection`。各鍵優先讀取專屬環境變數（如 `STRUO_TEST_PG_CONNECTION`），其次才讀設定檔；這四個鍵不套用 `Section__Key` 規則，由測試專屬的 `ConfigurationBuilder` 直接讀取（完整鍵名與變數對照見[第 4 章：設定參考](04-configuration.md)的 `Testing` 一節）。
 
-設定了連線的後端會跑這幾組測試：
+設定了連線的後端會執行以下測試套件（未設定連線時全部標記為略過，並在略過理由中指出需設定的環境變數或設定鍵）：
 
-- migration 的實機測試，例如 `CoreMigrationsLiveTests`：套用核心 migration，再用
-  `SchemaChecker` 檢查結果。
-- `LiveRepositoryTests`：每個設定了連線的後端都跑，不受 `STRUO_TEST_BACKEND` 影響。
-- `PostgresOnlyTests`：只在 PostgreSQL 上成立的測試。
-- `TestDatabaseLiveTests`：測試資料庫本身的建立與清理。
+- **Migration 實機測試**（如 `CoreMigrationsLiveTests`）：套用核心 migration 並以 `SchemaChecker` 驗證結構。
+- **`LiveRepositoryTests`**：對每個已設連線的後端執行，不受 `STRUO_TEST_BACKEND` 影響。
+- **`PostgresOnlyTests`**：僅於 PostgreSQL 成立的測試。
+- **`TestDatabaseLiveTests`**：驗證測試資料庫本身的建立與清理流程。
 
-連線留空時，那個後端的實機測試每一個都會顯示為略過，略過原因寫明要設定哪個環境變數或設定鍵
-才會啟用。
+::: warning 實機測試資料庫的名稱與權限要求
+為避免誤連正式或工作資料庫，測試僅接受資料庫名稱包含 `test`（不分大小寫）的連線字串，否則直接拒絕連線。該資料庫須事先建立，且登入帳號須具備建立與刪除資料庫的權限（如 `LiveRepositoryTests` 會在同一伺服器上動態建刪資料庫）。
+:::
 
-測試只認資料庫名稱含 `test`（大小寫不分）的連線字串，名稱對不上就拒絕連上去，免得測試接到一
-個正在用的資料庫。設定的資料庫要事先建好，登入帳號要有建立與刪除資料庫的權限：
-`LiveRepositoryTests` 這類測試會在同一台伺服器上自己建資料庫，結束時刪掉。
+::: tip PostgreSQL 實機測試連線建議
+- 建議加上 `GSS Encryption Mode=Disable`，避免每條新連線嘗試 GSS 導致有逾時限制的測試（如 migration 鎖測試）逾時。
+- 由於測試行程將 `APPDATA` 指向不存在的目錄（見 [Support 類別庫](#support-類別庫)），Windows 上的 Npgsql 無法讀取 `%APPDATA%\postgresql\` 中的 `pgpass.conf` 與憑證檔。請在連線字串中直接提供密碼，或透過 `Passfile`、`SSL Certificate`、`SSL Key`、`Root Certificate` 明確指定檔案路徑。
+- `PgTestConnectionString.DisablePooling` 會關閉 Npgsql 連線池，用於隔離測試主機環境中觀測到的 socket 中斷現象（這是在測試主機上量到的現象，不是正式環境也有同樣風險的證據）。
+:::
 
-PostgreSQL 的測試連線建議加上 `GSS Encryption Mode=Disable`。不加的話，每條新連線都會先試一次 GSS，
-連線一多，等待時間有上限的測試（例如 migration 鎖的測試）就可能逾時。
+### 將整套測試切換至實機後端
 
-測試程序的 `APPDATA` 指向一個不存在的目錄（見 [Support 類別庫](#support-類別庫)），Windows 上
-Npgsql 用它定位 `%APPDATA%\postgresql\` 裡的 PostgreSQL 用戶端檔案。放在那裡的 `pgpass.conf`
-與用戶端、根憑證都找不到，所以 PostgreSQL 的測試連線字串要自帶密碼，或用連線字串鍵
-`Passfile`、`SSL Certificate`、`SSL Key`、`Root Certificate` 指明檔案。
-
-`PgTestConnectionString.DisablePooling` 另外把 Npgsql 的連線池關掉，隔開測試主機底下看過的
-socket 中斷；那是測試主機上量到的現象，不是正式環境也有這個風險的證據。
-
-### 把整套測試搬到實機後端
-
-環境變數 `STRUO_TEST_BACKEND` 選整套測試跑在哪個後端：`Sqlite`（預設）、`PostgreSQL`、
-`SqlServer`、`MySql` 或 `MariaDb`，大小寫不分。值不對，或選了實機後端卻沒設它的連線，整個測試
-執行直接失敗，訊息點名要設什麼。
+透過環境變數 `STRUO_TEST_BACKEND` 可將整套測試切換至指定後端：`Sqlite`（預設）、`PostgreSQL`、`SqlServer`、`MySql` 或 `MariaDb`（不分大小寫）。若值無效或未提供對應連線字串，整個測試執行會立即失敗並提示所需設定：
 
 ```bash
 STRUO_TEST_BACKEND=MySql dotnet test
 ```
 
-這個切換搬動兩種測試資料庫：
+切換後兩種測試資料庫皆會移至目標後端：
 
-- **API 測試主機**（`ApiFactory` 與 CORS 的測試主機）：每個主機各自建一個資料庫，用完自己刪掉。
-- **單元測試**：從每個後端一個的資料庫池裡租用，第一次讀它的連線字串或名稱時才建立。每次租到
-  的都是空的；歸還時刪掉所有資料表。池裡的資料庫叫 `<名稱>_unit_<序號>_<執行 id>`。
+- **API 測試主機**（`ApiFactory` 與 CORS 測試主機）：每個主機建立專屬資料庫，結束時自行刪除。
+- **單元測試**：從各後端的資料庫池租用資料庫（首次讀取連線字串或名稱時建立，命名為 `<名稱>_unit_<序號>_<執行 id>`）；每次租用皆為空庫，歸還時清除所有資料表。
 
-MySQL 與 MariaDB 的測試資料庫建成 utf8mb4。MySQL 要用伺服器預設的嚴格 `sql_mode`：非嚴格模式
-會悄悄截斷或替換值，把長度與字元集的錯誤藏起來。
+使用 MySQL／MariaDB 時，測試資料庫會以 `utf8mb4` 建立，請確認 MySQL 維持預設嚴格 `sql_mode`（非嚴格模式會靜默截斷或替換值，掩蓋長度與字元集缺陷）。僅適用於 SQLite 的測試會標註 `[SqliteOnlyFact]` 或 `[SqliteOnlyTheory]`，在實機後端會以 `SQLite-only:` 開頭的理由自動略過。
 
-只在 SQLite 上才有意義的測試掛 `[SqliteOnlyFact]` 或 `[SqliteOnlyTheory]`，在實機後端上略過，
-略過理由以 `SQLite-only:` 開頭。
-
-池裡的資料庫在測試執行結束時刪除。中途當掉或被終止的執行可能留下資料庫；MySQL 與 MariaDB 上，
-被丟棄的資料庫在佔著它的連線關閉之前也會留著。跑完實機測試後，這行指令刪掉所選後端上其他執行留下的
-資料庫：
+資料庫池在測試結束時自動清理。若執行途中意外中止而殘留測試庫（MySQL／MariaDB 上遭棄用的資料庫亦會在連線關閉前存留），可執行以下指令清除殘留資料庫：
 
 ```bash
 STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "FullyQualifiedName~Drop_leftover_databases_on_request"
 ```
 
-它會強制刪除其他執行的資料庫，同一台伺服器上還有別的測試在跑時不要用。
+::: warning 勿於共用測試伺服器並行清理
+此指令會強制刪除所選後端上其他執行所遺留的測試資料庫，請勿在同一伺服器仍有其他測試套組執行時使用。
+:::
 
-### 核心測試跑在測試專用的 fixture 上
+### 核心測試使用專屬 Fixture
 
-`tests/Struo.Tests.Fixtures` 是只為測試存在的小型內容專案，核心要處理的每種形狀各宣告一個集合：
-帶翻譯 sidecar、版本紀錄與軟刪除的文章，經由帶 payload 的 junction 連起來的標籤，自我參照的
-分類樹，`Hidden` 欄位分別存清單、陣列、字典與自訂類別的 stash，以及翻譯 sidecar 上有 `Hidden`
-清單欄位的詞彙表，外加兩個純類別，一個當 `Repeater` 子型別，一個當 stash 的自訂類別。它有兩支
-migration，`tests/Struo.Tests` 透過 `ContentAssemblyEnvBootstrap` 把它釘成內容組件。
+`tests/Struo.Tests.Fixtures` 是專為核心測試建立的小型內容專案，涵蓋核心必須支援的各種資料模型形狀：
 
-任何會出貨的主機都不會註冊它。它的集合帶 `fx` 前綴（`fxArticle`、`fxTag`），資料表叫 `fx_*`，所以
-不管你自己的集合取什麼名字，都不會跟它撞名。範例不在其中：核心測試不參照 `samples/`，哪天有人
-加了參照，`tests/Struo.Tests.Template` 裡有一個測試會失敗。移除範例不用動 `tests/`；步驟見
-[第 23 章：範例專案導覽](23-sample-walkthrough.md)。
+- 具備翻譯 sidecar、版本紀錄與軟刪除的文章（`fxArticle`）
+- 透過含額外 payload 的 junction 關聯的標籤（`fxTag`）
+- 自我參照的分類樹
+- 以 `Hidden` 欄位儲存清單、陣列、字典與自訂類別的 stash
+- 在翻譯 sidecar 上宣告 `Hidden` 清單欄位的詞彙表
+- 兩個純類別（分別作為 `Repeater` 子型別與 stash 自訂類別）
 
-### 幾個當契約用的測試
+此專案附帶兩支 migration，並由 `tests/Struo.Tests` 透過 `ContentAssemblyEnvBootstrap` 釘選為內容組件。其集合帶有 `fx` 前綴、資料表命名為 `fx_*`，不會出現在任何正式發布主機中，也絕不與 fork 的業務集合撞名。核心測試完全不參照 `samples/`（`tests/Struo.Tests.Template` 有對應守衛測試），因此移除範例無須更動 `tests/`（步驟見[第 23 章：範例專案導覽](23-sample-walkthrough.md)）。
 
-有幾個測試不是驗證某個功能，而是把一條規則釘死，改壞了規則本身測試就會紅。
+### 規則守衛測試
 
-- `CodeCitationConventionTests`（在 `tests/Struo.Tests.Template`）：手冊與程式碼裡的引用都要指到一個建構，不是行號。
-- `TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples`（在
-  `tests/Struo.Tests.Template`）：API 專案（`Struo.Api`）沒有直接參照到任何範例組件。
-- `OptionsValidationTests`：驅動真正的啟動流程，確認設定錯誤會在啟動當下就炸開、而不是拖到
-  第一個請求：少了資料庫連線字串、`Query:MaxLimit` 設成 0、啟用 OIDC 卻沒填 client id，三種
-  情況都必須讓啟動失敗。
-- `CoreSchemaSnapshotTests`：一個快照測試，把核心 schema 釘死在一份提交進版本控制的快照
-  上，下面〈Schema 契約〉細談。
+以下測試專門用於固定系統不變式與契約，而非驗證單一功能：
 
-### 測自己的搜尋提供者與寫入通知
+- **`CodeCitationConventionTests`**（`tests/Struo.Tests.Template`）：確保手冊與程式碼中的引用皆指向程式建構，而非行號。
+- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples`**（`tests/Struo.Tests.Template`）：確認 `Struo.Api` 未直接參照任何範例專案。
+- **`OptionsValidationTests`**：啟動真實主機流程，驗證設定錯誤（缺少連線字串、`Query:MaxLimit` 為 `0`、啟用 OIDC 但缺 `ClientId`）會在啟動當下即失敗，而非延至第一個請求。
+- **`CoreSchemaSnapshotTests`**：將核心 schema 鎖定於版控快照（詳見下方「Schema 契約」）。
 
-框架留給 fork 接手的兩個介面，測試套件各有一個替身：`ScriptedSearchProvider` 把一個腳本化
-的 `SearchOutcome` 接到 `ISearchProvider`，同時記下收到的每一次 `SearchRequest`；
-`RecordingItemChangeListener` 記下每一次 `OnChangedAsync` 呼叫，可以選擇性地掛一個腳本化的
-回呼。兩個介面本身怎麼運作，見[第 18 章：擴充點](18-extension-points.md)。
+### 測試自訂搜尋提供者與寫入通知
+
+針對保留給 fork 實作的兩個擴充介面，測試套件提供對應的測試替身（詳見[第 18 章：擴充點](18-extension-points.md)）：
+
+- **`ScriptedSearchProvider`**：將腳本化的 `SearchOutcome` 接入 `ISearchProvider`，同時記錄收到的每筆 `SearchRequest`。
+- **`RecordingItemChangeListener`**：記錄每次 `OnChangedAsync` 呼叫，並支援掛載腳本化回呼。
 
 ## 前端測試
 
-前端測試用 Vitest，設定在 `frontend/vite.config.ts` 的 `test` 區塊：環境是 `jsdom`，
-`globals`／`restoreMocks`／`clearMocks` 都開著，`setupFiles` 指到 `vitest.setup.ts`。這一節
-的指令都在 `frontend/` 底下跑。元件與 `lib/` 層級的 `*.test.ts` 就放在被測程式碼旁邊，不集
-中到另一個目錄；跨檔案的守衛測試多半放在 `frontend/tests/`，語系包那一個則跟著
-`frontend/src/locales/` 走。
+前端測試使用 Vitest（設定於 `frontend/vite.config.ts` 的 `test` 區塊：環境為 `jsdom`，啟用 `globals`、`restoreMocks`、`clearMocks`，`setupFiles` 指向 `vitest.setup.ts`）。本節所有指令均於 `frontend/` 目錄下執行。元件與 `lib/` 的 `*.test.ts` 就近置於原始碼旁；跨檔案守衛測試主要位於 `frontend/tests/`（語系測試則置於 `frontend/src/locales/`）。
 
-四個守衛測試各釘住一件事：
+四個核心前端守衛測試：
 
-- `frontend/tests/iconCoverage.test.ts`：掃過 `frontend/src/`，確認原始碼裡出現的每一個 `pi-` 圖示
-  token 在 `ICON_MAP` 裡都有對應的鍵。
-- `frontend/src/locales/locales.test.ts`：`zh-TW`、`en` 兩份介面語言目錄的鍵集合完全對稱。
-- `frontend/tests/coreLabels.test.ts`：拿 `schema/core-collections.json` 比對目錄的 `core`
-  命名空間，核心的每個集合、欄位、關聯、選項與群組，`en` 要是伺服器送的英文，`zh-TW` 要有翻譯。
-- `frontend/tests/schemaContract.test.ts`：把 `schema/` 底下兩份 JSON 檔餵進真正的欄位介面
-  registry，驗證前端認得的欄位型別跟後端宣告的一致，下面〈Schema 契約〉細談。
+- **`frontend/tests/iconCoverage.test.ts`**：掃描 `frontend/src/`，確認所有出現的 `pi-` 圖示 token 皆於 `ICON_MAP` 有對應鍵值。
+- **`frontend/src/locales/locales.test.ts`**：確認 `zh-TW` 與 `en` 兩份語系目錄的鍵集合完全對稱。
+- **`frontend/tests/coreLabels.test.ts`**：比對 `schema/core-collections.json` 與語系檔的 `core` 命名空間，確保每個核心集合、欄位、關聯、選項與群組在 `en` 皆與伺服器相符、在 `zh-TW` 皆有翻譯。
+- **`frontend/tests/schemaContract.test.ts`**：將 `schema/` 下兩份 JSON 檔直接輸入真實的欄位介面 registry，驗證前後端欄位型別一致（見下方「Schema 契約」）。
 
-`pnpm test` 只跑 Vitest，型別檢查要靠 `pnpm build`（`vue-tsc -b && vite build`）：光是單元
-測試通過，不代表型別也對。
+::: warning 單元測試不含 TypeScript 型別檢查
+`pnpm test` 僅執行 Vitest；完整的型別檢查需執行 `pnpm build`（`vue-tsc -b && vite build`）。單元測試通過並不代表 TypeScript 型別正確。
+:::
 
 ## 端到端測試
 
-端到端測試用 Playwright，設定在 `frontend/playwright.config.ts`，分兩個專案：
-`core`（`pnpm e2e`）跑 `e2e/` 底下、排除 `e2e/sample/**` 的規格，在沒有任何內容集合的情況
-下跑；`sample`（`pnpm e2e:sample`）跑 `e2e/sample/**`，需要先把範例集合啟用。設定檔只在
-`e2e/sample/` 存在時才加入 `sample` 專案。`pnpm e2e:all` 兩個都跑。
+端到端測試使用 Playwright（設定於 `frontend/playwright.config.ts`，`workers: 1`），分為兩個專案：
 
-沒設 `E2E_BASE_URL` 時，`webServer` 這個區塊只會啟動前端的 dev server（`pnpm dev`，
-`reuseExistingServer: true`），不會替你啟動 API 或資料庫：兩個專案都假設有一份正在跑的 API
-跟它背後的資料庫，接在設定好的 proxy 目標上。
+- **`core`（`pnpm e2e`）**：`testDir` 為 `./e2e` 並透過 `testIgnore: '**/e2e/sample/**'` 排除範例，在未啟用任何內容集合的狀態下執行。
+- **`sample`（`pnpm e2e:sample`）**：`testDir` 為 `./e2e/sample`，需先依[第 23 章](23-sample-walkthrough.md)啟用範例集合（以 `--list` 檢視共 9 個 spec 檔、16 項測試）。設定檔僅在 `e2e/sample/` 存在時註冊此專案；刪除 `e2e/sample/` 後僅剩 `core`。
+- **`pnpm e2e:all`**：同時執行兩個專案。
 
-設了 `E2E_BASE_URL` 就改成指向已部署的 stack：不啟動 dev server，`E2E_API` 必須在同一個主機，
-auth cookie 才會共用。細節見 `frontend/e2e/README.md`。
+執行環境說明：
 
-設定裡 `workers: 1`，`use.baseURL` 預設是 `http://localhost:5173`（設了 `E2E_BASE_URL`
-就是它）；`core` 的 `testDir` 是 `./e2e`，範圍本來就涵蓋 `e2e/sample/`，所以它靠
-`testIgnore: '**/e2e/sample/**'` 把範例規格擋在外面；`sample` 的 `testDir` 直接指到
-`./e2e/sample`，不必再排除什麼。`e2e/sample/` 刪掉之後只剩 `core`。資料庫要先跑過
-`migrate`（或設 `Database:MigrateOnStartup=true`），登入用的 bootstrap 管理員才會種好；其餘前置
-條件與帳密怎麼覆寫，見 `frontend/e2e/README.md`。
+- **本機開發模式（未設 `E2E_BASE_URL`）**：`use.baseURL` 預設為 `http://localhost:5173`，`webServer` 僅啟動前端 dev server（`pnpm dev`，`reuseExistingServer: true`），不會自動啟動 API 或資料庫。請事先啟動 API 與已完成 `migrate`（植入 bootstrap 管理員）的資料庫。
+- **指向已部署環境（設定 `E2E_BASE_URL`）**：不啟動 dev server，`E2E_API` 必須位於同一主機以共享認證 cookie。帳密覆寫與前置條件詳見 `frontend/e2e/README.md`。
 
-`sample` 專案要跑，先照[第 23 章](23-sample-walkthrough.md)的步驟把範例啟用。用 `--list` 跑
-`sample` 這個專案會列出 9 個 spec 檔、16 個測試。
-
-在 API 與資料庫都已經跑著的前提下，本機一次跑完 `frontend/` 的單元測試、build 與 `core`
-這個 e2e 專案：
+在 API 與資料庫就緒的情況下，可於本機一次執行前端測試、建置與核心 E2E：
 
 ```
 cd frontend && pnpm test && pnpm build && pnpm e2e
@@ -204,22 +146,12 @@ cd frontend && pnpm test && pnpm build && pnpm e2e
 
 ## Schema 契約
 
-管理後台前端讀的 schema 契約是兩個提交進版本控制的 JSON 檔：`schema/core-collections.json` 記錄七
-個框架集合的 `GET /api/schema` 傳輸格式，`schema/interfaces.json` 記錄每一個宣告出來的欄位介面
-與關聯介面成員。
+管理後台所依賴的 schema 契約由兩份納入版控的 JSON 快照組成：`schema/core-collections.json` 記錄七個框架集合的 `GET /api/schema` 傳輸格式，`schema/interfaces.json` 記錄所有宣告的欄位介面與關聯介面成員。另外還有 `schema/core-graphql.graphql`，以 SDL 記錄框架集合的 GraphQL schema。
 
-兩側各有一個測試釘住它們：後端 `CoreSchemaSnapshotTests` 檢查這兩份檔案是否與程式碼一致，前端
-`schemaContract.test.ts` 把它們餵進真正的 registry 跟欄位型別解析邏輯，不是自己重新宣告一份預
-期值。
+- **後端驗證**：`CoreSchemaSnapshotTests` 驗證上述三份快照皆與程式碼一致（其中 `CoreGraphQlSchema_MatchesCommittedSnapshot` 檢查 GraphQL SDL，前端不讀取該檔）。
+- **前端驗證**：`schemaContract.test.ts` 將兩份 JSON 快照直接傳入真實的 registry 與型別解析邏輯進行驗證，而非在測試中重複宣告預期值。
 
-第三個檔案 `schema/core-graphql.graphql` 以 SDL 記錄框架集合的 GraphQL schema，由同一個
-`CoreSchemaSnapshotTests` 類別檢查（`CoreGraphQlSchema_MatchesCommittedSnapshot`），沒有任何前端
-測試讀它。
-
-這是第四種測試，不是第四道指令：後端與前端兩邊都搭著 `dotnet test`／`pnpm test` 一起跑，不需要
-另外的執行方式。
-
-改了核心 schema 之後要重新產生快照，Bash 與 PowerShell 各一組：
+這項契約測試直接併入 `dotnet test` 與 `pnpm test`，無須額外指令。修改核心 schema 後請依下列指令重新產生快照（完整規則見 `schema/README.md`）：
 
 ```bash
 UPDATE_SCHEMA_SNAPSHOT=1 dotnet test --filter CoreSchemaSnapshot
@@ -231,120 +163,71 @@ dotnet test --filter CoreSchemaSnapshot
 Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 ```
 
-PowerShell 下設完這個環境變數要記得清掉：它會留在同一個終端機工作階段裡，悄悄關掉這一道關
-卡，之後每一次 `dotnet test` 都變成在重新產生快照，不是驗證它。完整規則在 `schema/README.md`。
+::: warning PowerShell 務必清除環境變數
+在 PowerShell 中設定 `$env:UPDATE_SCHEMA_SNAPSHOT` 後，請務必執行 `Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT`。否則該變數會持續留存在目前的終端機 session 中，導致後續每次 `dotnet test` 都靜默覆寫快照而非進行驗證。
+:::
 
-## 手冊自己的關卡
+## 手冊建置關卡
 
-這道關卡是 `docs/` 底下的 `pnpm build`，分四段：先是 `vitepress build`，解析每一個章
-節連結；接著 `check-rendered-chapters.mjs`，確認每一章都真的渲染出內容，不是空頁；再來
-`check-table-width.mjs`，擋下超過四欄的表格，以及顯示寬度超過 60 的儲存格，每個 CJK 字元
-算 2；最後 `capture/capture.mjs --check`，確認手冊裡從真實請求擷取來的範例區塊標記完整，
-而且中英兩份逐位元組相同，這一段不連網路。四段有一段沒過，`pnpm build` 就算失敗。
+在 `docs/` 下執行 `pnpm build` 包含四個連續檢查階段，任一失敗即中止建置：
 
-同一個目錄下的 `pnpm test` 跑的是守衛腳本自己的單元測試，指令是
-`node --test "scripts/**/*.test.mjs"`；CI 會跑這一步，但它是步驟，不是關卡。
+1. `vitepress build`：建置站台並解析所有章節連結。
+2. `check-rendered-chapters.mjs`：確認每一章皆實際渲染出內容而非空白頁。
+3. `check-table-width.mjs`：阻擋超過 4 欄的表格，以及顯示寬度超過 60 的儲存格（CJK 字元寬度計為 2）。
+4. `capture/capture.mjs --check`：不連網檢查手冊中所有實測擷取區塊的標記完整性，並驗證中英兩版逐位元組一致。
 
-## CI 跑什麼
+同一目錄下的 `pnpm test`（`node --test "scripts/**/*.test.mjs"`）則執行守衛腳本本身的單元測試。CI 會執行它，但它不屬於 standing gate。
 
-`.github/workflows/ci.yml` 定義七個 job。`backend`、`frontend`、`docs`、`docker`、`e2e` 這五個都
-在推上 `main`、每一個 pull request，以及手動觸發時跑；`sonar-backend`、`sonar-frontend` 也
-在同樣的時機被觸發，但多一個條件。`backend` 跟 `docker` 在儲存庫根目錄跑，`frontend` 跟
-`docs` 各自進自己的子目錄。
+## CI 執行的工作
 
-`backend`：`dotnet restore`、`dotnet build --no-restore --configuration Release`、
-`dotnet test --no-build --configuration Release --verbosity normal`，跑每一個後端測試專
-案。CI 不設定任何 `STRUO_TEST_*` 連線，也不設 `STRUO_TEST_BACKEND`，所以這裡只跑 SQLite，每
-一個實機測試都顯示為略過。
+`.github/workflows/ci.yml` 定義了七個 job。`backend`、`frontend`、`docs`、`docker` 與 `e2e` 會在推上 `main`、每個 pull request 與手動觸發時執行；`sonar-backend` 與 `sonar-frontend` 於相同時機觸發但附帶額外條件。
 
-`frontend`：在 `frontend` 目錄下 `pnpm install --frozen-lockfile --ignore-scripts`，然後
-`pnpm test`，然後 `pnpm build`（`vue-tsc -b && vite build`）。單元測試之外，這個 build 還
-做完整的正式環境建置：`pnpm test` 不碰型別，SPA 的 TypeScript 型別是在這一步被檢查的。
+| Job | 執行目錄 | 核心驗證內容 |
+|---|---|---|
+| `backend` | 儲存庫根目錄 | Release 建置與 `dotnet test`（僅 SQLite，實機測試略過） |
+| `frontend` | `frontend/` | 鎖定版安裝、`pnpm test`、`pnpm build`（含 `vue-tsc`） |
+| `docs` | `docs/` | 鎖定版安裝、腳本 `pnpm test`、四段式 `pnpm build` |
+| `docker` | 儲存庫根目錄 | 建置兩映像、Trivy 掃描、單容器與 Compose smoke test |
+| `e2e` | `frontend/` | 以隨機密碼起 Compose，對 `:8080` 執行 `pnpm e2e` |
+| `sonar-backend` | 儲存庫根目錄 | 收集覆蓋率並送交 SonarQube Cloud（須設定變數與 secret） |
+| `sonar-frontend` | `frontend/` | 產生 LCOV 覆蓋率並送交 SonarQube Cloud |
 
-`docs`：在 `docs` 目錄下 `pnpm install --frozen-lockfile --ignore-scripts`，然後
-`pnpm test`（守衛腳本自己的 `node --test` 套件），然後 `pnpm build`（`vitepress build`、
-`check-rendered-chapters.mjs`、`check-table-width.mjs`、`capture/capture.mjs --check` 四段）。
+- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`。因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試。
+- **`frontend`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`、`pnpm build`（`vue-tsc -b && vite build`），於建置階段完成 TypeScript 型別檢查。
+- **`docs`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`，接著執行四段式的 `pnpm build`。
+- **`docker`**：不需要任何 secret（fork PR 與 Dependabot 皆可完整執行）。
+  - 建置並標記 `struo-api:ci` 與 `struo-admin:ci`（不同於本機慣用的 `:local` 標籤）。
+  - API 映像以 SQLite（`Data Source=/app/App_Data/struo-ci.db` 掛載於具名 volume `struo-ci-data`）執行 `migrate`，隨後啟動 API 並輪詢 `/health/ready`。
+  - 後台映像啟動後輪詢首頁，確認回應包含 `assets/index-` 以驗證靜態資源可經 nginx 存取。
+  - Trivy 掃描兩個映像：凡有上游修補版本的 `HIGH` 或 `CRITICAL` 漏洞即阻擋合併（尚無修補版本者忽略）。
+  - 最後以 `docker compose up --wait` 啟動整套 Compose stack，依序驗證 `8081` 埠的 `/health/ready`、`8080` 埠的 `assets/index-`，以及經 nginx 轉送的匿名 `/api/config`；失敗時先輸出 `docker compose logs`，結束一律執行 `docker compose down --volumes`。
+- **`e2e`**：不依賴 `docker` job 且不需 secret。安裝前端依賴與 Playwright Chromium 後，使用隨機 `STRUO_ADMIN_PASSWORD` 啟動 `docker compose up --wait`，並以 `E2E_BASE_URL` 與 `E2E_API` 皆指向 `http://localhost:8080`（經 admin 容器共享來源與 cookie）、`E2E_PASSWORD` 為同一隨機密碼執行 `pnpm e2e`（list + HTML reporter，保留失敗 trace）。失敗時印出 `docker compose ps` 與 `logs` 並上傳 `playwright-report/` 與 `test-results/` 產物（通過時不上傳）；結束一律執行 `docker compose down --volumes`。
 
-`docker`：建置兩個容器映像並各自跑一次 smoke test，映像標成 `struo-api:ci`／
-`struo-admin:ci`（跟你在[第 20 章：部署](20-deployment.md)裡建置時用的 `:local` 不是同一
-個標籤），接著起整套 Compose 環境再測一次。
+::: details 進階細節：Trivy SARIF 上傳條件與 SonarQube Cloud Job
+- **Trivy SARIF 上傳**：阻擋性掃描會在所有環境執行，但上傳 SARIF 至 Security 分頁（code scanning）僅在公開儲存庫的 push 與同儲存庫 PR 執行（私有儲存庫缺少 GitHub Advanced Security 時上傳會失敗；已啟用 code scanning 的私有儲存庫可移除 `sarif-gate` 步驟中的 `github.event.repository.private` 條件）。
+- **`sonar-backend` 與 `sonar-frontend`**：皆需要 `SONAR_TOKEN` secret 及儲存庫變數 `SONAR_ORGANIZATION`、`SONAR_BACKEND_PROJECT_KEY`、`SONAR_FRONTEND_PROJECT_KEY`。未設 `SONAR_ORGANIZATION`、Dependabot 更新，或來自外部 fork 的 PR 都會略過。
+  - `sonar-backend` 依 `.config/dotnet-tools.json` 還原 `dotnet-sonarscanner` 與 `dotnet-coverage`，依序執行 `begin`、建置、`dotnet dotnet-coverage collect` 包覆 `dotnet test` 產出 `coverage.xml`，最後 `end` 送出。
+  - `sonar-frontend` 執行 `pnpm install --frozen-lockfile --ignore-scripts` 與 `pnpm vitest run --coverage --coverage.reporter=lcov`，再透過以 commit SHA 釘住（由 Dependabot 更新）的 `sonarqube-scan-action` 上傳。
+:::
 
-API 映像先用 `Database__DbType=Sqlite`、
-`Database__ConnectionString=Data Source=/app/App_Data/struo-ci.db`，對具名 volume
-`struo-ci-data` 上的 SQLite 檔跑一次 `migrate`，再掛同一個 volume 啟動 API，輪詢
-`/health/ready` 直到健康；SPA 映像啟動後，輪詢首頁並確認回應裡有 `assets/index-` 這個片段，
-證明建置出來的資源真的能透過 nginx 拿到。
+## 五個 Standing Gate
 
-建置完成後，Trivy 會立刻掃描兩個映像；只要有上游已提供修補版本的 HIGH 或 CRITICAL 漏洞，job
-就會失敗。尚無修補版本的項目會被忽略，所以你無從處理的 CVE 不會擋住合併。同一份結果也會以
-SARIF 上傳到儲存庫的 Security 分頁（code scanning）；有些情況會略過上傳（見下），但阻擋用的
-掃描到處都會跑。
-
-SARIF 上傳只在公開儲存庫的 push 與同儲存庫的 pull request 上執行。私有儲存庫會略過，因為那裡的
-code scanning 需要 GitHub Advanced Security，沒有的話上傳會失敗。已啟用 code scanning 的私有儲存庫
-可以把 `sarif-gate` 步驟裡的 `github.event.repository.private` 條件拿掉。
-
-Compose 那一段跑 `docker compose up --wait`，映像由同樣兩份 Dockerfile 另外建置；接著檢查
-8081 埠上 API 的 `/health/ready`、8080 埠上後台首頁有沒有同一個 `assets/index-` 片段，再透過
-nginx 打一次匿名的 `/api/config`。最後一定跑 `docker compose down --volumes`，有檢查失敗就先
-印出 `docker compose logs`。
-
-這個 job 不需要任何 secret，一個 fork 送來的 pull request 或 Dependabot 的更新一樣能完整
-跑完。
-
-`e2e`：安裝前端相依套件與 Playwright 的 Chromium，接著用隨機的 `STRUO_ADMIN_PASSWORD` 以
-`docker compose up --wait` 起整套 Compose stack，再對它跑 `pnpm e2e`，也就是 `core` 專案，
-使用 list 與 HTML reporter，並保留每個失敗測試的 trace。`E2E_BASE_URL` 與 `E2E_API` 都是
-`http://localhost:8080`，也就是 admin 容器，它把 `/api` 代理給 API，所以瀏覽器與規格打的 API
-共用同一個來源、同一份 cookie；`E2E_PASSWORD` 就是那組隨機密碼。
-
-stack 最後一定跑 `docker compose down --volumes`，執行失敗時先印出 `docker compose ps` 與
-`docker compose logs`。失敗時，`playwright-report/`（HTML 報告）與 `test-results/`（每個失敗測試
-的 trace）會當成建置產物上傳；通過的那次什麼都不上傳。這個 job 不依賴 `docker`，也不需要任何 secret。
-
-`sonar-backend`、`sonar-frontend` 把分析結果送到 SonarQube Cloud，兩個 job 都要
-`SONAR_TOKEN` secret，組織與專案 key 則讀自儲存庫變數 `SONAR_ORGANIZATION`、
-`SONAR_BACKEND_PROJECT_KEY`、`SONAR_FRONTEND_PROJECT_KEY`；沒有 `SONAR_ORGANIZATION` 的儲存庫
-兩個 job 都跳過。Dependabot 送來的更新一律跳過，pull request 也只有在來源分支跟目標在同一個
-儲存庫時才跑。
-
-`sonar-backend` 先依 `.config/dotnet-tools.json` 釘住的版本還原 `dotnet-sonarscanner`、
-`dotnet-coverage` 兩個 CLI 工具，跑一次 `dotnet dotnet-sonarscanner begin`，接著正常建置，
-用 `dotnet dotnet-coverage collect` 包住 `dotnet test` 產生 `coverage.xml`，最後
-`dotnet dotnet-sonarscanner end` 送出分析結果。
-
-`sonar-frontend` 則是同一道 `pnpm install --frozen-lockfile --ignore-scripts`、
-`pnpm vitest run --coverage --coverage.reporter=lcov` 先產生涵蓋率報告，再用
-SonarSource 的 `sonarqube-scan-action` 送出，這個 action 以 commit SHA 釘住，
-由 Dependabot 更新。
-
-## 五個 standing gate
-
-這個專案的五個 standing gate 是：
+推送變更前應執行的五個標準驗證關卡：
 
 - `dotnet build`
 - `dotnet test`
-- `frontend/` 底下的 `pnpm test`
-- `frontend/` 底下的 `pnpm build`
-- `docs/` 底下的 `pnpm build`
+- `frontend/` 目錄下的 `pnpm test`
+- `frontend/` 目錄下的 `pnpm build`
+- `docs/` 目錄下的 `pnpm build`
 
-改到哪一邊就跑那一邊；一次改動同時碰到後端、前端、手冊裡不只一邊時，五個就全跑一次再推。
-`docs/` 的 `pnpm test`、`docker`、`e2e`、`sonar-backend`、`sonar-frontend` 也在 CI 裡跑，但都不算
-standing gate。
+僅更動單一區域時執行對應關卡即可；若單次變更跨越後端、前端或手冊其中兩個以上區域，推送前應跑完所有五個關卡。`docs/` 的 `pnpm test`、`docker`、`e2e`、`sonar-backend` 與 `sonar-frontend` 雖於 CI 執行，但不計入 standing gate。
 
-## CI 刻意不跑什麼
+## CI 刻意不執行的項目
 
-CI 在 `e2e` job 裡跑 `pnpm e2e`，也就是 `core` 專案，但不會跑 `pnpm e2e:sample` 或
-`pnpm e2e:all`：`sample` 專案需要先啟用 Blog 範例，而出廠的模板沒有。改到範例相關流程的變更，
-合併前請在本機跑一次。
-
-CI 也不會設定任何 `STRUO_TEST_*` 連線，實機測試因此在這裡永遠顯示為略過，跟本機接了真正的資料庫
-連線時不一樣。
-
-schema 契約不需要自己的 job：兩側各自搭在 `backend` 的 `dotnet test` 與 `frontend` 的
-`pnpm test` 裡。
+- **`pnpm e2e:sample` 與 `pnpm e2e:all`**：CI 的 `e2e` job 僅執行核心的 `pnpm e2e`，因為 `sample` 專案需先啟用 Blog 範例，而出廠範本預設未啟用。凡涉及範例流程的修改，合併前請於本機手動驗證。
+- **實機資料庫測試**：CI 未設定任何 `STRUO_TEST_*` 連線，因此實機測試在 CI 中一律顯示為略過。
+- **獨立 Schema 契約 Job**：不需額外建立 job，前後端契約驗證已分別內建於 `backend`（`dotnet test`）與 `frontend`（`pnpm test`）之中。
 
 ## 接下來
 
-測試與 CI 談到這裡；下一章，[第 23 章：範例專案導覽](23-sample-walkthrough.md)，逐檔案看
-範例展示了哪些機制。
+測試與 CI 說明到此結束。接下來請參閱[第 23 章：範例專案導覽](23-sample-walkthrough.md)，逐一檢視範例專案如何運用各項核心機制。
