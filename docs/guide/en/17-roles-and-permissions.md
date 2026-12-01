@@ -21,7 +21,7 @@ The RBAC model rests on three primary collections: users, roles, and per-collect
 
 Because a single user can hold multiple roles simultaneously, effective permissions are recomputed on **every request**:
 
-1. **Middleware execution**: `PermissionResolutionMiddleware` runs immediately after authentication on every route except `/health` (so health probes still respond even when permission storage is unavailable). The request pipeline order is: authentication → authorization → CSRF → permission resolution → rate limiting → controller.
+1. **Middleware execution**: `PermissionResolutionMiddleware` runs after authentication on every route except `/health` (so health probes still respond even when permission storage is unavailable). The request pipeline order is: authentication → authorization → CSRF → permission resolution → rate limiting → controller.
 2. **Unconditional `public` union**: The middleware always unions the caller's assigned roles with the `public` role's grants — whether the caller is anonymous, holds no roles, or holds several. This prevents signing in from reducing access compared to an anonymous visitor. The union query reads directly from the database, bypassing ordinary projections and permission gates.
 3. **OR folding across roles**: `PermissionResolver.Resolve` folds grants per collection (case-insensitive collection names) using logical **OR**: if any held role sets a flag to `true`, the effective flag is `true`.
 4. **Short-circuit and safe defaults**: If any held role has `isSuperAdmin = true`, all three flags short-circuit to `true` for every collection without consulting grant rows. Any collection with no matching grant row defaults to all three flags `false`.
@@ -43,7 +43,7 @@ Additional rules and exceptions:
 
 ## `AdminOnly` collections
 
-A collection can declare `[CmsCollection(AdminOnly = true)]` (see [Chapter 5: Defining Collections](05-collections.md)). None of the built-in collections (`user`, `role`, `permission`, `userRole`) declare it; they follow the standard rules in the next section.
+A collection can declare `[CmsCollection("Vault", AdminOnly = true)]` (see [Chapter 5: Defining Collections](05-collections.md)). None of the built-in collections (`user`, `role`, `permission`, `userRole`) declare it; they follow the standard rules in the next section.
 
 `AdminOnly` restricts **writes only**: create, update, delete, restore, and revert on the generic CRUD path require the caller to be a super-admin, regardless of any `canWrite` or `canDelete` grants. Reads are unaffected and follow ordinary `canRead`.
 

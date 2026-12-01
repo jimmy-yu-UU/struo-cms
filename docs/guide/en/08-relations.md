@@ -274,7 +274,7 @@ HTTP_STATUS:200
 
 Dotted filter paths push down into nested subqueries rather than pre-fetching ID sets, so adding relation filters does not add extra queries. Unknown relations fail with `Unknown relation '{name}' on '{collection}' in path '{path}'.`
 
-Separate dotted conditions can match different related rows; requiring both conditions on the same row uses the `some`/`none` quantifier syntax. Junction payloads have their own filter syntax, and sorting across relations requires an all-many-to-one path (full syntax is covered in the query DSL and advanced query chapters).
+Separate dotted conditions can match different related rows; requiring both conditions on the same row uses the `_some`/`_none` quantifier syntax. Junction payloads have their own filter syntax, and sorting across relations requires an all-many-to-one path (full syntax is covered in the query DSL and advanced query chapters).
 
 ## The relation picker and junction list editor in the admin SPA
 

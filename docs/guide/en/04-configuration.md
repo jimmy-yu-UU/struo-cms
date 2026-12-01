@@ -72,7 +72,7 @@ Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REP
 
 - **`ConnectionString`**: Leaving this empty or omitted fails startup immediately rather than waiting for the first query. The API never creates tables directly; tables are created by the `migrate` command or at startup when `MigrateOnStartup` is `true` (see [Chapter 21: Schema Management and Upgrades](21-schema-and-upgrades.md)).
 - **`TablePrefix`**: Prepended to the base names of the twelve framework tables (the eleven entities in `FrameworkEntityTypes.All` plus `schema_versions`). Lowercase letters, digits, and underscores only; must start with a letter; at most 16 characters; an empty string disables the prefix. Sample and fork collections are unaffected.
-- **`MigrateOnStartup`**: Defaults to `false` in every environment. When pending migrations exist, the API refuses to start so deployments run `migrate` as a separate step. Setting it to `true` applies pending migrations before serving requests.
+- **`MigrateOnStartup`**: With `false` (the default in every environment), the API refuses to start while the database has pending migrations, so the deployment runs `migrate` first. With `true`, the API applies pending migrations before it starts serving.
 - **`MigrationLockTimeoutSeconds`**: Maximum seconds `migrate`, `migrate:baseline`, and `MigrateOnStartup` wait to acquire the migration lock before failing. Range `1`–`3600` (out-of-range values fail startup).
 - **`ReadinessTimeoutSeconds`**: Maximum seconds `/health/ready` waits for the database before returning `503`. Range `1`–`60`. Keep this below your load balancer's probe timeout.
 - **`CommandTimeoutSeconds`**: Maximum seconds a single database command may run before the driver aborts it. Range `1`–`86400` (out-of-range values fail startup). Applies to request commands only; `/health/ready` and migrations keep their own timeouts. Requests waiting on an unresponsive database are held for roughly this duration (measured figures in [Chapter 20](20-deployment.md)).
@@ -398,7 +398,7 @@ When `Login:*`, `LoginConcurrency:*`, or `Password:*` blocks a request, the midd
 - **`Password:*` (password change throttle)**: Protects `PUT /api/users/{id}/password`, bucketed by the caller's own user id (falling back to IP only if no user id exists, which does not occur in practice because login is required). A super-admin performing bulk password resets spends their own quota rather than locking out target users.
 
 ::: info Deliberate trade-off on `LoginAccount`
-Because every login attempt increments the counter, anyone who knows an account's email can exhaust its quota and temporarily block password sign-in for the remainder of the window. This trade-off is intentional to prevent account enumeration and brute-forcing; SSO sign-in is unaffected.
+Because every login attempt increments the counter, anyone who knows an account's email can exhaust its quota and temporarily block password sign-in for the remainder of the window. This is a deliberate trade-off; SSO sign-in is unaffected.
 :::
 
 ## Branding
@@ -513,13 +513,14 @@ Enabled providers fail startup—naming the offending key—if any of the follow
 - Multi-tenant Entra `Authority` values (`common`, `organizations`, `consumers`, or the consumers tenant GUID) require `AllowedTenantId` or `AllowedEmailDomains`.
 - Google `Authority` (`https://accounts.google.com`) requires a non-empty `AllowedEmailDomains` (Google has no tenant to pin, so an empty list would admit any Google account).
 - Enabled providers may not share a path, and no custom `CallbackPath` may collide with any provider's non-configurable sign-out path (`/signout-callback-oidc-{id}`).
-- `Oidc:ReturnUrlDefault` must be a `/`-prefixed site-relative path or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins` (relative paths only when CORS is unset). Checked whether or not CORS is configured.
+
+`Oidc:ReturnUrlDefault` is checked whether or not any provider is enabled: it must be a site-relative path starting with `/`, or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins`. Any other value fails startup with an error naming the key, whether or not CORS is configured; without CORS, only a relative path is valid.
 :::
 
 ::: danger Security Warning: Account linking and `ClientSecret` handling
 **Preventing account takeover**: On a user's first external sign-in, StruoCMS matches an existing local password account by email only after `AllowedTenantId`, `RequireEmailVerified`, and `AllowedEmailDomains` all pass. Loosening these checks allows anyone with a matching email at that provider to take over a local account:
 - `RequireEmailVerified` and `AllowedEmailDomains` default to permissive; a blank `AllowedTenantId` skips tenant verification.
-- In the shipped file, `microsoft` sets `AllowedTenantId: "REPLACE_TENANT_ID"` (matching no real tenant and blocking all external sign-ins until replaced), while `google` enables `RequireEmailVerified` and requires `AllowedEmailDomains` before it can start.
+- In the shipped file, `microsoft` sets `AllowedTenantId: "REPLACE_TENANT_ID"` (matching no real tenant and blocking all external sign-ins until replaced), while `google` ships with `RequireEmailVerified` on and needs `AllowedEmailDomains` before you enable it (an enabled Google provider with an empty list fails startup).
 - In Production, explicitly pin every check that applies to each enabled provider rather than relying on defaults.
 
 **Secret handling**: `ClientSecret` is deliberately omitted from `appsettings.json` and must never be committed. Supply it via `Oidc__Providers__<id>__ClientSecret` (e.g., `Oidc__Providers__google__ClientSecret`), user-secrets (`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <value> --project src/Struo.Api`), or a gitignored `appsettings.Development.json`. Other provider keys override the same way (e.g., `Oidc__Providers__google__Enabled=true`).

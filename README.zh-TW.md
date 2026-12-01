@@ -21,7 +21,7 @@ StruoCMS 是一個可直接 fork 的 headless CMS template，建構於 .NET 10 �
 
 ## 快速開始
 
-### 方式一：使用 Docker Compose 啟動完整服務（推薦）
+### 方式一：使用 Docker Compose 啟動完整服務
 
 這是最快速的開發與測試啟動方式，僅需安裝 Docker 與 Compose。
 

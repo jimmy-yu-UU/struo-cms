@@ -84,7 +84,7 @@ REST 與 GraphQL 共用同一份錯誤代碼表，相同字串在兩種協定中
 | `VERSION_CONFLICT` | 409 | 樂觀併發控制的 `version` 不符 |
 | `LAST_SUPER_ADMIN` | 409 | 寫入將導致超級管理員無任何啟用帳號 |
 | `BAD_USER_INPUT` | 400 | 查詢參數或寫入內容有誤 |
-| `INVALID_VERSION` | 400 | 更新的 `version` 格式無效或重複 |
+| `INVALID_VERSION` | 400 | 更新 body 或還原 `?version=` 的 `version` 格式無效或重複 |
 | `VALIDATION` | 400 | 模型繫結或資料註記驗證失敗 |
 | `INTERNAL_SERVER_ERROR` | 500 | 未分類例外，訊息一律遮罩 |
 | `TOO_MANY_REQUESTS` | 429 | 登入或改密碼觸發頻率限制 |

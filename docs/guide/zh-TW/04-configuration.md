@@ -72,7 +72,7 @@ Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REP
 
 - **`ConnectionString`**：留空或省略會導致啟動立即失敗，不會等到首次查詢才報錯。API 本身不主動建表，資料表須由 `migrate` 命令建立，或於 `MigrateOnStartup` 為 `true` 時在啟動階段建立（詳見[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)）。
 - **`TablePrefix`**：加在框架自帶十二張資料表的基底名稱之前（`FrameworkEntityTypes.All` 的十一個 entity 加上版本表 `schema_versions`）。僅允許小寫字母、數字與底線，首字須為字母，最長 16 字元；空字串代表不加前綴。範例專案與您的自訂集合不受影響。
-- **`MigrateOnStartup`**：在所有環境中預設皆為 `false`。資料庫有待套用的 migration 時，API 會拒絕啟動，由部署流程先執行 `migrate`；設為 `true` 則會在開始服務請求前自動套用。
+- **`MigrateOnStartup`**：為 `false`（所有環境的預設）時，資料庫有待套用的 migration 就拒絕啟動，由部署流程先執行 `migrate`；設為 `true` 則在開始服務請求前自動套用。
 - **`MigrationLockTimeoutSeconds`**：`migrate`、`migrate:baseline` 與 `MigrateOnStartup` 等待 migration 鎖的逾時秒數，範圍 `1`–`3600`（超出範圍將導致啟動失敗）。
 - **`ReadinessTimeoutSeconds`**：`/health/ready` 等待資料庫回應的秒數上限，逾時則回傳 `503`；範圍 `1`–`60`，建議設為小於負載平衡器的探測逾時時間。
 - **`CommandTimeoutSeconds`**：單一資料庫命令的最長執行秒數，超過即由驅動程式中止；範圍 `1`–`86400`（超出範圍將導致啟動失敗）。此值僅套用於一般請求的資料庫命令，`/health/ready` 與 migration 各有獨立逾時。當資料庫停止回應時，等待中的請求大約會阻塞至此上限，實測數據見[第 20 章](20-deployment.md)。
@@ -298,7 +298,7 @@ Struo:Files:ImageTransform:AllowedFormats = ["webp", "jpeg", "png", "avif"]
 - **`Auth:Cookie:Name`**：Session cookie 名稱；CSRF 防護與 session 輪替皆自動跟隨此名稱。留空時，凡 cookie 一律帶 `Secure` 的環境（開發環境以外的預設、已設定 CORS 來源、或 `RequireSecure=true`）會自動採用 `__Host-struo.session`，其餘環境採用 `struo.session`。
 
 ::: warning 注意：Cookie 名稱與安全前綴的啟動驗證
-若 `Auth:Cookie:Name` 包含無效的 cookie 字元（僅允許字母、數字與 ``! # $ % & ' * + - . ^ _ ` | ~``），或使用 `__Secure-`／`__Host-` 前綴但 cookie 並非一律 `Secure`，又或使用 `__Host-` 前綴但 cookie 帶有 `Domain` 或 `Path` 非 `/`，主機啟動時會立即中止並指出該設定鍵。StruoCMS 預設不輸出 `Domain`，且 `Path` 固定為 `/`。詳見[第 25 章](25-after-forking.md)關於 `__Host-` 前綴的說明。
+若 `Auth:Cookie:Name` 包含無效的 cookie 字元（僅允許字母、數字與 ``! # $ % & ' * + - . ^ _ ` | ~``），或使用 `__Secure-`／`__Host-` 前綴但 cookie 並非一律 `Secure`，又或使用 `__Host-` 前綴但 cookie 帶有 `Domain` 或 `Path` 非 `/`，主機啟動時會立即中止並指出該設定鍵。StruoCMS 不送 `Domain`，也不送 `/` 以外的 `Path`。詳見[第 25 章](25-after-forking.md)關於 `__Host-` 前綴的說明。
 :::
 
 ## OpenApi
@@ -398,7 +398,7 @@ Struo:Files:ImageTransform:AllowedFormats = ["webp", "jpeg", "png", "avif"]
 - **`Password:*`（修改密碼限流）**：保護 `PUT /api/users/{id}/password`，以操作者自身的 user id 分桶（僅在無法取得 user id 時退回 IP，但因該端點需登入，實務上不會發生）。因此 super-admin 批次替其他使用者重設密碼時，消耗的是自身額度，不會鎖定目標使用者。
 
 ::: info 說明：`LoginAccount` 的設計取捨
-由於每次嘗試皆會計數，知曉特定帳號 email 的人可將該帳號的額度耗盡，使其在剩餘視窗時間內暫時無法使用密碼登入。這是為了防止帳號列舉與暴力破解而刻意接受的取捨；SSO 登入不受此限制影響。
+由於每次嘗試皆會計數，知曉特定帳號 email 的人可將該帳號的額度耗盡，使其在剩餘視窗時間內暫時無法使用密碼登入。這是刻意接受的取捨；SSO 登入不受此限制影響。
 :::
 
 ## Branding
@@ -513,13 +513,14 @@ DataProtection 金鑰負責簽章與加密身分驗證 cookie、antiforgery toke
 - 多租戶 Entra `Authority`（`common`、`organizations`、`consumers` 或 consumers tenant GUID）必須搭配 `AllowedTenantId` 或 `AllowedEmailDomains`。
 - Google `Authority`（`https://accounts.google.com`）必須搭配非空的 `AllowedEmailDomains`（因 Google 無 tenant 可限定，未設將允許任何 Google 帳號登入）。
 - 啟用中的提供者不可共用路徑；每個提供者亦保有不可設定的登出回呼路徑 `/signout-callback-oidc-{id}`，自訂 `CallbackPath` 不可與其衝突。
-- `Oidc:ReturnUrlDefault` 必須是以 `/` 開頭的站內相對路徑，或來源列於 `Struo:Cors:AllowedOrigins` 的絕對網址（未設定 CORS 時僅接受相對路徑）。此規則不論是否設定 CORS 皆會檢查。
+
+`Oidc:ReturnUrlDefault` 不論是否有提供者啟用都會檢查：必須是以 `/` 開頭的站內相對路徑，或來源列於 `Struo:Cors:AllowedOrigins` 的絕對網址。其他值會讓啟動失敗並指出該鍵，不論是否設定 CORS；未設定 CORS 時僅接受相對路徑。
 :::
 
 ::: danger 重要安全提醒：帳號綁定安全與 `ClientSecret` 管理
 **防止帳號接管**：首次以 OIDC 登入時，StruoCMS 會以 email 比對既有的本機密碼帳號進行綁定，但僅在 `AllowedTenantId`、`RequireEmailVerified` 與 `AllowedEmailDomains` 三項檢查全數通過後才會執行。若放寬這些限制，該提供者中任何持有相同 email 的使用者都可能接管既有帳號：
 - `RequireEmailVerified` 與 `AllowedEmailDomains` 的程式預設值皆為放行；`AllowedTenantId` 留空會略過 tenant 檢查。
-- 隨附設定中，`microsoft` 預設填入 `AllowedTenantId: "REPLACE_TENANT_ID"`（不會符合任何真實 tenant，替換前會阻擋所有外部登入）；`google` 已啟用 `RequireEmailVerified`，啟用前仍須填妥 `AllowedEmailDomains`。
+- 隨附設定中，`microsoft` 預設填入 `AllowedTenantId: "REPLACE_TENANT_ID"`（不會符合任何真實 tenant，替換前會阻擋所有外部登入）；`google` 已啟用 `RequireEmailVerified`，啟用前仍須填妥 `AllowedEmailDomains`（啟用中的 Google 提供者若清單為空，啟動會失敗）。
 - 正式環境（Production）啟用任何提供者時，請務必針對該提供者明確釘死所有適用的檢查條件，切勿依賴寬鬆預設值。
 
 **密鑰管理**：`ClientSecret` 刻意未出現在 `appsettings.json` 中，也絕不可提交至版本庫。請使用環境變數 `Oidc__Providers__<id>__ClientSecret`（例如 `Oidc__Providers__google__ClientSecret`）、user-secrets（`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <值> --project src/Struo.Api`）或未納入版控的 `appsettings.Development.json` 提供。其他鍵亦採相同覆寫方式（例如 `Oidc__Providers__google__Enabled=true`）。

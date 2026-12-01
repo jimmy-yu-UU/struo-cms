@@ -43,7 +43,7 @@ RBAC 模型建構在三個主要集合上：使用者、角色與逐集合授權
 
 ## `AdminOnly` 集合
 
-集合可宣告 `[CmsCollection(AdminOnly = true)]`（語法見[第 5 章：定義集合](05-collections.md)）。框架內建的 `user`、`role`、`permission`、`userRole` 皆未宣告此屬性，而是依下節的一般集合規則授權。
+集合可宣告 `[CmsCollection("Vault", AdminOnly = true)]`（語法見[第 5 章：定義集合](05-collections.md)）。框架內建的 `user`、`role`、`permission`、`userRole` 皆未宣告此屬性，而是依下節的一般集合規則授權。
 
 `AdminOnly` **僅限制寫入**：通用 CRUD 路徑上的建立、更新、刪除、復原與版本還原一律要求呼叫方為超級管理員，即使某角色持有 `canWrite` 或 `canDelete` 亦會被擋下；讀取不受影響，仍依一般 `canRead` 判定。
 
@@ -143,7 +143,7 @@ pretty:
 
 本手冊的錯誤範例省略了每個錯誤回應皆附帶的 `traceId`，詳見[第 12 章](12-rest-conventions.md#回應信封)。
 
-同一使用者讀取無授權集合（例如 `tag`）同樣回傳 `403`，訊息為 `Read not permitted.`；若完全匿名送出相同請求則回傳 `401`——狀態碼區分的是「該次請求是否已通過認證」，而非呼叫方帳號本身是否存在。
+同一使用者讀取無授權集合（例如 `tag`）同樣回傳 `403`，訊息為 `Read not permitted.`；若完全匿名送出相同請求則回傳 `401`——狀態碼區分的是「該次請求是否已通過認證」，而非該呼叫方能不能通過認證。
 
 ## 預覽有效權限
 

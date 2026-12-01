@@ -21,7 +21,7 @@ Naming is completely mechanical — PascalCase for types, camelCase for fields, 
 
 ### Object fields and SDL type mapping
 
-- **Standard and relation fields**: Every object type exposes `id: ID!` and `version: Long` (declared on every type, though only collections inheriting the audit base resolve a non-null value), each non-hidden own field, every relation, and `translations: [Translation!]` when the collection has a translation sidecar. Nested expanded objects carry `translations` identically and respect the `locale` argument.
+- **Standard and relation fields**: Every object type exposes `id: ID!` and `version: Long` (declared on every type, though only collections inheriting the audit base resolve a non-null value), every non-hidden, non-excluded own field, every relation, and `translations: [Translation!]` when the collection has a translation sidecar. Nested expanded objects carry `translations` identically and respect the `locale` argument.
 - **Files and list wrapper**: Every `File`/`Image` field adds a companion resolver field alongside its `ID` scalar (`heroImageId` → `heroImage`, or appending `File` when the name lacks an `Id` suffix); `Files` adds `<name>Files: [File!]`. List wrappers always expose four fields: `items`, `total`, `facets`, and `aggregate`.
 - **Interface-to-SDL mappings**:
   - Text-like interfaces and `Time` (UTC instant ending in `Z`) → `String`; `Boolean`/`Checkbox` → `Boolean`; `Date`/`DateTime` → same-named scalars.
@@ -127,7 +127,7 @@ Every collection exposes four mutations, plus `revert<X>` when revisions are ena
 | `revert<X>` | `(id: ID!, revisionNumber: Int!, version: Long): <X>` |
 
 - **Inputs and partial updates**: `locale` appears only on single-item query, list query, `create`, and `update`. `CreateInput` exposes writable own fields, non-read-only/non-audit/non-soft-delete many-to-one foreign keys, many-to-many `[ID!]` arrays, and typed translations; `UpdateInput` adds `version: Long` (omitted or `null` skips concurrency checks). Resolvers strip HotChocolate's auto-populated `null`s so only caller-supplied keys reach the service layer (including nested inputs), preserving [Chapter 12](12-rest-conventions.md)'s partial-update rules.
-- **Numeric and `version` validation**: GraphQL rejects non-64-bit integers before the resolver runs without writing. Invalid literals on `version` or `revert<X>(version:)` (`1.5`, `"abc"`, `true`, or out-of-range integers) return `INVALID_VERSION`; invalid variables or literals in any other `Int`/`Long`/`Float` slot (`limit`, `offset`, `revisionNumber`, filter operands, list elements) return `BAD_USER_INPUT` (none logged as server faults; inspect `extensions.code` rather than HTTP status).
+- **Numeric and `version` validation**: GraphQL rejects non-64-bit integers before the resolver runs without writing. An invalid literal written in the `version` input field or the `revert<X>` argument (`1.5`, `"abc"`, `true`, or an integer outside the 64-bit range) returns `INVALID_VERSION`. Passed as a variable — `version` included — or written as a literal in any other `Int`/`Long`/`Float` slot (`limit`, `offset`, `revisionNumber`, filter operands, list elements), it returns `BAD_USER_INPUT`, because a variable's error does not say which field it feeds. None are logged as server faults; inspect `extensions.code` rather than HTTP status.
 - **Idempotency and scope**: `delete`/`restore` on unknown IDs return `false`/`null` rather than throwing. Deleting an already-trashed item still returns `true` (without bumping `version` or recording a revision). `purge` defaults to `false`. `AdminOnly` writes require a super-admin, and restrict-blocked deletes return `CONFLICT`. File uploads remain REST-only (see [Chapter 15](15-files-and-media.md)).
 
 ::: info Info: Mutation return values without read permission
@@ -177,7 +177,7 @@ body:
 HTTP_STATUS:200
 ```
 
-Sending a follow-up mutation with both `tags: ["<howto's id>"]` and `tagsLinks: null` honors `tagsLinks: null` and ignores the `tags` array.
+`tagsLinks` replaces the whole set of tag links: the `howto` link, not in the sent array, is removed. Sending both `tags: ["<howto's id>"]` and `tagsLinks: null` lets `tagsLinks: null` win — the links stay unchanged and the `tags` array is not applied.
 
 ## Translations
 

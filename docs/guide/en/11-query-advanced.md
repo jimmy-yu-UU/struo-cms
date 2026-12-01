@@ -38,7 +38,7 @@ Error examples throughout this manual omit `traceId`, which every error response
 
 ## Deep expansion (`deep=`)
 
-`deep` runs **after** root filtering, sorting, and pagination complete — it batch-expands relations solely for the fetched page of parent rows, not the whole table. As covered in [Chapter 8: Relations](08-relations.md), the entire `deep` tree is validated upfront before the search or root query executes, and query count does not scale with row count.
+`deep` runs **after** root filtering, sorting, and pagination complete — it batch-expands relations solely for the fetched page of parent rows, not the whole table. As covered in [Chapter 8: Relations](08-relations.md), the entire `deep` tree is validated before the search lookup or the root query, independent of row count.
 
 ::: warning Caution: Nested `filter` never shrinks the parent page
 A nested `filter` inside `deep` only filters the expanded child rows; it **never** removes parent rows from the root page. For example, `{"deep":{"tags":{"filter":{...}}}}` does not mean "return only articles having matching tags" — the parent page is already fixed, and only each article's `tags` array is filtered. To filter parent rows by related data, use a top-level relation filter or `_some`/`_none` (see [Chapter 10](10-query-basics.md)).
@@ -59,7 +59,7 @@ All limit keys can be configured as documented in [Chapter 4: Configuration Refe
 | `Query:MaxRelationDepth` | `6` | Maximum relation hops (inclusive; shared with filter/sort) |
 | `Query:MaxDeepRelations` | `20` | Maximum relation nodes across the entire `deep` tree |
 | `Query:MaxExpandRows` | `1000` | Maximum rows fetched per relation (never truncated) |
-| `Query:MaxOffset` | `100000` | Maximum `offset` for any nested list |
+| `Query:MaxOffset` | `100000` | Maximum `offset` for any nested list (over it: 400) |
 
 `Query:MaxRelationDepth` counts every hop inclusively: `category` plus five `parent` hops (depth 6) succeeds, while a seventh hop fails with `Relation nesting too deep (depth {n}); the maximum is {max}.`:
 
@@ -221,4 +221,4 @@ Notice how each feature behaves together:
 
 ## What's next
 
-With querying complete, [Chapter 12: REST API Conventions](12-rest-conventions.md) covers the REST layer itself: the unified response envelope, HTTP status and error code mappings, optimistic concurrency, and security headers.
+With querying complete, [Chapter 12: REST API Conventions](12-rest-conventions.md) covers the REST layer itself: the unified response envelope, HTTP status and error code mappings, optimistic concurrency, and CSRF.

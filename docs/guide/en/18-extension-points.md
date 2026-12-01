@@ -116,7 +116,7 @@ public sealed class MyChangeListener(IMyIndex index) : IItemChangeListener
 }
 ```
 
-Register as many listeners as needed (scoped recommended):
+Register as many listeners as needed, with a scoped lifetime; a singleton must keep scoped dependencies out of its constructor:
 
 ```csharp
 builder.Services.AddScoped<IItemChangeListener, MyChangeListener>();

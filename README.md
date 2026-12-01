@@ -21,7 +21,7 @@ Your content model starts with you: a fresh install ships with zero business col
 
 ## Quick start
 
-### Option 1: Full stack with Docker Compose (Recommended)
+### Option 1: Full stack with Docker Compose
 
 The fastest way to run StruoCMS for development and testing requires only Docker with Compose.
 

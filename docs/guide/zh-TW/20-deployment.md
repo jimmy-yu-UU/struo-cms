@@ -100,7 +100,7 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 
 1. 設定 `ForwardedHeaders__Enabled=true`。
 2. 在 `ForwardedHeaders__KnownProxies__0`（IP 位址）或 `ForwardedHeaders__KnownNetworks__0`（CIDR 範圍）中列出受信任的代理。若開啟旗標卻未填寫任何清單，或格式有誤，主機將拒絕啟動並於錯誤訊息中指出對應設定鍵。API 前方無代理時請維持關閉。
-3. 若請求經過多層代理（例如負載平衡器 → nginx → API），請設定 `ForwardedHeaders__ForwardLimit=2`（預設為 `1`），且鏈上的**每一層代理**都必須包含在 `KnownProxies` 或 `KnownNetworks` 中。若 `ForwardLimit` 過小或其中一層不受信任，API 會停在該層位址並誤將其視為用戶端 IP，導致 IP 層限流失效。
+3. `ForwardedHeaders:ForwardLimit` 是用戶端與 API 之間的代理層數（預設 `1`）。負載平衡器 → nginx → API 時有兩層，請設 `ForwardedHeaders__ForwardLimit=2`，且鏈上每一層代理都必須列在 `KnownProxies` 或 `KnownNetworks` 中。若 `ForwardLimit` 過小或其中一層不受信任，API 會停在該層位址並誤將其視為用戶端 IP，導致 IP 層限流失效。
 
 ::: danger 避免標頭偽造與不當信任網段
 - **勿信任共用 Docker 網路與直接暴露 API 埠**：當後台映像位於 API 前方時，API 的代理即為該 nginx 容器。請僅列出該容器的 IP，或將兩者置於專屬網路後信任該專屬網段，切勿信任共用 Docker 網路（它包含 bridge 閘道，經由已發布埠口進來的請求會透過閘道到達 API，進而可偽造 `X-Forwarded-*`）。當 API 位於 nginx 後方時，完全不要對外發布 API 連接埠。
@@ -343,7 +343,7 @@ DataProtection 金鑰圈用於簽章與加密認證 cookie 及 antiforgery token
 
 - **固定標頭**：映像在所有回應上送出 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 與 `Referrer-Policy: strict-origin-when-cross-origin`，並隱藏 API 回應原有的 `nosniff` 以免重複出現。
 - **HSTS（`HSTS_VALUE`）**：預設空字串（nginx 遇到空值的 `add_header` 會略過不送）。請在確定所有可觸達請求皆已終結 TLS 後，於正式環境設定（例如 `max-age=31536000`），因為 API 本身不送 HSTS。
-- **CSP 與 Permissions-Policy**：映像在每個 SPA 回應加上：
+- **CSP 與 Permissions-Policy**：映像在每個回應都會加上 `Content-Security-Policy` 與 `Permissions-Policy`：
 
 ```
 Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';

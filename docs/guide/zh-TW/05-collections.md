@@ -113,7 +113,7 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 | `Name` | `string?` | 類別名稱 camelCase | 集合識別名稱（見下文） |
 | `DefaultDisplayField` | `string?` | `null` | 項目預設顯示標題欄位 |
 | `AdminOnly` | `bool` | `false` | 一般 CRUD 寫入一律需 super-admin |
-| `Hidden` | `bool` | `false` | 僅從後台側欄隱藏，不影響 API 與權限 |
+| `Hidden` | `bool` | `false` | 僅從後台側欄移除；REST、GraphQL、權限與 schema 不受影響 |
 | `Creatable` | `bool` | `true` | `false` 時通用項目 API 拒絕建立 |
 | `Revisions` | `bool` | `false` | 啟用版本紀錄 |
 
@@ -127,7 +127,7 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 
 - **`DefaultDisplayField`**：必須對應集合中的某個實際欄位（以 camelCase 名稱比對）；若找不到對應欄位，啟動時會拋出 `MetadataException`。
 - **`AdminOnly`**：設為 `true` 時，無論該集合的 RBAC 權限如何設定，所有透過通用 CRUD API 進行的寫入操作都強制要求 super-admin；讀取操作則維持一般 RBAC 規則。
-- **`Creatable`**：設為 `false` 適用於資料列由專屬流程產生的集合（例如核心的 `file` 透過上傳建立、`user` 透過使用者流程建立）。此時 `POST /api/items/{collection}` 會在檢視 body 前直接回傳 `400 BAD_USER_INPUT`，GraphQL 的 `create` mutation 會回傳 `200` 並附帶 `BAD_USER_INPUT` 錯誤，`/api/schema` 則回報 `creatable: false` 讓管理後台隱藏「新增」按鈕。讀取、更新與刪除均不受影響。
+- **`Creatable`**：設為 `false` 適用於資料列由專屬流程產生的集合（例如核心的 `file` 由上傳建立；核心的 `user` 集合也設了此值）。此時 `POST /api/items/{collection}` 會在檢視 body 前直接回傳 `400 BAD_USER_INPUT`，GraphQL 的 `create` mutation 會回傳 `200` 並附帶 `BAD_USER_INPUT` 錯誤，`/api/schema` 則回報 `creatable: false` 讓管理後台隱藏「新增」按鈕。讀取、更新與刪除均不受影響。
 - **軟刪除與版本紀錄**：兩者為各自獨立的機制——軟刪除透過讓集合實作 `ISoftDeletable` 啟用，版本紀錄則透過在 `[CmsCollection]` 設定 `Revisions = true` 啟用。
 
 ### 側欄圖示怎麼填
@@ -250,7 +250,7 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 - **同時包含 migration**：需額外參照 `Struo.Infrastructure`，因為自訂 migration 須繼承其中的 `StruoMigration`（範例專案即採用此結構）。
 
 ::: info 說明
-Metadata 掃描僅在應用程式啟動時執行一次，新增內容專案或類別後必須重啟服務才會生效。若某個組件中發生部分型別載入失敗，掃描器會保留成功載入的型別，不會中斷整個掃描流程。
+Metadata 掃描僅在應用程式啟動時執行一次，新增內容專案或類別後必須重啟服務才會生效。任何被掃描的組件只要有型別載入失敗，啟動就會中止，錯誤訊息會列出組件名稱、失敗的型別數量與載入錯誤（見[第 4 章](04-configuration.md#struo-contentassemblies)）。
 :::
 
 ## 建立資料表

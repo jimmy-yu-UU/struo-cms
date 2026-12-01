@@ -183,7 +183,7 @@ Every anonymous password login runs a full Argon2id verification regardless of o
 Because every attempt counts toward the email's quota, anyone who knows an account's email can lock it out of password login until the fixed window expires. This is an intentional trade-off; SSO sign-in remains unaffected.
 :::
 
-All three layers return identical `429` responses (`TOO_MANY_REQUESTS` with `Retry-After`) so callers cannot distinguish them. Below is the response after ten failed attempts against a never-used email (`$TW`):
+All three layers return identical `429` responses (`TOO_MANY_REQUESTS` with `Retry-After`) so callers cannot distinguish them. The transcript below sends ten failed logins in a row against the never-used email `$TW`; the eleventh trips the throttle, and the response shown is one more request sent after that:
 
 <!-- capture: ch16-login-429-after-lock -->
 ```text

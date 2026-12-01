@@ -65,7 +65,7 @@
 
 未附帶 `Authorization: Bearer …` 標頭的請求一律採用 session cookie：
 
-- **名稱與旗標**：一律要求 `Secure` 時預設命名為 `__Host-struo.session`，否則為 `struo.session`（可透過 `Auth:Cookie:Name` 自訂）；附帶 `HttpOnly`，`SameSite` 預設為 `Lax`。
+- **名稱與旗標**：一律要求 `Secure` 時預設命名為 `__Host-struo.session`，否則為 `struo.session`（可透過 `Auth:Cookie:Name` 自訂）；附帶 `HttpOnly`，`SameSite` 固定為 `Lax`。
 - **`Secure` 政策**：取決於 `Auth:Cookie:RequireSecure`。留空時，除開發環境（Development）跟隨請求協議外，其餘環境一律為 `Always`。
 - **OIDC 專屬 cookie**：OIDC 流程使用的 correlation 與 nonce cookie 獨立於 session cookie，採用 `SameSite=None; Secure`，以配合外部提供者的跨站 `form_post` 回呼。
 
@@ -182,10 +182,10 @@ HTTP_STATUS:401
    - 預設關閉，僅保護登入端點（不影響登出、`me` 與 OIDC 挑戰）。預設關閉原因與適用條件見[第 4 章](04-configuration.md)的 `RateLimiting` 一節。
 
 ::: warning 注意：帳號鎖定取捨
-由於每次錯誤嘗試皆計入帳號額度，知悉特定 email 的人可在視窗期間耗盡其密碼登入額度。這是防止暴力破解下的刻意取捨；SSO 外部登入完全不受此限制影響。
+由於每一次嘗試皆計入帳號額度，知悉特定 email 的人可在視窗期間耗盡其密碼登入額度。這是防止暴力破解下的刻意取捨；SSO 外部登入完全不受此限制影響。
 :::
 
-三層任一被觸發均回傳相同的 `429`、`TOO_MANY_REQUESTS` 與 `Retry-After`，使外部無法分辨觸發哪一層。以下示範對從未使用過的 email（`$TW`）連續失敗十次後，再次嘗試時的回應：
+三層任一被觸發均回傳相同的 `429`、`TOO_MANY_REQUESTS` 與 `Retry-After`，使外部無法分辨觸發哪一層。以下對從未使用過的 email（`$TW`）連續送出十次失敗登入，第十一次觸發節流；顯示的是節流生效後再送出的一次請求：
 
 <!-- capture: ch16-login-429-after-lock -->
 ```text
@@ -239,7 +239,7 @@ auth:unlock: no Redis is configured, so the login attempt count lives in the mem
 
 ## OIDC 外部登入
 
-每個外部身分提供者皆設定於 `Oidc:Providers:{id}` 之下（完整設定鍵見[第 4 章：設定參考](04-configuration.md)的 `Oidc` 一節）。停用的提供者不會註冊認證 scheme，`GET /api/auth/login/oidc/{provider}` 對不存在或已停用的 id 一律回傳 `404`。直接寫在 `Oidc` 根層級的單一提供者舊鍵（如 `Oidc:Authority`）會被忽略，並於啟動日誌中以警告列出。
+每個外部身分提供者皆設定於 `Oidc:Providers:{id}` 之下（完整設定鍵見[第 4 章：設定參考](04-configuration.md)的 `Oidc` 一節）。停用的提供者不會註冊認證 scheme，`GET /api/auth/login/oidc/{provider}` 對不存在或已停用的 id 一律回傳 `404`。直接寫在 `Oidc` 根層級的單一提供者鍵（如 `Oidc:Authority`）會被忽略，並於啟動日誌中以警告列出。
 
 匿名呼叫 `GET /api/config` 會取得 `oidcProviders`（`{ id, displayName, icon }` 陣列，依 `Order` 遞增、同序依 `id` 排序，不含任何密鑰）。登入頁會依序為每筆項目繪製「使用 {displayName} 登入」的滿版按鈕；陣列為空則隱藏 SSO 區塊。
 

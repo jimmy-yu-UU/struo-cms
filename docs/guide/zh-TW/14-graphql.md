@@ -21,7 +21,7 @@ Schema 完全由集合 metadata 動態產生，沒有手寫的 SDL。針對每�
 
 ### 物件欄位與 SDL 型別對照
 
-- **固定與關聯欄位**：每個物件型別必含 `id: ID!` 與 `version: Long`（所有型別皆宣告 `version`，但僅繼承稽核基底的集合會回傳數值，其餘一律為 `null`）、所有非隱藏的自有欄位、所有關聯欄位，以及（具翻譯 sidecar 時）`translations: [Translation!]`。巢狀展開的物件同樣附帶 `translations` 並套用 `locale` 篩選。
+- **固定與關聯欄位**：每個物件型別必含 `id: ID!` 與 `version: Long`（所有型別皆宣告 `version`，但僅繼承稽核基底的集合會回傳數值，其餘一律為 `null`）、所有非隱藏、未被排除的自有欄位、所有關聯欄位，以及（具翻譯 sidecar 時）`translations: [Translation!]`。巢狀展開的物件同樣附帶 `translations` 並套用 `locale` 篩選。
 - **檔案與清單包裝**：`File`／`Image` 欄位除 `ID` 純量外，另附同伴解析欄位（`heroImageId` → `heroImage`；非 `Id` 結尾則加 `File` 尾綴）；`Files` 欄位另附 `<name>Files: [File!]`。清單包裝固定含四個欄位：`items`、`total`、`facets`、`aggregate`。
 - **介面與 SDL 對應**：
   - 文字類與 `Time`（UTC 時刻，以 `Z` 結尾）→ `String`；`Boolean`／`Checkbox` → `Boolean`；`Date`／`DateTime` → 同名型別。
@@ -127,7 +127,7 @@ HTTP_STATUS:200
 | `revert<X>` | `(id: ID!, revisionNumber: Int!, version: Long): <X>` |
 
 - **輸入結構與局部更新**：`locale` 僅出現於單筆、清單、`create` 與 `update`。`CreateInput` 包含可寫自有欄位、非唯讀／非稽核／非軟刪除的多對一外鍵、多對多 `[ID!]` 陣列與型別化翻譯清單；`UpdateInput` 另含 `version: Long`（省略或 `null` 略過比對）。Resolver 會過濾 HotChocolate 自動補上的 `null`，僅轉交用戶端實際傳送的鍵（含巢狀輸入），因此局部更新規則與[第 12 章](12-rest-conventions.md)完全一致。
-- **數字與 `version` 型別驗證**：GraphQL 在 resolver 執行前即拒絕非 64 位元整數。在 `version` 輸入欄位或 `revert<X>` 引數直接以字面值傳入非法值（`1.5`、`"abc"`、`true` 或超範圍整數）回傳 `INVALID_VERSION`；以變數傳入，或在 `limit`、`offset`、`revisionNumber`、篩選運算元等其他數字位置傳入非法值，則回傳 `BAD_USER_INPUT`（不記為伺服器錯誤，請依 `extensions.code` 而非 HTTP 狀態判讀）。
+- **數字與 `version` 型別驗證**：GraphQL 在 resolver 執行前即拒絕非 64 位元整數。在 `version` 輸入欄位或 `revert<X>` 引數直接以字面值傳入非法值（`1.5`、`"abc"`、`true` 或超範圍整數）回傳 `INVALID_VERSION`；以變數傳入，或在 `limit`、`offset`、`revisionNumber`、篩選運算元等其他數字位置傳入非法值，則回傳 `BAD_USER_INPUT`（變數的錯誤無法指出它對應哪個欄位；不記為伺服器錯誤，請依 `extensions.code` 而非 HTTP 狀態判讀）。
 - **刪除與復原的等冪性**：對不存在的 ID 執行 `delete`／`restore` 分別回傳 `false`／`null` 而非報錯；重複刪除已在垃圾桶內的項目仍回傳 `true`（不遞增 `version`、不新增版本紀錄）。`purge` 預設為 `false`。`AdminOnly` 寫入仍限超級管理員，受關聯阻擋的刪除仍回 `CONFLICT`。檔案上傳僅支援 REST（見[第 15 章](15-files-and-media.md)）。
 
 ::: info 說明：無讀取權限時的 Mutation 回傳值
@@ -177,7 +177,7 @@ body:
 HTTP_STATUS:200
 ```
 
-若再送出同時帶 `tags: ["<howto 的 id>"]` 與 `tagsLinks: null` 的 mutation，則以 `tagsLinks: null` 為準，`tags` 內容不會套用。
+`tagsLinks` 會整組替換標籤連結：未列在陣列中的 `howto` 連結會被移除。若同時送出 `tags: ["<howto 的 id>"]` 與 `tagsLinks: null`，以 `tagsLinks: null` 為準——連結維持不變，`tags` 內容不會套用。
 
 ## 翻譯寫入
 

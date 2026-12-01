@@ -26,7 +26,7 @@ Optional properties appear only when relevant:
   2. Three translation-related `BAD_USER_INPUT` errors (missing required translation, invalid translation value — wrong type, format violation, or exceeding `MaxLength` — and duplicate translation locale).
   3. File uploads exceeding the upload cap (`PAYLOAD_TOO_LARGE`, with one entry reporting the limit as `maxBytes`).
   Every other error code omits `details`.
-- **`traceId`**: Included on every error response as a 32-character hexadecimal trace ID matching the ID logged at the start of the request and error lines in both console and file sinks. Examples throughout this manual omit `traceId` for brevity.
+- **`traceId`**: Included on every error response as a 32-character hexadecimal trace ID — the same id the server's request log and any error entry for that request record; the console and file sinks print it ahead of the message. Examples throughout this manual omit `traceId` for brevity.
 
 ### Consistency and default messages
 
@@ -102,7 +102,7 @@ REST and GraphQL share a single error-code vocabulary with identical semantics a
 - **`CONFLICT` (including database deadlocks)**: Covers relation-blocked deletes, duplicate user emails, unique-key violations, and general 409s. When the database selects a request as a deadlock victim, it also returns `409` with the fixed message `The request lost a database deadlock.` (PostgreSQL `40P01`, MySQL/MariaDB `1213`, SQL Server `1205`, and MariaDB `1020`; lock wait timeouts are not included).
 - **`LAST_SUPER_ADMIN`**: Prevents removing the last active account from a super-admin role via deactivation, deletion, or role removal (see [Chapter 17](17-roles-and-permissions.md)). Exposed as a dedicated `409` code so clients can display a clear explanation.
 - **`TOO_MANY_REQUESTS`**: Written directly by three throttles bypassing the standard mapping: per-account login throttling, per-IP login throttling, and password-change throttling.
-- **`DATABASE_UNAVAILABLE`**: Returned when a connection cannot be opened (server down, connection refused, pool/connection limit reached, credentials refused), a connection drops mid-command, or the driver flags a transient error. Always returns `The database is temporarily unavailable.` (driver details are logged server-side at Warning) with a `Retry-After` header set to `Database:UnavailableRetryAfterSeconds` (default `5`); the API does not retry automatically.
+- **`DATABASE_UNAVAILABLE`**: Returned when a connection cannot be opened (server down, connection refused, its connection limit is reached, credentials refused), a connection drops mid-command, or the driver flags a transient error. Always returns `The database is temporarily unavailable.` (driver details are logged server-side at Warning) with a `Retry-After` header set to `Database:UnavailableRetryAfterSeconds` (default `5`); the API does not retry automatically.
   - Commands hitting `Database:CommandTimeoutSeconds` return `503` on PostgreSQL and `500` on MySQL, MariaDB, and SQL Server (see [Chapter 20](20-deployment.md) for per-database details).
   - Missing tables/columns and database permission denials return `500`; unique-key violations and deadlocks return `409`.
 - **`SESSION_REVOCATION_FAILED`**: Indicates the password change or user deletion itself **succeeded**, but revoking the user's remaining sessions failed (some old sessions may still be active). Uses HTTP `500` with its own distinct code and message.

@@ -53,7 +53,7 @@ If your production site sits on a subdomain under a shared parent domain (for ex
 
 Three details to keep in mind:
 
-- **Only the browser-facing origin requires HTTPS**: Outside Development, the cookie always carries `Secure` regardless of the scheme the API sees, so nginx can still talk to the API over plain HTTP. Setting `RequireSecure=false` (`SameAsRequest`) reverts an unnamed cookie to `struo.session`; explicitly specifying a `__Host-` name in that mode fails startup and names `Auth:Cookie:Name`.
+- **Only the browser-facing origin requires HTTPS**: Outside Development, the cookie always carries `Secure` regardless of the scheme the API sees, so nginx can still talk to the API over plain HTTP. Setting `RequireSecure=false` (`SameAsRequest`) reverts an unnamed cookie to `struo.session`; explicitly specifying a `__Host-` or `__Secure-` name in that mode fails startup and names `Auth:Cookie:Name`.
 - **Local Development runs**: In Development, `Auth:Cookie:RequireSecure` resolves to `SameAsRequest` (default name `struo.session`). Setting `Auth__Cookie__RequireSecure=true` locally or for E2E switches the name to `__Host-struo.session` with `Secure` (Chrome and Firefox accept `Secure` cookies on `http://localhost`; browsers that do not, such as Safari, require HTTPS locally).
 - **Explicit names always win**: Setting `Auth:Cookie:Name` explicitly uses that name regardless of the default.
 

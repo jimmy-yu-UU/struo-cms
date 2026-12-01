@@ -51,7 +51,7 @@ Both stylesheets are imported once in `main.ts` (`tokens.css` first, followed by
 To re-theme colors, edit the semantic custom properties under `:root` and `.app-dark` in `tokens.css`; when customizing first-party shell chrome such as the sidebar or breadcrumbs, update the matching properties in `theme.css` as well. In dark mode, cards and page backgrounds converge to the same shade, so the recessed surface one step below cards has its own token in `tokens.css`. Note that `Branding:Name` and `Branding:LogoUrl` change only the name and logo; the color palette lives in source code, not runtime configuration.
 
 ::: warning Caution: Unlayered styles beat Tailwind layers
-Because `theme.css` sits outside any CSS `@layer`, its declarations beat layered Tailwind utilities on the same element regardless of specificity (unless the layered rule adds `!important`). When a utility class appears to be silently ignored, this cascade rule is almost always the cause.
+Because `theme.css` sits outside any CSS `@layer`, its declarations beat layered Tailwind utilities on the same element regardless of specificity (unless the layered rule adds `!important`). A hand-written CSS override that quietly does nothing is, nine times out of ten, this rule at work.
 :::
 
 ## Adding a sidebar icon
@@ -129,7 +129,7 @@ The admin interface language is independent of content locales: it is never sent
 StruoCMS runs `vue-i18n` in non-legacy mode, registering catalogs centrally in the `catalogs` object of `frontend/src/locales/index.ts`. Two catalogs ship (`zh-TW.ts` and `en.ts`), structured into screen namespaces (`nav`, `login`, `itemForm`, `settings`, etc.) plus `fields.richtext`. The `UiLocale` type, i18n message table, switcher options, and key-symmetry test all derive from `catalogs`.
 
 - **Default and build-time override**: Defaults to `en`. Override at build time with `VITE_DEFAULT_UI_LOCALE` (dev server reads `frontend/.env`; image builds read committed `frontend/.env.production`). An unregistered value logs a console warning and falls back to `en`. Keep `en` registered as the fallback catalog — removing it breaks type checking.
-- **Initialization and switching**: Before mount, the app checks `localStorage` (`struo.uiLocale`) and falls back to the default, syncing `<html lang>` and i18n fallback to the default. `uiLocaleStore.set()` updates i18n, sets `<html lang>`, persists the choice, and rejects unregistered codes. `UiLanguageSwitcher` in the app shell is its sole caller and does not render when only one catalog is registered.
+- **Initialization and switching**: Before mount, the app uses `struo.uiLocale` from `localStorage` when it names a registered catalog, otherwise the default; the i18n fallback points at the default, and `<html lang>` follows the locale in effect. `uiLocaleStore.set()` updates i18n, sets `<html lang>`, persists the choice, and rejects unregistered codes. `UiLanguageSwitcher` in the app shell is its sole caller and does not render when only one catalog is registered.
 
 ### Adding a UI language
 

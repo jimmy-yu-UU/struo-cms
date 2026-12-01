@@ -13,7 +13,7 @@ Backend tests use xUnit across projects under `tests/` and `samples/`, executed 
 - **`tests/Struo.Tests.InvalidFixtures`**: Test-only content project declaring invalid collections that metadata scanning rejects at startup.
 - **`tests/Struo.Tests.Support`**: Shared helper class library (not a test project).
 
-SQLite is the default backend: unit tests request databases from `TestBackend.CreateUnitDatabase()`, which provisions an isolated temporary SQLite file deleted at the end of each test. To ensure every test respects backend switching, `SqliteTestDatabaseUsageTests` rejects direct `SqliteTestDatabase` references outside `Struo.Tests.Support` and each project's top-level `Support/` folder.
+SQLite is the default backend: unit tests request databases from `TestBackend.CreateUnitDatabase()`, which, with no backend switch set, provisions an isolated temporary SQLite file deleted at the end of each test. To ensure every test respects backend switching, `SqliteTestDatabaseUsageTests` rejects direct `SqliteTestDatabase` references outside `Struo.Tests.Support` and each project's top-level `Support/` folder.
 
 ### The Support library
 
@@ -71,7 +71,7 @@ Switching moves both categories of test databases:
 
 MySQL and MariaDB test databases are created with `utf8mb4`; keep MySQL's default strict `sql_mode` so length and charset defects are caught instead of silently truncated. Tests meaningful only on SQLite carry `[SqliteOnlyFact]` or `[SqliteOnlyTheory]` and skip on live backends with a `SQLite-only:` reason.
 
-Pooled databases are dropped when the run finishes. If an aborted run leaves databases behind (or on MySQL/MariaDB until open connections close), clean up leftover databases with:
+Pooled databases are dropped when the run finishes. A crashed or killed run can leave databases behind; on MySQL and MariaDB, a discarded database also survives until the connection holding it closes. After a live run, this drops the databases other runs left on the selected backend:
 
 ```bash
 STRUO_TEST_BACKEND=<backend> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "FullyQualifiedName~Drop_leftover_databases_on_request"

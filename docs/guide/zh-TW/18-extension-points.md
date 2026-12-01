@@ -116,7 +116,7 @@ public sealed class MyChangeListener(IMyIndex index) : IItemChangeListener
 }
 ```
 
-可註冊任意數量的監聽者（皆使用 `Scoped`）：
+可註冊任意數量的監聽者，請使用 `Scoped`；若堅持用 singleton，建構式不可注入 scoped 相依：
 
 ```csharp
 builder.Services.AddScoped<IItemChangeListener, MyChangeListener>();

@@ -113,7 +113,7 @@ Here, a writable field is one without `Hidden = true` or `ReadOnly = true`, and 
 | `Name` | `string?` | camelCase class name | Collection identity (see below) |
 | `DefaultDisplayField` | `string?` | `null` | Item display title field |
 | `AdminOnly` | `bool` | `false` | Generic CRUD writes require super-admin |
-| `Hidden` | `bool` | `false` | Sidebar only; API, RBAC, schema unaffected |
+| `Hidden` | `bool` | `false` | Sidebar only; REST, GraphQL, RBAC and schema unaffected |
 | `Creatable` | `bool` | `true` | `false` blocks create via generic items API |
 | `Revisions` | `bool` | `false` | Enable revision history |
 
@@ -122,12 +122,12 @@ Here, a writable field is one without `Hidden = true` or `ReadOnly = true`, and 
 - **`Name`**: Serves as the collection's persistent identity — the REST route segment, GraphQL type names, and the key stored in permission grants, revision rows, and other tables. When omitted, it defaults to the camelCased class name, meaning a later class rename would silently orphan existing permissions and history. `Name` must match `^[a-z][A-Za-z0-9]*$` and be unique across all collections (framework ones included), or startup throws `MetadataException`. Derived GraphQL names must not collide with other collections or built-in types either (see [Chapter 14: GraphQL](14-graphql.md)). Note that `Name` does not alter the translation sidecar foreign-key convention: the sidecar key property must still be named `{ClassName}Id`, so rename it alongside the class.
 
 ::: tip Tip
-Set `Name` explicitly on every custom collection before storing production data so future C# class renames do not orphan existing records or RBAC grants.
+Set `Name` explicitly on every custom collection before they hold any data so future C# class renames do not orphan existing records or RBAC grants.
 :::
 
 - **`DefaultDisplayField`**: Must resolve to a real field (matched against the camelCase field name); an unknown name throws `MetadataException` at startup.
 - **`AdminOnly`**: When `true`, generic CRUD writes always require a super-admin regardless of RBAC grants on the collection; reads still follow standard RBAC.
-- **`Creatable`**: Set to `false` for collections whose rows are created through dedicated pipelines (such as core `file` via upload or `user` via identity workflows). `POST /api/items/{collection}` returns `400 BAD_USER_INPUT` before reading the request body, GraphQL's `create` mutation returns `200` with a `BAD_USER_INPUT` error, and `/api/schema` reports `creatable: false` so the admin SPA hides the **New** button. Reading, updating, and deleting are unaffected.
+- **`Creatable`**: Set to `false` for collections whose rows are created through dedicated pipelines (such as the core's `file`, whose rows come from an upload; the core's `user` collection sets it too). `POST /api/items/{collection}` returns `400 BAD_USER_INPUT` before reading the request body, GraphQL's `create` mutation returns `200` with a `BAD_USER_INPUT` error, and `/api/schema` reports `creatable: false` so the admin SPA hides the **New** button. Reading, updating, and deleting are unaffected.
 - **Soft delete and revisions**: These are independent opt-ins. Enable soft delete by implementing `ISoftDeletable`, and enable revisions by setting `Revisions = true` on `[CmsCollection]`.
 
 ### Choosing a sidebar icon
@@ -143,7 +143,7 @@ All `[CmsField]` settings are passed as named arguments:
 | Member | Type | Default | Effect |
 |---|---|---|---|
 | `Label` | `string?` | `null` | Field label; defaults to PascalCase name |
-| `Interface` | `FieldInterface` | `Text` | Sets column type, GraphQL type, editor |
+| `Interface` | `FieldInterface` | `Text` | Decides field type, GraphQL type, admin editor |
 | `Required` | `bool` | `false` | Required-value validation (see below) |
 | `Searchable` | `bool` | `false` | Adds field to full-text search whitelist |
 | `Sortable` | `bool` | `false` | Makes admin list column header sortable |
@@ -252,7 +252,7 @@ A separate content project is a standard .NET class library:
 - **Entities plus migrations**: Also reference `Struo.Infrastructure`, because custom migrations derive from `StruoMigration` (the sample project follows this setup).
 
 ::: info Info
-Metadata scanning runs once at startup, so adding a new content project or collection requires a restart. If individual types fail to load from an assembly, the scanner retains the types that loaded successfully rather than aborting the scan.
+Metadata scanning runs once at startup, so adding a new content project or collection requires a restart. A type that fails to load from any scanned assembly fails startup, with the assembly name, the number of failed types and the loader errors (see [Chapter 4](04-configuration.md#struo-contentassemblies)).
 :::
 
 ## Creating the tables

@@ -128,7 +128,7 @@ Uploads are capped by `Struo:Files:MaxUploadBytes` (see [Chapter 4: Configuratio
 - **Missing blobs**: When a database row exists but its stored bytes are missing, both backends throw the same exception so callers receive a clean `404` instead of `500` (for `s3`, this applies only to `NoSuchKey`; a missing bucket is a configuration error and stays `500`).
 
 ::: warning Caution: Relative paths resolve against different roots
-A relative `Struo:Files:Local:RootPath` resolves against the **process working directory**, whereas the image-variant `CachePath` resolves against the **application content root**. Starting the API from a different working directory sends local uploads to a different directory. Use absolute paths in production.
+A relative `Struo:Files:Local:RootPath` resolves against the **process working directory**, whereas the image-variant `CachePath` resolves against the **application content root**. Starting the API from a different working directory sends local uploads to a different directory.
 :::
 
 ### Custom storage backend: `custom`

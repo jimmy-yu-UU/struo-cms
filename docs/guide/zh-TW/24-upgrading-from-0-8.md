@@ -13,14 +13,14 @@
 
 1. **備份資料庫**。
 2. **合併新版核心並重新建置**，確認 `Database:TablePrefix` 維持原設定。
-3. **移除廢棄設定鍵 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`**：請清理所有 `appsettings.*` 檔案與環境變數。這兩個鍵已無任何作用，保留時 API 啟動會逐一記錄警告：
+3. **移除 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`**：請清理所有 `appsettings.*` 檔案與環境變數。這兩個鍵沒有作用，保留時 API 啟動會逐一記錄警告：
 
    ```
    [17:42:58 WRN] The configuration key Database:MigrationsPath is not used: migrations are code in the scanned assemblies and are applied with the 'migrate' command.
    …
    ```
 
-   系統不會再執行 `.sql` 腳本；既有腳本已套用到資料庫的變更會保留，請確認對應的 entity 類別已完整描述這些結構。
+   系統不執行任何 `.sql` 腳本；既有腳本已套用到資料庫的變更會保留，請確認對應的 entity 類別已完整描述這些結構。
 
 4. **在執行 baseline 之前，為 fork 既有的自訂資料表建立 migration**：針對每個表已存在的集合、翻譯 sidecar 與 junction，各執行一次 `make:migration`（以下範例以 `samples/Acme.Content` 為例，實作時請將 `--output` 與 `--namespace` 改為你的內容專案路徑與命名空間）：
 
@@ -244,7 +244,7 @@ ORDER BY t.TABLE_NAME;
 
 ::: warning `CONVERT TO` 的副作用提醒
 - `CONVERT TO` 會轉換表內每個文字欄位（保留索引與可否為 null，既有 `utf8mb3`／`latin1` 文字讀取結果一致），同時重設表的預設字元集與定序。若有欄位刻意宣告為其他字元集（例如 `ascii`），也會一併被轉換，執行前請先檢視語句。
-- `CONVERT TO` 會將 `TEXT` 欄位升級為 `MEDIUMTEXT`（在 MySQL 8.4 與 MariaDB 11.8 對 `latin1` 與 `utf8mb3` 皆如此），轉換後 `migrate:check` 不會回報錯誤。核心表不含 `TEXT` 欄位，但 fork 自訂表若曾用 `AsString`（8193–65535）或 `AsFixedLengthString`（256–65535）建立則可能包含 `TEXT`。
+- `CONVERT TO` 會將 `TEXT` 欄位升級為 `MEDIUMTEXT`（在 MySQL 8.4 與 MariaDB 11.8 對 `latin1` 與 `utf8mb3` 皆如此），轉換後 `migrate:check` 對該欄位沒有任何回報。核心表不含 `TEXT` 欄位，但 fork 自訂表若曾用 `AsString`（8193–65535）或 `AsFixedLengthString`（256–65535）建立則可能包含 `TEXT`。
 :::
 
 全部執行完畢後，上方查詢應回傳零筆，`migrate` 可正常執行，`migrate:check` 亦不再出現字元集警告。
@@ -295,7 +295,7 @@ ORDER BY t.TABLE_NAME;
 
 ## 升級後的遺留項目
 
-- **`struo_schema_migrations` 資料表**：曾使用 `MigrationsPath` 的部署會留有此表。系統不再讀取它，`migrate:check` 也不會回報它；確認 entity 已反映所有腳本效果後可刪除，或留作歷史紀錄。
+- **`struo_schema_migrations` 資料表**：曾使用 `MigrationsPath` 的部署會留有此表。系統不讀取它，`migrate:check` 也不會回報它；確認 entity 已反映所有腳本效果後可刪除，或留作歷史紀錄。
 - **`db/migrations/` 目錄**：fork 中的舊目錄可直接刪除。
 - **索引命名差異**：v0.8.x 建立的唯一群組索引與翻譯 sidecar 索引命名為 `Index_{表}_{欄位}_Unique`（PostgreSQL 為小寫），新資料庫則命名為 `ux_…`。`migrate:check` 依欄位結構比對而非名稱；日後若需撰寫依名稱刪除或更名索引的 migration，請先查詢實際索引名稱。
 

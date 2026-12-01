@@ -15,7 +15,7 @@ StruoCMS 後台是一個 Vue 3 SPA，多數客製化需求僅靠後端 metadata 
 真正需要修改 `frontend/src` 的情境僅限以下四類：
 
 1. 某欄位需要現有內建介面以外的自訂編輯器。
-2. 品牌視覺需要更換的不只是名稱與 Logo，還包含整體色票與版面。
+2. 品牌視覺需要更換的不只是名稱與 Logo。
 3. 後台介面本身需要支援新的操作語言。
 4. 特定業務流程無法套用通用的清單／表單樣板。
 
@@ -129,7 +129,7 @@ StruoCMS 後台是一個 Vue 3 SPA，多數客製化需求僅靠後端 metadata 
 系統使用非 legacy 模式的 `vue-i18n`，所有目錄集中登錄於 `frontend/src/locales/index.ts` 的 `catalogs` 物件（預設內附 `zh-TW.ts` 與 `en.ts`，採按畫面分層的巢狀命名空間，如 `nav`、`login`、`itemForm`、`settings` 與 `fields.richtext`）。`UiLocale` 型別、i18n 訊息表、切換器選項與鍵集合對稱測試皆由該登錄表自動推導。
 
 - **預設語言與覆寫**：預設為 `en`，可在建置時透過 `VITE_DEFAULT_UI_LOCALE` 指定任一已登錄代碼（dev server 讀 `frontend/.env`，映像建置讀提交的 `frontend/.env.production`）；若值無對應目錄則於主控台記錄警告並退回 `en`。`en` 為系統 fallback 目錄，不可自登錄表移除（移除將導致型別檢查失敗）。
-- **初始化與切換**：掛載前先讀取 `localStorage` 的 `struo.uiLocale`（有效則採用，否則退回預設），i18n fallback 指向預設語言並同步更新 `<html lang>`。`uiLocaleStore.set()` 會同時切換 i18n、更新 `<html lang>`、持久化選擇並拒絕未登錄的值。外殼中的 `UiLanguageSwitcher` 是唯一呼叫端；僅登錄一份目錄時會自動隱藏。
+- **初始化與切換**：掛載前若 `localStorage` 的 `struo.uiLocale` 指向已登錄的目錄則採用，否則使用預設；i18n fallback 指向預設語言，`<html lang>` 跟隨實際生效的語言。`uiLocaleStore.set()` 會同時切換 i18n、更新 `<html lang>`、持久化選擇並拒絕未登錄的值。外殼中的 `UiLanguageSwitcher` 是唯一呼叫端；僅登錄一份目錄時會自動隱藏。
 
 ### 新增介面語言步驟
 

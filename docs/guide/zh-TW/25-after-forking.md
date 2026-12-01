@@ -53,7 +53,7 @@ dotnet user-secrets init --project src/Struo.Api
 
 使用時請留意三點：
 
-- **僅面向瀏覽器的來源需為 HTTPS**：在開發環境之外，無論 API 自身收到的是何種協定，cookie 都會帶 `Secure`，因此 nginx 與 API 之間仍可走明文 HTTP。將 `RequireSecure` 設為 `false`（即 `SameAsRequest`）時，未指定名稱會回退為 `struo.session`；若同時明確指定帶 `__Host-` 前綴的名稱，啟動會失敗並指出 `Auth:Cookie:Name`。
+- **僅面向瀏覽器的來源需為 HTTPS**：在開發環境之外，無論 API 自身收到的是何種協定，cookie 都會帶 `Secure`，因此 nginx 與 API 之間仍可走明文 HTTP。將 `RequireSecure` 設為 `false`（即 `SameAsRequest`）時，未指定名稱會回退為 `struo.session`；若同時明確指定帶 `__Host-` 或 `__Secure-` 前綴的名稱，啟動會失敗並指出 `Auth:Cookie:Name`。
 - **開發環境本機測試**：在 Development 中，`Auth:Cookie:RequireSecure` 預設解析為 `SameAsRequest`（預設名稱為 `struo.session`）。若於本機或 E2E 主機設為 `Auth__Cookie__RequireSecure=true`，名稱會切換為 `__Host-struo.session` 並附帶 `Secure`（Chrome 與 Firefox 接受 `http://localhost` 上的 `Secure` cookie；不接受的瀏覽器如 Safari 則須在本機啟用 HTTPS）。
 - **自訂名稱優先**：若明確設定了 `Auth:Cookie:Name`，一律採用指定值。
 

@@ -139,7 +139,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 | `Image` | `Guid`／`Guid?` | CLR 預設 | `FileField` |
 | `Files` | `List<Guid>` | JSON | `FilesField` |
 
-`File` 與 `Image` 共用 `FileField`，`Image` 額外提供圖片預覽。寫入時會驗證檔案 ID 是否存在且具備權限（見[第 8 章〈連結的寫入要求〉](08-relations.md#連結的寫入要求)）。若關聯的檔案日後被永久清除，管理後台的 picker 會退回顯示原始 ID。
+`File` 與 `Image` 共用 `FileField`，`Image` 額外提供圖片預覽。寫入時會檢查檔案 ID：呼叫端需有 `file` 的讀取授權，且該檔案必須存在（見[第 8 章〈連結的寫入要求〉](08-relations.md#連結的寫入要求)）。若關聯的檔案日後被永久清除，管理後台的 picker 會退回顯示原始 ID。
 
 ### 顯示用與識別碼
 
@@ -215,7 +215,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 ### 與屬性型別衝突的欄位型別
 
-下表列出的 `ColumnDataType` 組合會在各後端造成精度遺失、時區錯亂或讀取失敗，因此啟動時一律遭到拒絕（`Nullable<T>` 視同 `T`）。未列入下表的自訂型別名稱（例如 `timestamp with local time zone`）則照常放行：
+下表的 `ColumnDataType` 同樣讓主機啟動失敗（`Nullable<T>` 視同 `T`）。未列入下表的自訂型別名稱（例如 `timestamp with local time zone`）則照常放行：
 
 | 屬性型別 | 禁止的 `ColumnDataType` | 建議改法 |
 |---|---|---|
@@ -252,7 +252,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 #### 各類衝突背後的實測行為
 
 1. **`DateTime` 與時區欄位（PostgreSQL 17／SQL Server 2022，主機時區 UTC+8 與 UTC）**：
-   使用 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`（見[日期時間](#日期時間)）才能在 PostgreSQL 與 SQL Server 正確以 UTC 時刻讀寫。若直接寫 `ColumnDataType` 而未用形狀，資料庫僅取時鐘數值（PostgreSQL 依伺服器時區解讀，SQL Server 當作 UTC），會導致：
+   使用 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`（見[日期時間](#日期時間)）才能在 PostgreSQL 與 SQL Server 正確以 UTC 時刻讀寫。沒有形狀時，資料庫僅取時鐘數值（PostgreSQL 依伺服器時區解讀，SQL Server 當作 UTC），會導致：
    - PostgreSQL 伺服器時區非 UTC（例如 `Asia/Taipei`）時，`Kind = Utc`（包含 API JSON 請求解析出的日期時間）與 `Kind = Unspecified` 會存成錯誤時刻（UTC 05:06 被存為前一天 UTC 21:06）；僅在 PostgreSQL 伺服器為 UTC 或使用 SQL Server 時正常。
    - 由伺服器端程式碼（hook、攔截器、seed）寫入的 `Kind = Local` 值，在 SQL Server 與 UTC 時區的 PostgreSQL 上會偏移主機時差（UTC+8 主機上的本地 13:06／UTC 05:06 會被存成 UTC 13:06）。
    - PostgreSQL 每次讀回都會將該欄位回傳為 `Kind = Local`（使用形狀則回傳 `Kind = Utc`），導致與 `DateTime.UtcNow` 比對時出錯。
@@ -436,7 +436,7 @@ color: def({ component: ColorSwatchField, listColumn: asString }),
 
 ::: tip 提示：編輯器實作細節
 - **fallthrough `id` 屬性**：`FieldInput.vue` 會以 fallthrough attribute 方式轉發 `id`（不在編輯器 prop 清單中）。若元件的根元素是原生表單控制項，會自動接住該 `id` 與外層 `<label>` 配對；若根元素是外包 `div`，`id` 會落在 `div` 上而無法對應內部控制項，需自行處理標籤關聯。
-- **空白值送出慣例**：數值、布林與 `Uuid` 等非字串欄位（`number`、`slider`、`rating`、`boolean`、`checkbox`、`uuid` 等）在留白時應送出 `null`；文字類介面則應明確送出空字串 `""`，才能確實清空欄位內容。
+- **空白值送出慣例**：數值、布林與 `Uuid` 等非字串欄位（`number`、`slider`、`rating`、`boolean`、`checkbox`、`uuid` 等）留白時送出 `null`；文字類介面刻意送出空字串 `""`，才能確實清空欄位內容。
 :::
 
 ::: warning 注意：新增全新 `FieldInterface` 成員

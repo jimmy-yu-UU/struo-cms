@@ -53,7 +53,7 @@
 ::: tip PostgreSQL 實機測試連線建議
 - 建議加上 `GSS Encryption Mode=Disable`，避免每條新連線嘗試 GSS 導致有逾時限制的測試（如 migration 鎖測試）逾時。
 - 由於測試行程將 `APPDATA` 指向不存在的目錄（見 [Support 類別庫](#support-類別庫)），Windows 上的 Npgsql 無法讀取 `%APPDATA%\postgresql\` 中的 `pgpass.conf` 與憑證檔。請在連線字串中直接提供密碼，或透過 `Passfile`、`SSL Certificate`、`SSL Key`、`Root Certificate` 明確指定檔案路徑。
-- `PgTestConnectionString.DisablePooling` 會關閉 Npgsql 連線池，用於隔離測試主機環境中觀測到的 socket 中斷現象（僅為測試環境觀測結果，非正式環境風險）。
+- `PgTestConnectionString.DisablePooling` 會關閉 Npgsql 連線池，用於隔離測試主機環境中觀測到的 socket 中斷現象（這是在測試主機上量到的現象，不是正式環境也有同樣風險的證據）。
 :::
 
 ### 將整套測試切換至實機後端

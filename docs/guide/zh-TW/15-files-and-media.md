@@ -128,7 +128,7 @@ HTTP_STATUS:201
 - **缺檔回應**：資料列存在但底層位元組遺失時，兩個後端都會拋出相同的例外，對呼叫方回傳乾淨的 `404` 而非 `500`（`s3` 僅限 `NoSuchKey`；整個 bucket 不存在屬設定錯誤，仍為 `500`）。
 
 ::: warning 注意：相對路徑的解析基準不同
-`Struo:Files:Local:RootPath` 的相對路徑是以**執行程序的工作目錄（working directory）**為基準解析；稍後介紹的圖片變體快取路徑 `CachePath` 則是以**應用程式的內容根目錄（content root）**為基準。若從不同目錄啟動 API，上傳檔案可能落到非預期位置，正式環境建議使用絕對路徑。
+`Struo:Files:Local:RootPath` 的相對路徑是以**執行程序的工作目錄（working directory）**為基準解析；稍後介紹的圖片變體快取路徑 `CachePath` 則是以**應用程式的內容根目錄（content root）**為基準。若從不同目錄啟動 API，上傳檔案可能落到非預期位置。
 :::
 
 ### 自訂儲存後端：`custom`

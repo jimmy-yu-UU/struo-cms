@@ -139,7 +139,7 @@ The element type `TChild` of a `Repeater` must satisfy all of the following rule
 | `Image` | `Guid`/`Guid?` | CLR default | `FileField` |
 | `Files` | `List<Guid>` | JSON | `FilesField` |
 
-`File` and `Image` share `FileField`, with `Image` adding an image preview. File IDs are validated on write (see [Chapter 8, "What a link write requires"](08-relations.md#what-a-link-write-requires)). If a referenced file is later purged, the admin picker falls back to displaying the raw ID.
+`File` and `Image` share `FileField`, with `Image` adding an image preview. File IDs are checked on write: the caller needs a read grant on `file`, and the file must exist (see [Chapter 8, "What a link write requires"](08-relations.md#what-a-link-write-requires)). If a referenced file is later purged, the admin picker falls back to displaying the raw ID.
 
 ### Display-only and identifiers
 

@@ -100,7 +100,7 @@ Configuration steps:
 
 1. Set `ForwardedHeaders__Enabled=true`.
 2. Add the proxy to `ForwardedHeaders__KnownProxies__0` (IP address) or `ForwardedHeaders__KnownNetworks__0` (CIDR range). Enabling the flag with both lists empty, or with a malformed entry, stops startup and names the offending key. Keep the flag off when nothing sits in front of the API.
-3. If traffic traverses multiple proxies (for example, load balancer → nginx → API), set `ForwardedHeaders__ForwardLimit=2` (default `1`) and ensure **every proxy in the chain** is listed in `KnownProxies` or `KnownNetworks`. Otherwise the API stops at the first untrusted address and treats it as the client IP, collapsing per-IP rate limiting into a single bucket.
+3. `ForwardedHeaders:ForwardLimit` is the number of proxies between the client and the API (default `1`). With a load balancer in front of nginx in front of the API there are two, so set `ForwardedHeaders__ForwardLimit=2`, and make sure every proxy in the chain is listed in `KnownProxies` or `KnownNetworks`. Otherwise the API stops at the first untrusted address and treats it as the client IP, collapsing per-IP rate limiting into a single bucket.
 
 ::: danger Prevent header spoofing and overly broad network trust
 - **Do not trust shared Docker networks or publish the API port**: When the admin image sits in front of the API, the API's proxy is that nginx container. List its specific IP or place both containers on a dedicated network and trust that dedicated range. Never trust a shared Docker network range — it includes the bridge gateway, meaning traffic hitting a published API port arrives through that gateway and can forge `X-Forwarded-*`. Do not publish the API port when it sits behind nginx.
@@ -343,7 +343,7 @@ The image forwards the paths below to the API and serves everything else from it
 
 - **Always sent**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`. The API's own `nosniff` is hidden on forwarded responses so the header appears only once.
 - **HSTS (`HSTS_VALUE`)**: Defaults to empty (nginx omits `add_header` when empty). Set it in production (for example, `max-age=31536000`) once every reachable request has TLS terminated here or upstream, since the API itself does not send HSTS.
-- **CSP and Permissions-Policy**: Every SPA response includes:
+- **CSP and Permissions-Policy**: The image sends a `Content-Security-Policy` and a `Permissions-Policy` on every response:
 
 ```
 Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
