@@ -302,6 +302,26 @@ async function openAfterSave(target: RouteLocationRaw, created: Record<string, u
   serverError.value = t('itemForm.savedNotOpened')
 }
 
+// A caller who may create here but not read the collection has no list to be sent to: the created item would not
+// be shown there, and its edit page is closed to them too. The form stays, emptied, with a status; a new key
+// gives the fields fresh state, so nothing typed before is kept or sent again.
+const formKey = ref(0)
+async function stayOnBlankForm(): Promise<void> {
+  if (!meta.value) return
+  setModel(blankItemForm(meta.value, langStore.languages, resolveCollection))
+  errors.value = {}
+  serverError.value = ''
+  formKey.value += 1
+  toast.add({ severity: 'success', summary: t('itemForm.createdBlank'), life: 4000 })
+  await nextTick()
+  pageHeader.value?.focusTitle()
+}
+
+async function finishAfterSave(created: Record<string, unknown> | undefined): Promise<void> {
+  if (isCreate.value && !auth.canRead(name.value)) return stayOnBlankForm()
+  await openAfterSave({ name: 'collection-list', params: { name: name.value } }, created)
+}
+
 async function onSubmit(): Promise<void> {
   // A second trigger (Enter in a lone input, a double click) must not send a second request.
   if (formBusy.value || !meta.value) return
@@ -385,7 +405,7 @@ async function onSubmit(): Promise<void> {
     // before either matrix flush — no second captureBaseline() needed here.
     // `submitting` stays set until the (lazily loaded) target has settled, so a second trigger cannot
     // send the save again.
-    await openAfterSave({ name: 'collection-list', params: { name: name.value } }, created)
+    await finishAfterSave(created)
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.code === 'VERSION_CONFLICT') {
       // Optimistic-lock clash: only this specific code means "someone else changed the
@@ -503,13 +523,19 @@ function applyLatestToCleanForm(latest: FormModel): void {
   if (matrixConflict.value) void focusBannerEl(matrixConflictBanner)
 }
 
-function reloadMatrix(): void {
-  matrixConflict.value = false
-  matrix.value?.reload()
+// Whether the matrix now shows the server's grants; true when there is no matrix to re-read.
+async function rereadGrants(): Promise<boolean> {
+  return (await matrix.value?.reload()) ?? true
 }
 
-function reloadLatest(): void {
-  if (!latestFromServer) return
+function reloadMatrix(): Promise<boolean> {
+  matrixConflict.value = false
+  return rereadGrants()
+}
+
+// Resolves with whether the server copy is now what the form shows, grants included.
+async function reloadLatest(): Promise<boolean> {
+  if (!latestFromServer) return false
   recoveryGuard.next()
   setModel(latestFromServer) // full overwrite: discard the user's edits for the server copy
   // setModel aliases (does not clone) the objects, so drop the cached copy: subsequent user edits
@@ -524,11 +550,14 @@ function reloadLatest(): void {
   if (name.value === ROLE_COLLECTION)
     captureSavedRole()
   // The grants are the server's too: re-read them, which drops any unsaved ticks.
-  if (!isCreate.value && name.value === ROLE_COLLECTION) matrix.value?.reload()
+  if (!isCreate.value && name.value === ROLE_COLLECTION) return rereadGrants()
+  return true
 }
 
-async function onReverted(): Promise<void> {
-  if (!meta.value || id.value === undefined) return
+// Resolves with whether the latest copy of the item, and the grants an open permission banner offered to reload,
+// are now shown.
+async function onReverted(): Promise<boolean> {
+  if (!meta.value || id.value === undefined) return false
   // The POST /revert response omits translations + relations, so re-fetch the full item (same shape
   // as the edit-load) rather than trusting the emitted payload. setModel re-baselines, so the form
   // is not considered dirty afterward. The drawer owns the success toast.
@@ -541,7 +570,7 @@ async function onReverted(): Promise<void> {
     // The fetched copy is the server's committed state (after a revert, or the revert-conflict reload):
     // any pending conflict banner and its cached server copy are void. An open permission banner offered
     // the grants reload, so the grants are re-read with the item.
-    if (matrixConflict.value) matrix.value?.reload()
+    const grantsRead = matrixConflict.value ? rereadGrants() : Promise.resolve(true)
     conflict.value = false
     matrixConflict.value = false
     revertConflict.value = false
@@ -550,18 +579,27 @@ async function onReverted(): Promise<void> {
     serverError.value = ''
     // A revert can restore the role's super-admin flag.
     if (name.value === ROLE_COLLECTION) captureSavedRole()
+    return await grantsRead
   } catch (e) {
     serverError.value = e instanceof Error ? e.message : t('common.reloadFailed')
+    return false
   }
 }
 
-// The Reload latest button leaves the page with its banner. When that dropped focus to <body>, the page title takes
-// it; a reload that left the banner in place or a focus the user moved meanwhile is left alone.
-async function reloadFromBanner(reload: () => void | Promise<void>, bannerShown: () => boolean): Promise<void> {
-  await reload()
+// The Reload latest button leaves the page with its banner, and a status says the latest version is loaded. When
+// the button's focus dropped to <body>, the page title takes it; a reload that left the banner in place or a focus
+// the user moved meanwhile is left alone. Grants that could not be re-read leave their failure sentence, which
+// takes the focus instead, and no status.
+async function reloadFromBanner(reload: () => Promise<boolean>, bannerShown: () => boolean): Promise<void> {
+  const loaded = await reload()
   await nextTick()
-  if (bannerShown() || document.activeElement !== document.body) return
-  pageHeader.value?.focusTitle()
+  if (!loaded) {
+    if (document.activeElement === document.body) await matrix.value?.focusFailure()
+    return
+  }
+  if (bannerShown()) return
+  toast.add({ severity: 'success', summary: t('itemForm.latestLoaded'), life: 3000 })
+  if (document.activeElement === document.body) pageHeader.value?.focusTitle()
 }
 const onReloadLatestClick = () => reloadFromBanner(reloadLatest, () => conflict.value)
 const onReloadMatrixClick = () => reloadFromBanner(reloadMatrix, () => matrixConflict.value)
@@ -740,6 +778,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
 
       <ItemForm
         ref="itemForm"
+        :key="formKey"
         :meta="meta"
         :item-id="id"
         :model="model"

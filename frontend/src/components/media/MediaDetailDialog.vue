@@ -45,6 +45,7 @@ const conflict = ref(false)
 // The conflict notice is an alert a save raises; it takes focus, since Save is disabled while the request runs.
 const conflictNotice = ref<HTMLElement | null>(null)
 const error = ref('')
+const errorBlock = ref<HTMLElement | null>(null)
 
 const fileMeta = computed(() => schema.get('file'))
 // Save is only offered for the item that is actually loaded: while a switch is loading, or when
@@ -179,6 +180,16 @@ async function reloadAfterConflict(): Promise<void> {
   }
 }
 
+// The Reload latest button is disabled while the fetch runs, which would drop its focus to <body>: the notice that
+// holds it takes focus first, and the error block does when the fetch fails.
+async function onReloadClick(): Promise<void> {
+  conflictNotice.value?.focus()
+  await reloadAfterConflict()
+  if (!error.value) return
+  await nextTick()
+  errorBlock.value?.focus()
+}
+
 async function onSave(): Promise<void> {
   if (saving.value || !canSave.value || !fileMeta.value || !raw.value) return
   // The id of the LOADED item, so the update can only ever target the file whose data is in the form.
@@ -201,9 +212,9 @@ async function onSave(): Promise<void> {
       // next Save overwrites with the current version instead of 409-ing forever.
       if (raw.value !== null && String(raw.value.id) === savedId) {
         conflict.value = true
-        await recoverFromConflict(savedId)
         await nextTick()
         conflictNotice.value?.focus()
+        await recoverFromConflict(savedId)
       }
     } else {
       error.value = e instanceof Error ? e.message : t('media.saveFailed')
@@ -350,9 +361,9 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
             role="alert"
           >
             <span class="flex-1">{{ $t('media.saveConflict') }}</span>
-            <Button type="button" variant="outline" size="sm" :disabled="loading" @click="reloadAfterConflict()">{{ $t('media.reloadLatest') }}</Button>
+            <Button type="button" variant="outline" size="sm" :disabled="loading" @click="onReloadClick()">{{ $t('media.reloadLatest') }}</Button>
           </div>
-          <div v-if="error" class="md-error flex items-center gap-3" role="alert">
+          <div v-if="error" ref="errorBlock" tabindex="-1" class="md-error flex items-center gap-3" role="alert">
             <span class="flex-1">{{ error }}</span>
             <Button v-if="raw === null && !loading" type="button" variant="outline" size="sm" @click="load()">{{ $t('media.reloadLatest') }}</Button>
           </div>

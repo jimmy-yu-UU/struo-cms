@@ -679,3 +679,140 @@ describe('PermissionMatrix while the form saves or while its own save runs', () 
     expect(await waited).toBe(false)
   })
 })
+
+describe('PermissionMatrix when a re-read of the grants fails', () => {
+  const article = (canRead: boolean) => ({ collection: 'article', canRead, canWrite: false, canDelete: false })
+  type Vm = {
+    toggle: (n: string, k: string, v: boolean) => void
+    save: (version?: number) => Promise<boolean>
+    reload: () => Promise<boolean>
+    sync: () => Promise<boolean>
+    focusFailure: () => Promise<void>
+    dirty: boolean
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    toastAdd.mockClear()
+    vi.mocked(rbacApi.getRolePermissions).mockReset()
+    vi.mocked(rbacApi.putRolePermissions).mockReset()
+    vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([article(false)])
+    seedSchema()
+  })
+
+  async function mountTicked() {
+    const w = mountMatrix({ version: 3 })
+    await flushPromises()
+    const vm = w.vm as unknown as Vm
+    vm.toggle('article', 'read', true)
+    expect(vm.dirty).toBe(true)
+    return { w, vm }
+  }
+
+  it('reload resolves true once the grants are read', async () => {
+    const { vm } = await mountTicked()
+    expect(await vm.reload()).toBe(true)
+    expect(vm.dirty).toBe(false)
+  })
+
+  it('reload resolves false, and the unsaved ticks fall back to the server state', async () => {
+    const { w, vm } = await mountTicked()
+    vi.mocked(rbacApi.getRolePermissions).mockRejectedValueOnce(new Error('boom'))
+    expect(await vm.reload()).toBe(false)
+    expect(vm.dirty).toBe(false)
+    expect(w.text()).toContain(en.rbac.loadFailed)
+  })
+
+  it('a save asked for after the failed re-read sends nothing', async () => {
+    const { vm } = await mountTicked()
+    vi.mocked(rbacApi.getRolePermissions).mockRejectedValueOnce(new Error('boom'))
+    await vm.reload()
+    expect(await vm.save(3)).toBe(false)
+    expect(rbacApi.putRolePermissions).not.toHaveBeenCalled()
+  })
+
+  it('the failure sentence is an alert that can take focus', async () => {
+    const w = mountMatrix({ version: 3 })
+    vi.mocked(rbacApi.getRolePermissions).mockReset().mockRejectedValueOnce(new Error('boom'))
+    const vm = w.vm as unknown as Vm
+    await vm.reload()
+    await flushPromises()
+    const sentence = w.get('[role="alert"]')
+    expect(sentence.text()).toContain(en.rbac.loadFailed)
+    expect(sentence.attributes('tabindex')).toBe('-1')
+    const host = document.body.appendChild(document.createElement('div'))
+    host.appendChild(w.element)
+    await vm.focusFailure()
+    expect(document.activeElement).toBe(sentence.element)
+    host.remove()
+  })
+
+  it('a Retry button re-reads the grants and brings the table back', async () => {
+    const w = mountMatrix({ version: 3 })
+    vi.mocked(rbacApi.getRolePermissions).mockReset().mockRejectedValueOnce(new Error('boom'))
+    await (w.vm as unknown as Vm).reload()
+    await flushPromises()
+    vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([article(true)])
+    const retry = w.findAll('button').find((b) => b.text() === en.common.retry)!
+    expect(retry).toBeTruthy()
+    await retry.trigger('click')
+    await flushPromises()
+    expect(w.find('table').exists()).toBe(true)
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+    expect(w.find('[aria-label="Article — Read"]').attributes('data-state')).toBe('checked')
+  })
+
+  it('Retry hands the focus its button dropped to the matrix title, or to the new failure sentence', async () => {
+    const w = mountMatrix({ version: 3 })
+    const host = document.body.appendChild(document.createElement('div'))
+    host.appendChild(w.element)
+    try {
+      vi.mocked(rbacApi.getRolePermissions).mockReset().mockRejectedValue(new Error('boom'))
+      await (w.vm as unknown as Vm).reload()
+      await flushPromises()
+      const retry = () => w.findAll('button').find((b) => b.text() === en.common.retry)!
+
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await retry().trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(w.get('[role="alert"]').element)
+
+      vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([article(true)])
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await retry().trigger('click')
+      await flushPromises()
+      expect(w.find('table').exists()).toBe(true)
+      expect(document.activeElement).toBe(w.get('h2.matrix-title').element)
+    } finally {
+      host.remove()
+    }
+  })
+
+  it('Retry leaves a focus the user moved meanwhile where it is', async () => {
+    const w = mountMatrix({ version: 3 })
+    const host = document.body.appendChild(document.createElement('div'))
+    host.appendChild(w.element)
+    const elsewhere = host.appendChild(document.createElement('input'))
+    try {
+      vi.mocked(rbacApi.getRolePermissions).mockReset().mockRejectedValueOnce(new Error('boom'))
+      await (w.vm as unknown as Vm).reload()
+      await flushPromises()
+      vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([article(true)])
+      await w.findAll('button').find((b) => b.text() === en.common.retry)!.trigger('click')
+      elsewhere.focus()
+      await flushPromises()
+      expect(w.find('table').exists()).toBe(true)
+      expect(document.activeElement).toBe(elsewhere)
+    } finally {
+      host.remove()
+    }
+  })
+
+  it('sync resolves true in create mode and for a super-admin role', async () => {
+    const created = mountMatrix({ createMode: true })
+    expect(await (created.vm as unknown as Vm).sync()).toBe(true)
+    const admin = mountMatrix({ isSuperAdminRole: true })
+    expect(await (admin.vm as unknown as Vm).sync()).toBe(true)
+  })
+})
