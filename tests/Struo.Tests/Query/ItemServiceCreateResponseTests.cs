@@ -23,7 +23,7 @@ using Xunit;
 namespace Struo.Tests.Query;
 
 /// <summary>
-/// What <see cref="ItemService.CreateAsync"/> returns is the row as the database holds it after the commit,
+/// What <see cref="ItemService.CreateAsync"/> returns is the row as the database holds it,
 /// not the entity the service built in memory: a backend that stores a timestamp at a coarser precision than
 /// the process holds it hands back a different value on every later read. The repository here answers every
 /// read of the row with timestamps the write never produced, which only a response built from a read shows.
@@ -155,6 +155,8 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
                 widget.StartsAt = ReadStart;
             }
 
+            if (row is SoftWidget soft) soft.CreatedAt = ReadAudit;
+
             return row;
         };
 
@@ -171,7 +173,7 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
     private static JsonElement Body(string json) => JsonDocument.Parse(json).RootElement;
 
     [Fact]
-    public async Task A_create_answers_the_timestamps_the_database_holds_after_the_commit()
+    public async Task A_create_answers_the_timestamps_the_database_holds()
     {
         var created = await svc.CreateAsync("widget", Body("""{"name":"w","startsAt":"2030-01-02T03:04:05.1234567Z"}"""));
 
@@ -199,7 +201,7 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
 
         var act = () => svc.CreateAsync("widget", Body("""{"name":"gone"}"""));
 
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*could not be read back*");
         (await db.Queryable<Widget>().Where(w => w.Name == "gone").CountAsync()).Should().Be(0);
         notifier.Notified.Should().Be(0);
         hook.AfterCommit.Should().Be(0);
@@ -214,7 +216,8 @@ public sealed class ItemServiceCreateResponseTests : IDisposable
         var created = await svc.CreateAsync("softwidget", Body("""{"name":"trashed"}"""));
 
         created["name"].Should().Be("trashed");
-        created["id"].Should().NotBeNull();
+        created["createdAt"].Should().Be(ReadAudit);
+        repo.ReadCount.Should().Be(1);
         var row = await db.Queryable<SoftWidget>().ClearFilter<ISoftDeletable>().Where(w => w.Name == "trashed").FirstAsync();
         row.DeletedAt.Should().NotBeNull();
         notifier.Notified.Should().Be(1);
