@@ -869,11 +869,19 @@ command timeout does not.
 
 A frozen server is one that stops answering without closing its connections: a paused container, a
 network partition. A request on a pooled connection is held for the command timeout plus the
-driver's own margin: on PostgreSQL twice the connect timeout of the connection string, which is 30
-seconds at the default of 15, and on SQL Server 5 seconds whatever the connect timeout is. A request
+driver's own margin. On PostgreSQL the margin is twice the connect timeout of the connection string,
+30 seconds at the default of 15; with `GSS Encryption Mode=Disable` in the connection string it is
+the connect timeout once. On SQL Server it is 5 seconds whatever the connect timeout is. A request
 that needs a new connection waits for that connect timeout (`Timeout` in a PostgreSQL connection
 string, `Connect Timeout` in a SQL Server one), 15 seconds by default; on MySQL and MariaDB every
-request takes that path. With `Database:CommandTimeoutSeconds` at its default of `300`,
+request takes that path.
+
+On PostgreSQL the pool holds a connection as soon as the API has started, so the first request
+after a start is a request on a pooled connection. The driver closes a pooled connection that has
+been idle for `Connection Idle Lifetime`, 300 seconds by default; the request after such a pause
+needs a new connection.
+
+With `Database:CommandTimeoutSeconds` at its default of `300`,
 requests are held for minutes. A lower value shortens that, and also ends any command that runs
 longer for a good reason ([Chapter 4](04-configuration.md)).
 
