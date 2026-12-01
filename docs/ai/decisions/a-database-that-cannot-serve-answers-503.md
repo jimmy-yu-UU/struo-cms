@@ -122,6 +122,15 @@ Read from the decompiled assemblies: SqlSugarCore 5.1.4.221 (`AdoProvider.IsAuto
 2.6.2 (`SetState` raises `StateChange`; the transient error numbers are 1040, 1042, 1205, 1213 and
 1614). Microsoft.Data.SqlClient 6.0.1 does not override `IsTransient`.
 
+The wait on a frozen server, measured 2026-11-30 on the same PostgreSQL, SQL Server and MySQL
+servers and drivers with `docker pause`, one run per combination. On PostgreSQL the request on a
+pooled connection answered 503 after the command timeout plus twice the connect timeout of the
+connection string: with `Timeout=15`, 38 s at a command timeout of 8, 50 s at 20 and 330 s at the
+default of 300; with `Timeout=5`, 18 s and 30 s. `Cancellation Timeout=-1` gave the same 50 s. On
+SQL Server it answered 500 after the command timeout plus 5 s, 13 s and 25 s, with
+`Connect Timeout` at 15 and at 5 alike. A request on a new connection waited the connect timeout,
+15 s or 5 s on PostgreSQL and SQL Server and 15 s on MySQL, where every request took that path.
+
 ## Unknowns
 
 - Oracle is not measured.
