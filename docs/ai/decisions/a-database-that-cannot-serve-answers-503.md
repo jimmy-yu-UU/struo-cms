@@ -131,6 +131,15 @@ SQL Server it answered 500 after the command timeout plus 5 s, 13 s and 25 s, wi
 `Connect Timeout` at 15 and at 5 alike. A request on a new connection waited the connect timeout,
 15 s or 5 s on PostgreSQL and SQL Server and 15 s on MySQL, where every request took that path.
 
+The conditions of the PostgreSQL wait, measured 2026-12-01 on PostgreSQL 17.11 with Npgsql 10.0.4,
+a command timeout of 8 and `Timeout=15` unless stated, two runs per case unless stated. With
+`GSS Encryption Mode=Prefer` the request on a pooled connection answered 503 after 38 s, as without
+the key; with `Disable` after 23 s, and after 25 s at a command timeout of 20 with `Timeout=5`.
+After 40 s without a request the pool still held its connection and the wait was 38 s; with
+`Connection Idle Lifetime=10` and `Connection Pruning Interval=5` the pool was empty and the wait
+was 15 s, as it was after 330 s without a request on the defaults, one run. A started API that had
+served no request held one connection, and its first request waited 38 s.
+
 ## Unknowns
 
 - Oracle is not measured.
@@ -140,6 +149,8 @@ SQL Server it answered 500 after the command timeout plus 5 s, 13 s and 25 s, wi
   `lock_timeout` are read from the driver and not run through the API.
 - SQL Server reports a paused server on a pooled connection as error -2 of class 11, the shape of
   an ordinary command timeout, so that one request answers 500.
+- Why the PostgreSQL wait on a pooled connection holds the connect timeout twice without
+  `GSS Encryption Mode=Disable` and once with it is not measured.
 - SqlClient fails new connection attempts at once for about five seconds after a failed one. That
   it is the pool blocking period is inferred from `Pool Blocking Period=NeverBlock` removing it.
 - A rollback that fails on a connection that is still open replaces the exception that caused it;
