@@ -1,41 +1,30 @@
 # 6. 欄位型別與編輯介面
 
-要替一個欄位挑介面，又不確定它會存成什麼欄位型別、後台會長成什麼樣子時，答案都在這一章。
-`[CmsField]` 的 `Interface` 值一次決定三件事：資料庫欄位、REST 與 GraphQL 公開的欄位資訊，
-以及後台用哪個編輯器。
+當你為集合新增欄位時，`[CmsField]` 的 `Interface` 設定會同時決定三件事：資料庫欄位的型別、REST 與 GraphQL 對外公開的欄位資訊，以及管理後台使用的編輯器元件。本章完整整理所有內建介面、欄位對應規則、驗證邏輯與自訂編輯器的寫法。
 
 ## 介面總覽
 
-介面依用途分成七組，每組一張表。關聯不是欄位介面，宣告在 `[CmsRelation]` 上，見
-[第 8 章：關聯](08-relations.md)。介面一定要自己寫，沒寫就是 `Text`（見
-[第 5 章：定義集合](05-collections.md)）。哪些介面不能設為可翻譯，見
-[第 7 章：多語內容](07-i18n.md)。
+StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位介面，而是透過 `[CmsRelation]` 宣告（見[第 8 章：關聯](08-relations.md)）。`Interface` 必須明確指定，未設定時一律預設為 `Text`（見[第 5 章：定義集合](05-collections.md)）。哪些介面不可設為可翻譯，請參閱[第 7 章：多語內容](07-i18n.md)。
 
-下面表格的「資料庫欄位」欄用幾種說法：
+::: info 說明：本章名詞與資料庫欄位簡稱
+以下各組表格使用的簡稱與術語定義如下：
 
-- `varchar(255)`：沒有指定長度的 `string`，`make:migration` 寫出 `AsString(255)`；SQL Server 上
-  是 `nvarchar(255)`。
-- 長文字：套用 `ColumnShape.LongText` 之後的結果，各後端有自己的對應型別。
-- JSON：內容是 JSON 的長文字欄位，整個 CLR 值由 SqlSugar 直接序列化與還原。
-- CLR 預設：數值、`bool`、`Guid` 照 FluentMigrator 與 SqlSugar 原本的對應，長度不會被動到；
-  `DateTime` 各後端的型別見〈日期時間〉。
-- `ColumnShape` 有三個成員：`LongText`、`TimestampWithTimeZone` 與 `Timestamp`，沒有數值形狀。
+- **`varchar(255)`**：未指定長度的 `string`，`make:migration` 會輸出 `AsString(255)`；在 SQL Server 上對應為 `nvarchar(255)`。
+- **長文字**：套用 `ColumnShape.LongText` 後的結果，由各資料庫後端對應至各自的長文字型別。
+- **JSON**：儲存 JSON 文字的長文字欄位，整個 CLR 值由 SqlSugar 直接序列化與反序列化。
+- **CLR 預設**：數值、`bool`、`Guid` 沿用 FluentMigrator 與 SqlSugar 的標準對應，不會改動寬度；`DateTime` 在各後端的對應見〈日期時間〉。
+- **`ColumnShape`**：僅有三個成員——`LongText`、`TimestampWithTimeZone` 與 `Timestamp`，沒有數值專用的形狀。
+- **多值介面**：`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater` 六種介面，其值一律存為單一 JSON 欄位。
+- **單一值型別**：`string`、`bool`、`int`、`long`、`decimal`、`double`、`float`、`Guid`、`DateTime`、`byte[]`，以及上述值型別的 `Nullable<T>`。各介面實際接受的子集見下表。
+- **結構化型別**：不屬於基本型別、列舉、`string`、`decimal`、`Guid`、日期時間或 `byte[]` 的型別，例如 `List<>`、`HashSet<>`、`Dictionary<,>`、陣列、自訂類別與結構。
+- **單一值介面**：除多值介面、`Hidden` 與 `Json` 以外的所有介面。
+:::
 
-本章的用語：
+屬性的 CLR 型別必須與所選介面**完全一致**——例如 `MultiSelect` 只接受 `List<string>`，不接受 `string[]` 或 `IList<string>`。不符的宣告會在主機啟動時遭到拒絕（見[啟動時被擋的宣告](#啟動時被擋的宣告)）。
 
-- 多值介面：`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater` 這六個
-  介面，值整個存成一個 JSON 欄位。
-- 單一值型別：`string`、`bool`、`int`、`long`、`decimal`、`double`、`float`、`Guid`、
-  `DateTime`、`byte[]`，以及前面這些值型別的 `Nullable<T>`。各介面收其中哪幾種，見下面各組的表。
-- 結構化型別：不是基本型別、列舉、`string`、`decimal`、`Guid`、日期或時間型別、`byte[]` 的型別，
-  例如 `List<>`、`HashSet<>`、`Dictionary<,>`、陣列、自訂類別與結構。
-- 單一值介面：除了多值介面、`Hidden` 與 `Json` 以外的介面。
-
-屬性型別要跟介面對得上，而且要完全相同：`MultiSelect` 收 `List<string>`，不收 `string[]` 或
-`IList<string>`。對不上的宣告在主機啟動時就被擋下，見[啟動時被擋的宣告](#啟動時被擋的宣告)。
-
-MySQL／MariaDB 上，文字欄位用的是資料庫的預設字元集，建資料庫時要指定 utf8mb4，見
-[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)。
+::: tip 提示
+在 MySQL／MariaDB 上，文字欄位會沿用資料庫的預設字元集，建立資料庫時請務必指定 `utf8mb4`（見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)）。
+:::
 
 ### 文字
 
@@ -53,28 +42,21 @@ MySQL／MariaDB 上，文字欄位用的是資料庫的預設字元集，建資�
 | `Color` | `string` | `varchar(255)` | `TextField` |
 | `Phone` | `string` | `varchar(255)` | `TextField` |
 
-長文字介面是 `Textarea`、`RichText`、`Markdown`、`Code`，以及後面的 `Json`；其他 `string`
-介面都停在 `varchar(255)`。欄位怎麼決定，見〈屬性怎麼決定欄位〉。除了 `Required` 與
-`MaxLength` 之外，格式檢查只有 `Email` 與 `Url`，包含 `Phone` 在內的其他 `string` 介面接受任何
-文字。
+長文字介面包含 `Textarea`、`RichText`、`Markdown`、`Code` 與後文的 `Json`；其餘 `string` 介面皆為 `varchar(255)`（詳見〈屬性怎麼決定欄位〉）。後台編輯器方面，`Markdown` 與 `Code` 皆為純文字方塊（不含預覽與語法高亮），`Color` 為純文字輸入框（不含色票選擇器），`Password` 的輸入不遮蔽且完全不會出現在 GraphQL schema 中。
 
-`Markdown` 與 `Code` 都是一般文字方塊，沒有預覽或語法標示。`Password` 的輸入不遮蔽，也不會出現在
-GraphQL schema 裡。`Color` 同樣是純文字輸入，沒有色票選色器。
+除 `Required` 與 `MaxLength` 外，只有 `Email` 與 `Url` 具備內建格式驗證；包括 `Phone` 在內的其他 `string` 介面皆接受任意文字：
 
-`Email` 與 `Url` 的值每次寫入都會檢查，不符的值回 `400` `BAD_USER_INPUT` 並指名該欄位。Email
-必須剛好一個 `@`、前面有文字、網域裡有一個既不是第一個也不是最後一個字元的 `.`，且任何位置都
-不能有空白：`Field '{name}' must be a valid email address.` Url 必須是帶主機、不含空白的絕對
-`http` 或 `https` 網址：`Field '{name}' must be a valid http or https URL.` `null` 與空字串略過
-檢查。`Required` 欄位裡只有空白的文字也略過，由 `Required` 回報為缺漏；其他欄位裡只有空白的
-文字會被檢查，且不通過。關聯表的 payload 列不跑 `Required` 檢查，所以 `Required` 欄位的空字串或只有
-空白的文字在那裡不會被拒絕；送給不可為 null 的資料庫欄位的 `null` 則會被拒絕，見
-[第 8 章](08-relations.md)。已存的值讀取時不會重新檢查，只有寫入送出該欄位時才檢查。需要存相對路徑
-的欄位應該用 `Text`，而不是 `Url`。同樣的規則也適用於翻譯值，以及 `Repeater` 裡的 `Email` 與
-`Url` 子欄位。
+- **`Email`**：必須恰好包含一個 `@`、`@` 前方有文字、網域部分包含一個既非首字也非尾字的 `.`，且任何位置皆不可含空白。不符時回傳 `400 BAD_USER_INPUT`：`Field '{name}' must be a valid email address.`。
+- **`Url`**：必須是包含主機名稱且不含空白的絕對 `http` 或 `https` 網址。不符時回傳 `400 BAD_USER_INPUT`：`Field '{name}' must be a valid http or https URL.`。若需儲存相對路徑，請改用 `Text` 介面。
+- **空值與套用範圍**：`null` 與空字串會略過格式檢查；標註 `Required` 的欄位若填入純空白字串也會略過格式檢查，改由 `Required` 回報缺漏，非必填欄位的純空白字串則會因格式不符而失敗。已存入的值在讀取時不會重新驗證，僅在寫入送出該欄位時檢查。相同規則同時適用於翻譯值與 `Repeater` 內的 `Email`／`Url` 子欄位。請注意，junction payload 列不會執行 `Required` 檢查，因此 `Required` 欄位的空字串或純空白在該處不會被擋下，但傳入 `null` 至 NOT NULL 欄位仍會遭到拒絕（見[第 8 章](08-relations.md)）。
 
-一個值同時違反多條規則時，先回報哪個錯誤取決於寫入路徑。root 欄位先回報 `MaxLength`，再回報格式，
-`Required` 在兩者之後。翻譯值先回報所有語系的 `Required`，再回報格式，最後是 `MaxLength`。
-`Repeater` 子欄位先回報 `Required`，再回報 `MaxLength`，最後是格式。
+::: details 進階細節：多重驗證錯誤的回報順序
+當單一欄位值同時違反多條規則時，優先回報的錯誤依寫入路徑而異：
+
+- **Root 欄位**：先回報 `MaxLength`，再回報格式錯誤，最後回報 `Required`。
+- **翻譯欄位**：先回報所有語系的 `Required`，再回報格式錯誤，最後回報 `MaxLength`。
+- **`Repeater` 子欄位**：先回報 `Required`，再回報 `MaxLength`，最後回報格式錯誤。
+:::
 
 ### 數字與布林
 
@@ -86,11 +68,7 @@ GraphQL schema 裡。`Color` 同樣是純文字輸入，沒有色票選色器。
 | `Boolean` | `bool`／`bool?` | CLR 預設 | `BooleanField` |
 | `Checkbox` | `bool`／`bool?` | CLR 預設 | `BooleanField` |
 
-數值型別的可為 null 形式（`int?`、`decimal?` 等）一樣收。`short`、`byte`、無號整數不收，要用
-`int` 或 `long`。
-
-`Slider` 與 `Rating` 沿用 `Number` 的編輯器，後台沒有滑桿或星級元件。`Checkbox` 沿用
-`Boolean` 的編輯器。
+數值型別皆支援對應的 `Nullable<T>`（如 `int?`、`decimal?`）；不接受 `short`、`byte` 與無號整數，請改用 `int` 或 `long`。後台編輯器中，`Slider` 與 `Rating` 共用 `NumberField`（沒有獨立的滑桿或星等元件），`Checkbox` 共用 `BooleanField`。
 
 ### 日期時間
 
@@ -100,31 +78,21 @@ GraphQL schema 裡。`Color` 同樣是純文字輸入，沒有色票選色器。
 | `Time` | `DateTime`／`DateTime?` | CLR 預設 | `DateField` |
 | `DateTime` | `DateTime`／`DateTime?` | CLR 預設 | `DateField` |
 
-三者共用同一個編輯器，差別只在只顯示日期、只顯示時間、或兩者都顯示。要有時區的欄位，屬性另
-外掛 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`。
+三者共用 `DateField` 編輯器，差異僅在於顯示日期、時間或兩者皆顯示。若欄位需要具備時區語意，請在屬性上額外標註 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`。
 
-`DateTime` 屬性在各後端的欄位型別：
+`DateTime` 屬性在各資料庫後端的實際欄位型別如下：
 
-| 後端 | `DateTime` | 加上 `TimestampWithTimeZone` |
+| 後端 | 一般 `DateTime` | 加上 `TimestampWithTimeZone` |
 |---|---|---|
 | PostgreSQL | `timestamp` | `timestamptz` |
 | SQL Server | `datetime` | `datetimeoffset` |
 | MySQL／MariaDB | `datetime(6)` | `datetime(6)` |
 | SQLite | `datetime` | `timestamptz` |
-| Oracle | FluentMigrator 預設，未驗證 | `timestamp with time zone` |
+| Oracle | FluentMigrator 預設（未驗證） | `timestamp with time zone` |
 
-MySQL／MariaDB 上沒有形狀的 `DateTime` 就是 `ColumnShape.Timestamp`，保留到微秒，同一秒內的
-兩次寫入才分得出先後；那裡的 `datetime` 只到整秒。其他後端明寫 `Timestamp` 也不會改變型別。
-SQLite 不檢查型別名稱，`timestamptz` 照字面收下。
-
-`TimestampWithTimeZone` 欄位存的是 UTC 時刻，不受 PostgreSQL 伺服器的 `TimeZone` 與 API 主機時區
-影響。在 PostgreSQL 與 SQL Server 上，讀回的值是 `DateTimeKind.Utc`；寫入時 `Local` 的值先換成
-UTC，`Unspecified` 的值當成 UTC。MySQL、MariaDB 與 SQLite 照原樣存下時鐘數字，寫入前要自己換成
-UTC。
-
-用比較運算子與 `_in`／`_nin` 篩選這些欄位時，值也當成時刻比較：帶 `Z` 或時差的值照它指的時刻，沒有時
-區的值當成 UTC。`_contains`、`_starts_with`、`_ends_with` 用在這種欄位上回 400；要比對某一天，改用
-`_gte` 加 `_lt` 的範圍。Oracle 上沒有這層處理，也未經驗證。
+- **精度差異**：在 MySQL／MariaDB 上，未指定形狀的 `DateTime` 會預設套用 `ColumnShape.Timestamp`（對應 `datetime(6)`），以保留微秒精度，確保同一秒內的兩次寫入仍能區分先後（MySQL 的 `datetime` 只精確到整秒）。在其他後端上顯式宣告 `Timestamp` 不會改變對應型別；SQLite 不檢查型別名稱，會直接接受 `timestamptz`。
+- **時區讀寫行為**：`TimestampWithTimeZone` 欄位儲存的是 UTC 時刻，不受 PostgreSQL 伺服器的 `TimeZone` 或 API 主機時區影響。在 PostgreSQL 與 SQL Server 上，讀回的值一律為 `DateTimeKind.Utc`；寫入時 `Local` 會先轉為 UTC，`Unspecified` 則視為 UTC。MySQL、MariaDB 與 SQLite 會原樣儲存時鐘數值，寫入前請由應用程式自行轉為 UTC。
+- **查詢篩選**：對此類欄位使用比較運算子或 `_in`／`_nin` 時，系統會以時刻比對（帶 `Z` 或時區位移的值依實際時刻比對，無時區值視為 UTC）。使用 `_contains`、`_starts_with`、`_ends_with` 會回傳 `400`；若要比對特定日期，請改用 `_gte` 搭配 `_lt` 的區間條件。Oracle 尚未實作這層處理且未經驗證。
 
 ### 選擇
 
@@ -136,14 +104,9 @@ UTC。
 | `CheckboxGroup` | `List<string>` | JSON | `CheckboxGroupField` |
 | `Tags` | `List<TagItem>` | JSON | `TagsField` |
 
-`MultiSelect` 與 `CheckboxGroup` 一定要掛有項目的 `[CmsOptions]`，沒掛、或掛了卻一個項目都沒有，主機
-啟動都失敗，因為沒有選項就會拒絕每一個值。`Select` 與 `Radio` 掛了 `[CmsOptions]` 才有值可選；`Tags`
-可以搭配 `[CmsOptions]`，但不是必要，通常留自由輸入。`[CmsOptions]` 的宣告方式見
-[第 5 章：定義集合](05-collections.md)。寫入時，`MultiSelect`、`CheckboxGroup`、`Select`、`Radio` 都
-會拿每個值對照選項清單。`Select` 或 `Radio` 的值必須與某個選項的值完全相同，大小寫也要一致：
-`Field '{name}' value '{value}' is not in its options.` 頂層欄位、翻譯值與 `Repeater` 子欄位都適用。
-沒有 `[CmsOptions]` 的 `Select` 或 `Radio` 接受任意字串，`null` 與空字串略過檢查。要用一組固定的值，
-宣告成 `string`，再用 `[CmsOptions]` 列出值；列舉型別的屬性不收。
+- **`[CmsOptions]` 規範**：`MultiSelect` 與 `CheckboxGroup` 必須標註包含至少一個項目的 `[CmsOptions]`，否則啟動時會中止（沒有選項會導致所有寫入都被拒絕）。`Select` 與 `Radio` 需透過 `[CmsOptions]` 提供選項清單；`Tags` 可選擇性搭配 `[CmsOptions]`，實務上通常保留為自由輸入。宣告語法見[第 5 章：定義集合](05-collections.md)。
+- **寫入驗證**：`MultiSelect`、`CheckboxGroup`、`Select` 與 `Radio` 在寫入時皆會逐一比對選項清單。`Select` 與 `Radio` 的值必須與某個選項值完全一致（區分大小寫），否則回傳 `400`：`Field '{name}' value '{value}' is not in its options.`。此檢查適用於頂層欄位、翻譯值與 `Repeater` 子欄位。未宣告 `[CmsOptions]` 的 `Select` 或 `Radio` 接受任意字串；`null` 與空字串略過檢查。
+- **固定值請勿使用列舉**：欲限制固定集合的值，請宣告為 `string` 並搭配 `[CmsOptions]`，系統不接受 CLR `enum` 型別屬性。
 
 ### `Json`、`KeyValue` 與 `Repeater`
 
@@ -153,28 +116,20 @@ UTC。
 | `KeyValue` | `Dictionary<string,string>` | JSON | `KeyValueField` |
 | `Repeater` | `List<TChild>` | JSON | `RepeaterField` |
 
-`Json` 是一個裝著原始 JSON 文字的 `string` 屬性，API 層讀取時重新解析、寫入時重新序列化。
-真正的 JSON 欄位來自多值介面，以及 `Hidden` 上的結構化型別屬性。SqlSugar 直接對 JSON 欄位
-（反）序列化整個 CLR 值，這些屬性不必另外標 `IsJson`；`KeyValue` 的鍵不能留白。
+- **`Json` 與真正 JSON 欄位的差異**：`Json` 介面對應的是存放原始 JSON 文字的 `string` 屬性，由 API 層在讀取時重新解析、寫入時重新序列化。真正由 SqlSugar 直接（反）序列化整個 CLR 物件的 JSON 欄位，來自六種多值介面與 `Hidden` 介面上的結構化型別屬性；這些屬性無須額外標註 `[SugarColumn(IsJson = true)]`。
+- **`KeyValue` 限制**：鍵不可為空白字串。
+- **型別邊界**：結構化型別屬性只能用於多值介面或 `Hidden`，放在其他介面會導致啟動失敗；`Json` 介面的屬性必須是 `string`；任何介面皆不接受 `object`、內含 `object` 或元素無型別的集合（詳見[啟動時被擋的宣告](#啟動時被擋的宣告)）。
 
-結構化型別的屬性只能放在多值介面或 `Hidden`，放在其他介面，主機啟動時就失敗；`Json` 介面的
-屬性則必須是 `string`。型別是 `object`、型別裡含有 `object`，或元素沒有型別的屬性，任何介面都不
-收。規則見[啟動時被擋的宣告](#啟動時被擋的宣告)。
+#### `Repeater` 子型別規範
 
-`Repeater` 的 `TChild` 必須是類別而不是 `string`，且至少要宣告一個 `[CmsField]`，兩者違反都
-是點名該欄位的啟動期 `MetadataException`。可寫的子欄位要有 public 的 setter（`set` 或 `init`），
-或由 `TChild` 唯一的 public 建構式裡同名、同型別的參數設值；兩者都沒有時啟動就失敗。
-標了 `ReadOnly = true` 的子欄位必須是請求寫不進去的：沒有 public 的 setter、沒有對應的建構式參數、
-也沒有 `[JsonInclude]`。請求仍寫得進去的會在啟動時被擋下，因為送來的值照樣會存進去。
-子欄位不能設為可翻譯，屬性型別照各介面的表檢查，
-也只能用下列介面，範圍比單一值介面窄：`Text`、`Textarea`、`Markdown`、`Code`、`Slug`、`Email`、
-`Url`、`Color`、`Phone`、`Number`、`Slider`、`Rating`、`Boolean`、`Checkbox`、`Date`、`Time`、
-`DateTime`、`Select`、`Radio`。不允許的介面有：
+`Repeater` 的元素型別 `TChild` 必須遵守以下規則，違反任一項都會在啟動時拋出 `MetadataException` 並指出該欄位：
 
-- 巢狀 `Repeater`
-- `RichText`、`Json`、`KeyValue`
-- `File`、`Image`、`Files`
-- `Password`、`Hidden`、`Uuid`、`Divider`
+- `TChild` 必須是類別（不可為 `string`），且至少宣告一個 `[CmsField]`。
+- **可寫子欄位**：必須具備 `public` setter（`set` 或 `init`），或由 `TChild` 唯一的 `public` 建構式中同名、同型別的參數賦值。
+- **唯讀子欄位**：標註 `ReadOnly = true` 的子欄位必須確保無法被請求 body 寫入——不可有 `public` setter、不可有對應的建構式參數，也不可標註 `[JsonInclude]`；否則啟動時會遭到拒絕，避免請求傳入的值仍被寫入。
+- **不可翻譯**：子欄位不可設為可翻譯，其屬性型別同樣依各介面規範檢查。
+- **允許的子欄位介面**（範圍較單一值介面窄）：`Text`、`Textarea`、`Markdown`、`Code`、`Slug`、`Email`、`Url`、`Color`、`Phone`、`Number`、`Slider`、`Rating`、`Boolean`、`Checkbox`、`Date`、`Time`、`DateTime`、`Select`、`Radio`。
+- **禁止的子欄位介面**：巢狀 `Repeater`、`RichText`、`Json`、`KeyValue`、`File`、`Image`、`Files`、`Password`、`Hidden`、`Uuid`、`Divider`。
 
 ### 媒體與檔案
 
@@ -184,343 +139,255 @@ UTC。
 | `Image` | `Guid`／`Guid?` | CLR 預設 | `FileField` |
 | `Files` | `List<Guid>` | JSON | `FilesField` |
 
-`File` 與 `Image` 共用同一個編輯器，`Image` 多了圖片預覽。檔案 id 在寫入時會檢查
-（[第 8 章](08-relations.md#連結的寫入要求)）；之後檔案被清除的話，後台選擇器只能退回顯示原始 id。
+`File` 與 `Image` 共用 `FileField`，`Image` 額外提供圖片預覽。寫入時會驗證檔案 ID 是否存在且具備權限（見[第 8 章〈連結的寫入要求〉](08-relations.md#連結的寫入要求)）。若關聯的檔案日後被永久清除，管理後台的 picker 會退回顯示原始 ID。
 
 ### 顯示用與識別碼
 
 | 介面 | CLR 型別 | 資料庫欄位 | 後台編輯器 |
 |---|---|---|---|
-| `Hidden` | 單一值或結構化型別，裡面沒有 `object` | 依屬性型別；結構化型別存成 JSON | `ReadonlyField` |
-| `Divider` | 單一值型別，或掛 `IsIgnore = true` 的任何型別 | 依屬性型別，`IsIgnore` 則無 | `DividerField` |
+| `Hidden` | 單一值或結構化型別（不含 `object`） | 依型別；結構化型別存 JSON | `ReadonlyField` |
+| `Divider` | 單一值型別，或掛 `IsIgnore = true` | 依型別；`IsIgnore` 則無欄位 | `DividerField` |
 | `Uuid` | `Guid`／`Guid?` | CLR 預設 | `ReadonlyField` |
 
-`Hidden` 收的單一值型別有 `string`、數值型別、`bool`、`DateTime`、`Guid`、它們的可為 null 形式與
-`byte[]`。`Divider` 收同一批，但不含 `byte[]`。
-
-這裡的 `Hidden` 是介面本身，用來渲染一個唯讀的顯示元件，跟下一節的
-`[CmsField(Hidden = true)]` 是兩回事——後者能掛在任何介面上。`Divider` 忽略欄位值，通常另外
-掛 `[SugarColumn(IsIgnore = true)]`，讓它完全不落地成欄位。`Uuid` 只是唯讀顯示一個 GUID。
+- `Hidden` 介面接受的單一值型別包含 `string`、數值型別、`bool`、`DateTime`、`Guid`、其可為 null 形式與 `byte[]`；`Divider` 接受相同集合，但不含 `byte[]`。
+- 請區分 `FieldInterface.Hidden` 與 `[CmsField(Hidden = true)]`：前者是渲染唯讀顯示元件的介面型別，後者則是可套用於任何介面的隱藏旗標（詳見〈必填、唯讀、隱藏與系統欄位〉）。
+- `Divider` 會忽略屬性值，實務上通常搭配 `[SugarColumn(IsIgnore = true)]` 避免建立實際資料表欄位。`Uuid` 僅供唯讀顯示 GUID。
 
 ### 清單欄位與 GraphQL 的排除
 
-一個集合的清單畫面最多顯示六欄，只從非系統、非隱藏、且介面本身有清單欄位格式化器的欄位裡
-選，`DefaultDisplayField` 符合條件時排最前面，其餘照欄位在 API 回應裡的順序。沒有格式化器、
-因此永遠不會出現在清單欄位裡的介面：`Password`、`Markdown`、`Code`、`RichText`、
-`Divider`、`File`、`Image`、`Files`、`Hidden`、`Uuid`。只用這些介面的集合，清單畫面就是空
-的；GraphQL schema 另外完全排除三個介面：`Hidden`、`Divider`、`Password`。
+管理後台的清單頁最多顯示 6 欄，僅從非系統、非隱藏、且介面具備清單欄位格式化器的欄位中挑選；若 `DefaultDisplayField` 符合條件則固定排在第一欄，其餘依 API 回應的欄位順序排列。
+
+- **不會出現在後台清單的介面**（無清單格式化器）：`Password`、`Markdown`、`Code`、`RichText`、`Divider`、`File`、`Image`、`Files`、`Hidden`、`Uuid`。若整個集合僅使用這些介面，清單畫面將沒有可顯示的欄位。
+- **完全排除於 GraphQL schema 的介面**：`Hidden`、`Divider`、`Password`。
 
 ## 屬性怎麼決定欄位
 
-屬性上的宣告，決定資料庫欄位和沒寫 `MaxLength` 時的預設輸入上限。下表一列是一種宣告方式。
+屬性上的宣告同時決定資料庫欄位定義，以及未明寫 `MaxLength` 時的預設輸入長度上限：
 
-| 宣告 | 建出的欄位 | 預設 `MaxLength` |
+| 屬性宣告 | 建出的資料庫欄位 | 預設 `MaxLength` |
 |---|---|---|
-| 沒有特別宣告的 `string` | `varchar(255)` | 255 |
+| 一般 `string` | `varchar(255)` | 255 |
 | 長文字介面上的 `string` | 長文字 | 不限 |
-| 多值介面 | 長文字，存 JSON | 不適用 |
-| `Hidden` 上的結構化型別屬性 | 長文字，存 JSON | 不適用 |
+| 多值介面 | 長文字（存 JSON） | 不適用 |
+| `Hidden` 上的結構化型別屬性 | 長文字（存 JSON） | 不適用 |
 | `[ColumnShape(ColumnShape.LongText)]` | 長文字 | 不限 |
 | `[SugarColumn(Length = n)]` | `varchar(n)` | `n` |
 | `[SugarColumn(ColumnDataType = "t", Length = n)]` | 型別 `t`，長度 `n` | `n` |
-| `[SugarColumn(ColumnDataType = "t")]` | 型別 `t`，照字面 | 不限 |
-| 結構化型別屬性加 `[SugarColumn(IsJson = true)]` | 長文字，存 JSON | 不適用 |
+| `[SugarColumn(ColumnDataType = "t")]` | 型別 `t`（照字面） | 不限 |
+| 結構化型別加 `[SugarColumn(IsJson = true)]` | 長文字（存 JSON） | 不適用 |
 
-表裡的多值介面與結構化型別，定義見[介面總覽](#介面總覽)。其他用語：
+說明如下：
 
-- 長文字介面：`Textarea`、`RichText`、`Markdown`、`Code`、`Json`。
-- `varchar(255)` 與 `varchar(n)` 在 SQL Server 上是 `nvarchar`。
-- 不限：沒有上限。不適用：屬性不是 `string`，不能設 `MaxLength`；同樣的宣告掛在 `string` 屬性上
-  則是不限。
-- 長文字介面上的 `Length` 不算，要搭配 `ColumnDataType` 才算，也就是
-  `[SugarColumn(ColumnDataType = "t", Length = n)]` 那一列。
-
-寫了 `ColumnDataType`，整個欄位定義由你負責，包含長度。寫在型別字串裡的長度，例如
-`varchar(500)`，不會當成欄位寬度讀取；要寬度，另外設 `Length`。
+- **長文字介面**：`Textarea`、`RichText`、`Markdown`、`Code`、`Json`（多值介面與結構化型別定義見[介面總覽](#介面總覽)）。
+- **`varchar` 在 SQL Server**：`varchar(255)` 與 `varchar(n)` 在 SQL Server 上一律建立為 `nvarchar`。
+- **「不限」與「不適用」**：「不限」表示沒有預設長度上限；「不適用」表示屬性非 `string`，不能設定 `MaxLength`（相同宣告用於 `string` 時則為「不限」）。
+- **長文字介面搭配 `Length`**：在長文字介面上單獨寫 `Length` 不生效，必須同時搭配 `ColumnDataType`（即 `[SugarColumn(ColumnDataType = "t", Length = n)]`）才會套用。
+- **顯式 `ColumnDataType`**：設定 `ColumnDataType` 後，整個欄位定義由開發者自行負責。寫在型別字串內的長度（例如 `varchar(500)`）不會被解析為欄位寬度；如需指定寬度，請另外設定 `Length`。
 
 ### 啟動時被擋的宣告
 
-下面的宣告互相衝突，或屬性型別跟介面、欄位形狀對不上。主機啟動時就失敗，丟出
-`MetadataException`，訊息點名類別、屬性和有問題的宣告。每個環境都一樣，不用等到用到那張表。
+當屬性上的宣告彼此矛盾，或屬性型別與介面／欄位形狀不符時，主機在任何環境下都會於啟動階段直接中止並拋出 `MetadataException`，訊息會指出類別、屬性與錯誤宣告：
 
-| 衝突的宣告 | 怎麼改 |
+| 衝突的宣告 | 修正方式 |
 |---|---|
-| 多值介面加 `[ColumnShape]` | 拿掉 `[ColumnShape]` |
-| 多值介面加 `ColumnDataType` | 拿掉 `ColumnDataType` |
-| `IsJson = true` 加 `ColumnDataType` | 拿掉 `ColumnDataType` |
-| `IsJson = true` 加 `[ColumnShape]` | 拿掉 `[ColumnShape]` |
-| 結構化型別屬性加 `ColumnDataType` | 拿掉 `ColumnDataType` |
-| 結構化型別屬性加 `[ColumnShape]` | 拿掉 `[ColumnShape]` |
+| 多值介面搭配 `[ColumnShape]` 或 `ColumnDataType` | 移除 `[ColumnShape]` 或 `ColumnDataType` |
+| `IsJson = true` 搭配 `[ColumnShape]` 或 `ColumnDataType` | 移除 `[ColumnShape]` 或 `ColumnDataType` |
+| 結構化型別搭配 `[ColumnShape]` 或 `ColumnDataType` | 移除 `[ColumnShape]` 或 `ColumnDataType` |
 | 單一值介面上的結構化型別屬性 | 改用多值介面或 `Hidden` |
-| `Json` 介面上不是 `string` 的屬性 | 屬性改宣告成 `string` |
-| `object`，或含有 `object` 或無型別元素的型別 | 改宣告成具體型別 |
-| `[ColumnShape]` 加 `ColumnDataType` | 兩個只留一個 |
-| `Nullable<T>` 或 `string?` 加 `IsNullable = false` | 屬性改成不可為 null，或拿掉 `IsNullable = false` |
-| 屬性型別不是該介面收的型別 | 改宣告成該介面收的型別，或換介面 |
-| 沒有任何介面收的屬性型別 | 見〈沒有介面收的型別〉 |
+| `Json` 介面上非 `string` 屬性 | 將屬性宣告為 `string` |
+| `object`，或含 `object`／無型別元素的型別 | 改宣告為具體型別 |
+| 同時指定 `[ColumnShape]` 與 `ColumnDataType` | 兩者僅保留其一 |
+| `Nullable<T>` 或 `string?` 搭配 `IsNullable = false` | 屬性改為不可為 null，或移除 `IsNullable = false` |
+| 屬性型別不屬於該介面接受的清單 | 改宣告符合的型別，或更換介面 |
+| 任何介面都不接受的屬性型別 | 見〈沒有介面收的型別〉 |
 | `ColumnDataType` 與屬性型別衝突 | 見〈與屬性型別衝突的欄位型別〉 |
-| 單一值型別屬性加 `IsJson = true` | 拿掉 `IsJson` |
-| `[ColumnShape(LongText)]` 在不是 `string` 的屬性上 | 拿掉，或屬性改成 `string` |
-| `Timestamp`、`TimestampWithTimeZone` 在不是 `DateTime` 的屬性上 | 拿掉，或屬性改成 `DateTime` |
-| `MultiSelect`、`CheckboxGroup` 沒有 `[CmsOptions]` | 加上 `[CmsOptions]` 列出可選的值 |
+| 單一值型別屬性標註 `IsJson = true` | 移除 `IsJson` |
+| `[ColumnShape(LongText)]` 用於非 `string` 屬性 | 移除形狀，或改為 `string` |
+| `Timestamp`／`TimestampWithTimeZone` 用於非 `DateTime` | 移除形狀，或改為 `DateTime` |
+| `MultiSelect`／`CheckboxGroup` 缺少 `[CmsOptions]` | 補上 `[CmsOptions]` 列出選項 |
 
-JSON 欄位的型別由框架決定，不能用 `[ColumnShape]` 或 `ColumnDataType` 指定。結構化型別屬性存成
-JSON 欄位，同樣如此。
+核心原則如下：
 
-單一值介面上的結構化型別屬性，有沒有寫 `IsJson` 都被擋，要改成宣告單一值型別的屬性，或改用
-多值介面或 `Hidden`。`Json` 介面存的是原始 JSON 文字，所以屬性要宣告成 `string`。反過來，單一值
-型別的屬性不能標 `IsJson`，任何介面都一樣；結構化型別的屬性放在 `Hidden` 或多值介面，不必標。
-
-`[ColumnShape]` 的三個成員各有適用的型別：`LongText` 只能用在 `string`，`Timestamp` 與
-`TimestampWithTimeZone` 只能用在 `DateTime` 與 `DateTime?`。
-
-每個介面收哪些屬性型別，列在〈介面總覽〉各組的表。型別要完全相同，所以 `List<string>` 放在
-`Tags` 上被擋，`Tags` 要宣告成 `List<TagItem>`；`string[]` 或 `IList<string>` 也不能代替
-`List<string>`。訊息指出屬性的型別、介面收什麼，以及哪些介面收這個型別。
+- **JSON 欄位由框架決定型別**：多值介面、標註 `IsJson = true` 或結構化型別屬性一律儲存為 JSON 欄位，不可再以 `[ColumnShape]` 或 `ColumnDataType` 覆寫。
+- **單一值與結構化界線**：單一值介面不接受結構化型別（無論是否標註 `IsJson`）；`Json` 介面必須宣告為 `string`；單一值型別在任何介面上都不可標註 `IsJson`（多值介面與 `Hidden` 上的結構化型別亦無須標註）。
+- **`[ColumnShape]` 適用型別**：`LongText` 僅適用 `string`；`Timestamp` 與 `TimestampWithTimeZone` 僅適用 `DateTime` 與 `DateTime?`。
+- **精確 CLR 型別匹配**：例如 `Tags` 必須為 `List<TagItem>`（宣告 `List<string>` 會被擋下），`string[]` 或 `IList<string>` 也不能取代 `List<string>`。錯誤訊息會列出目前型別、該介面可接受的型別，以及支援該型別的介面。
 
 ### 與屬性型別衝突的欄位型別
 
-下表的 `ColumnDataType` 同樣讓主機啟動失敗。`Nullable<T>` 當作 `T`。不在表裡的名稱，包含
-`timestamp with local time zone`，是你自己的，照常通過。
+下表列出的 `ColumnDataType` 組合會在各後端造成精度遺失、時區錯亂或讀取失敗，因此啟動時一律遭到拒絕（`Nullable<T>` 視同 `T`）。未列入下表的自訂型別名稱（例如 `timestamp with local time zone`）則照常放行：
 
-| 屬性型別 | `ColumnDataType` | 改成 |
+| 屬性型別 | 禁止的 `ColumnDataType` | 建議改法 |
 |---|---|---|
-| `DateTime` | `timestamptz`、`timestamp with time zone`、`datetimeoffset` | 用欄位形狀，拿掉 `ColumnDataType` |
-| `int` | `bigint` | 屬性改 `long`，或拿掉 `ColumnDataType` |
-| `int` | `smallint` | 拿掉 `ColumnDataType`，或改用 `int` |
-| `long` | `int`、`integer` | 屬性改 `int`，或拿掉 `ColumnDataType` |
-| `long` | `smallint` | 拿掉 `ColumnDataType`，或改用 `bigint` |
-| `int`、`long` | `tinyint(1)` | 寫不帶長度的 `tinyint`，或拿掉 `ColumnDataType` |
-| `decimal` | `real`、`float`、`float4`、`float8` | 改用 `decimal(18,4)`，或拿掉 `ColumnDataType` |
-| `decimal` | `double`、`double precision` | 改用 `decimal(18,4)`，或拿掉 `ColumnDataType` |
-| `decimal` | `decimal`、`numeric`、`dec`、`fixed`，後面沒有括號 | 寫明精度與小數位數，或拿掉 `ColumnDataType` |
-| `bool` | `varchar`、`nvarchar`、`char`、`nchar` | 拿掉 `ColumnDataType`，或改用 `boolean` 或 `bit` |
-| `bool` | `character`、`character varying`、`bpchar` | 拿掉 `ColumnDataType`，或改用 `boolean` 或 `bit` |
-| `bool` | `text`、`ntext`、`tinytext`、`mediumtext`、`longtext` | 拿掉 `ColumnDataType`，或改用 `boolean` 或 `bit` |
+| `DateTime` | `timestamptz`、`timestamp with time zone`、`datetimeoffset` | 改用 `ColumnShape`，移除 `ColumnDataType` |
+| `int` | `bigint` | 屬性改 `long`，或移除 `ColumnDataType` |
+| `int` | `smallint` | 移除 `ColumnDataType`，或改用 `int` |
+| `long` | `int`、`integer` | 屬性改 `int`，或移除 `ColumnDataType` |
+| `long` | `smallint` | 移除 `ColumnDataType`，或改用 `bigint` |
+| `int`、`long` | `tinyint(1)` | 改寫不帶長度的 `tinyint`，或移除 |
+| `decimal` | `real`、`float`、`float4`、`float8` | 改用 `decimal(18,4)`，或移除 |
+| `decimal` | `double`、`double precision` | 改用 `decimal(18,4)`，或移除 |
+| `decimal` | 不帶括號的 `decimal`、`numeric`、`dec`、`fixed` | 明寫精度與小數位數，或移除 |
+| `bool` | `varchar`、`nvarchar`、`char`、`nchar` | 移除，或改用 `boolean`／`bit` |
+| `bool` | `character`、`character varying`、`bpchar` | 移除，或改用 `boolean`／`bit` |
+| `bool` | `text`、`ntext`、`tinytext`、`mediumtext`、`longtext` | 移除，或改用 `boolean`／`bit` |
 
-比對型別名稱時看的是各個單字，不分大小寫：
+::: details 進階細節：型別名稱比對規則與各後端實測原因
+#### 型別名稱比對方式
+系統以單字為單位、不分大小寫比對 `ColumnDataType`：
 
-- 括號裡的長度或精度不看，有兩個例外：`tinyint` 要帶 `(1)` 才在表裡；`decimal`、`numeric`、
-  `dec`、`fixed` 要沒有括號才在表裡。
-- 整個單字被中括號、雙引號或反引號包起來時算一個單字，所以 `[bigint]` 就是 `bigint`，
-  `"int custom"` 不是 `int`。
-- `double precision` 算 `double`，`character varying` 算 `character`。
-- 名稱後面的字依下表判斷。
+- 括號內的長度或精度預設略過，但有兩項例外：`tinyint` 僅在帶 `(1)` 時被擋；`decimal`、`numeric`、`dec`、`fixed` 僅在**沒有括號**時被擋。
+- 以中括號、雙引號或反引號完整包覆的片段視為單一單字（因此 `[bigint]` 等同 `bigint`，`"int custom"` 不等同 `int`）。
+- `double precision` 視為 `double`；`character varying` 視為 `character`。
+- 名稱後方的額外字詞依下表判定：
 
-| 名稱後面的字 | 接在哪些名稱後面 | 怎麼算 |
+| 後接字詞 | 接於哪些名稱後方 | 判定結果 |
 |---|---|---|
-| `unsigned`、`zerofill` | `real`、`float`、`double` | 欄位修飾：`float unsigned` 當作 `float` |
+| `unsigned`、`zerofill` | `real`、`float`、`double` | 欄位修飾（如 `float unsigned` 視為 `float`） |
 | `unsigned`、`zerofill` | `decimal`、`numeric`、`dec`、`fixed` | 欄位修飾 |
-| `unsigned`、`zerofill` | 其他名稱 | 另一種型別：`int unsigned` 不是 `int` |
-| `array`，或 `int[]` 這樣的中括號 | 任何名稱 | 另一種型別 |
-| 其他字，例如 `not null` | 任何名稱 | 欄位修飾：`bigint not null` 當作 `bigint` |
+| `unsigned`、`zerofill` | 其他名稱 | 視為不同型別（如 `int unsigned` 非 `int`） |
+| `array` 或中括號（如 `int[]`） | 任何名稱 | 視為不同型別 |
+| 其他字詞（如 `not null`） | 任何名稱 | 欄位修飾（如 `bigint not null` 視為 `bigint`） |
 
-`DateTime` 要用的形狀是 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`（見
-[日期時間](#日期時間)）。在 PostgreSQL 與 SQL Server 上，形狀讓欄位以 UTC 時刻讀寫。沒有形狀時，
-資料庫拿的是值的時鐘數字：PostgreSQL 依伺服器的時區解讀，SQL Server 當作 UTC。以下是在
-PostgreSQL 17 與 SQL Server 2022 上量到的，主機分別在 UTC+8 與 UTC：
+#### 各類衝突背後的實測行為
 
-- PostgreSQL 的伺服器時區不是 UTC 時（用 `Asia/Taipei` 量），`Kind = Utc` 的值存在錯的時刻：
-  UTC 05:06 存成前一天的 UTC 21:06。JSON 請求本文裡的日期時間讀成 `Kind = Utc`，所以只用 API
-  就會發生。`Kind = Unspecified` 的值存法相同。伺服器時區是 UTC 時，以及在 SQL Server 上，
-  兩者都存得正確。
-- `Kind = Local` 的值，由 hook、interceptor、seed 這類伺服器端程式碼寫入，在 SQL Server 上與
-  伺服器時區為 UTC 的 PostgreSQL 上，存進去會差主機的 UTC 位移。主機在 UTC+8 時，本地 13:06
-  （UTC 05:06）存成 UTC 13:06。
-- PostgreSQL 每次讀取都把這個欄位回傳成 `Kind = Local` 的值，不論資料列是誰寫的；有形狀的
-  欄位回傳 `Kind = Utc`。程式碼拿讀到的值跟 `DateTime.UtcNow` 比較，會得到錯的答案。
-- 在 SQL Server 上，同一個程序裡對這個欄位與對不帶時區的 `DateTime` 欄位做 facet，兩個順序
-  都會讓對方以綁定錯誤失敗。
+1. **`DateTime` 與時區欄位（PostgreSQL 17／SQL Server 2022，主機時區 UTC+8 與 UTC）**：
+   使用 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`（見[日期時間](#日期時間)）才能在 PostgreSQL 與 SQL Server 正確以 UTC 時刻讀寫。若直接寫 `ColumnDataType` 而未用形狀，資料庫僅取時鐘數值（PostgreSQL 依伺服器時區解讀，SQL Server 當作 UTC），會導致：
+   - PostgreSQL 伺服器時區非 UTC（例如 `Asia/Taipei`）時，`Kind = Utc`（包含 API JSON 請求解析出的日期時間）與 `Kind = Unspecified` 會存成錯誤時刻（UTC 05:06 被存為前一天 UTC 21:06）；僅在 PostgreSQL 伺服器為 UTC 或使用 SQL Server 時正常。
+   - 由伺服器端程式碼（hook、攔截器、seed）寫入的 `Kind = Local` 值，在 SQL Server 與 UTC 時區的 PostgreSQL 上會偏移主機時差（UTC+8 主機上的本地 13:06／UTC 05:06 會被存成 UTC 13:06）。
+   - PostgreSQL 每次讀回都會將該欄位回傳為 `Kind = Local`（使用形狀則回傳 `Kind = Utc`），導致與 `DateTime.UtcNow` 比對時出錯。
+   - 在 SQL Server 上，同一服務行程中對該欄位與一般無時區 `DateTime` 欄位執行 facet（不論先後順序），會彼此引發綁定錯誤而失敗。
+   （除第二點需由伺服器端程式碼寫入外，其餘三點皆會在一般 API 寫入時發生。）
 
-只有第二條需要伺服器端程式碼來寫入值；其他幾條，值經 API 寫入也會發生。
+2. **整數寬度不符**：
+   `bigint`、`int`（同義詞 `integer`）與 `smallint` 在 SQL Server 上由 ORM 讀取快取共用同一項目。若整數屬性對應不同寬度的欄位，在 SQL Server 上同一個行程若先對符合屬性寬度的欄位執行過 facet，該欄位的 facet 就會失敗（讀取與篩選仍正常）。雖然僅 SQL Server 會觸發，但啟動檢查在所有後端統一執行。`tinyint` 對應其他讀取型別，而 `mediumint`、`int2`、`int4`、`int8` 不存在於 SQL Server，故皆放行。
 
-整數那幾列，列的是 SQL Server 有的整數型別名稱，而且 ORM 的讀取快取把它們當成同一個項目：
-`bigint`、`int`（同義詞 `integer`）與 `smallint`。整數屬性放在這幾種寬度中另一種的欄位上，
-在 SQL Server 上，同一個程序裡若先對屬性自己寬度的欄位做過 facet，這個欄位的 facet 就會失敗；
-讀取與篩選正常。檢查在每個後端都一樣，雖然只有 SQL Server 會失敗。`tinyint` 讀成另一種型別，
-`mediumint`、`int2`、`int4`、`int8` 在 SQL Server 上不存在，所以都通過。
+3. **MySQL／MariaDB 的 `tinyint(1)`**：
+   MySQL 驅動程式在 MySQL 與 MariaDB 上都會將 `tinyint(1)` 讀為布林值：`int` 或 `long` 存入 `7` 時，讀取與 facet 皆回傳 `1`（僅篩選 `7` 仍可命中該列）。請改寫不帶長度的 `tinyint`。
 
-MySQL 驅動程式把 `tinyint(1)` 欄位讀成布林值，MySQL 與 MariaDB 都一樣：存了 7 的 `int` 或
-`long` 屬性，讀取與 facet 都得到 1，不過篩選 7 仍然比得到那一列。寫不帶長度的 `tinyint`。
+4. **`decimal` 搭配二進位浮點數**：
+   在 PostgreSQL 17、SQL Server 2022、MySQL 8.4 與 MariaDB 11.8 上實測：單精度（PostgreSQL／SQL Server 的 `real`、MySQL／MariaDB 的 `float`）會將 `12345.6789` 捨入為 `12345.68` 或 `12345.7`；雙精度會將 `12345678901234.5678` 捨入為 `12345678901234.6`，連帶使篩選筆數、facet 分組與加總失準。不指定 `ColumnDataType` 時，`decimal` 在 SQL Server、MySQL 與 MariaDB 預設為 `decimal(18,4)`，在 PostgreSQL 為不限精度的 `numeric`。另需注意，在 SQLite 上無論怎麼宣告（包含預設與 `decimal(18,4)`），有效位數超過 15 位的 `decimal` 讀回時皆會捨入至 15 位（`12345678901234.5678` 變為 `12345678901234.6`），篩選與加總亦會受影響。
 
-`decimal` 放在二進位浮點欄位上，欄位會把值捨入。在 PostgreSQL 17、SQL Server 2022、MySQL 8.4
-與 MariaDB 11.8 上量到：單精度型別（PostgreSQL 與 SQL Server 的 `real`，MySQL 與 MariaDB 的
-`float`）把 12345.6789 讀成 12345.68 或 12345.7；雙精度型別把 12345678901234.5678 讀成
-12345678901234.6。篩選的筆數、facet 的分組與加總也跟著錯。不寫 `ColumnDataType` 時，
-`decimal` 屬性的欄位在 SQL Server、MySQL 與 MariaDB 是 `decimal(18,4)`，在 PostgreSQL 是不限
-精度的 `numeric`。
+5. **未帶精度與小數位數的 `decimal`／`numeric`／`dec`／`fixed`**：
+   在 MySQL 與 MariaDB 上會建立為 `decimal(10,0)`，在 SQL Server 上 `numeric` 與 `dec` 的小數位數為 0，導致 `12345.6789` 讀回為 `12346`（小數全數遺失）。儘管 PostgreSQL 的三者與 SQL Server 的 `decimal` 會保留小數，但啟動檢查在各後端一致執行。顯式加上括號（如 `decimal(18,4)`，後方可接 `unsigned`／`zerofill`）即可通過並照寫建立。
 
-在 SQLite 上，`decimal` 欄位不論怎麼宣告，包含不寫 `ColumnDataType` 與 `decimal(18,4)`，有效數字
-超過 15 位的值讀回時都捨入成 15 位：12345678901234.5678 讀回 12345678901234.6，這類值的篩選與
-加總也跟著錯。
-
-`decimal`、`numeric`、`dec`、`fixed` 沒寫精度與小數位數時，在 MySQL 與 MariaDB 上建出
-`decimal(10,0)`；在 SQL Server 上，`numeric` 與 `dec` 建出小數位數為 0 的型別。12345.6789 讀回
-12346，小數部分整個丟掉。PostgreSQL 的 `decimal`、`numeric`、`dec` 與 SQL Server 的 `decimal`
-保留小數，不過檢查在每個後端都一樣。要明寫型別時，寫明精度與小數位數，例如 `decimal(18,4)`：
-帶括號的名稱照寫的內容建欄位，照常通過。`unsigned`、`zerofill` 接在後面也一樣。
-
-`bool` 放在字串欄位上，值存成 `0` 與 `1`（PostgreSQL 存成 `false` 與 `true`）。資料庫肯收這個
-寫入時，讀取該列與對欄位做 facet 都會失敗，在 SQLite、PostgreSQL、SQL Server、MySQL 與
-MariaDB 都一樣；在 PostgreSQL 上篩選也失敗。要明寫型別時，PostgreSQL、MySQL 與 MariaDB 寫
-`boolean`，SQL Server 寫 `bit`；不寫 `ColumnDataType` 時，框架依後端挑選布林型別。
+6. **`bool` 搭配字串欄位**：
+   值會存成 `0`／`1`（PostgreSQL 為 `false`／`true`）。即使資料庫允許寫入，讀取該列與執行 facet 在 SQLite、PostgreSQL、SQL Server、MySQL 與 MariaDB 全數失敗，在 PostgreSQL 上篩選也會失敗。若需明寫型別，PostgreSQL、MySQL、MariaDB 請寫 `boolean`，SQL Server 請寫 `bit`，或直接省略 `ColumnDataType` 由框架自動挑選。
+:::
 
 ### 沒有介面收的型別
 
-下面的型別，包含它們的 `Nullable<T>`，沒有任何介面收，宣告成這些型別的 `[CmsField]` 屬性都被擋：
+以下型別（含各自的 `Nullable<T>`）沒有任何欄位介面支援，宣告在 `[CmsField]` 上將在啟動時遭到拒絕：
 
-| 型別 | 改用 |
+| 不支援的型別 | 建議改用 |
 |---|---|
-| `DateOnly`、`DateTimeOffset` | `DateTime`，介面用 `Date`、`Time` 或 `DateTime` |
-| `TimeOnly`、`TimeSpan` | `DateTime`（`Time`），或存文字的 `string`（`Text`） |
+| `DateOnly`、`DateTimeOffset` | `DateTime`（搭配 `Date`、`Time` 或 `DateTime`） |
+| `TimeOnly`、`TimeSpan` | `DateTime`（`Time`）或存文字的 `string`（`Text`） |
 | `char` | `string` |
-| 列舉 | `string`，介面用 `Select` 或 `Radio`，值列在 `[CmsOptions]` |
+| 列舉（`enum`） | `string`（`Select`／`Radio` 搭配 `[CmsOptions]`） |
 | `short`、`byte`、無號整數 | `int` 或 `long`（`Number`） |
 
-`object` 讀回來的是 JSON 節點，不是寫入的值，所以包含多值介面與 `Hidden` 在內，任何介面都不收。
-被擋的不只型別本身是 `object` 的屬性：`object` 出現在型別參數（`Dictionary<string, object>`、
-`List<object>`）、陣列元素型別，或自訂類別與結構的公開屬性（不論有沒有 `[CmsField]`，也包含
-`Repeater` 子型別的屬性，層數不限）時同樣被擋。非泛型容器（`ArrayList`、`Hashtable`、`IList`，以及
-實作 `IEnumerable` 卻沒實作 `IEnumerable<T>` 的型別）的元素沒有型別，同樣被擋；`string` 與
-`byte[]` 不在此限。訊息指出 `object` 或無型別容器在哪裡。
+此外，所有介面（含多值介面與 `Hidden`）皆禁止使用 `object` 與無型別容器，因為 `object` 讀回時會成為 JSON 節點而非原始值：
 
-`Nullable<T>`（`Guid?`、`int?`、`DateTime?`）與 `string?` 一律得到可為 null 的欄位。要 NOT NULL，
-就宣告成 `Guid`、`string`，不是 `Guid?`、`string?`。其他可為 null 的型別，例如 `List<string>?` 與
-`byte[]?`，不在這條檢查裡。
+- 禁止型別本身為 `object`，以及任何深度下的型別參數（如 `Dictionary<string, object>`、`List<object>`）、陣列元素型別，或自訂類別／結構（含 `Repeater` 子型別）的公開屬性（不論有無 `[CmsField]`）出現 `object`。
+- 禁止非泛型容器（`ArrayList`、`Hashtable`、`IList`，以及僅實作 `IEnumerable` 而未實作 `IEnumerable<T>` 的型別）；`string` 與 `byte[]` 不在此限。錯誤訊息會指出問題所在的確切位置。
 
-檢查對象是集合、翻譯實體與 junction payload 的 `[CmsField]` 屬性。`[ColumnShape]` 加長文字介面照常可
-用。`Repeater` 子欄位存在 JSON 裡，沒有自己的欄位，`[ColumnShape]`、`ColumnDataType` 這類欄位宣告的
-檢查略過它；屬性型別是否對得上介面、`object` 與無型別容器的檢查，子欄位照做。掛
-`[SugarColumn(IsIgnore = true)]` 的屬性不做這些宣告檢查，`Repeater` 屬性掛了它，子欄位的型別也不
-檢查；GraphQL 要求 `Repeater` 有可寫的子欄位，不看這個旗標，見[第 5 章](05-collections.md)。
+::: info 說明：宣告檢查的套用範圍
+- `Nullable<T>`（如 `Guid?`、`int?`、`DateTime?`）與 `string?` 一律對應可為 null 的欄位；要建立 NOT NULL 欄位請直接宣告為 `Guid` 或 `string`。`List<string>?` 與 `byte[]?` 等其他可為 null 參考型別不在此項檢查範圍內。
+- 上述檢查涵蓋集合、翻譯實體與 junction payload 上的 `[CmsField]` 屬性；`[ColumnShape]` 搭配長文字介面照常可用。
+- `Repeater` 子欄位儲存於父層的 JSON 欄位內，沒有獨立資料表欄位，因此會略過欄位宣告檢查（`[ColumnShape]`、`ColumnDataType`），但仍會執行介面型別相容性與 `object`／無型別容器檢查。
+- 標註 `[SugarColumn(IsIgnore = true)]` 的屬性不受上述宣告檢查約束（若 `Repeater` 標註了它，其子欄位型別也不會受檢），但 GraphQL 對 `Repeater` 必須具備可寫子欄位的要求仍照常套用（見[第 5 章](05-collections.md)）。
+:::
 
-### 存長文字
+### 存長文字與加寬既有欄位
 
-用長文字介面，或寫 `[ColumnShape(ColumnShape.LongText)]`。不要寫
-`[SugarColumn(ColumnDataType = "text")]`：`ColumnShape` 在每個後端都成立。
-
-### 已建好的表要加寬
-
-宣告加寬之後，已經建好、欄位比較窄的表，要另外寫一支 `Alter.Column` 的 migration。
-`migrate:check` 把兩邊對不上報成錯誤。調低 `MaxLength`，或表的欄位本來就夠寬、只是補上
-`[SugarColumn(Length = n)]`，不必寫 migration。
+- **儲存長文字**：請選用長文字介面，或在屬性上標註 `[ColumnShape(ColumnShape.LongText)]`。切勿撰寫 `[SugarColumn(ColumnDataType = "text")]`，使用 `ColumnShape` 才能在所有資料庫後端維持一致行為。
+- **加寬既有資料表的欄位**：若修改宣告使欄位變寬，既有資料表必須另外撰寫一支包含 `Alter.Column` 的 migration，否則 `migrate:check` 會將寬度不符報為錯誤。反之，調低 `MaxLength`，或在既有欄位本來就足夠寬的情況下補上 `[SugarColumn(Length = n)]`，則不需要 migration。
 
 ## `MaxLength` 的行為
 
-`MaxLength` 以 UTF-16 code unit 計。後台輸入與寫入驗證都以它為準，超過回 400。後台把有效的值綁到
-原生輸入的 `maxlength` 屬性上。
+`MaxLength` 以 UTF-16 code unit 計算，管理後台輸入框（會綁定至原生 `maxlength` 屬性）與伺服器寫入驗證皆以此為準，超過上限時回傳 `400`。
 
-沒有明寫（或寫 0）時，預設值照上一節的表。預設跟介面無關：`Hidden` 上的 `string` 跟 `Text` 一樣是
-255。要上限的「不限」欄位，在 `[CmsField]` 上設 `MaxLength`。
+未指定（或設為 `0`）時，預設上限依〈屬性怎麼決定欄位〉表格決定，且與介面無關——例如 `Hidden` 介面上的 `string` 與 `Text` 一樣預設上限為 255。若表格中標示「不限」的欄位需要加上限制，可在 `[CmsField]` 明確設定 `MaxLength`。
 
-啟動時的檢查：
+啟動階段會對 `MaxLength` 執行以下檢查（範圍涵蓋集合、翻譯實體與 junction payload）：
 
-- 負值，或掛在非 `string` 屬性上：丟 `MetadataException`。
-- 明寫的值大於欄位寬度：丟 `MetadataException`，訊息點名類別、屬性、`MaxLength` 與欄位寬度。
-  等於或小於欄位寬度照常。
-- 不檢查：沒有欄位寬度的屬性（表裡「不限」與「不適用」的列）、`Repeater` 子欄位、掛
-  `[SugarColumn(IsIgnore = true)]` 的屬性。
-- 範圍：集合、翻譯實體與 junction payload 的欄位。
+- **負值或用於非 `string` 屬性**：拋出 `MetadataException`。
+- **超過資料庫欄位寬度**：拋出 `MetadataException`，訊息會指出類別、屬性、`MaxLength` 與實際欄位寬度；等於或小於欄位寬度則合法。
+- **略過寬度比對的情況**：無欄位寬度上限的屬性（表格中「不限」與「不適用」列）、`Repeater` 子欄位，以及標註 `[SugarColumn(IsIgnore = true)]` 的屬性。
 
-要存比預設寬度更長的值，見〈存長文字〉與〈已建好的表要加寬〉。
+若需儲存比預設寬度更長的內容，請參閱〈存長文字與加寬既有欄位〉。
 
 ## 必填、唯讀、隱藏與系統欄位
 
-`Required` 在建立時一定要帶那個欄位；在更新時驗證的是合併後的 entity，不是請求 body 本身，細
-節見[第 5 章：定義集合](05-collections.md)。
+### 必填（`Required`）
 
-值是陣列或物件的欄位，`Required` 的語意是「有帶值」：空的 `[]`、`{}` 也算有帶值而通過，前後
-端一致。要求至少一筆，要由 fork 在寫入攔截器自行檢查。
+- 建立時必須帶入該欄位；更新時則針對合併後的實體檢查（細節見[第 5 章：定義集合](05-collections.md)）。
+- 陣列或物件型別的欄位，`Required` 代表「有提供值」：空的 `[]` 或 `{}` 在前後端皆會通過。若要求至少包含一筆項目，請在寫入攔截器自行實作驗證。
+- `RichText` 內容經清理後若在視覺上為空白，會先轉為 `null` 再執行 `Required` 檢查，因此看似有標籤的內容仍可能未通過必填檢查；`<img>` 與 `<hr>` 視為有效內容。
+- 建立時會優先回報 `Required` 錯誤；更新時若請求 body 同時違反長度或結構驗證，則會先回報長度／結構錯誤。
 
-`RichText` 的內容如果清理後在視覺上等於空白，會先被轉成 `null` 再檢查 `Required`，所以看起
-來有內容的編輯器文件仍可能未通過必填檢查，`<img>`、`<hr>` 都算有內容。
+### 唯讀（`ReadOnly`）與系統欄位
 
-建立時先報 `Required`；更新時如果 body 同時違反長度或結構驗證，先報的是那些錯誤。
+- **`ReadOnly = true`**：集合類別的唯讀欄位可讀不可寫。建立、更新與還原時，請求傳入的對應鍵會被直接忽略（即使該欄位同時是多對一關聯的外鍵亦同），GraphQL 的建立與更新輸入也不會列出該鍵，管理後台輸入框亦呈停用狀態。建立項目時會寫入屬性的初始值（例如 `public string Source { get; set; } = "import";` 會寫入 `import`，無初始值則存該型別預設值），除非由寫入攔截器另外指定。
+- **系統稽核欄位**：四個稽核欄位由掃描器自動註冊為唯讀系統欄位（時間型別對應 `DateTime`，使用者對應 `Text`）。建立時由框架填寫四個欄位，更新時僅更新 `UpdatedAt` 與 `UpdatedBy`，用戶端傳入的任何值都會被忽略。讀取時照常回傳，但不會出現在後台表單與清單中。
 
-集合類別的 `ReadOnly` 欄位讀得到、寫不進去：建立、更新與還原時，送給它的鍵都會被丟掉，欄位同時是
-多對一關聯的外鍵時也一樣，GraphQL 的建立與更新 input 也不列這個鍵。建立時存進去的是類別給這個
-屬性的值——`public string Source { get; set; } = "import";` 存的是 `import`，沒有初始值的屬性
-存該型別的預設值——除非寫入攔截器另外設定。後台的輸入框也會停用。
+### 隱藏欄位（`Hidden = true`）
 
-四個稽核欄位由掃描器自動變成唯讀的系統欄位，介面依 CLR 型別挑——時間是 `DateTime`，使用者是
-`Text`。新增時四個都由框架蓋印，更新時只重蓋 `UpdatedAt`／`UpdatedBy`，客戶端傳的值一律無
-效。系統欄位讀取時照常回傳，只是不出現在後台的表單與清單欄位裡。
+`[CmsField(Hidden = true)]` 可套用於任何介面（例如範例的 `Article.InternalNote` 是設為隱藏的 `Text` 欄位），其效果如下：
 
-`Hidden`（`[CmsField(Hidden = true)]`）跟介面完全無關，任何介面都能設——例如範例的
-`Article.InternalNote` 就是一個 `Hidden` 的 `Text` 欄位。
+- 從 `GET /api/schema`、GraphQL schema、項目讀取回應、查詢語法（Query DSL）允許欄位與搜尋白名單、集合的 `translation.fields` 清單，以及對外回傳的版本快照中完全移除（資料庫的原始快照列仍保留該值以供還原）。
+- 若該欄位同時是多對一關聯的外鍵，將無法以欄位名稱存取它：GraphQL 建立／更新／篩選輸入皆不列出它，REST 的 `filter`、`sort`、`fields`、`facets`、`aggregate` 對它一律回傳 `Unknown field`。不過關聯本身不受影響（`deep`、經由 `relation.field` 的篩選與排序、對關聯做 facet 皆正常運作），`GET /api/schema` 的關聯資訊仍會列出 `foreignKey` 名稱。
 
-它會讓欄位從 `GET /api/schema`、GraphQL schema、項目回應、查詢語法的已知欄位允許清單與可搜尋白名單，
-以及對外回傳的版本快照裡消失，連帶把它從集合的 `translation.fields` 清單裡也拿掉，原始快照列仍保留這
-個值。
+::: danger 重要安全提醒
+`[CmsField(Hidden = true)]` **不是寫入權限邊界**！REST 的建立與更新寫入邏輯不會檢查 `Hidden`，任何已知欄位名稱的用戶端仍可正常寫入該欄位。若欄位必須禁止用戶端修改，請務必同時搭配 `ReadOnly = true`。
+:::
 
-隱藏欄位同時是多對一關聯的外鍵時，也不能用名稱指到它：GraphQL 的建立、更新與篩選輸入不列它，
-`filter`、`sort`、`fields`、`facets`、`aggregate` 對它回 `Unknown field`。關聯本身不受影響
-（`deep`、經 `relation.field` 的篩選與排序、對關聯做 facet），`GET /api/schema` 的關聯資訊裡
-`foreignKey` 仍寫著這個鍵的名稱。
+### 寫入時的自動整理
 
-它不是一個 RBAC 邊界：更新的欄位覆蓋邏輯完全不檢查 `Hidden`，已經知道欄位名稱的呼叫端仍能正常
-寫入；要讓欄位真的不能寫，得跟 `ReadOnly` 搭配。
+寫入請求在落盤前會進行以下整理：
 
-### 寫入時的整理
-
-- 寫入 body 裡不認識的鍵會被直接丟掉、不會報錯，打錯欄位名照樣成功回應，只是值沒存進去。
-- `MultiSelect`／`CheckboxGroup` 去重、保留第一個；`Tags` 空白值拒絕、重複丟掉。
-- `Files` 丟掉 `Guid.Empty` 與重複；`Repeater` 丟掉整列空白的列，但錯誤訊息的列號仍以送進
-  來的順序（含被丟掉的）從 1 起算。
+- **未知欄位**：請求 body 中不認識的鍵會被靜默忽略而不會報錯——拼錯欄位名稱仍會回傳成功，但該值不會寫入資料庫。
+- **選項與標籤**：`MultiSelect` 與 `CheckboxGroup` 會去除重複值並保留首次出現者；`Tags` 會拒絕空白值並去除重複項。
+- **檔案與 Repeater**：`Files` 會移除 `Guid.Empty` 與重複項目；`Repeater` 會移除整列空白的資料列，但若發生驗證錯誤，錯誤訊息中的列號仍依原始輸入順序（含被移除的空白列）從 1 起算。
 
 ## `RichText` 存下來的 HTML
 
-`RichText` 欄位每一次經過 API 的寫入——不管是走後台編輯器、直接呼叫 REST／GraphQL，還是自己
-寫的腳本送進來的 HTML——最後都只經過同一個伺服器端 sanitizer（`GanssHtmlSanitizer`）。標籤、
-屬性、URL scheme 各自有一份白名單，不在名單裡的一律丟掉；丟一個標籤是連同它整個子樹一起丟，
-不是只清掉標籤本身。編輯器這一側因此要顧的地方，見
-[第 19 章：後台客製化](19-admin-customization.md)。
+所有透過 API 寫入的 `RichText` 內容——無論來自管理後台編輯器、直接呼叫 REST／GraphQL，或外部腳本——都會經過同一個伺服器端 sanitizer（`GanssHtmlSanitizer`）。標籤、屬性與 URL scheme 各自採用白名單管理，不在白名單內的一律移除；移除標籤時會連同其整個子樹一併清除（編輯器側的對應注意事項請參閱[第 19 章：後台客製化](19-admin-customization.md)）。
 
-標籤白名單是基本格式加上 `h2` 起跳的標題、連結、圖片、簡單表格、`sub`／`sup` 與 `span`，沒
-有 `h1` 也沒有 `div`；絕對網址只收 `http`、`https`、`mailto`，相對路徑（編輯器上傳的圖片）
-照常留著，網址被擋下來時掉的是那個屬性，不是整個元素。
+- **標籤白名單**：基本文字格式、`h2` 起的標題、連結、圖片、簡易表格、`sub`／`sup` 與 `span`（不包含 `h1` 與 `div`）。
+- **URL scheme 白名單**：絕對網址僅允許 `http`、`https` 與 `mailto`，相對路徑（例如編輯器上傳的圖片）照常保留。若網址遭拒絕，僅會移除該屬性，不會刪除整個元素。
 
 ### 連結的 `target` 與 `rel`
 
-`rel` 從來不是照輸入原樣存下來的，一律由伺服器端依 `target` 推導出來：
+`rel` 不會直接保留用戶端輸入的值，而是由伺服器依 `target` 自動推導：
 
-| 你送進去的 | 存下來的 |
+| 輸入內容 | 實際儲存內容 |
 |---|---|
 | `<a href="…" target="_blank">` | `<a href="…" target="_blank" rel="noopener">` |
 | 其他任何 `target` 寫法 | `<a href="…">` |
 
-只有精確、區分大小寫的 `_blank` 才算數；`_Blank`、`_self`，或 `href` 本身就被丟掉的連結，
-都拿不到 `target` 也拿不到 `rel`，兩個屬性一起消失。`target` 同時也在全域屬性白名單裡，但
-只有 `<a>` 用得到它，非連結元素上的 `target` 一律被清掉，就算那個標籤本身在白名單裡也一
-樣。
+只有完全符合、區分大小寫的 `_blank` 會被保留；`_Blank`、`_self`，或是 `href` 已被移除的連結，都會同時移除 `target` 與 `rel`。雖然 `target` 也在全域屬性白名單中，但僅對 `<a>` 有效，其他任何元素上的 `target` 一律會被清除。
 
 ### 圖片的 `width` 與 `height`
 
-`width` 只在 `<img>` 上留得住，而且整個值要符合 `\A[1-9][0-9]{0,4}\z` 這個規則——一
-個 1 到 5 位數、沒有前導零的純像素整數，沒有單位、沒有百分比、沒有空白。其他元素上的
-`width` 一律被清掉，就算是白名單裡的屬性也一樣。
+- **`width`**：僅允許保留在 `<img>` 上，且值必須完整符合正規表示式 `\A[1-9][0-9]{0,4}\z`（1 至 5 位數、無前導零的純像素整數，不含單位、百分比或空白）。其他元素上的 `width` 一律清除。
+- **`height`**：不在白名單內，任何來源的 `height` 屬性都不會被儲存。若同時輸出寬高並搭配 `max-width: 100%` 的版面樣式，圖片會變形壓扁；前端渲染 `RichText` 圖片時只需設定 `max-width: 100%` 且不限制高度，單靠保留的 `width` 即可維持原比例縮放。
 
-`height` 完全沒有進白名單，不管來源是什麼都不會被存下來：寬高兩個維度一起送進只設
-`max-width: 100%` 的版面，圖片反而會被壓扁。渲染 `RichText` 圖片時只設 `max-width: 100%`、
-不去限制高度，單靠存下來的寬度就能等比例縮放。
-
-兩條規則都是 `GanssHtmlSanitizer` 一個地方定的政策，不是不能改的限制——想改成允許
-`noreferrer`、允許百分比寬度，或是連高度一起存，動的是這個 sanitizer 本身，不是編輯器的連
-結對話框，也不是別處的白名單。表格 `<thead>` 的整理是同一個 sanitizer 做的另一件事，見
-[第 19 章](19-admin-customization.md)。
+::: info 說明
+上述規則皆集中於 `GanssHtmlSanitizer` 中實作。若你的專案希望允許 `noreferrer`、百分比寬度或保留 `height`，請直接修改該 sanitizer 類別，而非編輯器對話框。同一個 sanitizer 也負責正規化表格的 `<thead>`，詳見[第 19 章](19-admin-customization.md)。
+:::
 
 ## 新增自訂欄位編輯器
 
-下面把 `Color` 介面預設的 `TextField` 換成一個原生 color input。每一個欄位編輯器元件都吃同
-樣的三個 prop、發同一個事件：`field`（已解析的欄位 metadata）、`modelValue`（表單目前的值）、
-可選的 `disabled`，變更時發回 `update:modelValue`：
+以下示範如何將 `Color` 介面預設的 `TextField` 替換為原生的色票選擇器。每個欄位編輯器元件都遵守統一的 props 與 event 介面：接收 `field`（已解析的欄位 metadata）、`modelValue`（表單目前的值）與可選的 `disabled`，值變更時發出 `update:modelValue`：
 
 ```ts
 defineProps<{ field: FieldMeta; modelValue: unknown; disabled?: boolean }>()
 defineEmits<{ (e: 'update:modelValue', v: unknown): void }>()
 ```
 
-**1. 寫元件**——`frontend/src/components/fields/ColorSwatchField.vue`： <!-- citation-guard:allow: 本段步驟要讀者自己建立的檔案 -->
+**步驟 1：建立元件**——新增 `frontend/src/components/fields/ColorSwatchField.vue`： <!-- citation-guard:allow: 本段步驟要讀者自己建立的檔案 -->
 
 ```vue
 <script setup lang="ts">
@@ -555,8 +422,7 @@ function onPick(e: Event): void {
 </template>
 ```
 
-**2. 註冊它**——在 `frontend/src/lib/fieldTypes/registry.ts` 換掉 `color` 項目的元件，其他一
-切（預設值、剖析、序列化、清單欄位格式化器）對一個純字串欄位仍然正確：
+**步驟 2：向 registry 註冊**——修改 `frontend/src/lib/fieldTypes/registry.ts` 中 `color` 項目的元件。其他設定（預設值、剖析、序列化、清單格式化器）沿用純字串欄位行為即可：
 
 ```ts
 import ColorSwatchField from '../../components/fields/ColorSwatchField.vue'
@@ -564,27 +430,21 @@ import ColorSwatchField from '../../components/fields/ColorSwatchField.vue'
 color: def({ component: ColorSwatchField, listColumn: asString }),
 ```
 
-`FieldInput.vue` 依 `field.interface` 到 registry 拿元件，所有集合裡的 `Color` 欄位都跟著
-換，不用逐集合接線。
+`FieldInput.vue` 會依 `field.interface` 查詢 registry，因此所有集合的 `Color` 欄位都會自動套用新編輯器，無需逐集合設定。
 
-**3. 看結果**——重啟前端開發伺服器，打開任何有 `Color` 欄位的項目，輸入框旁邊會多一個色票。
+**步驟 3：檢視結果**——重啟前端開發伺服器，開啟任一包含 `Color` 欄位的項目，輸入框旁即會顯示色票選擇器。
 
-分派器 `FieldInput.vue` 另外轉發第四個綁定 `id`，用 fallthrough attribute 的方式傳下去，本
-身不是任何編輯器自己宣告的 prop。根元素是原生控制項的編輯器會接住這個 `id`，跟呼叫端的
-`<label>` 對上；根元素是包裝用 `div` 的編輯器則讓 `id` 落在那個 `div` 上，跟裡面的控制項對
-不起來，需要自己處理標籤。
+::: tip 提示：編輯器實作細節
+- **fallthrough `id` 屬性**：`FieldInput.vue` 會以 fallthrough attribute 方式轉發 `id`（不在編輯器 prop 清單中）。若元件的根元素是原生表單控制項，會自動接住該 `id` 與外層 `<label>` 配對；若根元素是外包 `div`，`id` 會落在 `div` 上而無法對應內部控制項，需自行處理標籤關聯。
+- **空白值送出慣例**：數值、布林與 `Uuid` 等非字串欄位（`number`、`slider`、`rating`、`boolean`、`checkbox`、`uuid` 等）在留白時應送出 `null`；文字類介面則應明確送出空字串 `""`，才能確實清空欄位內容。
+:::
 
-`frontend/src/lib/fieldTypes/types.ts` 的 `FieldInterface` 聯集是封閉的：新增一個真正全新的
-介面值，而不是像上面那樣替換既有介面的編輯器，還得同步後端的 `FieldInterface` enum、前端的
-聯集型別，以及 registry 的每一個地方，超出單純客製化編輯器的範圍。schema 合約測試雙向擋下
-不同步：後端加了新成員前端沒跟上、或是前端留了過期項目，都會讓測試失敗。
+::: warning 注意：新增全新 `FieldInterface` 成員
+`frontend/src/lib/fieldTypes/types.ts` 中的 `FieldInterface` 聯集型別是封閉集合。若不只是替換既有介面的編輯器，而是要新增全新的 `FieldInterface` 成員，必須同步更新後端 `FieldInterface` enum、前端聯集型別與 registry 各處。前後端的 schema 契約測試會雙向攔截不同步的情況（後端新增而前端未跟上，或前端留有過期項目）。
 
-schema 契約測試比對用的那份快照由一次帶 `UPDATE_SCHEMA_SNAPSHOT=1` 的後端測試重新產生，跑完一定要清
-掉，否則之後不相關的測試會悄悄改寫快照，而不是檢查它。數值、布林與 `Uuid` 這類非字串欄位留白時送
-`null`（`number`、`slider`、`rating`、`boolean`、`checkbox`、`uuid` 等）；文字類介面刻意送空字
-串，清空文字欄位才會真的清空。
+若需重新產生契約測試比對用的快照，可執行一次帶有 `UPDATE_SCHEMA_SNAPSHOT=1` 的後端測試，並於完成後立即清除該環境變數，避免後續無關測試意外改寫快照而非驗證快照。
+:::
 
 ## 接下來
 
-介面挑好之後，下一步是讓一個欄位在每種語言各存一份——這是
-[第 7 章：多語內容](07-i18n.md)的主題。
+挑選好欄位介面與型別之後，下一步是為欄位加入多語系翻譯支援——請繼續閱讀[第 7 章：多語內容](07-i18n.md)。

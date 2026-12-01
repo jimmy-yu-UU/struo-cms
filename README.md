@@ -1,112 +1,95 @@
 # StruoCMS
 
-StruoCMS is a headless CMS template you fork directly, built on .NET 10 and SqlSugar, with
-PostgreSQL, SQL Server, MySQL and MariaDB as the verified databases and a Vue 3 single-page
-application as the admin UI. After you fork it, you declare content collections in your own project,
-and StruoCMS turns them into database tables, APIs, and admin screens.
-
-The content model starts with you: a fresh install has zero content collections, and Article, Tag,
-and Category are all yours to declare. `samples/Struo.Sample.Blog` is an optional demo project that
-shows how to define your own collections with the tools the core provides; you can delete it once
-you've learned from it; the removal steps are covered in a later chapter dedicated to the sample
-project.
-
 [![CI](https://github.com/jimmy-yu-UU/struo-cms/actions/workflows/ci.yml/badge.svg)](https://github.com/jimmy-yu-UU/struo-cms/actions/workflows/ci.yml)
 
-## Project status
+StruoCMS is a forkable headless CMS template built on .NET 10 and SqlSugar, verified on PostgreSQL, SQL Server, MySQL, and MariaDB, with a Vue 3 single-page application as its admin UI. After forking, you declare content collections in your own project, and StruoCMS turns them into database tables, APIs, and admin screens.
 
-StruoCMS is in development and testing. Breaking changes can land between versions: a
-configuration key can change its default, a table or an endpoint can change shape. The
-[changelog](docs/guide/en/changelog.md) records the current version and every Breaking entry; before
-you merge a newer core into your fork, read those entries and check each one against what your fork
-touches.
+Your content model starts with you: a fresh install ships with zero business collections—Article, Tag, and Category are all yours to declare. `samples/Struo.Sample.Blog` is an optional demo project showing how to define collections using the core primitives. Once you have reviewed it, you can delete it; full removal steps are covered in the sample project walkthrough chapter.
+
+> [!NOTE]
+> **Project status**: StruoCMS is currently in active development and testing. Breaking changes—such as default configuration values, table schemas, or endpoint shapes—can occur between versions. The current version and every breaking change are tracked in the [changelog](docs/guide/en/changelog.md). Review each breaking entry against your fork before merging a newer core release.
 
 ## What it includes
 
-- **Collection engine**: declare a C# entity with a few attributes, and StruoCMS derives the
-  database table schema, REST endpoints, GraphQL schema, query DSL, and the admin form screens from
-  that one declaration.
-- **REST API and GraphQL API**: both generated from the same collection metadata; every REST
-  response uses the same envelope.
-- **Authentication and role-based permissions**: cookie- and bearer-token authentication, Argon2id
-  password hashing, and OpenID Connect single sign-on, off by default; read, write, and delete are
-  granted per collection.
-- **Files and media**: a local-disk or S3-compatible storage backend, with on-the-fly image
-  transforms as files are downloaded.
-- **Revisions and soft delete**: both core features, both toggled per collection.
-- **Multilingual content, site settings, and branding**: a field can hold a separate translation per
-  language; one settings record covers the whole site, edited directly in the admin UI by a
-  super-admin.
-- **Admin SPA**: a Vue 3 single-page application that brings all of the above into one interface.
+- **Collection engine**: Declare a C# entity with attributes, and StruoCMS derives the table schema, REST endpoints, GraphQL schema, query DSL, and admin form screens from that single definition.
+- **REST and GraphQL APIs**: Both are generated from the same collection metadata, and every REST response follows a unified response envelope.
+- **Authentication and role-based permissions (RBAC)**: Supports cookie and bearer-token authentication, Argon2id password hashing, and OpenID Connect (OIDC) single sign-on (disabled by default), with read, write, and delete permissions granted per collection.
+- **Files and media**: Local-disk or S3-compatible storage backends, with on-the-fly image transforms during downloads.
+- **Revisions and soft delete**: Core capabilities that can be toggled independently per collection.
+- **Multilingual content, site settings, and branding**: Store per-language field translations and manage site-wide settings directly in the admin UI as a super-admin.
+- **Admin SPA**: A Vue 3 single-page application that brings every capability above into one interface.
 
 ## Quick start
 
-The simplest way to start the services for development and testing is Docker Compose, which needs
-only Docker (with Compose):
+### Option 1: Full stack with Docker Compose (Recommended)
+
+The fastest way to run StruoCMS for development and testing requires only Docker with Compose.
+
+> [!IMPORTANT]
+> Before starting the stack, copy `.env.example` to `.env` and set `STRUO_ADMIN_PASSWORD` (and change `STRUO_ADMIN_EMAIL` from the default). Compose refuses to start if `STRUO_ADMIN_PASSWORD` is empty.
 
 ```bash
+cp .env.example .env
+# Edit .env to set STRUO_ADMIN_PASSWORD (and update STRUO_ADMIN_EMAIL)
+
 docker compose up -d --build
-docker compose ps   # wait until postgres, redis and api show (healthy)
+docker compose ps   # Wait until postgres, redis, and api show (healthy)
 ```
 
-Open `http://localhost:8080` and log in as `admin@admin.com`. The API is at `http://localhost:8081`.
-The first start migrates the database and seeds that account. Set `STRUO_ADMIN_PASSWORD` in `.env`
-first: compose refuses to start without it. Change `STRUO_ADMIN_EMAIL` from the default as well.
+Open `http://localhost:8080` and sign in using `STRUO_ADMIN_EMAIL` (default `admin@admin.com`) and the password you set. The API is available at `http://localhost:8081`. On first startup, the API runs database migrations and seeds this administrator account.
 
-- Ports: copy `.env.example` to `.env` and override `STRUO_ADMIN_PORT`, `STRUO_API_PORT`,
-  `STRUO_PG_PORT` or `STRUO_REDIS_PORT` when one is taken.
-- The ports bind to `127.0.0.1` by default; `STRUO_BIND_ADDRESS=0.0.0.0` exposes them to the
-  network, together with the fixed dev passwords.
-- The stack runs as Production, so the session cookie is Secure: login works on
-  `http://localhost`, but any other host name needs HTTPS in front.
-- `docker compose down` keeps the data; `docker compose down -v` wipes it.
+- **Port overrides**: If a default port is already in use, override `STRUO_ADMIN_PORT`, `STRUO_API_PORT`, `STRUO_PG_PORT`, or `STRUO_REDIS_PORT` in `.env`.
+- **HTTPS and `Secure` cookies**: The Compose stack runs in the `Production` environment, so the session cookie carries the `Secure` attribute. Local login works on `http://localhost`, but any other hostname requires HTTPS in front.
+- **Keeping or wiping data**: `docker compose down` preserves database and upload volumes; `docker compose down -v` deletes them.
 
-For development work or special needs, start only the services you need and run the rest yourself.
-Compose reads the whole file for every command, so `STRUO_ADMIN_PASSWORD` must be set in `.env` or
-the environment first, even when `api` is not among the services you start.
-Prerequisites: .NET SDK 10.0.x, Node.js 24, pnpm 10.x, Docker (with Compose).
+> [!WARNING]
+> Ports bind to `127.0.0.1` by default. Setting `STRUO_BIND_ADDRESS=0.0.0.0` exposes the services to the network along with the fixed development passwords and password-less Redis instance.
+
+### Option 2: Run the API and admin SPA locally
+
+For active development or custom setups, start only PostgreSQL and Redis via Compose and run the API and admin UI directly on your machine.
+
+**Prerequisites**: .NET SDK 10.0.x, Node.js 24, pnpm 10.x, and Docker with Compose.
+
+> [!NOTE]
+> Docker Compose evaluates the entire `docker-compose.yml` on every command. Even when you do not start `api`, `STRUO_ADMIN_PASSWORD` must still be set to a non-empty value in `.env` or your environment.
 
 ```bash
 # 1. Start PostgreSQL and Redis
 docker compose up -d postgres redis
 
-# 2. Configure the API (gitignored local settings file)
+# 2. Create the local settings file (gitignored)
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 
-# 3. Create the schema and seed data (the API refuses to start before this has run)
+# 3. Create the schema and seed data (requires setting the bootstrap admin password first)
 dotnet run --project src/Struo.Api -- migrate
 
-# 4. Run the API
+# 4. Run the API (listens on http://localhost:5221)
 dotnet run --project src/Struo.Api
-# listens on http://localhost:5221
 
-# 5. In a second terminal, run the admin SPA
+# 5. In a second terminal, run the admin SPA (listens on http://localhost:5173, proxies /api to :5221)
 cd frontend
 pnpm install
 pnpm dev
-# listens on http://localhost:5173, proxies /api to :5221
 ```
 
-Open `http://localhost:5173` and log in as `admin@admin.com`. The account is seeded by the `migrate`
-command, which needs `Auth__BootstrapAdmin__Password` set (and `Auth__BootstrapAdmin__Email`, to
-replace the default). The
-full steps, including the PostgreSQL/Redis port overrides and health checks, are in
-[Chapter 3: Getting Started](docs/guide/en/03-getting-started.md).
+Open `http://localhost:5173` to sign in. The `migrate` command seeds the bootstrap administrator account and requires `Auth__BootstrapAdmin__Password` (or the matching key in `appsettings.Development.json`); you should also set `Auth__BootstrapAdmin__Email` to replace the default. The API refuses to start until pending migrations have been applied.
+
+For full setup details—including port overrides and health checks—see [Chapter 3: Getting Started](docs/guide/en/03-getting-started.md).
 
 ## Architecture
 
-The backend has four projects (`Struo.Domain`, `Struo.Application`, `Struo.Infrastructure`,
-`Struo.Api`) with dependencies running in one direction only; alongside them sit the standalone
-`frontend/` workspace and the `schema/` contract snapshots.
-[Chapter 2: Architecture](docs/guide/en/02-architecture.md) has the full picture.
+The backend consists of four projects with strict one-way dependencies (`Struo.Domain`, `Struo.Application`, `Struo.Infrastructure`, `Struo.Api`), paired with the standalone `frontend/` workspace and `schema/` contract snapshots. See [Chapter 2: Architecture](docs/guide/en/02-architecture.md) for the complete picture.
 
 ## Documentation
 
-The full manual lives under `docs/`, in English and 繁體中文, chapter-for-chapter; start at
-[Chapter 1: What StruoCMS Is](docs/guide/en/01-what-is-struocms.md). Right after forking, work through
-[Chapter 25: After Forking](docs/guide/en/25-after-forking.md). If you develop this project
-with an AI coding agent, read [`AGENTS.md`](AGENTS.md) first. The documentation site is its own
-project; install and run it with:
+The complete manual lives under `docs/` in both English and Traditional Chinese, chapter for chapter:
+
+- **Start here**: Read [Chapter 1: What StruoCMS Is](docs/guide/en/01-what-is-struocms.md).
+- **After forking**: Walk through [Chapter 25: After Forking](docs/guide/en/25-after-forking.md).
+- **Working with AI coding agents**: Read [`AGENTS.md`](AGENTS.md) first.
+
+The documentation site is a standalone VitePress project. Install and run it locally with:
 
 ```bash
 pnpm -C docs install
@@ -115,18 +98,11 @@ pnpm -C docs dev
 
 ## CI and SonarQube Cloud
 
-The `sonar-backend` and `sonar-frontend` jobs in `.github/workflows/ci.yml` analyse the code on
-SonarQube Cloud. A fork sets the repository variables `SONAR_ORGANIZATION`,
-`SONAR_BACKEND_PROJECT_KEY` and `SONAR_FRONTEND_PROJECT_KEY` plus the secret `SONAR_TOKEN`;
-without `SONAR_ORGANIZATION` both jobs are skipped.
+The `sonar-backend` and `sonar-frontend` jobs in `.github/workflows/ci.yml` analyze code on SonarQube Cloud. To enable them in a fork, configure the repository variables `SONAR_ORGANIZATION`, `SONAR_BACKEND_PROJECT_KEY`, and `SONAR_FRONTEND_PROJECT_KEY`, plus the `SONAR_TOKEN` secret. Both jobs are skipped automatically when `SONAR_ORGANIZATION` is unset.
 
 ## License
 
-StruoCMS is licensed under the [MIT License](LICENSE). Third-party components in the container
-images whose declared license is not MIT, ISC, BSD or 0BSD are listed with their license terms in
-[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (API image) and
-[`frontend/THIRD-PARTY-NOTICES.md`](frontend/THIRD-PARTY-NOTICES.md) (admin image). The files are
-not a complete inventory of what the images contain.
+StruoCMS is released under the [MIT License](LICENSE). Third-party components in the container images whose declared licenses are not MIT, ISC, BSD, or 0BSD are listed with their license terms in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (API image) and [`frontend/THIRD-PARTY-NOTICES.md`](frontend/THIRD-PARTY-NOTICES.md) (admin image). These files are not an exhaustive inventory of everything inside the images.
 
 ---
 

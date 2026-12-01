@@ -1,164 +1,112 @@
 # 25. After Forking
 
-This chapter is a checklist for after you fork StruoCMS. A few things carry the template author's
-name, secrets store or reporting channel, and a fork should swap them for its own. Each item says
-what to do, why, and how. They don't depend on each other, so do the ones that apply to you.
+This chapter is a practical checklist for what to customize once you fork StruoCMS. Several items carry the template author's identity, secret store, or reporting channel and should be replaced with your own. Each item is independent — apply the ones that fit your project.
 
-## 1. LICENSE: keep the MIT notice, add your own copyright line
+## 1. `LICENSE`: keep the MIT notice and add your copyright line
 
-The `LICENSE` at the repository root is MIT. MIT requires every copy to carry the original copyright
-notice and the license text, so don't remove the existing line.
+The root `LICENSE` is MIT. MIT requires every copy to retain the original copyright notice and full license text, so **never remove the existing line**.
 
-Add your own line below the existing `Copyright (c) …`, for example `Copyright (c) <year> Your Name`.
-The code your fork adds is yours; the original parts stay with the original author.
+Add your own copyright line directly beneath `Copyright (c) …` — for example, `Copyright (c) <year> Your Name`. Code added in your fork belongs to you; the upstream framework remains copyrighted by the original author.
 
-## 2. `UserSecretsId`: regenerate it
+## 2. `UserSecretsId`: regenerate a fresh ID
 
-`src/Struo.Api/Struo.Api.csproj` has a fixed `UserSecretsId`. Every clone carrying that ID on one
-machine reads and writes the same user-secrets store, so two projects overwrite each other's
-connection strings and OIDC secrets.
+`src/Struo.Api/Struo.Api.csproj` ships with a fixed `UserSecretsId`. Any clones sharing that ID on the same machine read and write the same user-secrets store, causing connection strings and OIDC secrets to overwrite each other.
 
-Delete the `<UserSecretsId>` element from the csproj, then run:
+Delete the `<UserSecretsId>` element from `Struo.Api.csproj`, then run:
 
 ```bash
 dotnet user-secrets init --project src/Struo.Api
 ```
 
-The command writes a fresh GUID. Secrets already stored under the old ID don't follow; set them again.
+This writes a fresh GUID. Secrets stored under the original ID do not transfer automatically; configure them again.
 
-## 3. SonarQube Cloud: set your own variables and secret
+## 3. SonarQube Cloud: configure your own variables and secret
 
-The `sonar-backend` and `sonar-frontend` jobs in `.github/workflows/ci.yml` read the organization and
-project keys from repository variables: `SONAR_ORGANIZATION`, `SONAR_BACKEND_PROJECT_KEY` and
-`SONAR_FRONTEND_PROJECT_KEY`. The token is the secret `SONAR_TOKEN`. Set all of them under Settings →
-Secrets and variables → Actions.
+The `sonar-backend` and `sonar-frontend` jobs in `.github/workflows/ci.yml` read repository variables `SONAR_ORGANIZATION`, `SONAR_BACKEND_PROJECT_KEY`, and `SONAR_FRONTEND_PROJECT_KEY`, plus the secret `SONAR_TOKEN` (under **Settings → Secrets and variables → Actions**).
 
-Both jobs are skipped while `SONAR_ORGANIZATION` is unset, so a fork that doesn't use Sonar has
-nothing to do. Once you set it, set the other three too, or the jobs fail on the missing values.
-Pull requests from forks and from Dependabot can't read the secret, so the jobs are always skipped
-for them.
+- If you do not use Sonar, leave `SONAR_ORGANIZATION` unset and both jobs skip automatically.
+- Once `SONAR_ORGANIZATION` is set, configure all three remaining values or the jobs will fail.
+- Pull requests from external forks and Dependabot cannot access secrets, so both jobs always skip for them.
 
-## 4. `samples/Struo.Sample.Blog`: delete it
+## 4. `samples/Struo.Sample.Blog`: delete the sample
 
-`samples/Struo.Sample.Blog` is a learning aid, not part of your project. Delete it once you've read
-it. It comes with its own test project, and the solution file and the `frontend/e2e/sample/` specs
-refer to it, so follow the checklist rather than just removing the folder. `tests/` needs no change.
-The steps are in "Removing the sample completely" in [Chapter 23: Sample Walkthrough](23-sample-walkthrough.md).
+`samples/Struo.Sample.Blog` is a learning reference, not part of your product. Follow "Removing the sample completely" in [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md) to remove the sample, its test project, the solution block, and `frontend/e2e/sample/` cleanly (`tests/` needs no edits).
 
-## 5. `SECURITY.md`: replace the reporting channel
+## 5. `SECURITY.md`: replace the vulnerability reporting channel
 
-The `SECURITY.md` at the repository root describes how to report a vulnerability in this template:
-privately, through GitHub's "Report a vulnerability" on this repository. Your fork is a different
-repository, so that text is wrong for your users.
+The root `SECURITY.md` points users at GitHub's "Report a vulnerability" flow on the template repository, which is wrong for your fork. Enable private vulnerability reporting under **Settings → Code security** in your fork, and update `SECURITY.md` with your own reporting process, supported versions, and response targets.
 
-Rewrite it for your own channel: turn on private vulnerability reporting under Settings → Code
-security in your fork, and set the supported versions and the response time to what you can keep.
+## 6. Admin UI default language
 
-## 6. Admin-UI default language
+The admin UI defaults to `en`. To change it, set `VITE_DEFAULT_UI_LOCALE` at build time:
 
-The admin UI defaults to `en`. To change it, set `VITE_DEFAULT_UI_LOCALE` at build time: a dev server
-reads `frontend/.env`, and an image build reads a `frontend/.env.production` you add and commit
-yourself. A language a user picked in the switcher always wins. How to register a new language, and
-the details of this variable, are in "UI language" in
-[Chapter 19: Admin Customization](19-admin-customization.md).
+- The dev server reads `frontend/.env`.
+- Image builds read a committed `frontend/.env.production` you add yourself.
 
-## 7. A production domain under a shared parent domain: the `__Host-` cookie prefix
+A language selected in the UI switcher always takes precedence. See "UI language" in [Chapter 19: Admin Customization](19-admin-customization.md) for registering additional locales.
 
-The login cookie is named `__Host-struo.session` by default where it is always `Secure`, and
-`struo.session` otherwise. Every environment except Development is always `Secure` by default, and so is
-any deployment with a CORS origin configured.
+## 7. Shared parent domains: the `__Host-` cookie prefix
 
-If your production site is a subdomain of a shared parent domain (say `app.example.com`, with other
-subdomains under the same parent controlled by someone else), those sibling subdomains can set a cookie
-of the same name for the whole parent domain, overwriting or planting your session cookie. The
-`__Host-` prefix makes the browser refuse such cookies: a cookie with this prefix must be `Secure`, have
-`Path=/` and carry no `Domain`, so a sibling subdomain can't write it.
+Whenever the environment forces `Secure` cookies (every environment outside Development, plus any deployment with CORS origins configured), the login cookie defaults to `__Host-struo.session`; otherwise it defaults to `struo.session`.
 
-Three things to know first:
+If your production site sits on a subdomain under a shared parent domain (for example, `app.example.com` alongside sibling subdomains controlled by others), sibling subdomains could write a cookie of the same name for the parent domain to overwrite or plant session cookies. The `__Host-` prefix forces browsers to reject such cookies: a `__Host-` cookie must carry `Secure`, `Path=/`, and **no `Domain`**, blocking sibling subdomains from setting it.
 
-- The prefix requires `Secure`, and only the browser-facing origin has to be HTTPS. Outside
-  Development the cookie is `Secure` whatever scheme the API itself sees, so nginx can still talk to
-  the API over plain http. `RequireSecure=false` means `SameAsRequest`, and an unnamed cookie is then
-  `struo.session`; an explicit prefixed name makes startup fail with a message naming `Auth:Cookie:Name`.
-- In Development `Auth:Cookie:RequireSecure` resolves to `SameAsRequest` and the default name is
-  `struo.session`. Set `Auth__Cookie__RequireSecure=true` for local runs and the e2e host and the name
-  becomes `__Host-struo.session`, with a `Secure` cookie; Chrome and Firefox accept a `Secure` cookie from
-  `http://localhost`, and a browser that doesn't (Safari) needs HTTPS locally.
-- An explicit `Auth:Cookie:Name` is used as written, whatever the default would be.
+Three details to keep in mind:
 
-A fork that must share the session cookie across subdomains (by setting the cookie's `Domain` in code)
-cannot use a `__Host-` name, because the prefix forbids `Domain`. It sets `Auth:Cookie:Name` itself (for
-example `struo.session`). The cost is that a sibling subdomain can inject a cookie of the same name and
-sign users out.
+- **Only the browser-facing origin requires HTTPS**: Outside Development, the cookie always carries `Secure` regardless of the scheme the API sees, so nginx can still talk to the API over plain HTTP. Setting `RequireSecure=false` (`SameAsRequest`) reverts an unnamed cookie to `struo.session`; explicitly specifying a `__Host-` name in that mode fails startup and names `Auth:Cookie:Name`.
+- **Local Development runs**: In Development, `Auth:Cookie:RequireSecure` resolves to `SameAsRequest` (default name `struo.session`). Setting `Auth__Cookie__RequireSecure=true` locally or for E2E switches the name to `__Host-struo.session` with `Secure` (Chrome and Firefox accept `Secure` cookies on `http://localhost`; browsers that do not, such as Safari, require HTTPS locally).
+- **Explicit names always win**: Setting `Auth:Cookie:Name` explicitly uses that name regardless of the default.
 
-## 8. Images or the API on another origin: `CSP_IMG_EXTRA` and `CSP_CONNECT_EXTRA`
+::: warning Trade-off when sharing cookies across subdomains
+If your fork must share session cookies across subdomains (by setting `Domain` in code), you cannot use a `__Host-` prefix — set `Auth:Cookie:Name` explicitly (for example, `struo.session`). The trade-off is that sibling subdomains could inject a cookie of the same name and force users to sign out.
+:::
 
-The `Content-Security-Policy` the admin image sends allows only its own origin. When images come from
-somewhere else (a CDN, a bucket's presigned URL, a `Branding:LogoUrl` on another host), the browser
-blocks them. It also blocks the SPA when it calls an API on another origin directly.
+## 8. Images or API on another origin: `CSP_IMG_EXTRA` and `CSP_CONNECT_EXTRA`
 
-Add the origins with the environment variables `CSP_IMG_EXTRA` (appended to `img-src`) and
-`CSP_CONNECT_EXTRA` (appended to `connect-src`) when the container starts. The nginx template is
-rendered at that point, so no rebuild is needed. The value is space-separated origins such as
-`https://cdn.example.com`. The full description is in "The admin SPA image" in
-[Chapter 20: Deployment](20-deployment.md).
+The admin image's `Content-Security-Policy` allows only its own origin by default. Images served from another origin (a CDN, presigned bucket URLs, or an external `Branding:LogoUrl`) or direct SPA calls to an API on another host will be blocked by the browser.
 
-## 9. A reverse proxy in front of the admin nginx: `ForwardedHeaders`
+Pass space-separated origins (such as `https://cdn.example.com`) at container startup via:
 
-The API doesn't trust `X-Forwarded-For`, `X-Forwarded-Proto` or `X-Forwarded-Host` by default.
-Without that, the client address the API sees is its direct caller's, which breaks the login IP rate
-limit if you enable it, and OIDC builds an `http` redirect URI when TLS ends at a proxy.
+- `CSP_IMG_EXTRA` (appended to `img-src`)
+- `CSP_CONNECT_EXTRA` (appended to `connect-src`)
 
-Set `ForwardedHeaders__Enabled=true` and list the API's own proxy in
-`ForwardedHeaders__KnownProxies__0` or `ForwardedHeaders__KnownNetworks__0`. With the admin image in
-front of the API, that proxy is the admin nginx container: the API sees that container as its
-client, so list the container's address (or a dedicated network's range), not your outer proxy. The
-outer proxy adds a second hop that the API doesn't honour. The details, and the headers the outer
-proxy has to set, are in "Behind a reverse proxy, enable `ForwardedHeaders`" in
-[Chapter 20: Deployment](20-deployment.md).
+Because the nginx template renders at container startup, no image rebuild is needed. See "The admin SPA image" in [Chapter 20: Deployment](20-deployment.md).
 
-## 10. Single sign-on providers: add yours and register the redirect URIs
+## 9. Reverse proxy in front of the admin nginx: `ForwardedHeaders`
 
-The template ships two disabled entries, `microsoft` and `google`, under `Oidc:Providers` in
-`src/Struo.Api/appsettings.json`. Keep the ones you use, delete the rest, and add one entry for each
-other OpenID Connect provider your users sign in with. Each entry needs its own id, `DisplayName`,
-`Authority`, `ClientId` and `ClientSecret`; set the secret through an environment variable such as
-`Oidc__Providers__<id>__ClientSecret`, never in a committed file.
+The API ignores `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` by default. Without trusting your proxy, the API sees only its direct caller's IP (breaking IP-based login rate limiting) and generates `http` OIDC redirect URIs when TLS terminates upstream.
 
-A provider's button shows the glyph named by its `Icon`. The built-in tokens are `microsoft` and
-`google`. For another brand, add an SVG entry to the `ICONS` table in `frontend/src/lib/ssoIcons.ts`,
-set its name as the entry's `Icon`, and rebuild the admin. Without a matching entry the button shows a
-generic key icon.
+Set `ForwardedHeaders__Enabled=true` and list the API's proxy in `ForwardedHeaders__KnownProxies__0` or `ForwardedHeaders__KnownNetworks__0`:
 
-Register the redirect URI at each provider's console: your production origin plus the provider's
-callback path: its `CallbackPath`, or `/signin-oidc-<id>` when the entry has none. Do the same for a
-staging origin, and register `http://localhost:5173` plus the same path for development. A custom `CallbackPath` outside
-`/api/` also needs a `location` block in `frontend/nginx/default.conf.template`, and an entry in
-`frontend/vite.proxy.ts` for the dev server. The setup steps per
-provider are in [Chapter 16: Authentication and SSO](16-authentication.md).
+- When the admin image sits in front of the API, the API's direct caller is the admin nginx container: list that container's address (or a dedicated network's CIDR range), not just your outer proxy — at the default `ForwardLimit=1`, an outer proxy is a second hop the API does not honor.
+- For multi-hop setups (outer load balancer + nginx), raise `ForwardedHeaders:ForwardLimit` and trust every proxy in the chain. See "Behind a reverse proxy, enable `ForwardedHeaders`" in [Chapter 20: Deployment](20-deployment.md) for full details and outer-proxy header requirements.
 
-## 11. `Program.cs`: it is yours now
+## 10. Single sign-on providers: add yours and register redirect URIs
 
-`src/Struo.Api/Program.cs` belongs to your fork. The template's own composition lives in
-`src/Struo.Api/Hosting/`, behind `builder.AddStruoCms()` and `app.UseStruoCmsAsync()`, so upstream
-does not change the composition inside `Program.cs`. The file itself is yours to edit.
+`src/Struo.Api/appsettings.json` ships two disabled `Oidc:Providers` entries (`microsoft` and `google`). Keep what you need, remove the rest, and add an entry for each OpenID Connect provider your users sign in with. Each requires a unique id, `DisplayName`, `Authority`, `ClientId`, and `ClientSecret`.
 
-Register your own services in `Program.cs` after `AddStruoCms()`; a registration made there wins
-over the core default. For the services the core registers with `TryAdd`, a registration made before
-`AddStruoCms()` is kept too. Add configuration sources before the call. The seams you can plug into
-are in [Chapter 18: Extension Points](18-extension-points.md).
+::: warning Never commit OIDC `ClientSecret` values
+Inject client secrets via environment variables such as `Oidc__Providers__<id>__ClientSecret` or a secret manager — never in committed files.
+:::
 
-## 12. Tests: drop the template's guards, add your own project
+- **Button icons**: Each button renders the icon named by `Icon` (built-ins: `microsoft` and `google`). For other brands, add an SVG to `ICONS` in `frontend/src/lib/ssoIcons.ts`, reference its key in `Icon`, and rebuild the admin SPA; unmatched icons fall back to a generic key glyph.
+- **Register redirect URIs**: In each provider's console, register `<origin><callbackPath>` (using `CallbackPath` or default `/signin-oidc-<id>`) for production, staging, and `http://localhost:5173` for local development. Any custom `CallbackPath` outside `/api/` also requires a `location` block in `frontend/nginx/default.conf.template` and a proxy entry in `frontend/vite.proxy.ts`. See [Chapter 16: Authentication and SSO](16-authentication.md).
 
-`tests/Struo.Tests.Template` holds the template's own repository guards: the documentation
-conventions, the template invariants, and the CI, Docker and health conventions. They check this
-repository's files, not your product. Delete the project folder and its line in `StruoCMS.slnx`, or
-keep the guards you want. Nothing else references it.
+## 11. `Program.cs`: owned by your fork
 
-Write your own tests in a project of your own that references `Struo.Tests.Support` and your content
-project. The versions of the test packages are central in `Directory.Packages.props`, so the
-`PackageReference` lines carry none. This is for a project at `tests/MyFork.Tests` whose content
-project is `src/MyFork.Content`:
+`src/Struo.Api/Program.cs` belongs to your fork. Upstream keeps its host wiring inside `src/Struo.Api/Hosting/` behind `builder.AddStruoCms()` and `app.UseStruoCmsAsync()`, leaving `Program.cs` free for your customizations.
+
+- Register custom services **after** `AddStruoCms()` to override core defaults.
+- For core services registered with `TryAdd`, registrations placed **before** `AddStruoCms()` are preserved as well.
+- Add extra configuration sources before calling `AddStruoCms()`.
+
+See [Chapter 18: Extension Points](18-extension-points.md) for all supported seams.
+
+## 12. Tests: drop template guards and add your own project
+
+`tests/Struo.Tests.Template` holds repository guards for the template itself (documentation conventions, template invariants, and CI/Docker/health rules). Nothing references it — delete the folder and its entry in `StruoCMS.slnx`, or keep whichever guards you want.
+
+Create your own test project referencing `Struo.Tests.Support` and your content project (package versions are managed centrally in `Directory.Packages.props`, so omit `Version` attributes). Example for `tests/MyFork.Tests` and `src/MyFork.Content`:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -178,10 +126,7 @@ project is `src/MyFork.Content`:
 </Project>
 ```
 
-Two pieces of setup belong to your project, as in `tests/Struo.Tests`. The `TestFramework` attribute
-names `StruoTestFramework`, and a `[ModuleInitializer]` pins your content assembly through
-`TestHostEnvironment.Pin`, which must run before any host is built. A host class derived from
-`StruoApiFactory` lists the collections that are publicly readable:
+Match `tests/Struo.Tests` by adding the `TestFramework` attribute, a `[ModuleInitializer]` calling `TestHostEnvironment.Pin` before any host starts, and a `StruoApiFactory` subclass listing publicly readable collections:
 
 ```csharp
 using System.Runtime.CompilerServices;
@@ -207,19 +152,18 @@ public sealed class MyApiFactory : StruoApiFactory
 public sealed class MyApiCollection : ICollectionFixture<MyApiFactory>;
 ```
 
-Every host runs `Program.cs`, which resets the static Serilog `Log.Logger`, so test classes that use
-a host must not run in parallel. Put each of them in the serial collection with
-`[Collection("MyApi")]` and take the factory through its constructor.
+::: warning Run host-based test classes serially
+Every test host runs `Program.cs` and resets the static Serilog `Log.Logger`, so test classes using a host must not execute in parallel. Group them with `[Collection("MyApi")]` and inject the factory via the constructor.
+:::
 
-[Chapter 22](22-testing.md) describes the library. Changes to its public API are announced in the
-[changelog](changelog.md).
+See [Chapter 22: Testing and CI](22-testing.md) for details on `Struo.Tests.Support`; public API changes are announced in the [changelog](changelog.md).
 
-## 13. The bootstrap admin: set a password and change the default email
+## 13. Bootstrap administrator: set a password and change the default email
 
-The core seed creates one administrator on an empty database, and it needs
-`Auth__BootstrapAdmin__Password` in every environment; it never generates one. Set it in the
-environment that runs `migrate`, and in `STRUO_ADMIN_PASSWORD` for Compose. The default email
-`admin@admin.com` works but is well known, so set `Auth__BootstrapAdmin__Email` to your own address.
-Your own test hosts that run the core migrations need a password too; the template's hosts use
-`TestBootstrapAdmin.Password` from `Struo.Tests.Support`. See
-[Chapter 20: Deployment](20-deployment.md).
+The core seed creates one administrator on an empty database and requires `Auth__BootstrapAdmin__Password` in every environment (it never generates one). Provide it in the environment running `migrate` (or via `STRUO_ADMIN_PASSWORD` for Compose).
+
+Because `admin@admin.com` is widely known, change `Auth__BootstrapAdmin__Email` to your own address ([Chapter 20: Deployment](20-deployment.md)).
+
+::: tip Bootstrap password in custom test hosts
+Any custom test host that runs core migrations also needs a bootstrap password; the template's own test hosts use `TestBootstrapAdmin.Password` from `Struo.Tests.Support`.
+:::

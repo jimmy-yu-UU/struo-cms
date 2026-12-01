@@ -1,73 +1,55 @@
 # 4. Configuration Reference
 
-When you need to change a setting and don't know its exact name, its default value, or whether
-getting it wrong will block startup, this chapter has the answer.
+Use this chapter whenever you need to look up a configuration key, check its default value, or verify whether an invalid setting blocks startup.
 
 ## Where settings come from
 
-Settings layer in order, and each later source overrides the ones before it:
-`src/Struo.Api/appsettings.json` → `appsettings.{Environment}.json` → environment variables →
-command-line arguments. Three sections — `Query`, `Struo:Cors`, and `GraphQl` — don't appear in the
-default `appsettings.json`. Not having a block to edit for these doesn't mean the keys don't exist;
-you just have to add the section yourself.
+Configuration layers in the following order, with each later source overriding earlier ones:
 
-Any key can be overridden with an environment variable by replacing `:` with `__` — for example,
-`Database__ConnectionString`. The exceptions are the four test connection keys in the `Testing`
-section, covered in the last section of this chapter.
+`src/Struo.Api/appsettings.json` → `appsettings.{Environment}.json` → environment variables → command-line arguments
 
-Changing any key requires restarting the process to take effect. Where a paragraph below a table
-says a key has "no validation rule", a correctly typed value is never checked further. A type
-mismatch — a misspelled `Database:DbType`, or text in a numeric field — still fails: at startup for
-a section bound with `ValidateOnStart`, and in most other sections only when the value is first
-used.
+- **Sections omitted from defaults**: `Query`, `Struo:Cors`, and `GraphQl` do not appear in the shipped `appsettings.json`. Their keys still exist—simply add the section when you need to customize them.
+- **Environment variable overrides**: Override any key by replacing `:` with `__` (for example, `Database__ConnectionString`). The sole exception is the four `Testing` connection keys covered in the final section of this chapter.
+- **Restart required**: Changing any setting requires restarting the application process to take effect.
+- **Type mismatches vs. validation rules**: Where a section notes that a key has "no additional validation rule", any correctly typed value is accepted as-is. Type mismatches (such as a misspelled `Database:DbType` or text in a numeric key) still fail—at startup for sections bound with `ValidateOnStart`, and on first read for most other sections.
 
-An array-valued key has to be replaced as a whole: at a higher-precedence layer, indices you don't
-override keep the value from the layer below, so filling in only the first few elements doesn't
-shorten the array.
+::: warning Caution: Overriding array-valued settings
+Setting only the first few elements of an array in a higher-precedence layer **does not shorten** an array already populated in a lower layer—unoverridden indices retain their lower-layer values. To shorten an array, edit the settings file directly. When overriding individual elements via environment variables, use index notation (for example, `Oidc__Providers__google__Scopes__0=openid`).
 
-The default `appsettings.json` fully populates five arrays: `Oidc:Providers:{id}:Scopes`,
-`Struo:Files:ImageTransform:AllowedFormats`, `Struo:Files:ImageTransform:SizeSteps`,
-`Struo:Files:ImageTransform:TransformableContentTypes` and `Struo:Files:AllowedContentTypes`; the
-first four fall back to their built-in default even if you delete them entirely. Array elements use
-an index, e.g. `Oidc__Providers__google__Scopes__0=openid`; to shorten an array, edit the settings
-file itself.
+The default `appsettings.json` pre-populates five arrays:
+- `Oidc:Providers:{id}:Scopes`
+- `Struo:Files:ImageTransform:AllowedFormats`
+- `Struo:Files:ImageTransform:SizeSteps`
+- `Struo:Files:ImageTransform:TransformableContentTypes`
+- `Struo:Files:AllowedContentTypes`
+
+For the first four, even deleting the entire section restores their built-in defaults at startup.
+:::
+
+### Environment (`ASPNETCORE_ENVIRONMENT`)
 
 | Key | Type | Default |
 |---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | environment variable | `Production` when unset |
+| `ASPNETCORE_ENVIRONMENT` | env var | `Production` when unset |
 
-Both profiles in `launchSettings.json` set it to `Development`, so the `dotnet run` in chapter 3
-runs as Development.
+Both profiles in `launchSettings.json` set this variable to `Development`, so `dotnet run` in Chapter 3 runs in Development.
 
-`ASPNETCORE_ENVIRONMENT` decides which `appsettings.{Environment}.json` is read, and also gates the
-following environment-specific behavior:
+Beyond choosing which `appsettings.{Environment}.json` file is loaded, `ASPNETCORE_ENVIRONMENT` gates the following behaviors:
 
-- Development-only: `GraphQl:ExposeSchema`'s default value, the Nitro IDE, and the startup schema
-  check (the same comparison as `migrate:check`; startup is refused when it finds an error).
-- Development-only by default: `/scalar` and `/openapi/v1.json` (`OpenApi:Enabled` overrides it).
-- Every environment except Development by default: the cookie `SecurePolicy` is `Always`
-  (`Auth:Cookie:RequireSecure` overrides it).
+- **Development only**: Default value of `GraphQl:ExposeSchema`, the Nitro browser IDE, and the startup schema check (the same check as `migrate:check`; startup fails on errors).
+- **Development only by default**: `/scalar` and `/openapi/v1.json` (overridable via `OpenApi:Enabled`).
+- **Every environment except Development by default**: Cookie `SecurePolicy` is `Always` (overridable via `Auth:Cookie:RequireSecure`).
 
-These eight are host-facing settings in `docker-compose.yml`; they never reach the API's own
-configuration:
+::: details Advanced details: Docker Compose host-facing environment variables
+The following eight variables configure host-side bindings in `docker-compose.yml` and are never passed into the API's own configuration:
 
-- `STRUO_PG_PORT`
-- `STRUO_REDIS_PORT`
-- `STRUO_ADMIN_PORT`
-- `STRUO_API_PORT`
-- `STRUO_MINIO_PORT`
-- `STRUO_MINIO_CONSOLE_PORT`
-- `STRUO_BIND_ADDRESS` (the host address every port binds to, default `127.0.0.1`)
-- `STRUO_CLIENT_MAX_BODY_SIZE` (the admin image's nginx request body limit for uploads, default
-  `32m`; see [Chapter 20](20-deployment.md))
+- `STRUO_PG_PORT`, `STRUO_REDIS_PORT`, `STRUO_ADMIN_PORT`, `STRUO_API_PORT`
+- `STRUO_MINIO_PORT`, `STRUO_MINIO_CONSOLE_PORT` (if you change `STRUO_MINIO_PORT`, update `Struo:Files:S3:Endpoint` to match)
+- `STRUO_BIND_ADDRESS`: Host interface address every port binds to (default `127.0.0.1`).
+- `STRUO_CLIENT_MAX_BODY_SIZE`: Upload request body limit for the admin image's nginx proxy (default `32m`; see [Chapter 20](20-deployment.md)).
 
-If you change `STRUO_MINIO_PORT`, update `Struo:Files:S3:Endpoint` yourself to match.
-
-`STRUO_ADMIN_EMAIL` and `STRUO_ADMIN_PASSWORD` are different: Compose passes them to its `api`
-service as `Auth__BootstrapAdmin__Email` / `Auth__BootstrapAdmin__Password`. They only affect the
-API that Compose starts, not one you run yourself. `STRUO_ADMIN_PASSWORD` has no default and is
-required: Compose refuses to start while it is empty. Change `STRUO_ADMIN_EMAIL` from the default
-too.
+Two other variables behave differently: `STRUO_ADMIN_EMAIL` and `STRUO_ADMIN_PASSWORD`. Compose forwards them to its `api` service as `Auth__BootstrapAdmin__Email` and `Auth__BootstrapAdmin__Password`, affecting only the Compose-managed API and not a locally run API. `STRUO_ADMIN_PASSWORD` has no default and is required (Compose refuses to start when it is empty); change `STRUO_ADMIN_EMAIL` from its default as well.
+:::
 
 ## Database
 
@@ -75,75 +57,48 @@ too.
 |---|---|---|
 | `Database:DbType` | enum | `PostgreSQL` |
 | `Database:ConnectionString` | string | see below |
-| `Database:TablePrefix` | string (may be empty) | `struo_` |
+| `Database:TablePrefix` | string (optional) | `struo_` |
 | `Database:MigrateOnStartup` | bool | `false` |
-| `Database:MigrationLockTimeoutSeconds` | integer (seconds) | `60` |
-| `Database:ReadinessTimeoutSeconds` | integer (seconds) | `3` |
-| `Database:CommandTimeoutSeconds` | integer (seconds) | `300` |
-| `Database:UnavailableRetryAfterSeconds` | integer (seconds) | `5` |
+| `Database:MigrationLockTimeoutSeconds` | integer (s) | `60` |
+| `Database:ReadinessTimeoutSeconds` | integer (s) | `3` |
+| `Database:CommandTimeoutSeconds` | integer (s) | `300` |
+| `Database:UnavailableRetryAfterSeconds` | integer (s) | `5` |
 
-This is the actual value, not the nested form used in `appsettings.json`:
+Default value of `Database:ConnectionString` (shown flat rather than nested JSON):
+
 ```text
 Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REPLACE_ME;Password=REPLACE_ME
 ```
 
-Leaving `ConnectionString` empty or omitted fails startup, not the first query. The API never
-creates tables itself: the `migrate` command creates them, or startup does when `MigrateOnStartup`
-is `true` — see [Chapter 21: Schema Management and Upgrades](21-schema-and-upgrades.md).
+- **`ConnectionString`**: Leaving this empty or omitted fails startup immediately rather than waiting for the first query. The API never creates tables directly; tables are created by the `migrate` command or at startup when `MigrateOnStartup` is `true` (see [Chapter 21: Schema Management and Upgrades](21-schema-and-upgrades.md)).
+- **`TablePrefix`**: Prepended to the base names of the twelve framework tables (the eleven entities in `FrameworkEntityTypes.All` plus `schema_versions`). Lowercase letters, digits, and underscores only; must start with a letter; at most 16 characters; an empty string disables the prefix. Sample and fork collections are unaffected.
+- **`MigrateOnStartup`**: Defaults to `false` in every environment. When pending migrations exist, the API refuses to start so deployments run `migrate` as a separate step. Setting it to `true` applies pending migrations before serving requests.
+- **`MigrationLockTimeoutSeconds`**: Maximum seconds `migrate`, `migrate:baseline`, and `MigrateOnStartup` wait to acquire the migration lock before failing. Range `1`–`3600` (out-of-range values fail startup).
+- **`ReadinessTimeoutSeconds`**: Maximum seconds `/health/ready` waits for the database before returning `503`. Range `1`–`60`. Keep this below your load balancer's probe timeout.
+- **`CommandTimeoutSeconds`**: Maximum seconds a single database command may run before the driver aborts it. Range `1`–`86400` (out-of-range values fail startup). Applies to request commands only; `/health/ready` and migrations keep their own timeouts. Requests waiting on an unresponsive database are held for roughly this duration (measured figures in [Chapter 20](20-deployment.md)).
+- **`UnavailableRetryAfterSeconds`**: Value in seconds for the `Retry-After` header on `503` `DATABASE_UNAVAILABLE` responses ([Chapter 12](12-rest-conventions.md)). Range `1`–`3600` (out-of-range values fail startup).
 
-`ReadinessTimeoutSeconds` is how long `/health/ready` waits for the database before it answers 503.
-Range 1-60. Keep it below the timeout your load balancer's probe uses.
+::: warning Caution: Do not change `TablePrefix` on an existing database
+Changing `TablePrefix` against a database that already contains framework tables leaves no tables and no migration history under the new prefix. Running `migrate` creates and seeds a brand-new empty set of framework tables under the new names while ignoring existing tables; with `MigrateOnStartup=false`, startup refuses with pending migrations. To rename the prefix, rename all existing framework tables (including the version table) first.
+:::
 
-`CommandTimeoutSeconds` is how long one database command may run before the driver gives up on
-it. Range 1-86400. It applies to the commands a request runs; `/health/ready` and the migrations
-keep their own timeouts. A request waiting on a database that has stopped answering is held for
-about this long; [Chapter 20](20-deployment.md) has the measured figures.
-
-`UnavailableRetryAfterSeconds` is the number of seconds in the `Retry-After` header of a `503`
-`DATABASE_UNAVAILABLE` response ([Chapter 12](12-rest-conventions.md)). Range 1-3600. A value
-outside either range fails startup.
-
-`TablePrefix` is prepended to the base name of the framework's 13 tables (the 12 entities in
-`FrameworkEntityTypes.All` plus the version table, `schema_versions`). Lower-case letters, digits and
-underscores only, first character a letter, at most 16 characters; the empty string means no
-prefix. Sample and fork collections are unaffected.
-
-Changing it against a database that already holds framework tables leaves no tables and no
-migration history under the new names: `migrate` builds a fresh, empty set of framework tables under
-them and seeds it, and the existing tables are not read; with `MigrateOnStartup` set to `false`,
-startup refuses with "migrations pending" instead. To change the prefix, rename the existing tables
-(the version table included) first.
-
-With `MigrateOnStartup` set to `false` (the default in every environment), the API refuses to start
-while the database has pending migrations, so the deployment runs `migrate` first. Set to `true`,
-the API applies pending migrations before it starts serving.
-
-`MigrationLockTimeoutSeconds` caps how many seconds `migrate`, `migrate:baseline` and
-`MigrateOnStartup` wait for the migration lock before failing; the range is 1 to 3600, and a value
-outside it fails startup.
-
-The API does not use the keys `Database:MigrationsPath` and `Database:AutoSyncSchema`: left in the
-configuration they have no effect, and startup logs a warning for each, for example:
+::: info Unused legacy keys
+The API ignores `Database:MigrationsPath` and `Database:AutoSyncSchema`. If either remains in configuration, startup logs a warning for each:
 
 ```text
 [07:39:45 WRN]  The configuration key Database:MigrationsPath is not used: migrations are code in the scanned assemblies and are applied with the 'migrate' command. <s:Struo.Startup>
 ```
+:::
 
-Settings bound with `ValidateOnStart` are validated before this part: with an invalid value the
-host fails to start before it connects to the database, and `MigrateOnStartup` applies no
-migration. A command-line command does not run that whole round; it validates the settings it
-reads.
+::: details Advanced details: Startup validation and database initialization order
+Settings bound with `ValidateOnStart` are checked before the database phase runs: an invalid setting stops the host before any database connection is opened, and `MigrateOnStartup` applies nothing. CLI commands skip full host validation and validate only the settings they consume.
 
-The database part of startup runs in this order:
-
-1. Log a warning for each of those two unused keys present in the configuration.
-2. With `MigrateOnStartup` set to `true`, take the lock and apply the migrations; with `false`,
-   check the database and refuse to start if the framework tables exist without a version table,
-   or if migrations are pending.
-3. In Development, run the schema check and refuse to start on errors.
-4. With `DbType` set to `SqlServer`, read whether the database has `READ_COMMITTED_SNAPSHOT` on and log
-   a warning when it does not; the setting is required, see
-   [Chapter 20: Deployment](20-deployment.md#sql-server-turn-on-read-committed-snapshot).
+Database initialization runs in this order:
+1. Log a warning for each unused legacy key (`Database:MigrationsPath`, `Database:AutoSyncSchema`) present.
+2. If `MigrateOnStartup` is `true`, acquire the lock and apply pending migrations; if `false`, verify the database and refuse startup if framework tables exist without a version table or if migrations are pending.
+3. In Development, run the schema check and refuse startup on errors.
+4. When `DbType` is `SqlServer`, check whether `READ_COMMITTED_SNAPSHOT` is enabled and log a warning if it is off (required for SQL Server; see [Chapter 20: Deployment](20-deployment.md#sql-server-turn-on-read-committed-snapshot)).
+:::
 
 ## Struo:ContentAssemblies
 
@@ -151,17 +106,13 @@ The database part of startup runs in this order:
 |---|---|---|
 | `Struo:ContentAssemblies` | string array | `[]` |
 
-Every assembly name in the list must resolve through `Assembly.Load`, which in practice means the
-API host project references it directly; an unresolvable name fails startup rather than being
-skipped. A type that cannot load fails startup too, in every scanned assembly: a content assembly,
-the framework's own and the host's. A dependency that is not deployed is one cause. The message
-carries the assembly name, the number of failed types and the loader errors, and a `[CmsCollection]`
-type is never dropped silently.
+Every assembly name listed must resolve via `Assembly.Load` (meaning `Struo.Api` normally references it directly). An unresolvable name fails startup immediately rather than being skipped.
 
-This key is read directly from `builder.Configuration` before `builder.Build()` runs, bypassing
-`IOptions<T>`. So it sees every normal configuration source installed before startup, but a custom
-configuration provider you register after `CreateBuilder` won't be visible to it, with no error
-reported.
+For every scanned assembly—content assemblies, framework assemblies, and the host—any type that fails to load (for example, due to a missing dependency) also fails startup, reporting the assembly name, failed type count, and loader errors so a `[CmsCollection]` type is never silently dropped.
+
+::: warning Caution: Read timing
+This key is read directly from `builder.Configuration` before `builder.Build()` runs, bypassing `IOptions<T>`. It sees all standard configuration sources installed at startup, but any custom configuration provider registered after `CreateBuilder` is invisible to it without producing an error.
+:::
 
 ## Struo:Files
 
@@ -173,41 +124,25 @@ reported.
 | `Struo:Files:DefaultStatus` | string | `"published"` |
 | `Struo:Files:PresignedRedirect` | bool | `false` |
 
-`Backend`, `DefaultStatus` and `MaxUploadBytes` are the only top-level keys in this section that are
-validated at startup. A `Backend` or `DefaultStatus` value that is not recognized, or a
-`MaxUploadBytes` outside its range, fails startup immediately, and the required fields of whichever
-backend you picked (see Local/S3 below) are validated along with it. `Backend` is `local`, `s3` or
-`custom`; `custom` builds no storage in the core and needs a fork-registered `IFileStorage` (see
-[Chapter 15](15-files-and-media.md)), and startup fails when there is none. `MaxUploadBytes` must be
-between 1 and 9223372036854710271, the largest value that leaves room for the 64 KiB of multipart
-framing below; the message names the key and that range. `AllowedContentTypes`, `PresignedRedirect`,
-and the `ImageTransform` keys other than the ones listed under [ImageTransform](#imagetransform) as
-validated have no validation rule — a correctly typed value is never checked further.
+Only `Backend`, `DefaultStatus`, `MaxUploadBytes`, and the required keys of the chosen storage backend are validated at startup. `AllowedContentTypes`, `PresignedRedirect`, and `ImageTransform` keys not listed as validated under [ImageTransform](#imagetransform) have no additional validation rule.
 
-- `MaxUploadBytes`: caps both the declared length and the actual byte count, so a client that lies
-  about the length is limited too. A request body has more than one limit; see the table below.
-- `AllowedContentTypes`: leaving it empty means no format is restricted; the default
-  `appsettings.json` already lists 18 MIME types.
-- `DefaultStatus`: the status a new upload gets, `"published"` or `"draft"`; any other value fails
-  startup with an error naming `Struo:Files:DefaultStatus`. A published file is readable by anyone
-  with its id; a draft only by signed-in callers with the `file` write grant. Editors can switch a
-  file afterwards (see [Chapter 15](15-files-and-media.md)). With `draft`, a logo uploaded from
-  Settings must be published before the save, or the save returns `400`, and anonymous pages and
-  read-only library users get `404` for the file.
-- `PresignedRedirect`: when `true`, a download becomes a 302 redirect to a storage-presigned URL;
-  the default `false` has the API stream the bytes itself, which suits setups where the browser
-  can't reach storage directly.
+- **`Backend`**: Accepts `local`, `s3`, or `custom`; any unrecognized value fails startup. With `custom`, core creates no storage implementation and requires a fork-registered `IFileStorage` (see [Chapter 15](15-files-and-media.md)), failing startup if none is registered.
+- **`MaxUploadBytes`**: Must be between `1` and `9223372036854710271` (the largest value leaving room for 64 KiB of multipart framing); out-of-range values fail startup naming the key and range. Enforces both the declared length and actual bytes read, so clients lying about `Content-Length` remain capped.
+- **`AllowedContentTypes`**: Empty means no MIME restriction. The default `appsettings.json` pre-populates 18 MIME types.
+- **`DefaultStatus`**: Initial status assigned to newly uploaded files: `"published"` or `"draft"` (any other value fails startup naming `Struo:Files:DefaultStatus`). Published files are readable by anyone with the id; drafts are readable only by signed-in callers holding the `file` write grant, and editors can toggle status afterwards ([Chapter 15](15-files-and-media.md)). When set to `draft`, a logo uploaded from Settings must be published before saving (otherwise saving returns `400`), and anonymous pages or read-only media library users receive `404`.
+- **`PresignedRedirect`**: When `true`, downloads respond with a `302` redirect to a storage-presigned URL; default `false` streams bytes through the API, fitting topologies where browsers cannot reach storage directly.
 
-How large a request body may be depends on what it is:
+Request body limits vary by request type:
 
-| Request | Limit | Set by |
+| Request | Limit | Controlled by |
 |---|---|---|
-| Upload, `POST /api/files` | `MaxUploadBytes` plus 64 KiB | `Struo:Files:MaxUploadBytes` |
-| JSON bodies and `POST /graphql` | 4 MiB | `Api:MaxJsonBodyBytes` |
-| Any other request body | 30,000,000 bytes | The server's default |
+| Upload (`POST /api/files`) | `MaxUploadBytes` + 64 KiB | `Struo:Files:MaxUploadBytes` |
+| JSON & `POST /graphql` | 4 MiB | `Api:MaxJsonBodyBytes` |
+| Other request bodies | 30,000,000 bytes | Server default |
 
-The admin image's nginx has limits of its own, `CLIENT_MAX_BODY_SIZE` for uploads; raise it together
-with `MaxUploadBytes`. See [Chapter 20](20-deployment.md).
+::: tip Tip
+The admin container's nginx proxy enforces its own upload cap (`CLIENT_MAX_BODY_SIZE`). Increase it alongside `MaxUploadBytes`—see [Chapter 20](20-deployment.md).
+:::
 
 ### Local
 
@@ -215,35 +150,25 @@ with `MaxUploadBytes`. See [Chapter 20](20-deployment.md).
 |---|---|---|
 | `Struo:Files:Local:RootPath` | string | `"App_Data/uploads"` |
 
-When `Backend="local"`, `RootPath` is the only field validated at startup. With `Backend="custom"` neither
-the Local nor the S3 keys are validated.
+When `Backend="local"`, `RootPath` is the only Local field validated at startup. When `Backend="custom"`, neither Local nor S3 keys are validated.
 
 ### S3
 
 | Key | Type | Default |
 |---|---|---|
-| `Struo:Files:S3:Endpoint` | string (may be empty) | `"REPLACE_ME"` |
-| `Struo:Files:S3:Bucket` | string (may be empty) | `"REPLACE_ME"` |
-| `Struo:Files:S3:AccessKey` | string (may be empty) | `"REPLACE_ME"` |
-| `Struo:Files:S3:SecretKey` | string (may be empty) | `"REPLACE_ME"` |
+| `Struo:Files:S3:Endpoint` | string (optional) | `"REPLACE_ME"` |
+| `Struo:Files:S3:Bucket` | string (optional) | `"REPLACE_ME"` |
+| `Struo:Files:S3:AccessKey` | string (optional) | `"REPLACE_ME"` |
+| `Struo:Files:S3:SecretKey` | string (optional) | `"REPLACE_ME"` |
 | `Struo:Files:S3:Region` | string | `"us-east-1"` |
 | `Struo:Files:S3:ForcePathStyle` | bool | `true` |
-| `Struo:Files:S3:PresignTtlSeconds` | integer (seconds) | `300` |
-| `Struo:Files:S3:ChecksumMode` | `WhenRequired` or `WhenSupported` | `"WhenRequired"` |
+| `Struo:Files:S3:PresignTtlSeconds` | integer (s) | `300` |
+| `Struo:Files:S3:ChecksumMode` | enum string | `"WhenRequired"` |
 | `Struo:Files:S3:UseChunkEncoding` | bool | `true` |
 
-When `Backend="s3"`, `Endpoint`, `Bucket`, `AccessKey`, and `SecretKey` must all have a value at
-startup; the default value is the `REPLACE_ME` placeholder, waiting to be replaced. Getting
-`Region`, `ForcePathStyle`, or `PresignTtlSeconds` wrong won't block startup. `PresignTtlSeconds` also sets the lifetime of presigned URLs from a `custom` storage.
-
-`ChecksumMode` decides when the S3 client adds a checksum to a request and checks one on a response.
-`WhenRequired` does so only where the operation demands it. `WhenSupported` does so for every
-operation that supports it. Any other value stops startup when `Backend="s3"`.
-
-`UseChunkEncoding` decides how an upload is signed, independently of `ChecksumMode`. `true` signs the
-upload as an `aws-chunked` stream, with one signature per chunk. `false` signs it with the SHA-256 of
-the whole payload and sends no chunk framing. Set `false` for a service that does not accept chunked
-uploads.
+- **Required keys**: When `Backend="s3"`, `Endpoint`, `Bucket`, `AccessKey`, and `SecretKey` must all be non-empty at startup (shipped as `"REPLACE_ME"` placeholders). `Region`, `ForcePathStyle`, and `PresignTtlSeconds` do not block startup; `PresignTtlSeconds` also governs presigned URL lifetimes for `custom` storage backends.
+- **`ChecksumMode`**: Controls when the S3 client attaches request checksums and validates response checksums—`"WhenRequired"` (only when demanded by the operation) or `"WhenSupported"` (for every operation supporting checksums). Any other value fails startup when `Backend="s3"`.
+- **`UseChunkEncoding`**: Controls upload signing independently of `ChecksumMode`. `true` signs uploads as an `aws-chunked` stream (one signature per chunk); `false` signs the full payload with SHA-256 without chunk framing. Set `false` for S3-compatible providers that reject chunked uploads.
 
 ### ImageTransform
 
@@ -258,59 +183,30 @@ uploads.
 | `Struo:Files:ImageTransform:SizeSteps` | integer array | see below |
 | `Struo:Files:ImageTransform:TransformableContentTypes` | string array | see below |
 | `Struo:Files:ImageTransform:MaxConcurrentTransforms` | integer | `2` |
-| `Struo:Files:ImageTransform:QueueTimeoutSeconds` | integer | `10` |
-| `Struo:Files:ImageTransform:CacheMaxBytes` | integer (bytes) | `2147483648` |
+| `Struo:Files:ImageTransform:QueueTimeoutSeconds` | integer (s) | `10` |
+| `Struo:Files:ImageTransform:CacheMaxBytes` | long (bytes) | `2147483648` |
 | `Struo:Files:ImageTransform:MaxSourcePixels` | integer | `50000000` |
 
-This is the actual value, not the nested form used in `appsettings.json`:
+Default value of `AllowedFormats` (shown flat rather than nested JSON):
+
 ```text
 Struo:Files:ImageTransform:AllowedFormats = ["webp", "jpeg", "png", "avif"]
 ```
 
-Leaving `AllowedFormats` empty or deleting it restores the built-in `webp`/`jpeg`/`png`/`avif` at
-startup, so there is no way to configure "no format allowed"; the list is also only checked when
-the caller asks for an explicit `format`. To turn transforms off entirely, set `Enabled=false`.
-A transform only happens when the caller requests a width, height, or format, the file's
-content type is in `TransformableContentTypes`, and `Enabled` is `true`; otherwise the original file is streamed as-is.
+- **When transforms run**: A transform occurs only when `Enabled=true`, the caller requests a width, height, or format, and the file's MIME type is listed in `TransformableContentTypes`; otherwise the original bytes are streamed. Leaving `AllowedFormats` empty or deleting it restores the built-in four formats at startup (you cannot configure "no format allowed"), and the list is checked only when the caller explicitly passes `format`. Use `Enabled=false` to disable transforms altogether.
+- **Cache path (`CachePath`)**: Relative paths resolve against the application's content root, not the process's current working directory—important when service managers like systemd launch the process from another directory. See "Variant caching" in [Chapter 15](15-files-and-media.md) for layout, permanent-delete cleanup, and startup tidy-up. Files and directories of other shapes are untouched, while any directory named like a canonical lowercase GUID (a file id) belongs to the cache and is deleted in full when that file is permanently deleted. Sharing `CachePath` with other files is safe as long as nothing else uses GUID-named directories.
 
-When `CachePath` is a relative path, it's relative to the application's content root, not the
-process's current working directory. This matters for where the cache actually ends up when
-something like systemd starts the process from a different directory.
+The remaining keys bound per-caller compute and disk usage:
 
-The directory layout under `CachePath`, the cleanup on a permanent delete of a file and the
-tidy-up at start are in "Variant caching" in [Chapter 15](15-files-and-media.md). Files and
-directories of other shapes are left alone; a directory named like a canonical lowercase GUID (a
-file id) belongs to the cache, and everything in it is deleted when that file is permanently
-deleted. So this directory can be shared with other files, as long as nothing else lives in a
-directory named like a file id.
+- **`SizeSteps`**: Allowed output widths and heights. Defaults to `[64, 128, 256, 320, 480, 640, 768, 1024, 1280, 1600, 1920, 2560, 3840, 4096]`. Requested dimensions snap up to the next step; values beyond the highest step clamp to the last step (`MaxWidth`/`MaxHeight` still cap output). Fewer steps mean fewer cached variants. Leaving it empty restores the default; all entries must be positive.
+- **`TransformableContentTypes`**: Source MIME types eligible for transformation. Defaults to `image/jpeg`, `image/png`, `image/webp`, `image/avif`, and `image/gif`. Other images (including SVG) are always served as original bytes even when transform parameters are supplied.
+- **`MaxConcurrentTransforms` and `QueueTimeoutSeconds`**: `MaxConcurrentTransforms` caps simultaneous transforms across all requests (minimum `2`). Anonymous requests may occupy at most total minus one slots, reserving at least one slot for authenticated requests (session cookie or bearer token). Requests finding no eligible slot wait up to `QueueTimeoutSeconds` (`>= 0`; `0` disables waiting) before receiving `503` `IMAGE_TRANSFORM_BUSY` with a `Retry-After` header.
+- **`CacheMaxBytes`**: Disk budget for cached variants. When a write exceeds the cap, least-recently-read variants are evicted until usage drops to 90% of the cap so subsequent writes do not immediately re-sweep. `0` or less removes the cap. Only variants count toward the cap (temp files excluded). Failed deletions are logged and never fail the request.
+- **`MaxSourcePixels`**: Maximum source image pixels (`width × height`, minimum `1`) eligible for decoding. Dimensions are read from the file header without full decoding (GIF uses the canvas size required by its frames; AVIF uses the largest declared image size). Larger sources—or files with unreadable headers—are served as original bytes.
 
-The keys below bound what one caller can make the server compute and store.
-
-- `SizeSteps`: the output widths and heights a request can get. A requested `width` or `height`
-  snaps up to the next step; above the last step the last step applies (and `MaxWidth` /
-  `MaxHeight` still cap it). The default is `[64, 128, 256, 320, 480, 640, 768, 1024, 1280, 1600,
-  1920, 2560, 3840, 4096]`. Fewer steps mean fewer cached variants. Leaving it empty restores the
-  default; entries must be positive.
-- `TransformableContentTypes`: the source types that are transformed. The default is
-  `image/jpeg`, `image/png`, `image/webp`, `image/avif` and `image/gif`. Any other image, SVG
-  included, is served as its original bytes even when transform parameters are present.
-- `MaxConcurrentTransforms`: how many transforms run at once across all requests (at least `2`).
-  Anonymous requests may hold at most one slot fewer, so an authenticated request (session cookie
-  or bearer token) can always use the remaining slot. A request that finds no slot it may use free
-  waits up to `QueueTimeoutSeconds` (`0` or more; `0` does not wait) and then gets `503`
-  `IMAGE_TRANSFORM_BUSY` with a `Retry-After` header.
-- `CacheMaxBytes`: the size cap of the variant cache on disk. When a write leaves the cache above
-  it, the least recently read variants are deleted until the cache is at 90% of the cap, so the
-  next writes do not sweep again. `0` or less removes the cap. Only variants count towards the cap,
-  not temp files. A deletion that fails is logged and never fails the request.
-- `MaxSourcePixels`: the largest source, width times height, that is decoded (at least `1`). The
-  size is read from the file header without decoding; a larger source, or one whose header cannot
-  be read, is served as its original bytes. For a GIF the size is the canvas its frames need; for an
-  AVIF it is the largest image size the header declares.
-
-`MaxWidth` and `MaxHeight` (at least `1`), `DefaultQuality` (1 to 100), `MaxConcurrentTransforms`
-(at least `2`), `QueueTimeoutSeconds`, `MaxSourcePixels` and the entries of `SizeSteps` are
-validated at startup; a value out of range stops startup with an error naming the key.
+::: warning Caution: Startup-validated keys
+`MaxWidth` (`>= 1`), `MaxHeight` (`>= 1`), `DefaultQuality` (`1`–`100`), `MaxConcurrentTransforms` (`>= 2`), `QueueTimeoutSeconds` (`>= 0`), `MaxSourcePixels` (`>= 1`), and every `SizeSteps` entry are validated at startup; out-of-range values stop startup and name the offending key.
+:::
 
 ## Struo:Cors
 
@@ -318,41 +214,26 @@ validated at startup; a value out of range stops startup with an error naming th
 |---|---|---|
 | `Struo:Cors:AllowedOrigins` | string array | `[]` |
 
-When `AllowedOrigins` is empty, `UseCors` isn't called at all, and no response carries a CORS
-header; leave it empty for any same-origin setup (the Vite dev proxy, or deploying the admin SPA and
-the API on the same domain). This key is read directly from `IConfiguration` and has no validation
-rule of its own.
+When left empty, `UseCors` is never invoked and responses include no CORS headers; keep it empty for same-origin deployments (such as the Vite dev proxy or serving the admin SPA and API from the same domain). This key is read directly from `IConfiguration` and has no validation rule of its own.
 
-Configuring even one origin also forces the session cookie's `SecurePolicy=Always` (`SameSite`
-stays `Lax`), and opens the CORS policy to those origins with `AllowCredentials`, any header, and
-any method. A `Secure` cookie is only sent over HTTPS, so once this key is non-empty, both the
-admin SPA and the API must run over HTTPS, or authentication silently stops working.
+::: warning Caution: HTTPS and `SameSite=Lax` requirements
+Configuring even one origin forces `SecurePolicy=Always` on the session cookie (`SameSite` remains `Lax`) and opens CORS to those origins with `AllowCredentials`, any header, and any HTTP method.
 
-Because the cookie stays `SameSite=Lax`, only sibling subdomains of one registrable domain work, for
-example `https://admin.example.com` with `https://api.example.com`. An SPA on a different
-registrable domain than the API is not supported: the SPA's requests to the API are then cross-site,
-and a `SameSite=Lax` cookie is not sent on them.
+- **HTTPS required on both ends**: `Secure` cookies are sent only over HTTPS; otherwise authentication silently breaks.
+- **Sibling subdomains only**: Because `SameSite` remains `Lax`, only sibling subdomains of the same registrable domain are supported (for example, `https://admin.example.com` with `https://api.example.com`). Hosting the SPA and API on different registrable domains is unsupported because browsers treat requests as cross-site and omit the cookie.
+:::
 
-Write each entry as an exact origin, such as `https://admin.example.com`. The match is the same one
-ASP.NET Core's CORS policy makes: an entry is compared in lowercase, and a host with non-ASCII
-characters is converted to punycode first. An entry with a trailing slash, a path, a wildcard, or an
-explicit default port (`https://admin.example.com:443`) matches no origin, in CORS or in the sign-in
-redirects below (an entry with a non-ASCII or IPv6 host is rebuilt first, so this does not apply to
-it). The same list decides which absolute `returnUrl` values OIDC sign-in accepts; see
-[Chapter 16](16-authentication.md). Hosting the admin SPA on a static host is covered in
-[Chapter 20](20-deployment.md).
+Write each entry as an exact origin (for example, `https://admin.example.com`). Matching follows ASP.NET Core's CORS policy: entries compare in lowercase, and non-ASCII hosts are converted to punycode. Entries with a trailing slash, path, wildcard, or explicit default port (`https://admin.example.com:443`) match no origin for either CORS or OIDC sign-in redirects (entries with non-ASCII or IPv6 hosts are rebuilt first and are exempt). The same list governs accepted absolute `returnUrl` values during OIDC sign-in ([Chapter 16](16-authentication.md)); static SPA hosting is covered in [Chapter 20](20-deployment.md).
 
 ## Api
 
 | Key | Type | Default |
 |---|---|---|
-| `Api:MaxJsonBodyBytes` | integer | `4194304` (4 MB) |
+| `Api:MaxJsonBodyBytes` | integer (bytes) | `4194304` (4 MB) |
 
-`MaxJsonBodyBytes` caps the body of a JSON request: every REST endpoint that takes JSON, and `POST
-/graphql`. A larger body is answered with `413` and the error code `PAYLOAD_TOO_LARGE`; see
-[Chapter 12](12-rest-conventions.md). The value must be greater than 0, or startup fails. File
-uploads are not JSON and are capped by `Struo:Files:MaxUploadBytes` instead, so raising this key is
-never needed for a large upload.
+Caps the request body size for every JSON REST endpoint and `POST /graphql`. Larger bodies receive `413` with error code `PAYLOAD_TOO_LARGE` ([Chapter 12](12-rest-conventions.md)). Must be greater than `0` or startup fails.
+
+File uploads are not JSON and are governed by `Struo:Files:MaxUploadBytes`, so raising this key is never needed for large uploads.
 
 ## Query
 
@@ -373,52 +254,19 @@ never needed for a large upload.
 | `Query:MaxInValues` | integer | `500` |
 | `Query:MaxRelationLinks` | integer | `1000` |
 
-All fourteen keys carry `[Range(1, int.MaxValue)]` validation, except `MaxInValues`, which carries
-`[Range(1, 900)]`. They are bound with `ValidateOnStart`; setting one to zero or a negative number,
-or `MaxInValues` above 900, fails startup immediately. A key name outside this list (a typo, say)
-is silently ignored, with no error.
+All fourteen keys are bound with `ValidateOnStart`: thirteen carry `[Range(1, int.MaxValue)]` and `MaxInValues` carries `[Range(1, 900)]`. Additionally, `DefaultLimit` must not exceed `MaxLimit` (violating this fails startup and names both keys). Any out-of-range value blocks startup immediately; unknown key names (typos) are silently ignored.
 
-`DefaultLimit` must not exceed `MaxLimit`. A larger `DefaultLimit` fails startup with an error that
-names both keys.
+### Runtime behavior of query limits
 
-A `limit` above `MaxLimit` is clamped, not rejected; omitting `limit`, or supplying a non-positive
-value, falls back to `DefaultLimit`. Exceeding `MaxFilterConditions`, `MaxFacets`, or
-`MaxAggregates` instead throws an exception naming the limit, and the query never executes. So does
-exceeding `MaxSortFields`, which counts the fields of the top-level `sort` and of each nested list's
-`sort` separately, and `MaxDeepRelations`, which counts every relation node in one request's `deep`
-tree. `MaxFilterConditions` is one budget for the whole REST request: the root `filter` and every
-nested `deep` filter draw from it together. In GraphQL each collection query field of an operation
-draws its own budget.
-
-`MaxInValues` counts every value of every `_in` and `_nin` in one REST request: the root `filter`,
-relation predicates and every nested `deep` filter draw from it together. In GraphQL each collection
-query field of an operation has its own count, like `MaxFilterConditions`. A query-string list
-counts once per comma-separated element and a JSON array once per element. Going over fails, with a
-400 in REST and a `200` carrying a `BAD_USER_INPUT` error in GraphQL, and the message names the
-limit and the key; the query never executes. A text `_in` or `_nin` binds one parameter per value,
-and the ceiling of 900 keeps that under SQLite's expression-depth limit of 1000 and SQL Server's
-limit of 2100 parameters per command.
-
-`MaxRelationLinks` bounds the ids one many-to-many relation accepts in a single write, in REST and
-GraphQL. A longer array fails, with a 400 in REST and a `200` carrying a `BAD_USER_INPUT` error in
-GraphQL, and the message names the relation and the key; nothing is written. Reverting a revision is
-not bound by it: a snapshot is data the system stored.
-
-`MaxExpandRows` bounds the rows one relation fetch reads while `deep` expands a page. A fetch that
-finds more than `MaxExpandRows` rows fails with a 400 naming the relation; the rows are never
-truncated. The one exception is a single parent expanded through a one-to-many relation with a
-nested `limit`: the database applies the window, so the cap does not apply.
-
-`MaxOffset` caps the `offset` of a list request, top-level or nested in `deep`, in REST, `POST
-.../query` and GraphQL. An `offset` equal to `MaxOffset` is served; a larger one fails, with a 400
-in REST and in `POST .../query` and a `200` carrying a `BAD_USER_INPUT` error in GraphQL, and the
-message names the cap and suggests narrowing the result set with filters. Raise the key to page
-deeper.
-
-`MaxRelationDepth` counts the number of relation hops in a path; the final field itself and the
-`_junction` pseudo-segment don't count toward it. Exceeding `MaxSearchCandidates` doesn't truncate
-the results. It's treated as an `ISearchProvider` returning more than it should, and throws an
-exception (500) instead.
+- **`MaxLimit` and `DefaultLimit`**: A `limit` above `MaxLimit` is silently clamped rather than rejected; omitting `limit` or passing a non-positive value falls back to `DefaultLimit`.
+- **`MaxOffset`**: Caps `offset` on both top-level and nested `deep` lists across REST, `POST .../query`, and GraphQL. Equal to `MaxOffset` succeeds; higher values fail with `400` (REST / `POST .../query`) or `200` + `BAD_USER_INPUT` (GraphQL), naming the cap and suggesting filters to narrow results.
+- **`MaxFilterConditions`**: Exceeding the cap rejects the query before execution and names the limit. In REST, one shared budget covers the root `filter` and every nested `deep` filter; in GraphQL, each collection query field in an operation gets its own budget.
+- **`MaxInValues`**: Counts every value across all `_in` and `_nin` predicates (comma-separated elements in query strings; array items in JSON). Shared across root `filter`, relation predicates, and nested `deep` filters in REST; tracked per collection query field in GraphQL. Exceeding it prevents execution and returns `400` (REST) or `200` + `BAD_USER_INPUT` (GraphQL), naming both the limit and key. Because text `_in`/`_nin` binds one parameter per value, the `900` ceiling stays under SQLite's 1,000 expression-depth limit and SQL Server's 2,100-parameter command cap.
+- **`MaxFacets`, `MaxAggregates`, `MaxSortFields`, and `MaxDeepRelations`**: Exceeding any cap rejects the query before execution and names the limit. `MaxSortFields` counts top-level `sort` and each nested list's `sort` independently; `MaxDeepRelations` counts every relation node across a request's `deep` tree.
+- **`MaxRelationDepth`**: Counts relation hops in a path; neither the terminal field nor the `_junction` pseudo-segment counts toward it.
+- **`MaxExpandRows`**: Caps the rows one relation fetch may read while expanding a page via `deep`. Reading more rows fails with `400` naming the relation—results are never truncated. The sole exception is expanding a single parent through a one-to-many relation with a nested `limit`, where the database applies the window directly.
+- **`MaxRelationLinks`**: Caps the number of ids accepted for a single many-to-many relation in one write (REST and GraphQL). Longer arrays write nothing and return `400` (REST) or `200` + `BAD_USER_INPUT` (GraphQL), naming the relation and key. Reverting a revision is exempt because snapshots are system-stored data.
+- **`MaxSearchCandidates`**: Never truncates results; exceeding it is treated as an `ISearchProvider` violation and throws a `500` exception.
 
 ## Auth
 
@@ -428,52 +276,42 @@ exception (500) instead.
 | `Auth:BootstrapAdmin:Password` | string | `""` |
 | `Auth:Password:MinLength` | integer | `8` |
 | `Auth:Password:MaxLength` | integer | `128` |
-| `Auth:Cookie:RequireSecure` | bool (may be empty) | none (environment-dependent) |
-| `Auth:Cookie:Name` | string (may be empty) | none (`Secure`-dependent) |
+| `Auth:Cookie:RequireSecure` | bool (optional) | none (env-dependent) |
+| `Auth:Cookie:Name` | string (optional) | none (`Secure`-dependent) |
 
-When `Auth:Cookie:Name` is empty, an environment where the cookie is always `Secure` (the default outside
-Development, a configured CORS origin, `RequireSecure=true`) uses `__Host-struo.session`, and every other
-one uses `struo.session`. An explicit name is used as written. A name with a `__Host-` or `__Secure-` prefix
-needs the cookie to be always `Secure`, or startup fails.
+### Bootstrap admin account
 
-The core seed migration (`SeedCoreData`) applies the pair once, on an empty database, and it is
-never backfilled onto an existing database. These two keys have no options class; the seed
-migration reads them straight from configuration as strings, so the environment that runs `migrate`
-needs them. The password is required to create the admin, and the template ships it empty. Nothing is generated or
-logged. The default email `admin@admin.com` is accepted, but change it. A password you set must satisfy
-`Auth:Password` and may not be `admin` in any letter case. When the seed runs and the password is
-empty or weak, `migrate`, `migrate:preview` and a start with `Database:MigrateOnStartup` refuse, with
-an error that names `Auth__BootstrapAdmin__Password`. Once the seed has been applied nothing needs the value
-any more, so it can be removed.
+`Auth:BootstrapAdmin:Email` and `Auth:BootstrapAdmin:Password` are applied once by the core seed migration (`SeedCoreData`) on an empty database and are never backfilled onto existing databases. These two keys have no options class—the seed migration reads them directly from configuration as strings, so the environment executing `migrate` must supply them.
 
-The password policy is shared by the same validation on `POST /api/users` and
-`PUT /api/users/{id}/password`; `MinLength`/`MaxLength` are just the bounds on a reasonable input.
-These two keys carry their own startup validation, `MinLength >= 1 && MinLength <= MaxLength`.
-Setting them backwards fails startup. Only `MinLength` is returned to the admin SPA, through
-`GET /api/config`.
+- The template ships with an empty password; nothing is auto-generated or logged. The default email `admin@admin.com` works, though you should replace it.
+- The password must satisfy `Auth:Password` and may not be `admin` (case-insensitive).
+- If the password is empty or weak when seeding runs, `migrate`, `migrate:preview`, and `Database:MigrateOnStartup` refuse with an error naming `Auth__BootstrapAdmin__Password`.
+- Once seeding completes, the password setting is unused and can be removed.
 
-`Auth:Cookie:RequireSecure` decides whether the session cookie is always `Secure`. Unset, it is `Always`
-in every environment except Development, which follows the request itself. `true` forces `Secure`
-everywhere; `false` lets the cookie travel over plain HTTP, which a Staging-like host without TLS in
-front of it needs. Configuring any `Struo:Cors` origin forces `Secure` whatever this key says.
+### Password policy
 
-`Auth:Cookie:Name` is the session cookie's name; blank means the default. The CSRF guard and the session
-rotation follow it. Startup fails, with a message naming the key, when the name is not a valid cookie name
-(letters, digits and ``! # $ % & ' * + - . ^ _ ` | ~``), when a `__Secure-` or `__Host-` name meets a cookie that
-is not always `Secure`, or when a `__Host-` name meets a cookie with a `Domain` or a `Path` other than `/`.
-StruoCMS sends neither a `Domain` nor another `Path`. See
-[Chapter 25](25-after-forking.md), section 7.
+`Auth:Password:MinLength` and `Auth:Password:MaxLength` share the same validation logic on `POST /api/users` and `PUT /api/users/{id}/password`. Startup validates `MinLength >= 1 && MinLength <= MaxLength` and fails if reversed. Only `MinLength` is exposed to the admin SPA via `GET /api/config`.
+
+### Session cookie settings
+
+- **`Auth:Cookie:RequireSecure`**: Controls whether the session cookie is always marked `Secure`. When unset, every environment except Development uses `Always` while Development follows the request scheme; `true` forces `Secure` everywhere; `false` permits plain HTTP (for example, a non-TLS staging host). Configuring any `Struo:Cors:AllowedOrigins` entry forces `Secure` regardless of this key.
+- **`Auth:Cookie:Name`**: Sets the session cookie name; CSRF protection and session rotation automatically follow it. When blank, environments where the cookie is always `Secure` (non-Development defaults, configured CORS origins, or `RequireSecure=true`) use `__Host-struo.session`; all other environments use `struo.session`.
+
+::: warning Caution: Cookie name and prefix startup validation
+Startup fails—naming `Auth:Cookie:Name`—if the name contains invalid cookie token characters (only letters, digits, and ``! # $ % & ' * + - . ^ _ ` | ~`` are valid), if a `__Secure-` or `__Host-` prefix is combined with a cookie that is not always `Secure`, or if a `__Host-` prefix is paired with a `Domain` or a `Path` other than `/`. StruoCMS sets neither `Domain` nor a non-`/` `Path`. See [Chapter 25](25-after-forking.md) for the `__Host-` prefix notes.
+:::
 
 ## OpenApi
 
 | Key | Type | Default |
 |---|---|---|
-| `OpenApi:Enabled` | bool (may be empty) | none (environment-dependent) |
+| `OpenApi:Enabled` | bool (optional) | none (env-dependent) |
 
-Unset, `/openapi/v1.json` and `/scalar` exist in Development only; every other environment, Production
-included, returns 404. `true` maps them in any environment and `false` in none. Both publish the
-whole API spec with no authentication, so put your own authentication layer in front before enabling
-them outside Development.
+When unset, `/openapi/v1.json` and `/scalar` exist only in Development; all other environments (including Production) return `404`. `true` enables them everywhere; `false` disables them everywhere.
+
+::: danger Security Warning
+Both `/openapi/v1.json` and `/scalar` publish the entire API specification without authentication. Place your own authentication layer in front of them before enabling them outside Development.
+:::
 
 ## Rbac
 
@@ -481,63 +319,48 @@ them outside Development.
 |---|---|---|
 | `Rbac:PublicReadCollections` | string array | `[]` |
 
-This key is applied only once, when the core seed migration runs; changing it and restarting won't
-retroactively grant public read access on an existing database. Either set it before the first
-`migrate`, or grant the access afterward directly through the admin UI or the API.
+::: info Info
+This setting is applied once when the core seed migration runs. Changing it and restarting does not retroactively grant public read permissions on an existing database—either configure it before the initial `migrate`, or grant access afterwards through the admin UI or API.
+:::
 
 ## GraphQl
 
 | Key | Type | Default |
 |---|---|---|
-| `GraphQl:ExposeSchema` | bool (may be empty) | none (environment-dependent) |
-| `GraphQl:MaxExecutionDepth` | integer, at least 1 | `12` |
-| `GraphQl:MaxFieldCost` | number, greater than 0 | `150` |
-| `GraphQl:MaxTypeCost` | number, greater than 0 | `150` |
-| `GraphQl:MaxFieldCycleDepth` | integer, 1 to 65535 | `3` |
+| `GraphQl:ExposeSchema` | bool (optional) | none (env-dependent) |
+| `GraphQl:MaxExecutionDepth` | integer (`>= 1`) | `12` |
+| `GraphQl:MaxFieldCost` | number (`> 0`) | `150` |
+| `GraphQl:MaxTypeCost` | number (`> 0`) | `150` |
+| `GraphQl:MaxFieldCycleDepth` | integer (`1`–`65535`) | `3` |
 
-When unset, it defaults to open only in Development; every other environment, Production included,
-defaults to closed. It governs only whether the
-schema can be queried (introspection and `GET /graphql?sdl`); `POST /graphql` itself is unaffected.
-The built-in Nitro browser IDE separately only recognizes Development, and isn't controlled by this
-key.
-
-The other four keys are the limits on one operation: how deep its selections may nest, the most
-field cost and type cost it may accrue, and how many times one field may appear along a path. A
-value of 0 or below fails startup with a message naming the key, and so does a
-`GraphQl:MaxFieldCycleDepth` above 65535. The cost defaults are measured against the core schema
-alone. A fork that adds heavier queries raises the cost limits to fit; see "Depth caps" in
-[Chapter 14: GraphQL API](14-graphql.md). These keys are read from configuration only: configuring
-`GraphQlOptions` in code has no effect on them.
+- **`ExposeSchema`**: When unset, defaults to open in Development only and closed in all other environments (including Production). Controls schema discovery (introspection and `GET /graphql?sdl`) without affecting `POST /graphql`. The built-in Nitro browser IDE checks Development independently and is not controlled by this key.
+- **Operation complexity caps**: The other four keys cap per-operation selection nesting depth, cumulative field cost, cumulative type cost, and how many times a single field may repeat along a path. Any value `<= 0` (or `MaxFieldCycleDepth > 65535`) fails startup and names the key. Default cost caps are calibrated against the core schema alone; raise them if your fork introduces heavier queries (see "Depth caps" in [Chapter 14: GraphQL API](14-graphql.md)). These keys are read from configuration only—mutating `GraphQlOptions` in code has no effect.
 
 ## ForwardedHeaders
 
 | Key | Type | Default |
 |---|---|---|
 | `ForwardedHeaders:Enabled` | bool | `false` |
-| `ForwardedHeaders:KnownProxies` | string array (IP addresses) | `[]` |
-| `ForwardedHeaders:KnownNetworks` | string array (CIDR ranges) | `[]` |
-| `ForwardedHeaders:ForwardLimit` | integer (at least 1) | `1` |
+| `ForwardedHeaders:KnownProxies` | string array (IP) | `[]` |
+| `ForwardedHeaders:KnownNetworks` | string array (CIDR) | `[]` |
+| `ForwardedHeaders:ForwardLimit` | integer (`>= 1`) | `1` |
 
-Off by default, so the `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` headers are
-ignored and the API sees the address, scheme and host of the connection it actually receives.
-Turn it on when a reverse proxy sits in front of the API and the API has to know the real client:
-the per-IP login limiter buckets by that address, and OIDC builds its redirect URI from the scheme
-and host.
+Disabled by default, ignoring `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` so the API observes the direct TCP connection's address, scheme, and host. Enable when sitting behind a reverse proxy and the API must know the real client—per-IP login throttling buckets by client IP, and OIDC constructs redirect URIs from scheme and host.
 
-When `Enabled=true`, only a request whose TCP source is listed in `KnownProxies` (single addresses)
-or falls inside a range in `KnownNetworks` (CIDR, for example `172.16.0.0/12`) is trusted; headers
-from anyone else are ignored. At least one entry is required. A value that isn't an IP address or
-CIDR range, or both lists empty, stops the host at startup with an error naming the key, for
-example `ForwardedHeaders:KnownNetworks:0`. While `Enabled=false` the lists are not read.
+This middleware runs ahead of request logging, authentication, session rotation, and rate limiting, honoring `ForwardLimit` proxy hops. Supply arrays via indexed environment variables (for example, `ForwardedHeaders__KnownNetworks__0=172.16.0.0/12`).
 
-The middleware runs ahead of request logging, authentication, session rotation and rate limiting,
-and honours `ForwardLimit` proxy hops. Give the arrays by index in the environment, for example
-`ForwardedHeaders__KnownNetworks__0=172.16.0.0/12`.
+- **`ForwardLimit`**: Number of proxy hops between the client and the API. Default `1` fits a single reverse proxy. With a load balancer in front of nginx in front of the API, set `2` and list both proxies—at `1`, the API would treat the load balancer's IP as the client.
 
-`ForwardLimit` is the number of proxies between the client and the API. The default `1` fits a single
-reverse proxy. With a load balancer in front of nginx in front of the API, set `2` and list both
-proxies: at `1` the API would take the load balancer's address for the client. A value below 1 stops
-the host at startup while `Enabled=true`.
+::: warning Caution: Startup validation when `Enabled=true`
+When enabled, only requests whose TCP source appears in `KnownProxies` (single IP) or falls within `KnownNetworks` (CIDR range, e.g., `172.16.0.0/12`) are trusted; forwarded headers from all other sources are ignored.
+
+Startup fails—naming the offending key (e.g., `ForwardedHeaders:KnownNetworks:0`)—if:
+- Both `KnownProxies` and `KnownNetworks` are empty.
+- Any entry is not a valid IP address or CIDR range.
+- `ForwardLimit` is less than `1`.
+
+When `Enabled=false`, the two lists are not read.
+:::
 
 ## RateLimiting
 
@@ -545,145 +368,91 @@ the host at startup while `Enabled=true`.
 |---|---|---|
 | `RateLimiting:Login:Enabled` | bool | `false` |
 | `RateLimiting:Login:PermitLimit` | integer | `5` |
-| `RateLimiting:Login:WindowSeconds` | integer (seconds) | `60` |
+| `RateLimiting:Login:WindowSeconds` | integer (s) | `60` |
 | `RateLimiting:LoginAccount:Enabled` | bool | `true` |
 | `RateLimiting:LoginAccount:PermitLimit` | integer | `10` |
-| `RateLimiting:LoginAccount:WindowSeconds` | integer (seconds) | `900` |
+| `RateLimiting:LoginAccount:WindowSeconds` | integer (s) | `900` |
 | `RateLimiting:LoginConcurrency:Enabled` | bool | `true` |
 | `RateLimiting:LoginConcurrency:PermitLimit` | integer | `4` |
 | `RateLimiting:LoginConcurrency:QueueLimit` | integer | `32` |
 | `RateLimiting:Password:Enabled` | bool | `true` |
 | `RateLimiting:Password:PermitLimit` | integer | `5` |
-| `RateLimiting:Password:WindowSeconds` | integer (seconds) | `60` |
+| `RateLimiting:Password:WindowSeconds` | integer (s) | `60` |
 
-The eight numeric keys are checked when the host starts, whether or not their section is enabled;
-a value out of range stops startup, with the full key and the allowed range in the message. No
-value means "no limit": switch a limiter off with `Enabled=false`. `PermitLimit` is 1 to 1000000
-and `WindowSeconds` 1 to 86400 for `Login`, `LoginAccount` and `Password`; `LoginConcurrency` takes
-a `PermitLimit` of 1 to 1000 and a `QueueLimit` of 0 to 10000.
+::: warning Caution: Numeric ranges are always validated at startup
+All eight numeric keys are validated at startup regardless of whether their policy is enabled; out-of-range values stop startup and report the full key and allowed range. There is no "unlimited" numeric value—disable a limiter via `Enabled=false`.
 
-When a rate-limiter policy (`Login:*`, `LoginConcurrency:*` or `Password:*`) blocks a request it
-returns 429, with a message naming the policy and a `Retry-After` header; the `LoginAccount` 429 is
-returned by the login endpoint itself, with a fixed message.
+- `Login`, `LoginAccount`, `Password`: `PermitLimit` `1`–`1000000`, `WindowSeconds` `1`–`86400`.
+- `LoginConcurrency`: `PermitLimit` `1`–`1000`, `QueueLimit` `0`–`10000`.
+:::
 
-`Login:*` is a fixed-window limit bucketed by client IP, protecting only `POST /api/auth/login`;
-it's off by default because admin users often share the same outbound IP, and enabling it can lock
-out an entire office, even with `ForwardedHeaders` configured correctly.
+When `Login:*`, `LoginConcurrency:*`, or `Password:*` blocks a request, the middleware returns `429` with a policy-named message and a `Retry-After` header. `LoginAccount` returns a fixed `429` directly from the login endpoint.
 
-To enable it behind a reverse proxy, also set `ForwardedHeaders:Enabled` and list the proxy in
-`KnownProxies` or `KnownNetworks` (the `ForwardedHeaders` section above); without that, every
-client shares the proxy's own bucket. This limiter's state lives in process memory and isn't shared
-across replicas; a cross-replica IP limit belongs in a gateway or WAF in front of the API.
+### Policy breakdown
 
-`LoginAccount:*` buckets by the email in the request and counts the attempt before the password is
-verified, so a blocked request never spends Argon2id compute and parallel guesses cannot all slip
-past the limit. A successful login clears that account's count. Whether the account doesn't exist,
-the password is wrong, or the account is disabled, all of it counts as one attempt and returns the
-same 429. That uniformity is what prevents account enumeration.
+- **`Login:*` (per-IP fixed window)**: Protects `POST /api/auth/login` by client IP. Disabled by default because admin users frequently share an outbound office IP, which can lock out an entire office even with `ForwardedHeaders` configured correctly. If enabling behind a reverse proxy, also configure `ForwardedHeaders:Enabled` and trusted proxies so all clients do not share the proxy's bucket. State lives in process memory per replica; place cross-replica IP rate limits in an upstream gateway or WAF.
+- **`LoginAccount:*` (per-email throttle)**: Buckets by the submitted email and increments **before** verifying the password, ensuring blocked requests never spend Argon2id compute and concurrent guesses cannot slip past the cap; successful sign-in clears the counter. Non-existent accounts, wrong passwords, and disabled accounts all count equally and return the same `429` to prevent account enumeration. The 900-second window targets sustained password spraying against a single account.
+  - With `Redis:ConnectionString` set, each account uses a shared atomic Redis counter across replicas; if Redis is unreachable, login fails with `5xx` rather than bypassing the throttle.
+  - Without Redis, counters live in the in-process distributed cache, serialized by a per-account lock inside each replica.
+- **`LoginConcurrency:*` (concurrent password-check cap)**: Caps simultaneous Argon2id verifications per process—`PermitLimit` active, up to `QueueLimit` queued, overflow rejected with `429`. Bounds CPU and memory regardless of source IPs or targeted accounts, enforced independently per replica.
+- **`Password:*` (password change throttle)**: Protects `PUT /api/users/{id}/password`, bucketed by the caller's own user id (falling back to IP only if no user id exists, which does not occur in practice because login is required). A super-admin performing bulk password resets spends their own quota rather than locking out target users.
 
-With `Redis:ConnectionString` configured, each account gets one atomic Redis counter shared across
-replicas, and a login fails with a 5xx error while Redis is unreachable rather than skipping the
-check. Left empty, the counts live in the in-process distributed cache, serialized by a per-account
-lock inside each replica; replicas count on their own.
-
-Because every attempt counts, whoever knows an account's email can use up its limit and keep that
-account locked out of password sign-in for the rest of the window. This is a deliberate trade-off;
-SSO sign-in is unaffected.
-
-`LoginConcurrency:*` caps how many logins verify a password at the same time in one process:
-`PermitLimit` run at once, up to `QueueLimit` more wait for a slot, and the rest get 429. It bounds
-Argon2id CPU and memory whatever the source IPs or accounts. Each replica enforces its own cap.
-
-The default is looser than the IP limit, with a long 900-second window. It's aimed at sustained
-password spraying against a single account.
-
-`Password:*` protects only `PUT /api/users/{id}/password`, bucketed by the caller's own user id,
-falling back to IP only when no user id is available — since the endpoint requires login, that
-fallback doesn't happen in practice. Because the bucket key is the caller, a super-admin resetting
-many other users' passwords in bulk spends their own quota, not the reset users'.
+::: info Deliberate trade-off on `LoginAccount`
+Because every login attempt increments the counter, anyone who knows an account's email can exhaust its quota and temporarily block password sign-in for the remainder of the window. This trade-off is intentional to prevent account enumeration and brute-forcing; SSO sign-in is unaffected.
+:::
 
 ## Branding
 
 | Key | Type | Default |
 |---|---|---|
 | `Branding:Name` | string | `"StruoCMS"` |
-| `Branding:LogoUrl` | string (may be empty) | none |
+| `Branding:LogoUrl` | string (optional) | none |
 
-The brand name and logo are normally changed in the admin UI, not in a settings file. These two keys
-are only the default used when the `struo_site_settings` table has no value yet: `GET /api/config` decides
-for each field independently, and only falls back here when nothing has been saved (or the logo file
-has been taken down).
+Brand name and logo are normally edited in the admin UI rather than config files. These keys serve only as fallbacks when `struo_site_settings` has no saved value yet: `GET /api/config` evaluates each field independently and falls back here only when unset (or when the configured logo file has been taken down).
 
 ## Localization
 
 | Key | Type | Default |
 |---|---|---|
-| `Localization:Languages` | array of `Code`, `Name` | `en`, `zh-TW` |
+| `Localization:Languages` | array (`Code`, `Name`) | `en`, `zh-TW` |
 | `Localization:DefaultLanguage` | string | `en` |
 
-This section is only the **seed source** for the `struo_languages` table: when the core seed
-migration runs (`migrate` or `MigrateOnStartup`), each entry becomes a row in list order (`sort`
-ascending, `enabled` true, `isDefault` on the row whose code is `DefaultLanguage`). The seed
-migration runs once, and a database joined with `migrate:baseline` is not seeded; languages are
-edited in the admin UI under System › Language. Validated at startup: at least one
-language, every `Code` matching `[A-Za-z0-9_-]{1,35}` and unique case-insensitively, `Name` not
-blank, `DefaultLanguage` present in the list — any failure stops the host. Environment variables and
-`appsettings.{Environment}.json` merge arrays by index: they can change an entry or append one
-(`Localization__Languages__2__Code=ja`) but cannot remove one; to drop a language, edit
-`appsettings.json` itself (the fork owns that file).
+This section is strictly the **seed source** for `struo_languages`: when the core seed migration runs (`migrate` or `MigrateOnStartup`), each entry is inserted in list order (`sort` ascending, `enabled` true, and `isDefault` set on the entry matching `DefaultLanguage`).
+
+- The seed runs once and is not applied when adopting an existing database via `migrate:baseline`; manage languages afterwards in the admin UI under **System › Language**.
+- **Startup validation**: Requires at least one language, each `Code` matching `[A-Za-z0-9_-]{1,35}` and unique case-insensitively, non-blank `Name`, and `DefaultLanguage` present in the list—any violation stops startup.
+- Environment variables and `appsettings.{Environment}.json` merge arrays by index, allowing edits or appends (`Localization__Languages__2__Code=ja`) but not removals; to drop a language, edit the fork-owned `appsettings.json` directly.
 
 ## Redis
 
 | Key | Type | Default |
 |---|---|---|
-| `Redis:ConnectionString` | string (may be empty) | `""` |
+| `Redis:ConnectionString` | string (optional) | `""` |
 
-Left empty, it falls back to an in-memory distributed cache, and sessions disappear every time the
-process restarts — fine only for brief local testing; set this key whenever you run more than one
-replica, or need sessions to survive a restart. The default value is an empty string, and an absent
-key yields `null`; both land on the same in-memory branch. This key also decides where
-`RateLimiting:LoginAccount` counts: left empty, each process counts in its own memory; when set, the
-login throttle counts in Redis directly.
+When empty (or omitted so it resolves to `null`), StruoCMS falls back to an in-memory distributed cache and all sessions are lost on process restart—suitable only for brief local testing. Always configure Redis when running multiple replicas or when sessions must persist across restarts.
+
+This key also determines where `RateLimiting:LoginAccount` stores counters: in-memory per process when empty, or directly in Redis when configured.
 
 ## DataProtection
 
 | Key | Type | Default |
 |---|---|---|
-| `DataProtection:ApplicationName` | string (not blank) | `"StruoCMS"` |
+| `DataProtection:ApplicationName` | string (non-blank) | `"StruoCMS"` |
 | `DataProtection:RequireKeyProtection` | bool | `false` |
-| `DataProtection:Certificate:Path` | string (PFX file) | empty |
+| `DataProtection:Certificate:Path` | string (PFX path) | empty |
 | `DataProtection:Certificate:Password` | string | empty |
-| `DataProtection:Certificate:Previous` | list of `Path` and `Password` | empty |
+| `DataProtection:Certificate:Previous` | list (`Path`/`Password`) | empty |
 
-DataProtection keys sign and encrypt the authentication cookie, the antiforgery tokens and the OpenID
-Connect correlation cookies. With `Redis:ConnectionString` set, the key ring is stored in Redis under
-the key `DataProtection-Keys`, so every replica reads the same keys and a request can land on any of
-them. Without Redis, the key ring stays in the default file location.
+DataProtection keys sign and encrypt authentication cookies, antiforgery tokens, and OpenID Connect correlation cookies. When `Redis:ConnectionString` is configured, the key ring is stored in Redis under `DataProtection-Keys` so every replica shares the same keys; without Redis, it stays in the default local file location.
 
-`ApplicationName` is applied in both cases. Replicas that share a key ring must use the same value,
-and a blank value stops the host at startup. Changing it signs every user out once.
-
-`Certificate:Path` names a PFX file. When it is set, every key the key ring stores is encrypted with
-that certificate, whether the key ring lives in Redis or in the file location. `Certificate:Password`
-is the file's password; leave it empty for a file without one, and supply it through an environment
-variable (`DataProtection__Certificate__Password`) or a secret store rather than a committed file. A
-file that is missing or cannot be opened stops the host at startup, and the message names the file,
-never the password.
-
-`Certificate:Previous` lists earlier certificates, each with a `Path` and a `Password`. They only
-decrypt keys written under them; new keys are always encrypted with `Certificate:Path`, and setting
-`Previous` without `Certificate:Path` stops the host at startup. [Chapter 20](20-deployment.md) covers
-rotating the certificate.
-
-`RequireKeyProtection` set to `true` stops the host at startup, in every environment, when
-`Certificate:Path` is empty.
+- **`ApplicationName`**: Applies with or without Redis. Replicas sharing a key ring must use the same value; a blank value stops startup; changing it signs every user out once.
+- **`Certificate:Path` and `Certificate:Password`**: Points to a PFX certificate that encrypts every key stored in the key ring (whether in Redis or on disk). Leave `Password` empty if the PFX has none; otherwise inject it via `DataProtection__Certificate__Password` or a secret store—never commit it. A missing or unreadable file stops startup and names the file (never the password).
+- **`Certificate:Previous`**: Lists retired certificates (`Path` and `Password`) used only to decrypt keys written under them; new keys are always encrypted with `Certificate:Path`. Setting `Previous` without `Certificate:Path` stops startup. See [Chapter 20](20-deployment.md) for certificate rotation.
+- **`RequireKeyProtection`**: Setting this to `true` stops startup in every environment whenever `Certificate:Path` is empty.
 
 ## Oidc
 
-External sign-in is configured per identity provider. `Oidc:ReturnUrlDefault` applies to all of
-them, and each provider is one entry under `Oidc:Providers:{id}`. The id is lowercase letters,
-digits and hyphens (`[a-z0-9-]`), because it appears in URLs: `microsoft`, `google` and `acme-sso`
-are valid, `Google` and `acme_sso` are not.
+External single sign-on is configured per identity provider. `Oidc:ReturnUrlDefault` applies globally, while each provider lives under `Oidc:Providers:{id}`. Provider ids appear in URLs and therefore allow only lowercase letters, digits, and hyphens (`[a-z0-9-]`): `microsoft`, `google`, and `acme-sso` are valid; `Google` and `acme_sso` are not.
 
 | Key | Type | Default |
 |---|---|---|
@@ -697,13 +466,12 @@ are valid, `Google` and `acme_sso` are not.
 | `Oidc:Providers:{id}:ClientSecret` | string | none |
 | `Oidc:Providers:{id}:CallbackPath` | string | `"/signin-oidc-{id}"` |
 | `Oidc:Providers:{id}:Scopes` | string array | `["openid", "email", "profile"]` |
-| `Oidc:Providers:{id}:Prompt` | string (may be empty) | `"select_account"` |
+| `Oidc:Providers:{id}:Prompt` | string (optional) | `"select_account"` |
 | `Oidc:Providers:{id}:RequireEmailVerified` | bool | `false` |
 | `Oidc:Providers:{id}:AllowedTenantId` | string | none |
 | `Oidc:Providers:{id}:AllowedEmailDomains` | string array | `[]` |
 
-The defaults are what a missing key means. The shipped `appsettings.json` has two disabled
-entries, `microsoft` and `google`, each with its own values filled in:
+The table defaults describe behavior when a key is omitted. The shipped `appsettings.json` includes two disabled placeholder entries (`microsoft` and `google`):
 
 ```json
 "Oidc": {
@@ -733,72 +501,35 @@ entries, `microsoft` and `google`, each with its own values filled in:
 }
 ```
 
-The file also lists `Scopes`, `Prompt`, `AllowedEmailDomains` and the other keys that equal their
-defaults (`microsoft`'s `RequireEmailVerified`, `google`'s `AllowedTenantId`); they are left out above.
+Keys matching their defaults (`Scopes`, `Prompt`, `AllowedEmailDomains`, `microsoft`'s `RequireEmailVerified`, and `google`'s `AllowedTenantId`) are present in the file and omitted above for brevity.
 
-A disabled provider is never validated, so a placeholder entry can stay in the file. Each enabled
-provider must have a `DisplayName`, `Authority`, `ClientId` and `ClientSecret`, or startup fails with
-an error naming that provider's key. The same applies to these rules:
+::: warning Caution: Startup validation rules
+Disabled providers are not validated, allowing placeholder entries to stay in `appsettings.json`. However, an invalid provider `id` fails startup regardless of `Enabled`. Requesting `/api/auth/login/oidc/{provider}` for a disabled or absent provider returns `404` (not a configuration error).
 
-- `CallbackPath`, when set, starts with `/`.
-- `Prompt` is empty or valid (see below).
-- A multi-tenant Entra `Authority` (`common`, `organizations`, `consumers` or the consumers tenant GUID) comes with an
-  `AllowedTenantId` or `AllowedEmailDomains`.
-- A Google `Authority` (`https://accounts.google.com`) comes with a non-empty `AllowedEmailDomains`, since
-  Google has no tenant to pin and any Google account could otherwise sign in.
-- No two enabled providers share a path. Each provider also owns a sign-out callback path derived from
-  its id, `/signout-callback-oidc-{id}`; it is not configurable, and a custom `CallbackPath` must not
-  collide with it.
+Enabled providers fail startup—naming the offending key—if any of the following rules are violated:
+- `DisplayName`, `Authority`, `ClientId`, and `ClientSecret` are all required.
+- When set, `CallbackPath` must start with `/`.
+- `Prompt` must be empty or a valid OIDC prompt value (see details below).
+- Multi-tenant Entra `Authority` values (`common`, `organizations`, `consumers`, or the consumers tenant GUID) require `AllowedTenantId` or `AllowedEmailDomains`.
+- Google `Authority` (`https://accounts.google.com`) requires a non-empty `AllowedEmailDomains` (Google has no tenant to pin, so an empty list would admit any Google account).
+- Enabled providers may not share a path, and no custom `CallbackPath` may collide with any provider's non-configurable sign-out path (`/signout-callback-oidc-{id}`).
+- `Oidc:ReturnUrlDefault` must be a `/`-prefixed site-relative path or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins` (relative paths only when CORS is unset). Checked whether or not CORS is configured.
+:::
 
-A provider id that breaks the id rule fails startup, whether or not the provider is enabled. A
-provider that is disabled or absent makes `/api/auth/login/oidc/{provider}` return 404; that is not a
-configuration error.
+::: danger Security Warning: Account linking and `ClientSecret` handling
+**Preventing account takeover**: On a user's first external sign-in, StruoCMS matches an existing local password account by email only after `AllowedTenantId`, `RequireEmailVerified`, and `AllowedEmailDomains` all pass. Loosening these checks allows anyone with a matching email at that provider to take over a local account:
+- `RequireEmailVerified` and `AllowedEmailDomains` default to permissive; a blank `AllowedTenantId` skips tenant verification.
+- In the shipped file, `microsoft` sets `AllowedTenantId: "REPLACE_TENANT_ID"` (matching no real tenant and blocking all external sign-ins until replaced), while `google` enables `RequireEmailVerified` and requires `AllowedEmailDomains` before it can start.
+- In Production, explicitly pin every check that applies to each enabled provider rather than relying on defaults.
 
-`Oidc:ReturnUrlDefault` is where a sign-in ends when the request carries no usable `returnUrl`. It
-is either a site-relative path starting with `/`, or an absolute URL whose origin is listed in
-`Struo:Cors:AllowedOrigins` (the SPA on another origin). Any other value fails startup with an error
-naming the key, whether or not CORS is configured. Without CORS, only a relative path is valid.
+**Secret handling**: `ClientSecret` is deliberately omitted from `appsettings.json` and must never be committed. Supply it via `Oidc__Providers__<id>__ClientSecret` (e.g., `Oidc__Providers__google__ClientSecret`), user-secrets (`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <value> --project src/Struo.Api`), or a gitignored `appsettings.Development.json`. Other provider keys override the same way (e.g., `Oidc__Providers__google__Enabled=true`).
+:::
 
-`DisplayName` is the label on the provider's sign-in button. `Icon` is a token the admin UI maps to a
-glyph; the built-in tokens and how to add one are in [Chapter 16](16-authentication.md). The buttons
-are sorted by `Order` ascending, then by id. `Order` exists because configuration doesn't keep the
-order of keys in the file.
-
-On the first login with an external identity, StruoCMS matches it to an existing local account by
-email; that matching only happens when that provider's `AllowedTenantId`, `RequireEmailVerified`, and
-`AllowedEmailDomains` all pass their checks. Loosen them, and anyone with a matching email at that
-identity provider can take over a password account. A blank `AllowedTenantId` skips the tenant
-check. For a provider that doesn't verify emails, turn on `RequireEmailVerified` or pin
-`AllowedEmailDomains`.
-
-`ClientSecret` is deliberately absent from `appsettings.json` and must never be committed. Set it with
-the environment variable `Oidc__Providers__<id>__ClientSecret` (for example
-`Oidc__Providers__google__ClientSecret`), with user-secrets
-(`dotnet user-secrets set "Oidc:Providers:google:ClientSecret" <value> --project src/Struo.Api`), or in
-a gitignored `appsettings.Development.json`. Any other key overrides the same way, such as
-`Oidc__Providers__google__Enabled=true`.
-
-`Prompt` is sent as the `prompt` parameter of the authorize request. `select_account` (the default)
-always shows the provider's account picker, so nobody signs in silently with whichever account the
-browser happens to hold. `login` forces the user to enter credentials again, `consent` asks for
-consent again, and `none` never shows a page and fails when the user isn't already signed in. Values
-may be combined with a space, such as `login consent`. An empty string sends no prompt, so the
-provider decides; a JSON `null` keeps the default. Any other value fails startup when the provider is
-enabled, with an error naming `Oidc:Providers:<id>:Prompt`.
-
-`CallbackPath` is the path the identity provider redirects the browser back to. The shipped entries set it
-explicitly: `/signin-oidc` for `microsoft` and `/signin-oidc-google` for `google`. An entry without it uses
-`/signin-oidc-{id}`. Each provider needs its own path: two providers cannot share one, because the first
-handler would take every callback. The redirect URI to register with the provider is the origin users reach
-the admin at plus this path; see [Chapter 16](16-authentication.md) for the proxy side.
-
-`RequireEmailVerified` and `AllowedEmailDomains` default to permissive. In the shipped file, the
-`microsoft` entry carries `AllowedTenantId: "REPLACE_TENANT_ID"`, which matches no real tenant and so
-blocks every external login until you replace it; the `google` entry has no tenant to pin, ships
-with `RequireEmailVerified` on, and needs `AllowedEmailDomains` before you enable it (an enabled Google
-provider with an empty list fails startup). When you enable a provider in Production, pin every check that
-applies to it rather than relying on the defaults: a tenant where the provider has one, plus
-`RequireEmailVerified` and `AllowedEmailDomains`.
+::: details Advanced details: `DisplayName`, `Icon`, `Order`, `Prompt`, and `CallbackPath`
+- **`DisplayName`, `Icon`, and `Order`**: `DisplayName` sets the sign-in button label; `Icon` maps to an admin UI glyph (built-in tokens and extensions in [Chapter 16](16-authentication.md)). Buttons sort by `Order` ascending, then by `id` (since configuration does not preserve file key order).
+- **`Prompt`**: Forwarded verbatim as the authorization request's `prompt` parameter. `select_account` (default) always opens the account picker so users are not signed in silently; `login` forces re-authentication; `consent` re-prompts for consent; `none` shows no UI and fails if not already signed in. Multiple values can be space-separated (e.g., `login consent`). An empty string `""` omits `prompt` (provider decides); JSON `null` keeps the default. Invalid values fail startup when enabled, naming `Oidc:Providers:<id>:Prompt`.
+- **`CallbackPath`**: The path the identity provider redirects back to. Shipped entries explicitly use `/signin-oidc` (`microsoft`) and `/signin-oidc-google` (`google`); omitted entries default to `/signin-oidc-{id}`. Each provider requires a unique path so the first handler does not capture all callbacks. Register the admin origin plus this path as the redirect URI with your provider; see [Chapter 16](16-authentication.md) for reverse-proxy setup.
+:::
 
 ## Serilog
 
@@ -811,19 +542,9 @@ applies to it rather than relying on the defaults: a tenant where the provider h
 | `Struo:Logging:ConsoleFormat` | string | `"Text"` |
 | `Struo:Logging:FileEnabled` | bool | `true` |
 
-Two sinks are built in, added in code from `Struo:Logging`: the console, in `Text` or `Json` format,
-and a daily-rolling `logs/struo-.log` (`shared: true`). `ConsoleEnabled` and `FileEnabled` switch
-them off. A sink listed under `Serilog:WriteTo` loads on top of them. [Chapter 20](20-deployment.md)
-shows the Production setting.
-
-Both sinks print the request's trace id: the text formats before each message, `Json` as the `@tr`
-property when there is one. It is the id an error response carries as `traceId`, so a caller's
-report finds the log lines of that request; see [Chapter 12](12-rest-conventions.md).
-
-`Serilog:*` isn't bound to a custom options class; Serilog's own configuration reader parses it
-directly. Serilog builds its two loggers once each, at startup, so changing a level or a
-`Struo:Logging` key requires restarting the process; the first few lines — logged before the host's
-logger is built — go to the console only.
+- **Built-in sinks**: Configured in code from `Struo:Logging`—a console sink (`Text` or `Json` format) and a daily-rolling `logs/struo-.log` file sink (`shared: true`), toggled via `ConsoleEnabled` and `FileEnabled`. Sinks listed under `Serilog:WriteTo` load in addition to them. See [Chapter 20](20-deployment.md) for Production settings.
+- **Trace ID correlation**: Both built-in sinks output the request's trace id—prefixed in `Text` format and emitted as `@tr` in `Json` format when present. It matches `traceId` in error responses so caller reports map directly to log lines ([Chapter 12](12-rest-conventions.md)).
+- **Lifecycle**: `Serilog:*` is parsed directly by Serilog's configuration reader with no custom options class. Both loggers are built once at startup, so changing levels or `Struo:Logging` keys requires restarting the process; the earliest startup lines (before the host logger builds) write to the console only.
 
 ## Testing
 
@@ -834,25 +555,16 @@ logger is built — go to the console only.
 | `Testing:MySqlConnection` | `STRUO_TEST_MYSQL_CONNECTION` |
 | `Testing:MariaDbConnection` | `STRUO_TEST_MARIADB_CONNECTION` |
 
-All four keys default to `""`. The running API never reads this section; only the test project's
-own `ConfigurationBuilder` does: it checks the environment variable in the table first, then the key
-in `appsettings.json` and `appsettings.Development.json`. These are the only keys in the whole
-configuration surface where the `__` override convention doesn't apply; a variable such as
-`Testing__PostgresConnection` has no effect.
+All four keys default to `""`. The running API never reads this section; only the test project's own `ConfigurationBuilder` reads it—checking the table's environment variable first, then `appsettings.json` and `appsettings.Development.json`.
 
-Each connection turns on that backend's live tests: the migration tests, `LiveRepositoryTests` and
-`TestDatabaseLiveTests`, plus `PostgresOnlyTests` on PostgreSQL. The database it names must contain
-the word `test` and must already exist, and the login needs rights to create and drop databases.
+::: warning Caution: `__` override convention does not apply
+These four keys are the only configuration keys that do not honor the `:` → `__` environment variable rule—setting `Testing__PostgresConnection` has no effect. Always use the `STRUO_TEST_*_CONNECTION` variables listed above.
+:::
 
-Left empty, that backend's live tests are reported as skipped, and the reason names the missing
-variable. The SQLite database tests are unaffected and still run.
-
-The environment variable `STRUO_TEST_BACKEND` selects the backend the tests run on: `Sqlite` (the
-default), `PostgreSQL`, `SqlServer`, `MySql` or `MariaDb`. A live backend also moves the API test
-hosts' and the unit tests' databases onto it; if that backend's connection isn't configured, the
-whole run fails instead of passing quietly. The test layers are in
-[Chapter 22: Testing and CI](22-testing.md).
+- **Enabling live tests**: Each connection activates that backend's live suites (migration tests, `LiveRepositoryTests`, `TestDatabaseLiveTests`, plus `PostgresOnlyTests` on PostgreSQL). The referenced database must include `test` in its name, must already exist, and the login must have permission to create and drop databases.
+- **When unset**: Live tests for that backend are reported as skipped, naming the missing variable in the skip reason. SQLite tests are unaffected and continue to run.
+- **Selecting the test backend (`STRUO_TEST_BACKEND`)**: Accepts `Sqlite` (default), `PostgreSQL`, `SqlServer`, `MySql`, or `MariaDb`. Choosing a live backend moves API test hosts and unit test databases onto it; if that backend's connection is unset, the entire test run fails rather than passing silently. See [Chapter 22: Testing and CI](22-testing.md) for test layers.
 
 ## What's next
 
-With configuration in place, the next chapter defines your first content collection.
+With configuration ready, the next chapter guides you through defining your first content collection.

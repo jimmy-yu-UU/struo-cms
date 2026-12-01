@@ -1,71 +1,54 @@
 # 21. Schema Management and Upgrades
 
-Where tables come from, how to change them, and how a change to core's own schema reaches your fork
-— this chapter covers all three. If your database was built by v0.8.x CodeFirst, first join it to
-the migrations with [Chapter 24: Joining a Database Built by v0.8.x](24-upgrading-from-0-8.md).
+This chapter explains how database tables are created and modified, and how core schema changes reach your fork. If your database was built by v0.8.x CodeFirst, first bring it under migrations using [Chapter 24: Joining a Database Built by v0.8.x](24-upgrading-from-0-8.md).
 
 ## Migrations are the only schema source
 
-Every table, column and index comes from a FluentMigrator migration. The API never builds or alters
-a table from the entity classes. Applied migrations are recorded in the version table `{prefix}schema_versions`, where
-the prefix is `Database:TablePrefix` (default `struo_`).
+Every table, column, and index in the system comes from a FluentMigrator migration. The API never creates or alters tables directly from entity classes. Applied migrations are recorded in `{prefix}schema_versions`, where `{prefix}` is `Database:TablePrefix` (default `struo_`).
 
-Migrations live in three places:
+Migrations live in three locations:
 
-- **Core**: `src/Struo.Infrastructure/Migrations/Core/`. `CreateCoreSchema` creates the framework
-  tables; `SeedCoreData` seeds the languages, the `admin` and `public` roles, the bootstrap admin,
-  and the public read grants listed in `Rbac:PublicReadCollections`. `AddLanguageCodeUniqueIndex` adds
-  the unique index on the language `code`. `CreateRoleCapabilities` creates a role capabilities table and
-  `DropRoleCapabilities` drops it again. `ConvertStringColumnsToUtf8Mb4` converts the string
-  columns of the core tables on MySQL and MariaDB to utf8mb4 and does nothing on other backends.
-- **The sample**: `CreateBlogSchema` in `samples/Struo.Sample.Blog/Migrations/`, scanned only when
-  the sample is listed in `Struo:ContentAssemblies`.
-- **Your fork**: in the API host project itself, or in a content project that is listed in
-  `Struo:ContentAssemblies` and references `Struo.Infrastructure`.
+- **Core (`src/Struo.Infrastructure/Migrations/Core/`)**:
+  - `CreateCoreSchema`: creates the framework tables.
+  - `SeedCoreData`: seeds languages, the `admin` and `public` roles, the bootstrap administrator, and public read grants from `Rbac:PublicReadCollections`.
+  - `AddLanguageCodeUniqueIndex`: adds a unique index on the language `code` column.
+  - `CreateRoleCapabilities` and `DropRoleCapabilities`: creates and later removes the role capabilities table.
+  - `ConvertStringColumnsToUtf8Mb4`: converts core-table string columns to `utf8mb4` on MySQL/MariaDB (no-op on other backends).
+- **Sample (`samples/Struo.Sample.Blog/Migrations/`)**: `CreateBlogSchema`, scanned only when the sample assembly is listed in `Struo:ContentAssemblies`.
+- **Your fork**: placed in the API host project or in any content project listed in `Struo:ContentAssemblies` that references `Struo.Infrastructure`.
 
-The commands scan `Struo.Infrastructure`, the API host project and every assembly listed in
-`Struo:ContentAssemblies`, and run migrations in version order. Seeding is a migration too, so it
-happens only through `migrate` or `MigrateOnStartup`.
+Migration commands scan `Struo.Infrastructure`, the API host project, and every assembly listed in `Struo:ContentAssemblies`, executing migrations in ascending version order. Because seeding is itself a migration, it runs only via `migrate` or `MigrateOnStartup`.
 
-## The six commands
+## Schema and maintenance commands
 
-Each command is the first argument to `Struo.Api`:
+The six migration commands are passed as the first argument to `Struo.Api`:
 
-| Command | What it does |
+| Command | Purpose |
 |---|---|
-| `migrate` | Applies every pending migration |
-| `migrate:status` | Lists the state of every migration |
-| `migrate:preview` | Prints the SQL of pending migrations, runs nothing |
-| `migrate:check` | Compares the database with the entities, read-only |
-| `migrate:baseline` | Records the v0.8 schema's migrations as applied |
-| `make:migration` | Writes a new migration file |
+| `migrate` | Applies all pending migrations |
+| `migrate:status` | Lists the status of every migration |
+| `migrate:preview` | Prints pending migration SQL without executing it |
+| `migrate:check` | Read-only comparison of live tables against entities |
+| `migrate:baseline` | Marks v0.8-schema migrations as applied without running them |
+| `make:migration` | Scaffolds a new migration file |
 
-A seventh command, `files:sweep`, is not about the schema: it removes orphaned blobs from file
-storage. It is a dry run unless `--apply` is given, `--force` lets `--apply` delete when over half the
-blobs are orphans, and `--min-age-hours N` sets the grace period (default 24). Its exit codes are the
-ones below plus `3`, a refusal by that 50% safeguard. See
-[Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs).
+::: info Two additional operational commands
+Alongside the schema commands, `Struo.Api` exposes two operational commands:
 
-An eighth, `auth:unlock --email <email>`, clears one account's login lock when no administrator can
-sign in. It needs `Redis:ConnectionString`: without Redis the count lives in the API process, the
-command says so and exits `1`, and restarting the API clears it. A missing or unusable `--email` exits
-`2`. See [Recovering a locked account](16-authentication.md#recovering-a-locked-account).
+- **`files:sweep`**: Finds and optionally deletes orphaned blobs in file storage. Dry run unless `--apply` is passed; `--force` allows deletion when over 50% of blobs are orphans; `--min-age-hours N` sets the grace period (default `24`). Uses the exit codes below plus `3` when blocked by the 50% safeguard. See [Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs).
+- **`auth:unlock --email <email>`**: Clears a single account's login lock from the server when no administrator can sign in. Requires `Redis:ConnectionString` (without Redis, counts live in the API process's memory — the command reports this, exits `1`, and requires an API restart to clear). Missing or unusable `--email` exits `2`. See [Recovering a locked account](16-authentication.md#recovering-a-locked-account).
+:::
 
-In the repository, use `dotnet run --project src/Struo.Api -- <command>`. That applies the `http`
-launch profile, so the environment is Development and your `appsettings.Development.json` is read.
-A published build uses `dotnet Struo.Api.dll <command>`; that is the API image's entrypoint, so
-`docker run --rm … <image> <command>` works too.
+### Invocation and shared behavior
 
-The commands read the same configuration as the API: appsettings plus `Section__Key` environment
-variables, and configuration keys may also follow the command, e.g. `--Database:ConnectionString=…`.
-The appsettings files are read from the content root, which is the current working directory unless
-`--contentRoot <directory>` names another one. Exit code `0` is success, `1` failure, `2` a usage
-error.
+- **Inside the repository**: Run `dotnet run --project src/Struo.Api -- <command>`. This applies the `http` launch profile (`Development` environment, reading `appsettings.Development.json`).
+- **Published builds and container images**: Run `dotnet Struo.Api.dll <command>`, or `docker run --rm … <image> <command>`.
+- **Configuration and exit codes**: Commands load the same configuration as the API (`appsettings.*`, `Section__Key` environment variables, and trailing CLI arguments such as `--Database:ConnectionString=…`). Configuration files load from the content root (current working directory by default, overridable via `--contentRoot <directory>`). Exit codes: `0` success, `1` failure, `2` usage error.
 
-`migrate` first prints FluentMigrator's log line for every step, then one `Applied <version>  <name>`
-line per migration it applied; the run that applies the seed migration adds a last line that says
-whether the admin was created. With nothing pending it prints only `Nothing to migrate.`.
-`migrate:status` prints one line per migration:
+### Command output and behavior
+
+- **`migrate`**: Prints FluentMigrator step logs followed by `Applied <version>  <name>` for each applied migration. When the seed migration runs, a final line reports whether the bootstrap admin was created. If nothing is pending, it prints only `Nothing to migrate.`.
+- **`migrate:status`**: Prints one line per migration:
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
@@ -79,39 +62,29 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 7 applied, 0 pending, 0 orphaned
 ```
 
-`Pending` means not applied yet. `Orphaned` means the version table has a record but no scanned
-assembly holds that migration, for example after the sample is removed from
-`Struo:ContentAssemblies`. Orphaned records do not block startup.
+`Pending` indicates an unapplied migration; `Orphaned` indicates a record in the version table whose migration class is absent from the scanned assemblies (for example, after removing the sample from `Struo:ContentAssemblies`). Orphaned records do not block startup.
 
-`migrate:preview` prints the SQL the pending migrations would run and writes nothing; its last line
-is `-- <n> migration(s) pending`.
+- **`migrate:preview`**: Outputs the SQL pending migrations would run without modifying the database, ending with `-- <n> migration(s) pending`.
 
-> On a new database the preview includes `SeedCoreData`'s `INSERT` with the bootstrap admin's email;
-> the password hash appears as `<redacted>`. `migrate` writes the real hash.
+::: info Password hash redaction in previews
+On a fresh database, the preview includes `SeedCoreData`'s `INSERT` statement with the bootstrap admin's email, while the password hash is shown as `<redacted>`. Running `migrate` writes the real hash.
+:::
 
-`migrate:check` compares the live tables with the schema the entities declare. It takes no lock and
-writes nothing; a clean run prints only `0 error(s), 0 warning(s)`. Errors are a missing table or
-column, a nullability, type-category or string-length difference, and a missing required unique
-index; any error makes it exit `1`. Warnings are a column the database has but no entity declares,
-a non-Unicode string column on SQL Server, and on MySQL and MariaDB a string column whose character
-set is not utf8mb4 (Chapter 24 has the conversion statement).
+- **`migrate:check`**: Performs a read-only comparison between the live schema and entity metadata without locking; prints `0 error(s), 0 warning(s)` when clean.
+  - **Errors (exit code `1`)**: Missing tables or columns, nullability mismatches, type-category mismatches, string-length differences, and missing required unique indexes.
+  - **Warnings (exit code `0`)**: Extra columns in the database not declared on any entity, non-Unicode string columns on SQL Server, and non-`utf8mb4` string columns on MySQL/MariaDB (see [Chapter 24](24-upgrading-from-0-8.md) for conversion statements).
 
-On MySQL and MariaDB, `migrate` and `Database:MigrateOnStartup` check the character set when
-migrations are pending, before they apply anything. The default of the database, and the default of
-each framework table that exists, must be utf8mb4. Otherwise nothing is applied or changed,
-`migrate` exits `1` and the API does not start; the message names the database and each table it
-found and the `ALTER` statements to run, and
-[Chapter 24](24-upgrading-from-0-8.md#mysql-mariadb-character-set-to-utf8mb4) explains them. A new
-empty database is judged on its default alone. A table that does not exist yet, and a table of your
-fork, are not checked.
+::: warning MySQL/MariaDB `utf8mb4` pre-flight check
+On MySQL and MariaDB, whenever migrations are pending, `migrate` and `Database:MigrateOnStartup` verify before applying anything that the database default and every existing framework table's default character set is `utf8mb4`. If any item fails, nothing is applied or modified, `migrate` exits `1`, the API refuses to start, and the error lists the exact `ALTER` statements to run (see [Chapter 24](24-upgrading-from-0-8.md#mysql-mariadb-character-set-to-utf8mb4)). Empty databases are checked on their database default alone; non-existent tables and your fork's own tables are not checked.
+:::
 
-`make:migration` is covered in "Writing a migration" below, `migrate:baseline` in Chapter 24.
+`make:migration` is covered in "Writing a migration" below; `migrate:baseline` is covered in [Chapter 24](24-upgrading-from-0-8.md).
 
 ## What startup checks
 
-Before the API serves, `StartupMigrationGate` looks at the database. `Database:MigrateOnStartup`
-defaults to `false` in every environment, and then the API refuses to start while any migration is
-pending, exiting with code `1`:
+Before serving requests, `StartupMigrationGate` inspects the database:
+
+1. **Pending migrations**: `Database:MigrateOnStartup` defaults to `false` in every environment. If any migration is pending, startup stops with exit code `1`:
 
 ```
 [10:15:06 FTL]  StruoCMS host terminated unexpectedly <s:>
@@ -119,57 +92,39 @@ System.InvalidOperationException: 6 migration(s) pending, the lowest is 20261008
 …
 ```
 
-So a deployment runs `migrate` as a step of its own, before the new API version goes live. Set to
-`true`, the API takes the migration lock, applies pending migrations, and then starts serving; the
-local Compose stack runs this way.
+Production deployments should therefore run `migrate` as a standalone step before rolling out the new API. When set to `true`, the API acquires the migration lock and applies pending migrations before serving (the local Compose stack uses this mode).
+2. **Existing framework tables without a version table**: Regardless of `MigrateOnStartup`, startup fails and instructs you to run `migrate:baseline` once ([Chapter 24](24-upgrading-from-0-8.md)).
+3. **MySQL/MariaDB character set check**: With `MigrateOnStartup=true`, a non-`utf8mb4` database or framework table stops startup before applying the first migration, printing the same message as `migrate`.
+4. **Development schema check**: In Development, startup also runs the same check as `migrate:check` and fails on any error. Other environments skip this check, so run `migrate:check` yourself.
 
-When the framework tables exist but there is no version table, both settings refuse to start, and
-the message says to run `migrate:baseline` once — see [Chapter 24](24-upgrading-from-0-8.md).
+## Version table, lock, and transactions
 
-With `MigrateOnStartup` set to `true` on MySQL or MariaDB, a database or framework table whose
-default character set is not utf8mb4 stops startup the same way, before the first migration is
-applied; the message is the one `migrate` prints.
+- **Version table**: `{prefix}schema_versions` stores `version`, `appliedon`, and `description` with a unique index on `version`. Applied status is determined solely by version number.
+- **Advisory migration lock**: `migrate`, `migrate:baseline`, and `MigrateOnStartup` acquire an advisory lock keyed by the table prefix:
+  - PostgreSQL: `pg_try_advisory_lock`
+  - MySQL/MariaDB: `GET_LOCK`
+  - SQL Server: `sp_getapplock`
+  - When multiple replicas start simultaneously, one applies migrations while others wait and then find nothing pending. Waiting is bounded by `Database:MigrationLockTimeoutSeconds` (default `60`, range `1`–`3600`); exceeding it fails the command.
+  - SQLite and Oracle take no lock (Oracle logs a warning; concurrent `migrate` runs are unsupported).
+- **Transactions**: Each migration runs in its own transaction. On failure, that migration rolls back, the error names the lowest unapplied version, and earlier migrations remain applied.
 
-In Development, startup also runs the same comparison as `migrate:check` and refuses to start on any
-error. Other environments skip that step, so run `migrate:check` yourself.
-
-## Version table, lock and transactions
-
-The version table `{prefix}schema_versions` has three columns, `version`, `appliedon` and
-`description`, with a unique index on `version`. Whether a migration has been applied is decided by
-its version number alone.
-
-`migrate`, `migrate:baseline` and `MigrateOnStartup` first take an advisory lock named after the
-table prefix: `pg_try_advisory_lock` on PostgreSQL, `GET_LOCK` on MySQL/MariaDB, `sp_getapplock` on
-SQL Server. When several replicas start at once, one applies; the others wait for it to finish and
-then find nothing pending. The wait is capped by `Database:MigrationLockTimeoutSeconds` (default 60,
-range 1 to 3600), after which the command fails. SQLite and Oracle take no lock; Oracle logs a
-warning, and running `migrate` concurrently there is unsupported.
-
-Each migration runs in its own transaction. On failure that migration rolls back, the message names
-the lowest unapplied version, and migrations already applied stay applied. MySQL, MariaDB and Oracle
-commit DDL implicitly, so a failed migration there can be left half-done. Migrations only move
-forward and there is no rollback command, so back up the database before deploying.
+::: danger Implicit DDL commits and no rollback command
+MySQL, MariaDB, and Oracle commit DDL statements implicitly, so a failed migration there can leave partial changes behind. Migrations only move forward and there is no rollback command — always back up the database before deploying.
+:::
 
 ## Writing a migration
 
-`make:migration` writes a migration file. It reads entity metadata only, never touches the database,
-and never overwrites an existing file:
+Use `make:migration` to scaffold a migration file. It inspects entity metadata only, never connects to the database, and never overwrites an existing file:
 
 ```
 make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]
 ```
 
-- The version is the UTC time to the minute (`yyyyMMddHHmm`), moved forward a minute when a file in
-  the directory already has it.
-- `--entity` takes the type name of a collection, translation sidecar or junction and writes a
-  `Create.Table` built from its metadata; without it you get an empty skeleton.
-- The `--output` directory must already exist. A relative path resolves against the process's
-  working directory, which under `dotnet run --project src/Struo.Api` is `src/Struo.Api` — so write
-  `../../<your project>/Migrations`, or an absolute path.
+- **Version number**: Uses UTC time to the minute (`yyyyMMddHHmm`), advancing by one minute if a file in the target directory already claims that version.
+- **`--entity`**: Accepts the type name of a collection, translation sidecar, or junction entity and generates a metadata-driven `Create.Table`; omit it for an empty skeleton.
+- **`--output`**: Must point to an existing directory. Relative paths resolve against the working directory — under `dotnet run --project src/Struo.Api`, that is `src/Struo.Api`, so use `../../<your-project>/Migrations` or an absolute path.
 
-For the sample's `Tag` it writes this (the leading usings and namespace, later columns and `Down()`
-omitted):
+Generated output for the sample's `Tag` entity (imports, namespace, trailing columns, and `Down()` omitted):
 
 ```csharp
 [Migration(202610120958, "CreateTags")]
@@ -184,82 +139,66 @@ public sealed class CreateTags : StruoMigration
 …
 ```
 
-Rules for writing one:
+### Authoring rules
 
-- Derive from `StruoMigration` and use FluentMigrator's portable calls (`Create.Table`,
-  `Alter.Table`, `Create.Index`, `Insert.IntoTable`). For the column types that differ per backend use
-  `AsTimestamp(Db)`, `AsJson(Db)`, `AsLongText(Db)`, or `AsShape(ColumnShape.<shape>, Db)`.
-- Name a framework table with `FrameworkTable("users")`, which applies the table prefix; your own
-  tables carry no prefix.
-- Branch only where a backend really needs its own form, and branch on a constant:
-  `if (Db == StruoDbType.MySql)`. Don't use FluentMigrator's `IfDatabase("…")`: it takes a free
-  string, a misspelt one silently does nothing, and the migration is still recorded as applied.
-- Write no SQL strings and reference no entity classes: a migration is a snapshot of the schema as it
-  was when you wrote it.
-- Never edit a migration that may already be applied somewhere; add another.
+- **Use portable calls**: Inherit from `StruoMigration` and use FluentMigrator's portable API (`Create.Table`, `Alter.Table`, `Create.Index`, `Insert.IntoTable`). For backend-specific column types, use `AsTimestamp(Db)`, `AsJson(Db)`, `AsLongText(Db)`, or `AsShape(ColumnShape.<shape>, Db)`.
+- **Table names**: Reference framework tables with `FrameworkTable("users")` to apply the table prefix; your own tables carry no prefix.
+- **Avoid raw SQL and entity references**: Do not embed SQL strings or reference entity classes — a migration is a permanent snapshot of the schema at the time it was authored.
+- **Never edit applied migrations**: Once a migration may have run anywhere, leave it untouched and create a new migration instead.
 
-An automatic diff cannot see intent, so a change that touches existing data takes several steps:
+::: warning Avoid `IfDatabase("…")` for backend branching
+Branch only when a backend truly needs a different definition, and branch on the typed constant (`if (Db == StruoDbType.MySql)`). Never use FluentMigrator's `IfDatabase("…")`: it takes an unchecked string, silently does nothing on a typo, and still records the migration as applied.
+:::
 
-1. **Renaming a column**: write a `Rename.Column` migration, then change the entity; "drop one
-   column, add another" loses the data.
-2. **Removing a property**: once you're sure the column is unused, drop it with a `Delete.Column`
-   migration.
-3. **Narrowing a type**: add the new column, backfill and verify, then switch over and drop the original
-   one; narrowing in place fails or truncates.
-4. **Adding `NOT NULL` to a table with rows**: add the column nullable, backfill, then add `NOT NULL`.
-5. **Adding a unique index over duplicate values**: deduplicate first, then create the index.
-6. **Splitting or merging columns**: always a migration that moves the data.
+### Multi-step changes on existing data
 
-Afterwards, read the SQL with `migrate:preview`, then run `migrate` and `migrate:check` against a
-disposable database of the backend you actually use; DDL that SQLite accepts may not be accepted
-elsewhere. Your fork's own tests can call `SchemaChecker.Check`, from an `async` test method, and
-assert there are no errors.
+Automatic schema diffs cannot infer intent. Split data-sensitive changes into safe steps:
+
+1. **Renaming a column**: Author a `Rename.Column` migration before updating the entity; dropping and re-adding loses data.
+2. **Removing a property**: Once certain the column is unused, drop it with a dedicated `Delete.Column` migration.
+3. **Narrowing a type**: Add the new column, backfill and verify data, switch over, and drop the original column; narrowing in place fails or truncates data.
+4. **Adding `NOT NULL` to a populated table**: Add the column as nullable, backfill values, then alter it to `NOT NULL`.
+5. **Adding a unique index with duplicates present**: Deduplicate existing rows before creating the index.
+6. **Splitting or merging columns**: Always include a migration that moves the data.
+
+::: tip Testing new migrations
+Review the generated SQL with `migrate:preview`, then run `migrate` and `migrate:check` against a disposable database of your actual target backend (DDL accepted by SQLite may fail elsewhere). In your fork's test suite, call `SchemaChecker.Check` from an `async` test method and assert zero errors.
+:::
 
 ## The four raw-SQL exceptions in core
 
-The invariant that all database access goes through SqlSugar (see
-[Chapter 2: Architecture](02-architecture.md)) has four deliberate exceptions:
+The invariant that all database access goes through SqlSugar ([Chapter 2: Architecture](02-architecture.md)) has exactly four deliberate exceptions:
 
-- **The relation-filter subquery wrapper**: four fixed forms assembled around SQL that SqlSugar
-  generated.
-- **The migration lock, `MigrationLockSql`**: one parameterised acquire and release statement per
-  backend.
-- **`IndexCatalog`'s index queries**: the read-only catalog queries `migrate:check` uses to read
-  indexes; Oracle has none, so the index check is skipped with a warning.
-- **The SQL Server isolation check**: one read-only query at startup that reads whether
-  `READ_COMMITTED_SNAPSHOT` is on; see [Chapter 20](20-deployment.md#sql-server-turn-on-read-committed-snapshot).
+1. **Relation-filter subquery wrapper**: Four fixed string wrappers assembled around SQL generated by SqlSugar.
+2. **Migration lock (`MigrationLockSql`)**: One parameterized acquire statement and one release statement per backend.
+3. **`IndexCatalog` queries**: Read-only system catalog queries used by `migrate:check` (Oracle has none, so the index check is skipped with a warning).
+4. **SQL Server isolation check**: One read-only startup query checking `READ_COMMITTED_SNAPSHOT` ([Chapter 20](20-deployment.md#sql-server-turn-on-read-committed-snapshot)).
 
-Three more catalog reads are typed SqlSugar queries, not raw SQL, and run on MySQL and MariaDB only.
-`migrate:check` and the Development startup check read each column's character set from
-`information_schema.COLUMNS`, with a typed `Where` on the schema and the table name. `migrate` reads
-the default character set and collation of the database from `information_schema.SCHEMATA` and the
-default collation of its tables from `information_schema.TABLES`, with a typed `Where` on the schema
-name. Every value in a `Where` is bound as a parameter. The name of the catalog table is the only
-string in each query, and nothing is written.
-
-Sorting assembles no SQL text. Column, relation-path and translated-field sorts are typed SqlSugar
-expressions, and a translated-field sort binds the language code as a SQL parameter.
+::: details Advanced details: Typed MySQL/MariaDB catalog reads and sorting
+- **Three typed catalog reads (not raw SQL; MySQL/MariaDB only)**: `migrate:check` and the Development startup check read column character sets from `information_schema.COLUMNS` via a typed `Where` on schema and table name; `migrate` reads database defaults from `information_schema.SCHEMATA` and table defaults from `information_schema.TABLES` via a typed `Where` on schema name. All `Where` values are bound parameters, only the catalog table name is a string, and nothing is written.
+- **No SQL text for sorting**: Column, relation-path, and translated-field sorts are all typed SqlSugar expressions, with translated-field sorts binding the language code as a SQL parameter.
+:::
 
 ## Upgrading core
 
-Core's schema changes ship as core migrations inside `Struo.Infrastructure`, so they reach your fork
-when you merge a newer core; the [changelog](changelog.md) names every new core migration. After the
-merge, `migrate:status` lists them as `Pending`. Read their SQL with `migrate:preview`, run `migrate`
-on a backed-up database, then run `migrate:check`.
+Core schema changes ship as core migrations inside `Struo.Infrastructure`, arriving automatically when you merge a newer core release (every new core migration is listed in the [changelog](changelog.md)). Follow this workflow after merging:
 
-Some releases also need existing data corrected by hand. That release's "Upgrade notes" in the
-changelog say when it applies and give the SQL to run.
+1. Run `migrate:status` to see the new `Pending` migrations.
+2. Inspect the SQL with `migrate:preview`.
+3. Check the release's "Upgrade notes" in the [changelog](changelog.md) for any manual data fixes.
+4. Back up the database, run `migrate`, and verify with `migrate:check`.
 
-### A migration older than the applied ones
+### Out-of-order migrations
 
-Two branches can each add a migration, and the one with the lower version merges last. On a database that
-already ran the higher version, the lower one is pending but older than the newest applied migration; a
-new database runs both in version order, so the two histories differ. StruoCMS applies it anyway and says
-so: `migrate` and a startup that applies migrations log a warning naming the versions and the highest applied
-one, `migrate:status` marks the row `(out of order)`, and a startup with `MigrateOnStartup` off logs the same
-warning before it refuses to start on the pending migration. Nothing is refused for being out of order.
+When two branches each add a migration and the lower-version branch merges last, a database that already applied the higher version sees the lower version as `Pending` even though it is older than the latest applied version — whereas a fresh database applies both in version order.
 
-For example, a database migrated with the sample off and then opened with the sample on:
+StruoCMS still applies out-of-order migrations while flagging them clearly:
+
+- `migrate` and a `MigrateOnStartup=true` start log a warning naming the out-of-order versions and the highest applied version.
+- `migrate:status` annotates the row with `(out of order)`.
+- When `MigrateOnStartup` is `false`, startup logs the same warning before refusing to start on the pending migration.
+
+For example, enabling the blog sample on a database that was migrated without it:
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
@@ -273,30 +212,19 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 6 applied, 1 pending, 0 orphaned
 ```
 
-What to do: read the migration's SQL with `migrate:preview` and check that it does not depend on anything
-the later migration changed, such as a column it renamed or dropped. If it does, give the migration a
-version above the highest applied one, but only if no database has applied it yet; once it has run anywhere,
-leave its version alone and add a follow-up migration instead. Test both orders: a new database, and one that
-already ran the later migration.
+::: warning Handling out-of-order migrations
+1. Inspect the SQL with `migrate:preview` to confirm it does not depend on columns renamed or dropped by a later migration.
+2. If it does conflict and **no database has applied it yet**, bump its version above the highest applied version. Once it has run anywhere, leave its version unchanged and add a follow-up migration instead.
+3. Test both orderings: a fresh database and one that already ran the later migration.
+:::
 
 ## Backend differences
 
-- **MySQL/MariaDB**: migrations set no character set, so a table takes the database default, and
-  an `AsString` column takes its table's. Create the database with `CHARACTER SET utf8mb4`; tooling
-  such as SqlSugar's `CreateDatabase` can create utf8mb3, which cannot store emoji. `migrate`
-  refuses a database, or a framework table, whose default is not utf8mb4 and prints the statements
-  that convert it. `migrate:check` warns about each string column that is not utf8mb4, and
-  Chapter 24 has the conversion statement. Run with the server's default strict `sql_mode`;
-  non-strict mode silently truncates or replaces values.
-- **SQL Server**: `migrate:check` warns about `varchar` columns; characters outside the collation's
-  code page are stored as `?`.
-- **Oracle**: type-mapped only, never verified. No lock, and `migrate:check` skips the type, length and
-  index checks with warnings.
-- **Unit tests that build tables with CodeFirst** get unique group indexes named
-  `Index_{table}_{columns}_Unique`. Keep that within 63 characters: MySQL/MariaDB reject a name over
-  64, and PostgreSQL truncates one over 63.
+- **MySQL/MariaDB**: Migrations specify no character set — tables inherit the database default and `AsString` columns inherit their table's default. Always create databases with `CHARACTER SET utf8mb4` (tools like SqlSugar's `CreateDatabase` may create `utf8mb3`, which cannot store emoji). `migrate` refuses non-`utf8mb4` databases or framework tables with conversion statements; `migrate:check` warns on non-`utf8mb4` string columns ([Chapter 24](24-upgrading-from-0-8.md)). Keep the server's default strict `sql_mode` so invalid values are rejected rather than silently truncated or replaced.
+- **SQL Server**: `migrate:check` warns on `varchar` columns because characters outside the collation code page are stored as `?`.
+- **Oracle**: Type-mapped only and unverified against a live instance. Takes no migration lock, and `migrate:check` skips type, length, and index checks with warnings.
+- **Unit-test CodeFirst unique group indexes**: Unit tests using CodeFirst generate unique group indexes named `Index_{table}_{columns}_Unique`. Keep these names within **63 characters** — MySQL/MariaDB reject identifiers over 64 characters and PostgreSQL truncates names over 63.
 
 ## What's next
 
-That covers schema management; the next step is what test layers this system has and what CI runs,
-in [Chapter 22: Testing and CI](22-testing.md).
+With schema management and upgrades covered, see [Chapter 22: Testing and CI](22-testing.md) for the test layers and CI gates in this repository.

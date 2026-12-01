@@ -1,74 +1,20 @@
 # 8. 關聯
 
-一個集合怎麼參照另一個集合、參照到的資料要怎麼讀出來，以及目標被刪除時該連動什麼，是這一章的主題。
+本章說明集合之間如何建立參照、如何讀寫關聯資料與 junction payload，以及刪除目標資料時的連動規則。
 
 ## 三種關聯
 
-每個關聯宣告在一個 navigation 屬性上，要同時掛兩個 attribute：SqlSugar 的 `[Navigate]` 決定 join 的
-形狀，`[CmsRelation]` 負責其餘 CMS 的設定。兩個都要有，而且要掛在 public 的 instance 屬性上。只有
-`[Navigate]`、沒有 `[CmsRelation]` 的不是關聯，掃描器不理它；只有 `[CmsRelation]`、沒有
-`[Navigate]`，或掛在 static 或非 public 的屬性上，啟動就失敗，訊息點名那個屬性。覆寫基底類別的
-navigation 屬性、或用 `new` 遮住它，而沒有重複標 `[CmsRelation]`，啟動同樣失敗：這個 attribute
-不會繼承。
-`RelationKind` 只有三個值——`ManyToOne`、`OneToMany`、`ManyToMany`——掃描器依屬性的形狀自己推斷：
-純量或可為 `null` 的純量參照是多對一；清單屬性預設是一對多，只有當 `[Navigate]` 的第一個參數是一個型
-別時才算多對多。
+在 StruoCMS 中，每個關聯都宣告在一個 `public` 實例 navigation 屬性上，並同時標註兩個 attribute：SqlSugar 的 `[Navigate]` 用於定義 join 形狀，`[CmsRelation]` 負責 CMS 層的行為與介面設定。
 
-### 支援的 `[Navigate]` 寫法
+`RelationKind` 共有三種——`ManyToOne`、`OneToMany`、`ManyToMany`。掃描器會依屬性型別與 `[Navigate]` 參數自動判斷：
 
-掃描器在掛了 `[CmsRelation]` 的屬性上只接受兩種 `[Navigate]` 寫法，依建構子的參數辨認：
+- 單一實體（或可為 `null` 的單一實體）屬性 → **多對一（`ManyToOne`）**
+- 清單屬性 → 預設為**一對多（`OneToMany`）**
+- 清單屬性且 `[Navigate]` 第一個參數為 junction 型別 → **多對多（`ManyToMany`）**
 
-- 多對一與一對多：`[Navigate(NavigateType.…, 外鍵屬性)]`。`OneToOne` 與 `ManyToOne` 用在單一實體
-  屬性，`OneToMany` 用在清單屬性；其他 `NavigateType` 一律不讀。
-- 多對多：`[Navigate(junction 型別, 父端鍵, 目標端鍵)]`，用在清單屬性。
+### 多對一（Many-to-One）——`File.Folder`
 
-後面的程式碼都假設外鍵對到目標集合的主鍵，所以其他寫法一律讓啟動失敗：`NavigateType` 後面接兩個
-鍵（第二個鍵剛好是目標主鍵也一樣）、帶 `whereSql` 或 `mappingSql`（傳 `null` 也一樣）、多對多再
-加兩個類別鍵、上面沒列的 `NavigateType` 或屬性形狀、為 `null`、空字串或空白的鍵或 junction 型別，
-以及 `Navigate` 的子類別（CMS 讀的是 `[Navigate]` 本身）。訊息點名實體類別、屬性、讀到的內容與這
-兩種寫法。
-
-`[Navigate]` 裡的每個鍵名都要對到一個屬性，拼法（含大小寫）和屬性完全相同。多對一與一對一，對到
-宣告這個關聯的實體上的屬性；一對多，對到目標集合的類別上的屬性；多對多的兩個鍵，對到 junction 型別
-上的屬性，而且是兩個不同的屬性。鍵屬性要有自己的欄位：帶 `[SugarColumn(IsIgnore = true)]` 的不行。
-違反任何一條，啟動就失敗，訊息點名關聯、鍵名與該找的型別；有屬性只差大小寫時，也點名那個屬性。
-
-多對一的外鍵也可以同時帶 `[CmsField]`。這時 GraphQL 的建立、更新與篩選輸入只列這個鍵一次，型別照
-欄位的宣告（`Number` 介面的 `int?` 鍵是 `Int` 與 `IntFilter`），而不是 `ID` 與 `IdFilter`。欄位標了
-`Hidden = true` 的鍵完全不列（見[第 6 章](06-field-types.md)）。一對多關聯的子項外鍵若這樣隱藏，
-子集合就要在這個鍵上宣告指回父集合的多對一關聯，後台的關聯清單透過它篩選；沒有的話啟動失敗。
-這個關聯跟其他多對一關聯一樣運作：`OnDelete` 預設是 `Restrict`，父項還有子項時不能永久刪除，子項的
-表單也會把它顯示成一個輸入。
-`File` 或 `Image` 欄位不能當關聯的鍵：這種欄位本身就會解析成檔案，啟動時失敗，訊息點名那個關聯
-與鍵。
-
-鍵的型別要等於它所指向的主鍵的型別，兩邊各自去掉 `?` 再比：`long?` 對得上 `long`，`int` 對 `long`
-就對不上。要比的鍵有四個：
-
-| 關聯 | 鍵屬性 | 型別必須等於 |
-|---|---|---|
-| 多對一 | 宣告端實體上的外鍵 | 目標的主鍵 |
-| 一對多 | 目標集合的類別上的外鍵 | 宣告端實體的主鍵 |
-| 多對多 | junction 的父端鍵 | 宣告端實體的主鍵 |
-| 多對多 | junction 的目標端鍵 | 目標的主鍵 |
-
-其他配對一律讓啟動失敗。訊息點名關聯、鍵與它的型別、主鍵與它的型別，以及該宣告的型別。已經存在、
-型別不同的欄位要靠 migration 改。
-
-`SortField` 指的是 junction 上存放連結順序的屬性，所以只能寫在多對多上。這個屬性要在 junction 型別
-上、名稱完全相同、有自己的欄位、有 setter，而且不是兩個鍵的任何一個，也不是 junction 的主鍵。型別是
-`short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`
-或 `string`，可以是 nullable。其他寫法一律讓啟動失敗，訊息點名關聯與屬性。
-
-上面這些檢查只針對掛了 `[CmsRelation]` 的屬性。沒有 `[CmsRelation]` 的 `[Navigate]` 不是關聯，會被忽
-略；其中多對多寫法的，掃描器只讀它的 junction 型別，用來檢查 junction 集合是否把兩個鍵都開成可寫
-欄位，以及每個 junction 型別是否剛好宣告一個主鍵。
-
-### 多對一——`File.Folder`
-
-框架與範例裡的多對一一律用 `NavigateType.OneToOne`，一對多一律用 `NavigateType.OneToMany`；但真正決
-定種類的不是這個常數——掃描器只看屬性是不是清單，以及 `[Navigate]` 的第一個參數是不是一個型別。框架
-自己的多對一例子是 `File.Folder`：
+框架與範例中，多對一慣用 `NavigateType.OneToOne`，一對多慣用 `NavigateType.OneToMany`（實際種類由屬性是否為清單及 `[Navigate]` 第一參數決定）。以下是框架內建的 `File.Folder`：
 
 ```csharp
 [SugarColumn(IsNullable = true)]
@@ -80,27 +26,23 @@ public Guid? FolderId { get; set; }
 public MediaFolder? Folder { get; set; }
 ```
 
-`MediaFolder.Parent` 宣告一模一樣的樣式，用來模擬資料夾的樹狀結構。
+`MediaFolder.Parent` 採用相同寫法來建立資料夾樹狀結構。多對一關聯必須能解析出有效外鍵，且目標集合必須存在，否則啟動時會中止並拋出錯誤：
 
-多對一一定要能解出外鍵，目標集合也一定要真的存在，否則啟動失敗：`M2O relation
-'{collection}.{relation}' has no foreign key.`、`Relation '{collection}.{relation}' targets unknown
-collection '{target}'.`
+- `M2O relation '{collection}.{relation}' has no foreign key.`
+- `Relation '{collection}.{relation}' targets unknown collection '{target}'.`
 
-自我參照的多對一（例如 `MediaFolder.Parent`）在 metadata 上會多一個 `SelfReferencing` 旗標，寫入時另
-外有一道循環守衛。守衛在寫入交易裡做事：
+::: info 說明：自我參照多對一的循環守衛
+指向自身的自我參照多對一關聯（例如 `MediaFolder.Parent`）會在 metadata 上標記 `SelfReferencing`，並在更新交易內執行循環檢查：
 
-- 更新沒有改變父層時，只鎖被更新的那一列。
-- 更新改了父層時，先鎖被搬動的那一列，再沿著新父層的祖先鏈往上走，走到的每一列都鎖住。
-- 判斷用鎖定讀取回來的值。即使某個祖先已經在垃圾桶裡也算數。
+- **未變更父層**：僅鎖定被更新的那一列。
+- **變更父層**：先鎖定被搬動的列，再沿新父層的祖先鏈逐層向上走訪並鎖定每一列（包含垃圾桶內的祖先），依據鎖定讀取的值判斷是否構成循環。
 
-會形成循環就拒絕更新（`400`）。建立不受影響。兩個同時進行、湊在一起會形成循環的搬動，至多一個成
-功；輸掉資料庫死結的那個寫入回 `409 CONFLICT`，重送即可。守衛自己的走訪上限是 64 層，純粹是防呆，
-跟查詢語法的關聯深度上限無關。
+形成循環的更新會被拒絕並回傳 `400`（建立不受影響）。若兩個併發搬動合起來會構成循環，至多只有一個會成功；在資料庫死結中失敗的一方會收到 `409 CONFLICT`，重試即可。守衛自身的走訪上限為 64 層（防呆機制，與查詢語法的關聯深度上限無關）。
+:::
 
-### 一對多——範例的 `Category.Articles`／`Category.Children`
+### 一對多（One-to-Many）——`Category.Articles` 與 `Category.Children`
 
-一對多的現成例子在範例裡——`Category.Children` 與 `Category.Articles`；同樣的宣告方式套用在自己的集
-合上一樣成立：
+以下為範例專案中的 `Category.Children` 與 `Category.Articles`：
 
 ```csharp
 [Navigate(NavigateType.OneToMany, nameof(ParentId))]
@@ -114,12 +56,11 @@ public List<Category> Children { get; set; } = [];
 public List<Article> Articles { get; set; } = [];
 ```
 
-一對多本身不帶外鍵：metadata 的 `ForeignKey` 是從子項那一端 `[Navigate]` 參數讀出來的反向外鍵屬性名
-稱，查詢層靠這個名字知道要用目標集合的哪一欄回頭篩選。
+一對多本身不持有外鍵：metadata 中的 `ForeignKey` 記錄的是子項那一端 `[Navigate]` 指定的反向外鍵屬性名稱，查詢層藉此知道要以目標集合的哪個欄位回頭篩選。
 
-### 多對多——`User.Roles`
+### 多對多（Many-to-Many）——`User.Roles`
 
-框架自己的多對多是 `User.Roles`，透過 `UserRole` 做 junction：
+以下為框架內建的 `User.Roles`，透過 `UserRole` 作為 junction entity：
 
 ```csharp
 [Navigate(typeof(UserRole), nameof(UserRole.UserId), nameof(UserRole.RoleId))]
@@ -128,84 +69,89 @@ public List<Article> Articles { get; set; } = [];
 public List<Role> Roles { get; set; } = [];
 ```
 
-寫入時多對多接受的是目標 id 的純陣列，鍵是關聯自己的 camelCase 名稱；陣列裡每個 id 都會先確認存在於
-目標集合，不存在就整批拒絕：`One or more ids in '{relation}' do not exist in '{target}'.`
+透過 API 寫入多對多關聯時，以關聯的 camelCase 名稱為鍵，傳入目標 ID 的陣列：
 
-每個 id 會先轉成目標主鍵的型別，也就是 `Guid` 或數字。不是該型別的 id 回 400
-（`One or more ids in '{relation}' are not valid.`），JSON 數字和同一個數字的文字寫法指的是同一個 id，
-陣列長度超過 `Query:MaxRelationLinks`（預設 1000）回 400，什麼都不寫入；還原修訂不受此限。
+- **型別解析與上限**：每個 ID 會先轉型為目標主鍵型別（`Guid` 或數字；JSON 數字與同值的數字字串視為同一個 ID），格式不符回傳 `400`（`One or more ids in '{relation}' are not valid.`）。陣列長度超過 `Query:MaxRelationLinks`（預設 `1000`）時回傳 `400` 且不寫入任何資料（版本還原不受此限）。
+- **存在性檢查**：每個 ID 都會確認存在於目標集合，否則整批拒絕：`One or more ids in '{relation}' do not exist in '{target}'.`。
+- **差異同步**：系統會比對既有 junction 資料列——移除消失的目標、新增未連結的目標，並保留既有目標原本的 junction 主鍵（不會整批刪除重建）。請求 body 中的三種情形處理如下：
+  - 鍵未出現：略過不動。
+  - 鍵存在但值非陣列：略過不動。
+  - 明確傳入 `[]`：刪除該關聯的所有 junction 列。
 
-同步邏輯是跟現有 junction 列做差異比對：目標消失的列刪掉，新目標的列新增，留下來的目標則保留原本的
-junction 主鍵，不會整批砍掉重建。三種情況各自的處理是：
+::: warning 注意：無資料庫層級外鍵約束
+StruoCMS 的資料表結構不包含資料庫層級的 FOREIGN KEY 約束——`OnDelete` 與參照完整性檢查全在應用層執行。直接操作資料庫或外部 ETL 會繞過這些檢查，可能留下懸空的子列。此外，關聯在 metadata 中的標籤一律是 PascalCase CLR 屬性名稱，沒有 attribute 成員可覆寫。
+:::
 
-- 關聯鍵沒有出現在 body 裡：整個跳過
-- 鍵存在但值不是陣列：也跳過
-- 顯式送 `[]`：會刪光那個關聯的每一筆 junction 列
+### `[Navigate]` 宣告規範與啟動驗證
 
-這一層 schema 沒有資料庫層級的外鍵限制：`OnDelete` 跟每一項參照檢查都在應用層做，自己的 ETL 或直接
-操作資料庫都繞得過，也可能留下懸空的子列。關聯在 metadata 上的標籤一律是 PascalCase 的 CLR 屬性
-名稱，沒有任何 attribute 成員可以覆寫它。
+掃描器在標註 `[CmsRelation]` 的屬性上只接受以下兩種 `[Navigate]` 建構子形式：
+
+- **多對一與一對多**：`[Navigate(NavigateType.…, 外鍵屬性)]`（`OneToOne` 與 `ManyToOne` 用於單一實體屬性，`OneToMany` 用於清單屬性）。
+- **多對多**：`[Navigate(junction 型別, 父端鍵, 目標端鍵)]`（用於清單屬性）。
+
+鍵的型別必須與所指向的主鍵型別完全一致（兩邊各自忽略 `?`，因此 `long?` 可對應 `long`，但 `int` 無法對應 `long`）：
+
+| 關聯種類 | 鍵屬性位置 | 型別必須等於 |
+|---|---|---|
+| 多對一 | 宣告端實體上的外鍵 | 目標集合的主鍵 |
+| 一對多 | 目標集合類別上的外鍵 | 宣告端實體的主鍵 |
+| 多對多 | junction 的父端鍵 | 宣告端實體的主鍵 |
+| 多對多 | junction 的目標端鍵 | 目標集合的主鍵 |
+
+任何不符的配對都會在啟動時中止，錯誤訊息會列出關聯、鍵與主鍵各自的型別以及建議宣告的型別（既有資料表欄位若需修改型別，請透過 migration 處理）。
+
+::: details 進階細節：完整啟動驗證清單（`[Navigate]`、外鍵、`SortField`）
+- **屬性與繼承**：同時缺少 `[Navigate]` 的 `[CmsRelation]`，或將其標在 `static`／非 `public` 屬性上，啟動會失敗並指出該屬性。覆寫或以 `new` 隱藏基底類別的 navigation 屬性時必須重複標註 `[CmsRelation]`（不具繼承性）。只有 `[Navigate]` 而無 `[CmsRelation]` 的屬性不會成為關聯並會被略過——但若是多對多寫法，掃描器仍會讀取其 junction 型別，檢查 junction 集合是否將兩個鍵宣告為可寫欄位，以及每個 junction 型別是否恰好宣告一個主鍵。
+- **不支援的 `[Navigate]` 多載**：系統假設外鍵一律指向目標主鍵，以下寫法皆會導致啟動失敗——`NavigateType` 後傳入兩個鍵（即使第二個恰好是目標主鍵）、傳入 `whereSql` 或 `mappingSql`（即使為 `null`）、多對多額外傳入兩個類別鍵、未列出的 `NavigateType` 或屬性形狀、為 `null`／空白的鍵或 junction 型別，以及自訂 `Navigate` 子類別。
+- **鍵屬性存在性**：`[Navigate]` 內的每個鍵名都必須與目標型別上的屬性名稱**完全相符**（區分大小寫；多對一／一對一找宣告端實體，一對多找目標集合類別，多對多的兩個鍵須為 junction 型別上兩個不同的屬性），且鍵屬性不可標註 `[SugarColumn(IsIgnore = true)]`。若發現僅大小寫不同的屬性，錯誤訊息也會特別提示。
+- **多對一外鍵同時標註 `[CmsField]`**：GraphQL 的建立、更新與篩選輸入只會列出該鍵一次，並採用該欄位的型別（例如 `Number` 介面的 `int?` 會成為 `Int`／`IntFilter`，而非 `ID`／`IdFilter`）。若該欄位設為 `Hidden = true` 則完全不列（見[第 6 章](06-field-types.md)）。若一對多關聯的子項外鍵以此方式設為隱藏，子集合必須在該鍵上宣告指回父集合的多對一關聯（供後台關聯清單篩選），缺少將導致啟動失敗；該反向多對一關聯運作方式與一般多對一相同（`OnDelete` 預設 `Restrict`，子項表單亦顯示輸入框）。此外，`File` 或 `Image` 欄位本身會解析成檔案，不可同時作為關聯鍵，否則啟動失敗。
+- **`SortField` 驗證**：僅能用於多對多關聯。該名稱必須完全對應 junction 型別上某個具資料庫欄位、有 setter 的屬性，不可為兩個外鍵之一或 junction 主鍵，型別須為 `short`、`ushort`、`int`、`uint`、`long`、`ulong`、`float`、`double`、`decimal` 或 `string`（可為 nullable）。其餘寫法皆會中止啟動並點名關聯與屬性。
+:::
 
 ## `[CmsRelation]` 選項
 
-`[CmsRelation]` 的每個設定都是具名參數，沒有建構子。前五個決定怎麼顯示、怎麼挑目標：
+`[CmsRelation]` 所有選項皆為具名參數（無建構子）。
 
-| 成員 | CLR 型別 | 預設值 | 效果 |
+### 顯示與挑選選項
+
+| 成員 | CLR 型別 | 預設值 | 說明 |
 |---|---|---|---|
-| `Interface` | `RelationInterface` | `Dropdown` | 決定後台用哪個 picker |
-| `DisplayTemplate` | `string?` | `null` | `{欄位}` 樣板，解析不出來退回 id |
-| `PickerQuery` | `string?` | `null` | 存進 metadata，後台目前沒有讀取 |
-| `SortField` | `string?` | `null` | 僅多對多；junction 的排序欄 |
-| `HelpText` | `string?` | `null` | 輸入框下方的一行說明，任何 `Interface` 皆可 |
+| `Interface` | `RelationInterface` | `Dropdown` | 管理後台使用的關聯 picker |
+| `DisplayTemplate` | `string?` | `null` | `{欄位}` 樣板，無法解析時退回 ID |
+| `PickerQuery` | `string?` | `null` | 寫入 metadata（後台目前未讀取） |
+| `SortField` | `string?` | `null` | 僅多對多；junction 的排序欄位 |
+| `HelpText` | `string?` | `null` | 輸入框下方說明文字，適用任何介面 |
 
-後兩個決定寫入與刪除時的行為：
+### 寫入與刪除選項
 
-| 成員 | CLR 型別 | 預設值 | 效果 |
+| 成員 | CLR 型別 | 預設值 | 說明 |
 |---|---|---|---|
-| `OnDelete` | `OnDelete` | `Restrict` | 僅多對一 |
-| `Editable` | `bool` | `true` | 後台 picker 是否接受輸入 |
+| `OnDelete` | `OnDelete` | `Restrict` | 僅多對一；目標刪除時的連動行為 |
+| `Editable` | `bool` | `true` | 後台 picker 是否允許編輯 |
 
-多對一關聯的外鍵是 `ReadOnly` 欄位或稽核欄位時，不論 `Editable` 怎麼設，schema 都把這個關聯回報成
-不可編輯：伺服器不會從請求寫入這個鍵（見[第 6 章](06-field-types.md)）。
-
-沒有逐關聯設定深度的欄位。REST 的 `deep` 與關聯路徑，唯一生效的上限是全域的
-`Query:MaxRelationDepth`，見「用 `deep` 讀取關聯資料」一節；GraphQL 的選擇集另外受
-[第 14 章](14-graphql.md#深度上限)列出的上限限制。
+- 當多對一關聯的外鍵是 `ReadOnly` 或系統稽核欄位時，無論 `Editable` 設為何值，schema 一律將該關聯回報為不可編輯（伺服器不會從請求寫入該鍵，見[第 6 章](06-field-types.md)）。
+- 關聯本身不提供個別深度設定。REST 的 `deep` 與關聯路徑統一受全域 `Query:MaxRelationDepth` 管制（見〈用 `deep` 讀取關聯資料〉）；GraphQL 選擇集另受[第 14 章〈深度上限〉](14-graphql.md#深度上限)規範。
 
 ## junction entity 與 payload
 
-junction 是一個普通的 SqlSugar entity，不必是 `[CmsCollection]`；是不是多對多看擁有端的
-`[Navigate(typeof(Junction), ...)]`，junction 型別本身不帶 `[CmsRelation]`。
+junction entity 是一般的 SqlSugar entity，不一定需要掛 `[CmsCollection]`，自身也不帶 `[CmsRelation]`。但所有 junction 型別都必須符合以下規則：
 
-每一個 junction 型別都必須宣告剛好一個 `[SugarColumn(IsPrimaryKey = true)]` 屬性——同步邏輯靠這個主
-鍵更新 junction 列，複合鍵或缺主鍵都會在啟動時失敗：`Junction type '{type}' (used by
-'{owner}.{relation}') must declare exactly one [SugarColumn(IsPrimaryKey = true)] property; the M2M
-sync updates junction rows by primary key.`
+- **單一主鍵**：必須宣告**恰好一個** `[SugarColumn(IsPrimaryKey = true)]` 屬性（同步邏輯依主鍵更新資料列），缺主鍵或複合鍵都會在啟動時失敗：`Junction type '{type}' (used by '{owner}.{relation}') must declare exactly one [SugarColumn(IsPrimaryKey = true)] property; the M2M sync updates junction rows by primary key.`。
+- **雙外鍵唯一性**：框架不會自動替兩個外鍵建立唯一索引——`UserRole` 手動宣告了唯一索引，而範例的 `ArticleTag` 沒有，因此未宣告就沒有資料庫層級的重複保護。
 
-junction 上兩個外鍵的唯一性不會自動推導：`UserRole` 自己額外宣告了一組唯一索引，範例的 `ArticleTag`
-沒有——沒寫就沒有資料庫層級的重複保護。
+### Junction collection 與連結 payload
 
-當 junction 型別同時掛 `[CmsCollection]`，它就成為一個 junction collection，也就是一個可讀寫的
-collection：除了兩個外鍵、`SortField` 指到的欄位，以及任何 `IsSystem`／`ReadOnly` 欄位之外，它自己的
-`[CmsField]` 全部算進這個關聯的 payload——屬於這條連結本身、不屬於任何一端的資料。這份清單只在一個
-地方算出來；同一份 payload 清單在寫入、`_junction` 投影、版本快照與 GraphQL links 上都是一致的。
+當 junction 型別同時標註 `[CmsCollection]` 時，即成為可讀寫的 **junction collection**。除了兩個外鍵、`SortField` 指定的欄位，以及任何 `IsSystem`／`ReadOnly` 欄位之外，其餘所有 `[CmsField]` 都會自動成為該關聯的 **payload**（屬於「這條連結本身」的附加資料）。這份 payload 清單在系統內僅計算一次，在寫入、`_junction` 投影、版本快照與 GraphQL links 上完全一致。
 
-junction collection 的兩個外鍵都必須宣告成可寫入的 `[CmsField]`，否則啟動失敗；要求的是可寫入，不是
-特定介面——`UserRole` 兩個都用 `Text`，範例的 `ArticleTag` 用 `Uuid`：`Junction collection
-'{junction}' (used by '{owner}.{relation}') must declare its foreign keys '{fkA}' and '{fkB}' as
-writable [CmsField]s (e.g. Interface = FieldInterface.Uuid); otherwise items created through the API
-store empty keys.`
-`ReadOnly`、稽核欄位或軟刪除欄位的鍵不算可寫入，即使 junction 上有多對一關聯以它為外鍵也一樣：
-請求的 body 永遠設定不了它，訊息會指出是哪一個鍵。欄位標了 `Hidden = true` 的鍵同樣被擋下：
-GraphQL 的輸入不會列它。
+::: warning 注意：junction collection 的外鍵必須可寫
+junction collection 的兩個外鍵都必須宣告為**可寫的** `[CmsField]`（不限介面，例如 `UserRole` 用 `Text`、`ArticleTag` 用 `Uuid`），否則啟動失敗：`Junction collection '{junction}' (used by '{owner}.{relation}') must declare its foreign keys '{fkA}' and '{fkB}' as writable [CmsField]s (e.g. Interface = FieldInterface.Uuid); otherwise items created through the API store empty keys.`。
 
-跟集合層的 `Hidden`（見[第 5 章：定義集合](05-collections.md)）一樣，只讓它從後台側邊欄消失：它仍然
-完整出現在 `/api/schema`、RBAC 權限表與產生的 GraphQL schema 裡。框架自己的 `UserRole` 是權限表的例外：
-它沿用 `user` 的授權，沒有自己的列（見[第 17 章](17-roles-and-permissions.md)），範例的 `ArticleTag` 則跟
-一般集合一樣另外授權。關聯的 schema 項目會點名 junction collection、它的 payload 欄位名稱與排序欄位，這是
-呼叫端發現「還需要 junction collection 自己的寫入授權」的方式。
+`ReadOnly`、稽核欄位、軟刪除欄位或 `Hidden = true` 的外鍵皆不符合要求（即使 junction 上另宣告指向它的多對一關聯亦同）。
+:::
 
-範例的 `ArticleTag` 就是這樣一個 junction collection：
+junction collection 可加上 `Hidden = true`（僅從後台側欄隱藏，仍完整出現在 `/api/schema`、RBAC 權限表與 GraphQL schema 中，見[第 5 章：定義集合](05-collections.md)）。框架內建的 `UserRole` 是權限表例外——它沿用 `user` 的授權（見[第 17 章](17-roles-and-permissions.md)）；範例的 `ArticleTag` 則如一般集合獨立授權。關聯的 schema 資訊會列出 junction collection 名稱、payload 欄位與排序欄位，讓用戶端得知還需要該 junction collection 的寫入授權。
+
+以下是範例專案的 `ArticleTag`：
 
 ```csharp
 [CmsCollection("Article tag", Icon = "tag", Group = "Content", Hidden = true)]
@@ -228,126 +174,85 @@ public sealed class ArticleTag
 }
 ```
 
-這四個欄位裡只有 `Note` 算 payload：兩個外鍵是連結本身，`Sort` 是 `Article.Tags` 的 `SortField`。
-`ArticleTag` 另外掛了 `Hidden = true`。payload 欄位的 `MaxLength` 錯誤會帶關聯與目標前綴：`Relation
-'tags', target '<id>': Field 'note' exceeds maximum length 200.`
+此處只有 `Note` 屬於 payload（兩個外鍵負責連結，`Sort` 是 `Article.Tags` 的 `SortField`）。GraphQL 會額外公開 `<rel>Links: [<Parent><Rel>Link!]`（每筆為 `{ node, junction }`），原有 `<rel>` 欄位不受影響。
 
-GraphQL 另外提供 `<rel>Links: [<Parent><Rel>Link!]`，讀的是同一份 payload，每一筆是 `{ node,
-junction }`，原本的 `<rel>` 欄位不受影響。
+### 寫入 payload 的規則
 
-寫入的陣列裡每個元素可以是純 id（只連結，不動 payload），也可以是物件 `{ id, ...payload }`（連結並合
-併指名的 payload 欄位），其他形狀一律拒絕。同一個 id 出現不只一次時，物件贏過純 id，較晚的物件贏過較
-早的物件，排序依第一次出現的位置。junction 的排序欄會被改寫成該元素在合併後清單裡的索引，陣列順序就
-是排序。
-
-junction payload 從不檢查 `Required`：元素沒帶的欄位維持原值。junction 的寫入授權——junction
-collection 本身的寫入授權，加上 `AdminOnly` 時額外要求的超級管理員——在任何 payload 值被綁定之前就
-先檢查，沒有授權的呼叫端會拿到 403，不會漏到 payload 自己的欄位規則產生 400。
-
-payload 欄位對應不可為 null 的資料庫欄位時（規則見[第 5 章](05-collections.md)），值不能是 null：
-物件元素把它設成 `null` 會被拒絕；連結一個還沒連結的目標時，沒有初始值的欄位也一定要帶值，
-純 id 與沒帶那個欄位的物件都被拒絕。訊息是
-`Relation '{relation}', target '{id}': Field '{name}' is required.` 已經連結的目標沒帶的欄位維持
-原值。
+- **混合陣列格式**：陣列元素可以是純 ID（僅連結，不動既有 payload），或物件 `{ id, ...payload }`（連結並合併指定 payload 欄位），其餘形狀一律拒絕。若同一 ID 多次出現，物件優先於純 ID、較晚出現的物件覆蓋較早者，順序則以首次出現的位置為準。
+- **排序欄同步**：junction 的 `SortField` 會自動改寫為元素在合併後陣列中的索引，陣列順序即排序順序。
+- **授權優先**：在綁定任何 payload 值之前會先檢查 junction collection 的寫入授權（若為 `AdminOnly` 還須為 super-admin），權限不足直接回傳 `403`，不會洩漏欄位驗證產生的 `400`。
+- **驗證規則**：
+  - payload 欄位的 `MaxLength` 錯誤會加上前綴：`Relation 'tags', target '<id>': Field 'note' exceeds maximum length 200.`。
+  - payload 欄位**不執行 `Required` 檢查**，省略的欄位維持原值。
+  - 對應 NOT NULL 資料庫欄位的 payload 欄位（規則見[第 5 章](05-collections.md)）不可存入 `null`：物件元素設為 `null` 會被拒絕；連結一個尚未連結的新目標時，沒有初始值的 NOT NULL 欄位必須提供值（純 ID 或未帶該欄位的物件都會被拒絕，訊息為 `Relation '{relation}', target '{id}': Field '{name}' is required.`）。已連結的目標若省略該欄位則保留原值。
 
 ## `OnDelete` 的每個值
 
-`OnDelete` 決定刪除目標時要連動什麼。丟進垃圾桶與清除（帶 `?purge` 的永久刪除）是兩個不同的時機，
-下表的行為都以清除為準。`OnDelete` 只對多對一關聯生效；在一對多或多對多上寫 `Cascade` 或
-`SetNull`，啟動就失敗，訊息點名關聯。
+`OnDelete` 決定目標項目被刪除時的連動行為（僅適用多對一關聯；在一對多或多對多上設定 `Cascade` 或 `SetNull` 會在啟動時失敗）。丟進垃圾桶（軟刪除）與清除（`?purge=true` 永久刪除）為不同階段，下表以**清除**行為為準：
 
-| 值 | 行為 |
+| 值 | 清除時的行為 |
 |---|---|
-| `Restrict`（預設） | 仍有參照時拒絕刪除，回 `409 CONFLICT` |
-| `SetNull` | 清除前把每一列參照它的外鍵設成 `null` |
-| `Cascade` | 遞迴清掉每一列參照它的資料 |
+| `Restrict`（預設） | 仍有未入垃圾桶的參照列時拒絕刪除，回傳 `409 CONFLICT` |
+| `SetNull` | 清除前將所有參照列的外鍵設為 `null` |
+| `Cascade` | 遞迴清掉所有參照列及其附屬資料 |
 
-`Restrict` 的訊息點名集合：`Cannot delete '{collection}/{id}': referenced by
-'{sourceCollection}'.`，同一道守衛在單純丟進垃圾桶時也會跑，清除的每一層遞迴也會跑。這道檢查不鎖
-列，兩個交易之間仍可能競速出一列新的參照。垃圾桶裡的參照列不擋清除：它們的外鍵會被設成 `null`，
-只有不可為 `null` 的外鍵才拒絕，見[第 9 章](09-revisions-and-trash.md)。
-
-junction entity 自己宣告的多對一（例如指向第三個集合）也算一般的多對一：預設 `Restrict`，所以只要還
-有 junction 列參照那個目標，就刪不掉它。
-
-`SetNull` 只在清除時發生，單純丟進垃圾桶不會動到參照它的列；範例的 `Article.Category` 與
-`Category.Parent` 都宣告 `OnDelete.SetNull`。
-
-`Cascade` 連帶清掉的還有那些列各自的 junction、翻譯與版本紀錄，循環參照不會讓它無限遞迴。參照它的
-列讀取時繞過軟刪除篩選，已經在垃圾桶裡的參照者一樣會被清掉，不會被跳過。
-框架與範例都沒有任何關聯宣告 `Cascade`。
+- **`Restrict`**：拒絕訊息會指出參照來源集合：`Cannot delete '{collection}/{id}': referenced by '{sourceCollection}'.`。此守衛在丟進垃圾桶與清除的每一層遞迴中皆會執行，且不鎖定資料列（併發交易間仍可能產生競速）。垃圾桶內的參照列不擋清除：若其外鍵可為 `null` 則改設為 `null`，僅當外鍵不可為 `null` 時才會拒絕（見[第 9 章](09-revisions-and-trash.md)）。junction entity 自身宣告的多對一關聯（如指向第三個集合）同樣預設為 `Restrict`。
+- **`SetNull`**：僅在清除時執行，單純丟進垃圾桶不會更動參照列（範例的 `Article.Category` 與 `Category.Parent` 皆採此設定）。
+- **`Cascade`**：會連帶清除各參照列的 junction、翻譯與版本紀錄，具備防循環保護；讀取參照列時會繞過軟刪除過濾器，已在垃圾桶內的參照列同樣會被一併清除。框架與範例目前皆無關聯使用 `Cascade`。
 
 ## 連結的寫入要求
 
-寫入時指名一個連結，除了被寫入集合的寫入授權，還要有連結所指集合的讀取授權：
+在寫入請求中指定任何連結時，除了被寫入集合的寫入授權外，還須通過兩道檢查：**目標集合的讀取授權**與**目標資料列的存在性**。
 
-| body 裡的鍵 | 需要讀取授權的集合 |
+### 第一道檢查：目標集合讀取授權
+
+| 請求 body 中的鍵 | 需具備讀取授權的集合 |
 |---|---|
-| 多對多關聯，包含空的 `[]` | 關聯的目標 |
-| 多對一的外鍵，包含 `null` | 關聯的目標 |
-| junction 列的任一個鍵 | 那個鍵所指的集合 |
+| 多對多關聯（包含空陣列 `[]`） | 關聯的目標集合 |
+| 多對一外鍵（包含 `null`） | 關聯的目標集合 |
+| junction 列的任一外鍵 | 該外鍵指向的集合 |
 | `File`、`Image`、`Files` 欄位 | `file` |
-| `translations` 裡的同類欄位 | `file` |
-| 上傳時的 `folderId` | `mediaFolder` |
+| `translations` 內的檔案／圖片欄位 | `file` |
+| 上傳檔案時的 `folderId` | `mediaFolder` |
 
-沒有這項授權，寫入會被拒絕，回 `403` 與 `Read not permitted on '{target}'.`。這個檢查在看任何 id
-之前就做，所以存在的 id、不存在的 id、在垃圾桶裡的 id、根本不是 id 的值，得到的回應都一樣。body
-沒帶的鍵不檢查，已存的連結維持原狀。伺服器不會從請求寫入的鍵也不檢查，因為指名它並沒有連結任何
-東西：`ReadOnly` 或系統欄位（見[第 6 章](06-field-types.md)），以及可軟刪除集合的 `deletedAt` 與
-`deletedBy`。超級管理員讀得到每一個集合。
+缺少對應讀取授權時，寫入會直接回傳 `403`（`Read not permitted on '{target}'.`）。這道檢查在檢視任何 ID 之前就執行，因此存在、不存在、在垃圾桶或無效格式的 ID 都會得到相同回應，避免洩漏資料存在性。
 
-更新時，`File`、`Image`、`Files` 欄位送來的值如果跟已存的一樣就放行，`translations` 裡的也一樣，
-junction 列的鍵、以及同時是宣告欄位的多對一外鍵也一樣：項目讀取會回傳這些 id，表單存檔時會原樣
-送回。body 裡這個鍵的每一種拼法都要等於已存的值。`Hidden` 的欄位沒有這項放行，建立時也沒有。
-以 `null` 移除整個 locale 會連帶移除其中的檔案連結，不需要 `file` 的讀取授權：這個動作沒有連結
-任何東西。
+以下情況不觸發授權檢查（super-admin 則可讀取所有集合）：
 
-讀得到目標的呼叫端，還要通過第二項檢查：那一列必須存在。多對多的 id 照前面說的方式檢查。多對一的
-外鍵、junction 的鍵、檔案 id 指向不存在的列或垃圾桶裡的列，回 `400`：
-`The id in '{key}' does not exist in '{target}'.`；`Files` 清單則是
-`One or more ids in '{field}' do not exist in 'file'.`。建立時檢查送來的每一個 id；更新時只檢查已存
-的值裡沒有的 id，所以原本就存著懸空 id 的項目仍然存得了檔。GUID 鍵裡全為零的 GUID、字串鍵裡的
-空字串，以及不可為 `null` 的數字鍵裡的 `0`，都表示「沒有連結」，不檢查。GUID 鍵裡的空字串不是
-GUID，回 `400`：`Field '{key}' has an invalid value.`。還原也不檢查外鍵、junction 的鍵與檔案 id，
-見[第 9 章](09-revisions-and-trash.md)。
+- body 未帶入該鍵（維持既有連結）。
+- 伺服器原本就不會從請求寫入的鍵：`ReadOnly`、系統欄位（見[第 6 章](06-field-types.md)）及可軟刪除集合的 `deletedAt`／`deletedBy`。
+- **更新時原值放行**：更新請求中，若 `File`／`Image`／`Files`（含 `translations` 內）、junction 列外鍵，或同時為宣告欄位的多對一外鍵送入的值**與已存值完全相同**（body 中該鍵的所有拼法皆須一致），系統會放行，以便後台表單原樣回傳已讀取的欄位。此放行不適用於 `Hidden` 欄位，也不適用於建立請求。
+- 以 `null` 刪除整個非預設 locale 時，會一併移除其中的檔案連結，無須 `file` 讀取授權。
 
-後台表單遇到登入者讀不到目標的關聯或檔案欄位，會顯示停用的輸入框與一句說明，存檔時不送出這個欄位。
+### 第二道檢查：目標資料列存在性
+
+通過讀取授權後，系統會驗證目標資料列確實存在（且不在垃圾桶中）：
+
+- 多對多 ID 檢查見前文〈多對多〉。
+- 多對一外鍵、junction 外鍵或單一檔案 ID 指向不存在或垃圾桶中的資料列時，回傳 `400`：`The id in '{key}' does not exist in '{target}'.`；`Files` 清單則回傳 `One or more ids in '{field}' do not exist in 'file'.`。
+- 建立時檢查每一個送入的 ID；更新時僅檢查「既有值中未包含的新 ID」，讓原本已含懸空 ID 的項目仍能正常存檔。
+- **「無連結」空值不檢查**：GUID 鍵中的全零 GUID（`Guid.Empty`）、字串鍵中的空字串 `""`，以及不可為 `null` 數字鍵中的 `0` 皆表示無連結。但對 GUID 鍵傳入空字串 `""` 屬於格式錯誤，回傳 `400`：`Field '{key}' has an invalid value.`。
+- 版本還原不檢查外鍵、junction 鍵與檔案 ID（見[第 9 章](09-revisions-and-trash.md)）。
+
+管理後台表單若發現登入者無權讀取某個關聯或檔案欄位的目標集合，會將該欄位顯示為停用狀態並附上說明，儲存時也不會送出該欄位。
 
 ## 用 `deep` 讀取關聯資料
 
-展開關聯的參數只有一個：`deep`。展開是逐關聯、逐頁批次做的——每個關聯一次額外查詢，不是逐列各查一次，
-也刻意不用 ORM 自己的 eager-include：多對一一次查詢，一對多一次，多對多兩次（junction 列一次、
-目標一次）。目標集合有翻譯 sidecar 時，展開出來的每一列都帶 `translations`（見
-[第 7 章](07-i18n.md)）；每個這樣的目標集合，對每一組被展開的列多一次翻譯查詢。同一組父列上展開、
-指向同一個目標集合的關聯共用這一次，帶巢狀 `deep` 的關聯往下展開的那一組另算。次數跟列數無關，
-上限是 `deep` 樹的關聯節點數。
+REST 展開關聯資料統一使用 `deep` 參數。展開採逐關聯、逐頁批次查詢（刻意不用 ORM 的 eager-include，避免 N+1 問題）：
 
-查詢字串形式是單層、只列關聯名稱：`?deep=folder,tags`，用逗號分隔；每個關聯的欄位挑選、巢狀篩選、排
-序、`limit`／`offset`，以及更深一層的巢狀，只存在於查詢端點的 JSON 封裝形式裡。對多對一關聯帶篩選、
-排序、`limit` 或 `offset` 是錯誤，不是靜靜忽略：`filter/sort/limit/offset are only supported on
-to-many relations; '{relation}' on '{collection}' is many-to-one.`
+- 多對一：額外 1 次查詢
+- 一對多：額外 1 次查詢
+- 多對多：額外 2 次查詢（junction 列 1 次、目標集合 1 次）
+- 目標集合具備翻譯 sidecar 時：每組被展開的資料列對每個目標集合多 1 次翻譯查詢（同一組父列上指向同一目標的多個關聯共用該次查詢；巢狀 `deep` 另計）。總查詢數與列數無關，上限取決於 `deep` 樹中的關聯節點數。
 
-巢狀的 `limit` 會被夾到 `Query:MaxLimit`；沒給巢狀 `limit` 時，每個父列的這個關聯會回傳全部列——展
-開一個沒給上限的一對多或多對多關聯，是沒有界限的。
+### 查詢語法與行為細節
 
-逐父列的排序與分頁是在已經取回的資料上、於記憶體裡做的，這正是批次抓取不會有 N+1 問題的原因；`null`
-排最前，比不出大小的值視為相等以維持穩定順序。沒有巢狀排序時，一對多維持抓取順序，多對多維持
-junction 順序：有宣告 `SortField` 就照它排，沒有宣告就是插入順序。
+- **查詢字串 vs. JSON 查詢**：查詢字串僅支援單層、逗號分隔的關聯名稱（如 `?deep=folder,tags`）。針對特定關聯的欄位篩選、巢狀 `filter`／`sort`／`limit`／`offset` 以及多層巢狀，需使用查詢端點的 JSON 格式。對多對一關聯傳入 `filter`、`sort`、`limit` 或 `offset` 會回報錯誤：`filter/sort/limit/offset are only supported on to-many relations; '{relation}' on '{collection}' is many-to-one.`。
+- **分頁與排序**：巢狀 `limit` 會夾至 `Query:MaxLimit`；未提供 `limit` 時會回傳每個父列底下的全部子列（對一對多／多對多而言無上限）。逐父列的排序與分頁在記憶體內執行（`null` 排最前，無法比較的值視為相等以維持穩定順序）；未指定巢狀排序時，一對多沿用抓取順序，多對多依 `SortField` 或插入順序。
+- **前置驗證與深度上限**：整棵 `deep` 樹在執行搜尋與根查詢之前即完成驗證（即使結果頁為空亦同）：超過 `Query:MaxRelationDepth`（預設 `6`，見[第 4 章：設定參考](04-configuration.md)）回報 `Relation nesting too deep (depth {n}); the maximum is {max}.`，未知關聯回報 `Unknown relation '{name}' on '{collection}'.`；負數 `limit`／`offset` 與跨關聯點號巢狀排序亦會遭到拒絕。
+- **權限處理差異**：`deep` 遇到無讀取權限的關聯會**靜默略過**（在驗證巢狀 `filter`／`sort` 之前先修剪，若全部修剪完畢仍正常回傳無展開結果）；相對地，帶點號的篩選或排序路徑遇到無權限集合會在解析路徑前直接回傳 `403`（`Read not permitted on '{target}'.`），防止藉此探測隱藏集合的欄位。
 
-整棵 `deep` 樹在搜尋查詢與根層查詢之前就會先驗證完，跟列數無關，就算頁面是空的，深度超過或關聯名稱不存
-在一樣會失敗：`Relation nesting too deep (depth {n}); the maximum is {max}.`、`Unknown relation
-'{name}' on '{collection}'.` 巢狀 `limit`／`offset` 給負值會被拒絕，巢狀排序如果帶點號路徑（跨關聯）
-也會被拒絕。關聯路徑的深度上限由 `Query:MaxRelationDepth` 控制，預設 6，設定方式見
-[第 4 章：設定參考](04-configuration.md)。
-
-`deep` 跟帶點號的篩選／排序路徑都需要沿路每個集合的讀取授權，但沒有授權時的下場不同：`deep` 靜靜略過
-讀不到的關聯，帶點號的篩選或排序路徑則直接拒絕：`Read not permitted on '{target}'.`，而且這個拒絕在
-路徑真的被解析之前就發生，不會被拿來反推一個讀不到的集合有哪些欄位。修剪先於驗證：一個讀不到的關聯上
-的巢狀篩選或排序根本不會拿去對集合的 metadata 驗證；如果修剪把每個要求的關聯都拿掉，請求照樣成功，只
-是沒有展開，也沒有錯誤。
-
-一對多展開長這樣，`articles` 是一個陣列，元素是完整的項目投影；`article` 有翻譯 sidecar，所以
-每一列都帶 `translations`：
+以下為一對多展開範例（因 `article` 有翻譯 sidecar，每筆展開項目皆帶 `translations`）：
 
 <!-- capture: ch8-deep-category-articles -->
 ```text
@@ -356,15 +261,7 @@ $ GET /api/items/category/01a2079c-92b5-7fb2-bff9-eaa797cceb59?deep=articles
 HTTP_STATUS:200
 ```
 
-當 `deep` 展開一個 junction 帶 payload 的多對多關聯，每一列展開出來的目標都會多一個 `_junction`
-物件，裝著那一列非 `Hidden` 的 payload 值，鍵是欄位的 camelCase API 名稱；junction 不帶 payload
-的關聯完全不會有這個鍵。
-
-呼叫端沒有 junction collection 的讀取授權時，`_junction` 是整個省略，不是送 `null`，跟 `deep` 對讀不
-到的關聯的作法一致。`_junction` 是一個固定的保留鍵，不是從 junction collection 自己的名稱推出來的，
-也只有透過 `deep` 才碰得到。
-
-帶 payload 的多對多展開長這樣，`tags` 的每一筆多一個 `_junction`：
+展開帶有 payload 的多對多關聯時，每筆目標列會多出一個固定保留鍵 `_junction`，內含該連結非 `Hidden` 的 payload 欄位（以 camelCase 鍵名呈現）；不帶 payload 的關聯不會有此鍵。若呼叫方沒有 junction collection 的讀取授權，`_junction` 會整個省略（而非回傳 `null`）。`_junction` 僅透過 `deep` 取得：
 
 <!-- capture: ch8-deep-article-tags -->
 ```text
@@ -375,60 +272,32 @@ HTTP_STATUS:200
 
 ## 關聯的篩選（概要）
 
-篩選欄位路徑帶一個點號，就是一條關聯路徑，整個條件會被推進巢狀子查詢，不會先撈出 id 集合，所以多帶幾
-個關聯條件不會讓查詢次數變多。路徑裡點到不存在的關聯，跟點到不存在的欄位一樣被拒絕：`Unknown
-relation '{name}' on '{collection}' in path '{path}'.`
+篩選條件中帶有點號的路徑代表跨關聯條件，會直接下推（pushdown）為巢狀子查詢而非先撈出 ID 清單，因此增加多個關聯條件不會增加資料庫查詢次數。指向不存在關聯的路徑會回報 `Unknown relation '{name}' on '{collection}' in path '{path}'.`。
 
-兩條帶點號的條件可以分別由不同的關聯列滿足；要求它們落在同一列，要用「至少一個」／「一個都沒有」的量
-詞式寫法。junction 自己的 payload 也有另一種篩選寫法，而排序跨關聯只在整條路徑都是多對一時才成立。完
-整的篩選與排序語法留給查詢語法與進階查詢兩章。
+多條獨立的點號條件可分別由不同關聯列滿足；若要求落在同一筆關聯列，需使用 `some`／`none` 量詞語法。junction payload 也有專屬的篩選語法，而跨關聯排序僅在整條路徑皆為多對一時支援（完整語法詳見查詢語法與進階查詢章節）。
 
 ## 後台的關聯 picker 與 junction 列表編輯器
 
-`RelationInterface` 只有四個值：`Dropdown`、`TagSelect`、`TreeSelect`、`RelatedList`，後台每一個都有
-對應的輸入元件。
+`RelationInterface` 提供四種值，各自對應一個管理後台元件：
 
-- `Dropdown`：單值下拉選單，對目標集合做去抖動的搜尋。
-- `TreeSelect`：單值的樹狀選擇器，樹是從一個自我參照的多對一關聯建出來的。
-- `RelatedList`：唯讀、分頁、延遲載入的目標集合清單；目標集合有指回這個集合的多對一關聯時透過它
-  篩選，沒有就依反向外鍵篩選；每一列點進去是該列自己的
-  編輯頁，只有父列存過之後才會出現。
-- `TagSelect`：依 junction 是否帶可見 payload 或 `SortField` 分成兩種樣子，見下段。
+- **`Dropdown`**：單值下拉選單，對目標集合進行去抖動（debounced）搜尋。
+- **`TreeSelect`**：單值樹狀選擇器，由自我參照的多對一關聯建構樹狀清單。
+- **`RelatedList`**：唯讀、分頁且延遲載入的關聯目標清單（目標集合有指回父集合的多對一關聯時經由它篩選，否則依反向外鍵篩選）。點擊各列可跳轉至該項目的編輯頁，僅在父項目儲存過後顯示。
+- **`TagSelect`**：依 junction 是否具備可見 payload 或 `SortField`，自動切換為「單純標籤選擇器」或「逐列連結編輯器」。
 
-`TagSelect` 在關聯的 junction 沒有可見 payload、也沒有 `SortField` 時，是單純的多值標籤選擇器；只要
-兩者有一個成立，就換成逐列的連結編輯器。逐列編輯器裡，整個欄位放在同一個有框線的方塊裡；要說明附加欄位的意思，用 `HelpText`，
-它會像任何關聯的說明一樣顯示在方塊下方。方塊的標題列依序是順序（只有
-宣告 `SortField` 才有）、目標集合的標籤、每個可見 payload 欄位各一欄、移除。每個已選目標是一列，內容是：
+### `TagSelect` 的兩種模式
 
-- 只有宣告 `SortField` 才會出現的排序按鈕；第一列的上移與最後一列的下移會變灰、不能按
-- 目標的顯示文字
-- 那個連結可見的 payload 欄位（用跟項目表單相同的欄位型別 registry 渲染）
-- 一個移除按鈕
+- **無可見 payload 且無 `SortField`**：呈現為單純多值標籤選擇器——已選值以標籤顯示在框內（每個標籤附移除按鈕，點擊空白處開啟目標清單；無權變更的值不顯示移除按鈕）。
+- **具備可見 payload 或 `SortField`**：切換為包覆於單一外框內的逐列連結編輯器（`HelpText` 顯示於外框下方）。表頭依序包含順序（有 `SortField` 才顯示）、目標集合標籤、各可見 payload 欄位與移除欄；每筆已選目標為一列，含排序上下鍵（第一列上移與最後一列下移自動停用）、目標顯示文字、透過標準欄位型別 registry 渲染的 payload 輸入框與移除按鈕。窄螢幕時各列會自動直向堆疊。外框最底列為「新增 {目標}」外框按鈕（點擊展開下拉選單，僅用於新增項目；無任何連結時僅顯示此列；唯讀模式下隱藏此列並停用所有按鈕）。
 
-窄螢幕上一列會直向堆疊：目標在最上面，payload 輸入框在下面並附上各自的標籤，按鈕排成緊湊的一行。方塊的
-最後一列是新增控制項，一顆外框按鈕「新增 {目標}」，點開就是下拉框；它只負責新增成員（移除是各列自己的按鈕），選到的目標
-會以新的一列加在後面。沒有任何連結時，方塊裡只有這一列。唯讀的欄位只顯示各列，不顯示新增那一列，按鈕也都不
-能按。
+### 後台 payload 授權層級與表單驗證
 
-單純的選擇器把已選的值當成標籤顯示在欄位框裡，每個標籤有移除按鈕，點欄位框的空白處會打開目標清單；
-呼叫端不能變更的值，標籤沒有移除按鈕。
+- **無 junction 讀取授權**：仍顯示已連結的目標列，但不顯示任何 payload 欄位（伺服器原本即省略 `_junction`）。
+- **有讀取但無寫入授權**（或 junction 為 `AdminOnly` 且非 super-admin）：payload 欄位為唯讀，儲存時僅送出純 ID（只更新成員清單與排序）。
+- **具備寫入授權**：payload 欄位可完整編輯。
 
-授權分三級：
-
-- 沒有 junction 的讀取授權：列還是會出現，但不會顯示任何 payload 欄位——伺服器本來就省略了
-  `_junction`，沒有值可以顯示。
-- 有讀取但沒有寫入授權（或 junction 是 `AdminOnly` 而呼叫端不是超級管理員）：payload 欄位唯讀，儲存
-  只送出裸 id，只有成員與（如果有 `SortField`）順序會被更新。
-- 除此之外：payload 才是可編輯的。
-
-父層表單自己的停用狀態贏過以上全部。
-
-伺服器端的 payload 驗證錯誤會落在表單最上層的錯誤訊息；必填與長度上限則在送出前由前端先擋一次。數字
-或布林的 payload 欄位留白時存的是 `null`，不是空字串，這種 junction 欄位要嘛宣告成可為 `null`，要嘛
-標成 `Required`——表單會在送出前擋下空白的必填欄位。隱藏的 junction payload 欄位在後台完全不會出現
-可編輯的版本，因為 API 本來就不會把它送進 `_junction`。
+父層表單本身的停用狀態優先於以上所有層級。前端會在送出前預先驗證 payload 的必填與長度上限，伺服器端驗證錯誤則顯示於表單頂部。數字或布林型的 payload 欄位留白時會傳送 `null`（而非空字串），因此建議在 entity 上宣告為可為 `null` 或標註 `Required`。隱藏的 junction payload 欄位因 API 不回傳於 `_junction`，在後台不會出現編輯器。
 
 ## 接下來
 
-關聯讀寫都清楚之後，下一步是版本怎麼保留、軟刪除的東西怎麼找回來——這是
-[第 9 章：版本紀錄與軟刪除](09-revisions-and-trash.md)的主題。
+熟悉集合之間的關聯讀寫後，下一步是設定版本快照與軟刪除垃圾桶機制——請繼續閱讀[第 9 章：版本紀錄與軟刪除](09-revisions-and-trash.md)。

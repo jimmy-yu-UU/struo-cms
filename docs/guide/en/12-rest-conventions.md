@@ -1,54 +1,42 @@
 # 12. REST API Conventions
 
-Every REST endpoint shares the same response envelope, status codes, error codes, authentication
-rules, and write semantics — that shared surface is this chapter's subject. The next chapter lists
-the endpoints themselves.
+Every REST endpoint shares a uniform response envelope, status-code mapping, error-code vocabulary, authentication model, and write contract. This chapter documents those conventions; see [Chapter 13: REST API Endpoint Reference](13-rest-endpoints.md) for the complete endpoint catalog.
 
 ## The response envelope
 
-Every JSON response, success or failure, is wrapped in the same shape. On success:
+Every JSON response — success or failure — uses a consistent outer wrapper.
+
+Success response:
 
 ```json
 { "success": true, "data": … }
 ```
 
-On failure:
+Error response:
 
 ```json
 { "success": false, "error": { "code": "…", "message": "…", "details": …, "traceId": "…" } }
 ```
 
-`details` appears only when the error code is `VALIDATION`, or on the `BAD_USER_INPUT` that a missing
-required translation, an invalid translation value (a wrong type, a format violation or a value over
-its `MaxLength`) or a duplicate translation locale produces, and on the `PAYLOAD_TOO_LARGE` of a file
-over the upload limit, whose one entry carries the limit as `maxBytes`; every other code omits the key
-entirely.
-`traceId` is on every error response. It is the request's trace id, 32 hexadecimal characters, and
-the server's request log and any error entry logged for that request record the same id, so an id
-quoted from a response finds its log lines; the console and file sinks print it ahead of the message.
-The examples in this manual leave it out.
+Optional properties appear only when relevant:
 
-`meta` is omitted the same way: it appears only on a paginated list result. A single-item read, a
-create, and an update all omit the key outright rather than sending `null`. When `meta` is present,
-it can also carry two more keys, `facets` and `aggregate`, each showing up only when the request
-actually asked for it; the two are independent of each other.
+- **`meta`**: Present only on paginated list responses. Single-item reads, creates, and updates omit `meta` entirely (rather than sending `null`). When requested, `facets` and `aggregate` appear inside `meta` independently of each other.
+- **`details`**: Present only in three cases:
+  1. `VALIDATION` errors (model-binding or data-annotation failures).
+  2. Three translation-related `BAD_USER_INPUT` errors (missing required translation, invalid translation value — wrong type, format violation, or exceeding `MaxLength` — and duplicate translation locale).
+  3. File uploads exceeding the upload cap (`PAYLOAD_TOO_LARGE`, with one entry reporting the limit as `maxBytes`).
+  Every other error code omits `details`.
+- **`traceId`**: Included on every error response as a 32-character hexadecimal trace ID matching the ID logged at the start of the request and error lines in both console and file sinks. Examples throughout this manual omit `traceId` for brevity.
 
-Three different sources all end up in the same envelope: an ordinary controller response, an
-exception the framework catches on its own, and the handful of requests that end early during
-validation or authorization — a missing CSRF header, for example. Whichever one produced the
-response, the shape is identical, and the caller never has to tell them apart.
+### Consistency and default messages
 
-A controller response whose content is already shaped like the envelope passes through untouched.
-A paginated result is wrapped into a success envelope carrying `meta`. A `201` create is re-wrapped
-so its body sits in the envelope, and the `Location` header still goes out unchanged. A `204`
-always passes through untouched too, with no body at all.
+All three response sources — standard controller results, framework-caught exceptions, and early rejections during validation or authorization (such as a missing CSRF header) — produce the exact same envelope shape:
 
-Every other error response gets a default message keyed off its status code — `400` is
-`Bad request.`, `401` is `Authentication required.`, `403` is `Forbidden.`, `404` is
-`Resource not found.`, `409` is `Conflict.`, and anything else falls back to `An error occurred.`.
-When the controller attaches its own message text, that text replaces the default.
+- Responses already wrapped in the envelope pass through unchanged; paginated results gain `meta`; `201 Created` responses re-wrap the body while preserving the `Location` header; `204 No Content` responses always pass through with no body.
+- Error responses without a custom controller message receive a status-based default: `400` (`Bad request.`), `401` (`Authentication required.`), `403` (`Forbidden.`), `404` (`Resource not found.`), `409` (`Conflict.`), and `An error occurred.` for all others. A controller-supplied message overrides the default.
+- Unhandled exceptions and internal authentication failures are logged server-side and always return the fixed masked message `An internal error occurred.` to the client.
 
-A `201` create, with the complete set of response headers:
+Here is a `201 Created` response with its full headers:
 
 <!-- capture: ch12-create-tag-201 -->
 ```text
@@ -67,134 +55,79 @@ X-Content-Type-Options: nosniff
 HTTP_STATUS:201
 ```
 
-The ids in the example belong to this batch of test data; your own environment will differ.
-Notice that `Location` points at the row just created, and that `id`, `version`, and `createdAt`
-are all assigned by the server — the caller sent none of them.
+Notice the relative `Location` header pointing at the created item, and that `id`, `version`, and `createdAt` are assigned server-side (example IDs are dataset-specific).
 
-An exception no handler catches is logged server-side, and the caller always gets back the same
-masked message, `An internal error occurred.` — never the exception's own content. A failure in
-authentication itself goes through the same masking and the same envelope.
-
-GraphQL is the one exception — see [Chapter 14: GraphQL API](14-graphql.md) for its own spelling:
-a `/graphql` response is native GraphQL shape (`data`/`errors`), not this envelope at all. That
-holds for a request stopped before it reaches GraphQL as well — a missing CSRF header, or a failure
-in authentication itself: the status, code and message are this chapter's, in the `errors` shape.
+::: info Info: GraphQL does not use the REST envelope
+`/graphql` is the sole exception and always returns native GraphQL responses (`data`/`errors`); see [Chapter 14: GraphQL API](14-graphql.md). Even requests blocked before reaching GraphQL (such as a missing CSRF header or authentication failure) keep this chapter's status, code, and message inside a GraphQL `errors` payload.
+:::
 
 ## Status codes
 
-Most reads and writes return `200`, with the body carrying the result. `201` only appears on
-three endpoints — creating an item, creating a user, and uploading a file — all three carrying a
-relative `Location` pointing at the standard read route for the row just created. `204` shows up
-in six places — deleting an item, deleting a file, restoring a file, logging out, changing a
-password, and revoking an access token — always with no body.
+Most reads and writes return `200 OK` with a JSON body, with these exceptions:
 
-Restoring an item from the trash is the one exception: `POST /api/items/{collection}/{id}/restore`
-returns `200` with the restored item as its body, rather than the `204` every other delete/restore
-pair uses; restoring a file really is `204` — the two interfaces don't agree here. Every other
-status code maps one for one to the error codes below.
+- **`201 Created`**: Used only on three endpoints — creating an item, creating a user, and uploading a file — each carrying a relative `Location` pointing to the created resource's read route.
+- **`204 No Content`**: Used in six places — deleting an item, deleting a file, restoring a file, logging out, changing a password, and revoking an access token — always with an empty body.
+- **Item vs. file restore**: Restoring a trashed item (`POST /api/items/{collection}/{id}/restore`) returns `200 OK` with the restored item body, whereas restoring a file returns `204 No Content`.
+
+All other status codes map directly to the error codes below.
 
 ## Error codes
 
-Here is the complete set of error codes. REST and GraphQL share the same list — the same string
-means the same thing on both protocols:
+REST and GraphQL share a single error-code vocabulary with identical semantics across both protocols:
 
 | Code | HTTP | When |
 |---|---|---|
-| `UNAUTHORIZED` | 401 | No or invalid credentials; a denial while unauthenticated |
-| `FORBIDDEN` | 403 | Authenticated but not permitted; a missing CSRF header |
-| `NOT_FOUND` | 404 | An unknown collection, a missing file, or another plain 404 |
-| `CONFLICT` | 409 | A conflict other than a version mismatch (see below) |
-| `VERSION_CONFLICT` | 409 | An optimistic-concurrency `version` mismatch |
-| `LAST_SUPER_ADMIN` | 409 | A write that would leave no active super-admin |
-| `BAD_USER_INPUT` | 400 | A malformed query parameter or write body |
-| `INVALID_VERSION` | 400 | An update body's `version` is invalid or repeated |
+| `UNAUTHORIZED` | 401 | Missing/invalid credentials; unauthenticated denial |
+| `FORBIDDEN` | 403 | Authenticated but unauthorized; missing CSRF header |
+| `NOT_FOUND` | 404 | Unknown collection, missing resource, or plain 404 |
+| `CONFLICT` | 409 | Conflict other than version mismatch (see below) |
+| `VERSION_CONFLICT` | 409 | Optimistic-concurrency `version` mismatch |
+| `LAST_SUPER_ADMIN` | 409 | Write would leave no active super-admin account |
+| `BAD_USER_INPUT` | 400 | Invalid query parameter or write payload |
+| `INVALID_VERSION` | 400 | Invalid or duplicate `version` on update/revert |
 | `VALIDATION` | 400 | Model-binding or data-annotation failure |
-| `INTERNAL_SERVER_ERROR` | 500 | An unclassified exception, message masked |
-| `TOO_MANY_REQUESTS` | 429 | Rate limiting triggered by login or password change |
-| `PAYLOAD_TOO_LARGE` | 413 | Upload or JSON body over its cap |
+| `INTERNAL_SERVER_ERROR` | 500 | Unclassified exception (message always masked) |
+| `TOO_MANY_REQUESTS` | 429 | Rate limit hit on login or password change |
+| `PAYLOAD_TOO_LARGE` | 413 | File upload or JSON body exceeds size cap |
 | `INVALID_CURRENT_PASSWORD` | 400 | Wrong current password on self-service change |
-| `NO_LOCAL_PASSWORD` | 400 | External OIDC account, no local password |
-| `ACCOUNT_INACTIVE` | 401 | Correct password, deactivated account |
-| `SESSION_REVOCATION_FAILED` | 500 | Revocation failure after password change or user delete |
-| `DATABASE_UNAVAILABLE` | 503 | The database cannot serve the request right now |
-| `SEARCH_UNAVAILABLE` | 503 | The registered search provider's own failure to respond |
-| `IMAGE_TRANSFORM_BUSY` | 503 | No image-transform slot freed within the queue timeout |
+| `NO_LOCAL_PASSWORD` | 400 | External OIDC account has no local password |
+| `ACCOUNT_INACTIVE` | 401 | Password matches, but account is deactivated |
+| `SESSION_REVOCATION_FAILED` | 500 | Revoking other sessions failed after write |
+| `DATABASE_UNAVAILABLE` | 503 | Database cannot currently serve the request |
+| `SEARCH_UNAVAILABLE` | 503 | Registered search provider failed to respond |
+| `IMAGE_TRANSFORM_BUSY` | 503 | No image-transform slot freed before timeout |
 
-- `CONFLICT` covers a delete blocked by a relation, a duplicate email, a database unique-key
-  violation, and any other plain 409. A request the database picks as a deadlock victim also
-  answers `409`, with the fixed message `The request lost a database deadlock.` The error codes are
-  PostgreSQL `40P01`, MySQL and MariaDB `1213`, SQL Server `1205`, and MariaDB also `1020`. A lock
-  wait timeout is not covered. Where the deadlock happens decides whether the write took effect, for
-  example:
-  - Inside the write transaction: nothing was written, and the request can be sent again.
-  - In work done after the commit (a write interceptor's `AfterCommitAsync`): the write is applied,
-    so check before sending it again.
-- `LAST_SUPER_ADMIN` is the refusal to remove the last active account from a super-admin role, by
-  deactivating, deleting or unassigning it ([Chapter 17](17-roles-and-permissions.md)). It is a `409`
-  like `CONFLICT`, with its own code so a client can explain it.
-- `TOO_MANY_REQUESTS` is written directly at three sites rather than going through the error
-  mapping above: the per-account login throttle, the per-caller-IP login throttle, and the
-  password-change throttle.
-- `DATABASE_UNAVAILABLE` means the database could not be reached, or the connection was lost
-  while the request ran. The message is fixed, `The database is temporarily unavailable.`; the
-  driver's own error goes to the server log only, at Warning. The response carries a
-  `Retry-After` header holding `Database:UnavailableRetryAfterSeconds` (default `5`), and the
-  API does not retry by itself.
-  - A connection that cannot be opened answers it on every database: the server is down or
-    refuses the connection, its connection limit is reached, or the credentials are refused.
-  - So does a connection lost while a command runs.
-  - So does an error the driver marks as transient, and which errors those are differs by
-    database: a command that runs into `Database:CommandTimeoutSeconds` answers `503` on
-    PostgreSQL and `500` on MySQL, MariaDB and SQL Server.
-    [Chapter 20](20-deployment.md) has what each database answers.
-  - A missing table or column and a refused permission answer `500`. A unique-key violation and
-    a deadlock answer `409`.
-  - A write that answers `503` may have been applied: the connection can drop while the commit
-    is under way, and work after the commit (a write interceptor's `AfterCommitAsync`) can fail
-    by itself. Check before sending it again.
-- `SESSION_REVOCATION_FAILED` means the password change or user deletion itself already
-  succeeded — only the follow-up step of revoking that user's other sessions failed, so some
-  sessions may still be alive. It has no status code of its own, so it falls to 500, but the code
-  and message stay specific to it.
-- `SEARCH_UNAVAILABLE`'s message is always `Search is temporarily unavailable.`; whatever reason
-  the provider itself reports only goes into the server-side log, as a Warning, and the request log
-  line of the `503` is a Warning too.
-- `IMAGE_TRANSFORM_BUSY` comes from `GET /api/files/{id}/content` when no transform slot
-  the caller may use frees up within `Struo:Files:ImageTransform:QueueTimeoutSeconds`; the
-  response carries a `Retry-After` header with that many seconds (see
-  [Chapter 15](15-files-and-media.md)).
+### Notes on specific error codes
 
-`PAYLOAD_TOO_LARGE` and `SEARCH_UNAVAILABLE` are both hard to trigger on an ordinary host — the
-first needs an upload or a JSON body that genuinely exceeds its cap, and the second needs a search
-provider that actively fails; `INTERNAL_SERVER_ERROR` only shows up for a truly unhandled error.
+- **`CONFLICT` (including database deadlocks)**: Covers relation-blocked deletes, duplicate user emails, unique-key violations, and general 409s. When the database selects a request as a deadlock victim, it also returns `409` with the fixed message `The request lost a database deadlock.` (PostgreSQL `40P01`, MySQL/MariaDB `1213`, SQL Server `1205`, and MariaDB `1020`; lock wait timeouts are not included).
+- **`LAST_SUPER_ADMIN`**: Prevents removing the last active account from a super-admin role via deactivation, deletion, or role removal (see [Chapter 17](17-roles-and-permissions.md)). Exposed as a dedicated `409` code so clients can display a clear explanation.
+- **`TOO_MANY_REQUESTS`**: Written directly by three throttles bypassing the standard mapping: per-account login throttling, per-IP login throttling, and password-change throttling.
+- **`DATABASE_UNAVAILABLE`**: Returned when a connection cannot be opened (server down, connection refused, pool/connection limit reached, credentials refused), a connection drops mid-command, or the driver flags a transient error. Always returns `The database is temporarily unavailable.` (driver details are logged server-side at Warning) with a `Retry-After` header set to `Database:UnavailableRetryAfterSeconds` (default `5`); the API does not retry automatically.
+  - Commands hitting `Database:CommandTimeoutSeconds` return `503` on PostgreSQL and `500` on MySQL, MariaDB, and SQL Server (see [Chapter 20](20-deployment.md) for per-database details).
+  - Missing tables/columns and database permission denials return `500`; unique-key violations and deadlocks return `409`.
+- **`SESSION_REVOCATION_FAILED`**: Indicates the password change or user deletion itself **succeeded**, but revoking the user's remaining sessions failed (some old sessions may still be active). Uses HTTP `500` with its own distinct code and message.
+- **`SEARCH_UNAVAILABLE`**: Always returns `Search is temporarily unavailable.`; provider details are logged at Warning (as is the `503` request log line).
+- **`IMAGE_TRANSFORM_BUSY`**: Returned by `GET /api/files/{id}/content` when no transform slot becomes available within `Struo:Files:ImageTransform:QueueTimeoutSeconds`, with a matching `Retry-After` header (see [Chapter 15](15-files-and-media.md)).
+
+`PAYLOAD_TOO_LARGE`, `SEARCH_UNAVAILABLE`, and `INTERNAL_SERVER_ERROR` do not occur under normal operation without exceeding a size cap, a failing search provider, or a genuine unhandled exception.
+
+::: warning Caution: Retry safety on write deadlocks (`409`) and `503`
+- **Deadlock inside the write transaction**: Nothing was written; retrying the request is safe.
+- **Deadlock during post-commit work (e.g., a write interceptor's `AfterCommitAsync`)**: The write **already committed** — inspect state before retrying.
+- **`503 DATABASE_UNAVAILABLE` on a write**: The connection may have dropped mid-commit, or post-commit interceptor work may have failed. Verify whether the write took effect before sending it again.
+:::
 
 ### JSON body size
 
-A request whose body is JSON is capped at `Api:MaxJsonBodyBytes` (default 4 MB, see
-[Chapter 4](04-configuration.md)). That covers every REST endpoint that takes JSON and
-`POST /graphql`; a file upload is multipart, not JSON, and keeps its own cap,
-`Struo:Files:MaxUploadBytes`. A body over the cap answers `413` with `PAYLOAD_TOO_LARGE` in the
-envelope. When the request declares a `Content-Length` over the cap, it is refused before the body
-is read; a body sent without one is cut off once it passes the cap. `/graphql` answers `413` in its
-own shape, described in [Chapter 14](14-graphql.md). Every one of these paths, declared length or
-not, answers with the same fixed message, `Request body is too large.`, which names no limit; only
-an upload over `Struo:Files:MaxUploadBytes` reports its limit, as `maxBytes` in `details`.
+Every JSON endpoint (all JSON REST endpoints and `POST /graphql`) is capped at `Api:MaxJsonBodyBytes` (default 4 MB; see [Chapter 4](04-configuration.md)). Multipart file uploads are governed separately by `Struo:Files:MaxUploadBytes`.
 
-A request body the server cannot read for another reason answers with the status of that failure
-and `BAD_USER_INPUT`, with the fixed message `The request body could not be read.`: `408` when the
-client stops sending and the read times out, `400` when the body arrives broken, such as a chunk
-with a bad size. That holds for every REST endpoint that reads a body, and the server writes one
-warning-level log entry for the failure; `/graphql` answers in its own shape, described in
-[Chapter 14](14-graphql.md#error-shapes).
+- **Over the cap**: Returns `413` / `PAYLOAD_TOO_LARGE` with the fixed message `Request body is too large.` (no limit number is included; only multipart uploads exceeding `Struo:Files:MaxUploadBytes` report `maxBytes` inside `details`). Requests with a `Content-Length` over the cap are rejected before reading; chunked bodies are aborted once they cross the cap. `/graphql` returns `413` in GraphQL error format (see [Chapter 14](14-graphql.md)).
+- **Unreadable body**: Returns the failure's status with `BAD_USER_INPUT` and the fixed message `The request body could not be read.`, logging a Warning — `408` when a stalled client times out, `400` when the framing/chunk size is malformed (see [Chapter 14](14-graphql.md#error-shapes) for `/graphql`).
+- **Invalid JSON syntax**: A complete body that fails JSON parsing returns `400` / `VALIDATION` with parser-generated messages in `details` (see "Validation error `details`" below).
 
-A body that arrives whole and is not valid JSON is a different `400`: the code is `VALIDATION`,
-the message in `details` comes from the JSON parser and is not a fixed string. See "Validation
-error `details`" below.
+### Custom error codes {#your-own-error-codes}
 
-### Your own error codes
-
-A fork adds its own client-facing error by deriving from `StruoDomainException` (in `Struo.Domain`) with a code,
-an HTTP status and a message:
+Forks can expose custom client-facing errors by subclassing `StruoDomainException` (in `Struo.Domain`) with an error code, HTTP status, and message:
 
 ```csharp
 using Struo.Domain;
@@ -203,26 +136,15 @@ public sealed class QuotaExceededException(string message)
     : StruoDomainException("ACME_QUOTA_EXCEEDED", 429, message);
 ```
 
-Throw it from a controller, a minimal-API endpoint or a GraphQL resolver. REST answers with that
-status and the usual error envelope carrying your code and message; GraphQL stamps the same code and
-message on the error (an error a resolver raises is answered with HTTP `200`; failures before any
-resolver runs are described in [Chapter 14](14-graphql.md)). Three rules:
+Throw it from any controller, minimal-API endpoint, or GraphQL resolver. REST responds with that status and the standard error envelope; GraphQL attaches the same code and message to the GraphQL error (resolver errors return HTTP `200`; pre-resolver failures are covered in [Chapter 14](14-graphql.md)). Follow three rules:
 
-- The message goes to the client as written. Keep internal detail (hostnames, ids, SQL) out of it.
-- The status must be 400 to 499; any other value throws when the exception is constructed, and so does a blank
-  code. A server error is not a domain error: an unhandled exception is masked as `INTERNAL_SERVER_ERROR`.
-  Use `401` only for a lost session: the admin UI signs the user out on any `401`.
-- Prefix your codes (`ACME_`) so they cannot collide with the CMS's own, such as `NOT_FOUND` or `CONFLICT`.
-  The code is not checked for uniqueness.
+1. **Keep internal details out of `message`**: The text goes verbatim to clients — never include hostnames, internal IDs, or SQL.
+2. **Status must be `400`–`499`**: Other status codes or blank error codes throw upon construction. Server faults are not domain errors (unhandled exceptions mask to `INTERNAL_SERVER_ERROR`). Reserve `401` strictly for lost sessions, as the admin UI logs the user out on any `401`.
+3. **Prefix custom codes** (e.g., `ACME_`) so they cannot collide with built-in CMS codes like `NOT_FOUND` or `CONFLICT` (uniqueness is not enforced automatically).
 
 ## Validation error `details`
 
-`details` appears with the `VALIDATION` code — it's what model binding or data-annotation
-validation produces, and it happens before the action itself ever runs. The one other source is the
-`BAD_USER_INPUT` for a missing required translation, covered below. Each array entry
-corresponds to one validation failure, not one field: a field that violates two checks at once
-produces two entries sharing the same `field`. When ASP.NET Core gives no message of its own, it
-falls back to the fixed `Invalid value.`.
+`details` appears on `VALIDATION` errors triggered by model binding or data annotations before an action runs. Each entry represents **one validation failure** (not one field — a field violating two rules produces two entries with the same `field`). When ASP.NET Core provides no message, it falls back to `Invalid value.`.
 
 <!-- capture: ch12-users-validation-400 -->
 ```text
@@ -245,14 +167,7 @@ body:
 HTTP_STATUS:400
 ```
 
-The required `email` field is missing, and that is caught before the action ever runs; `details`
-carries exactly one entry, naming `Email`.
-
-An error the application layer works out for itself is a different matter — it's `BAD_USER_INPUT`,
-with no `details` key, and the message itself carries the whole story. The exceptions are the three
-translation errors (a missing required translation, an invalid translation value, whether a wrong type,
-a format violation or a value over its `MaxLength`, and a duplicate locale), of which the first is shown
-below:
+Above, omitting required `Email` is caught before the action runs. By contrast, application-layer business rules return `BAD_USER_INPUT` without `details` (apart from the three translation errors below):
 
 <!-- capture: ch12-users-short-password-400 -->
 ```text
@@ -263,56 +178,26 @@ body:
 HTTP_STATUS:400
 ```
 
-Same endpoint — this time `email` is present, and a too-short password is an application-layer
-rule, so it comes back as `BAD_USER_INPUT` instead of `VALIDATION`.
+### Translation errors and partial-update validation
 
-A missing required translatable field is one of them. It is a `400 BAD_USER_INPUT` whose
-`details` holds one entry per missing field per locale, and each entry adds a `locale` key:
+The three translation errors — missing required translation, invalid translation value (wrong type, format violation, or exceeding `MaxLength`), and duplicate locale — return `400 BAD_USER_INPUT` with a `details` array where every entry carries a `locale` key (present exclusively on these three errors; exposed under `extensions.details` in GraphQL). See [Chapter 7](07-i18n.md#default-locale-and-write-rules) for full rules:
 
 ```json
 {"success":false,"error":{"code":"BAD_USER_INPUT","message":"Required translation field 'title' is missing for locale 'zh-TW'.","details":[{"field":"title","message":"Required translation field 'title' is missing for locale 'zh-TW'.","locale":"zh-TW"}]}}
 ```
 
-Over GraphQL the same list is `extensions.details`. The `locale` key is present only on the entries
-of these three translation errors. See [Chapter 7](07-i18n.md#default-locale-and-write-rules) for
-the rule itself and for the other two errors.
-
-An update can leave a required field out entirely and keep its existing value; but explicitly
-sending `null` or blank still gets rejected — the merged item as a whole still has to pass the
-required check. A required list or map field follows the same logic: omit it and the stored value
-stands; send it — even as an empty array or empty object — and it must pass full validation.
-Create has no such concern, since there's no existing row to merge into.
-
-A translatable field's required check runs on a separate path: per locale, on the stored
-translation row merged with the sent fields. On update, field-level checks such as a length cap run
-before this merged-required check does; when both are violated, whichever one runs first is the one
-reported — which can differ from create, where the required check runs first.
-
-An error that can name its field reads like `Field 'weight' has an invalid value.`; one that fails
-during parsing itself, with no field to point at, falls back to the generic
-`Request body could not be parsed.`. A top-level body that isn't a JSON object at all is rejected
-outright too, with `Request body must be a JSON object.`.
+- **Partial updates and required fields**: An update may omit a required field (including a required list or map) to keep its existing value, but explicitly sending `null`, blank, `[]`, or `{}` still fails validation on the merged item. Creates have no existing row to merge and always require full values.
+- **Translatable update validation order**: Required checks run per locale on the stored row merged with submitted fields. On update, field-level checks (such as length caps) run *before* the merged required check, so violating both reports the field-level error first (whereas create checks required fields first).
+- **Parsing error messages**: Field-attributable errors read `Field 'weight' has an invalid value.`; unattributable parse failures fall back to `Request body could not be parsed.`; non-object top-level bodies fail immediately with `Request body must be a JSON object.`.
 
 ## Authentication: cookie or bearer
 
-A caller can authenticate with the session cookie the login endpoint sets, or with a bearer token
-issued separately for some user, carried in the `Authorization: Bearer <token>` header. The rule
-for choosing is simple: whenever `Authorization` starts with `Bearer `, the request is a bearer
-identity; only when it's absent does the cookie count — the decision looks only at the header,
-never falling back to try the cookie afterward.
+Callers authenticate via either a **session cookie** set by the login endpoint or a **bearer token** in `Authorization: Bearer <token>` (SSO and password rules are covered in the authentication chapter).
 
-But this rule only holds on endpoints that don't require sign-in — reads, `/graphql`,
-`GET /api/files/{id}`, and `/content`. On these, a caller sending both credentials at once still
-gets only the bearer one honored; an invalid or malformed token drops straight to anonymous rather
-than falling back to the cookie identity. This is deliberate — better to let the request fall to
-anonymous and be denied than to quietly swap in a different identity that happens to pass.
+- **Endpoints not requiring sign-in** (reads, `/graphql`, `GET /api/files/{id}`, `/content`): Whenever `Authorization` starts with `Bearer `, the request uses bearer authentication exclusively. An invalid or malformed bearer token drops directly to anonymous rather than falling back to a session cookie — preventing a silent identity swap when a token fails. The cookie is inspected only when no `Bearer ` header is present.
+- **Write endpoints requiring sign-in**: Accept either cookie or bearer; both are validated and merged into the caller's identity.
 
-A write endpoint that requires sign-in accepts either one — cookie or bearer — and both get
-validated and folded into the caller's identity. Most read endpoints require neither credential at
-all, since a read only checks the collection's own read grant. The full detail on SSO and password
-rules is left to the authentication chapter.
-
-Issue a token for the current account, read once with it, then revoke it:
+Issuing a token, reading with it, and revoking it immediately:
 
 <!-- capture: ch12-token-flow -->
 ```text
@@ -333,29 +218,16 @@ $ GET /api/items/article?limit=1 (Authorization: Bearer <revoked token>)
 HTTP_STATUS:401
 ```
 
-The token is shown exactly once, at the moment it's issued — only its hash is stored afterward.
-Reading with it produces the exact same `data` shape as reading with a cookie. Once revoked, that
-same token stops working immediately, not only from the next request onward.
+A token is revealed once upon issuance (only its hash is stored thereafter) and stops working immediately upon revocation.
 
 ## CSRF: `X-Struo-CSRF`
 
-When a call authenticates with the session cookie, every unsafe method — anything other than
-`GET`/`HEAD`/`OPTIONS`/`TRACE` — must carry an `X-Struo-CSRF` header. The server only checks
-whether the header is present; it never looks at the value itself, so any string at all counts.
+Every unsafe HTTP method (anything other than `GET`, `HEAD`, `OPTIONS`, or `TRACE`) authenticated by a **session cookie** must include an `X-Struo-CSRF` header. The server checks only for presence, ignoring the header's value.
 
-That's enough to defend against CSRF on its own, resting on the browser's own rules rather than the
-header's value: a cross-site page has no way to attach a custom header to a credentialed request
-unless the target site's CORS policy has already allowed that origin, and StruoCMS's CORS is closed
-by default, recognizing only allowlisted origins. A fork that relaxes CORS to unknown origins
-weakens this defense along with it.
+- **Exemptions**: Requests carrying a bearer header or carrying no session cookie (such as login) are exempt. The bearer exemption is evaluated first, so requests sending both bearer and cookie remain exempt.
+- **All unsafe paths covered**: Applies to every path, including `POST /api/items/{collection}/query` and `POST /graphql` (for both queries and mutations) — the check inspects the HTTP method, not whether the request mutates data.
 
-This check only activates when the request carries the session cookie: a call carrying a bearer
-header is exempt, and so is a request that carries no session cookie at all — login itself, for
-example. The bearer exemption is checked first, so a request carrying both is still exempt.
-
-This check covers every unsafe-method path, not just `/api/*` — `POST /graphql` is an unsafe
-method too, so a GraphQL request authenticated with a cookie needs this header whether it's a
-query or a mutation. Without it, the response is:
+Omitting the header returns `403`:
 
 <!-- capture: ch12-query-no-csrf-403 -->
 ```text
@@ -366,18 +238,13 @@ body:
 HTTP_STATUS:403
 ```
 
-Even though `POST .../query` is itself only a read, it still needs this header — the CSRF check
-looks only at the method, not at whether this particular call actually writes anything.
+::: danger Security Warning: Do not relax CORS to untrusted origins
+`X-Struo-CSRF` defends against CSRF by relying on browser rules: cross-site pages cannot attach custom headers to credentialed requests unless the server's CORS policy allows that origin. StruoCMS ships with CORS closed to unknown origins by default; relaxing CORS to untrusted origins undermines CSRF protection.
+:::
 
 ## Optimistic concurrency: `version`
 
-Only a collection that derives from the auditable base carries a `version` integer on its rows — a
-collection that only implements the most basic auditing interface has no such column; see
-[Chapter 11](11-query-advanced.md) for the detail.
-
-A collection with `version` returns it on every read and list response, and an update body can send
-that value back for the server to compare against the row's current value; the write lands only when
-the two match, and is rejected whole when they don't:
+Collections deriving from `AuditableEntity` include an integer `version` column (collections implementing only `IAuditable` do not; see [Chapter 11](11-query-advanced.md)). Read and list responses return `version`; sending it back in an update compares against the current stored value and rejects mismatches:
 
 <!-- capture: ch12-put-version-conflict-409 -->
 ```text
@@ -388,57 +255,26 @@ body:
 HTTP_STATUS:409
 ```
 
-The caller's `version` has already fallen behind the row's real current value, so the write is
-rejected; this message is exactly what a client's "reload and try again" path is built on. Leaving
-`version` out of the body entirely is also allowed: the server then compares against the version it has
-just read itself, so the update overwrites whatever another client wrote since this caller read the
-row. A client that needs conflict protection sends the `version` it read, and a stale one answers
-`409`. A JSON `null` counts as leaving it out.
+::: tip Tip: Omitting `version` falls back to last-write-wins
+Leaving `version` out of an update body (or passing JSON `null`) makes the server compare against the version it just read, overwriting concurrent edits. Clients requiring conflict protection should always send the `version` they loaded and handle `409 VERSION_CONFLICT` by reloading.
+:::
 
-When `version` is present and not `null`, it must be a JSON number written as an integer literal,
-with no fraction or exponent, within the range of a 64-bit integer, or an integer string such as
-`"3"` (digits with an optional sign, no surrounding whitespace). Anything else fails the whole
-update with `400` `INVALID_VERSION`, and nothing is written: `1.5`, `3.0`, `1e3`, `"abc"`, `" 3"`,
-`true`, an object, an array, or a number too large for 64 bits. A collection without a `version`
-column ignores the key, and a create body never reads it.
+Validation and edge-case rules for `version`:
 
-The key name is matched ignoring case, so `Version` and `VERSION` are read as `version`, and it may
-appear only once: a body that carries it in two different casings fails with `400` `INVALID_VERSION`,
-and the exact same name twice is refused like any repeated key, with `400` `BAD_USER_INPUT`.
-
-A revert strips `version` from the snapshot before applying it, so a stale version number sitting
-in that snapshot never causes a needless conflict (see
-[Chapter 9: Revisions and Soft Delete](09-revisions-and-trash.md)). `version` itself can never be
-set directly through a create or update body either — it's only ever used as the concurrency
-comparison value, never written into that column.
-
-A revert takes its `version` as the `?version=` query parameter. Absent means last-write-wins. A
-value that is not a single integer — empty, `abc`, `1.5`, `1e2`, `null`, beyond 64 bits, or given
-twice — is refused with `400` `INVALID_VERSION`, like an update body's `version`, and nothing is
-written.
+- **Accepted formats**: Must be a 64-bit integer JSON literal (no fraction or exponent) or an integer string such as `"3"` (optional sign, no surrounding whitespace). Invalid values — `1.5`, `3.0`, `1e3`, `"abc"`, `" 3"`, `true`, objects, arrays, or out-of-64-bit numbers — fail the entire update with `400 INVALID_VERSION` without writing.
+- **Case-insensitivity and duplicates**: Matched case-insensitively (`Version` and `VERSION` both map to `version`). Supplying it under two different casings returns `400 INVALID_VERSION`; repeating the exact same key name returns `400 BAD_USER_INPUT`.
+- **Read-only column**: Ignored on collections without a `version` column, never read on create, and never directly assignable — it is strictly a concurrency precondition.
+- **Reverts**: Reverting strips the snapshot's old `version` before applying so snapshots do not self-conflict (see [Chapter 9](09-revisions-and-trash.md)). To guard a revert against concurrent edits, pass `?version=` in the query string (absent means last-write-wins; empty, `abc`, `1.5`, `1e2`, `null`, out-of-64-bit, or repeated values fail with `400 INVALID_VERSION`).
 
 ## What a `POST`/`PUT` body can set
 
-Create and update bind the body only against the collection's own declared writable fields and
-its many-to-one foreign keys; every other key is silently dropped, with no error reported — that
-covers `id`, `version`, a read-only field and any system-managed field, including one that is also
-a many-to-one foreign key. Neither create nor update lets the caller pick the item's `id`.
+Creates and updates bind only declared writable fields and many-to-one foreign keys; all other keys are silently dropped without error — including `id`, `version`, read-only fields, and system-managed fields (even if also a many-to-one foreign key). Callers cannot choose an item's `id`. Read-only fields persist the class property's default on create and keep their stored value on update (see [Chapter 6](06-field-types.md)).
 
-A read-only field stores the value the class gives the property on create and keeps its stored
-value on update (see [Chapter 6](06-field-types.md)).
+- **Special fields**: `translations` and many-to-many relations are read separately from the raw body and applied inside the same transaction. `Json` fields accept any valid raw JSON text. Non-translatable `RichText` fields are sanitized server-side before validation — both `MaxLength` and storage operate on the sanitized HTML.
+- **Partial `PUT` semantics**: Updates overwrite only keys actually present in the body (case-insensitively), covering own fields and many-to-one foreign keys, so omitted fields stay untouched.
+- **Dedicated upload endpoint for `file`**: Creating items via `POST /api/items/file` is always rejected (use the file upload endpoint in [Chapter 15](15-files-and-media.md)); reading, updating, and deleting `file` items follow standard item rules.
 
-`translations` and a many-to-many relation's key sit outside this binding step but still take
-effect — the server reads them separately from the raw body and applies them inside the same
-transaction; see "The many-to-many write shape" below for the detail.
-
-A `Json`-typed field takes its value directly from the body's raw JSON text and accepts any JSON
-shape. A non-translatable rich-text field is sanitized before validation ever runs; the length cap
-measures the sanitized HTML, and the sanitized HTML is what gets stored too.
-
-An update only overwrites keys that genuinely appear in the body — the collection's own fields and
-its many-to-one foreign keys alike — and that presence check is case-insensitive. A partial `PUT`
-therefore never accidentally clears a server-managed field the caller never sent. A few common body
-mistakes and the messages they actually produce:
+Common body errors:
 
 <!-- capture: ch12-put-published-at-empty-400 -->
 ```text
@@ -446,12 +282,7 @@ mistakes and the messages they actually produce:
 HTTP_STATUS:400
 ```
 
-Sending `{"publishedAt":""}` produces the field-level error above; sending a top-level body that
-isn't an object at all (`[]`, say) produces the earlier `Request body must be a JSON object.`;
-sending `{"name":null}` against a required field produces `Field 'name' is required.`.
-
-The `file` collection has to go through its own dedicated upload endpoint — sending
-`POST /api/items/file` against it is always refused, whatever the body says:
+The error above results from `{"publishedAt":""}`. Non-object top-level bodies (e.g., `[]`) return `Request body must be a JSON object.`, and sending `{"name":null}` to a required field returns `Field 'name' is required.`. Calling generic create on `file` returns:
 
 <!-- capture: ch12-post-file-collection-400 -->
 ```text
@@ -459,18 +290,9 @@ The `file` collection has to go through its own dedicated upload endpoint — se
 HTTP_STATUS:400
 ```
 
-Upload detail is left to the files chapter; reading, updating, and deleting the `file` collection
-all follow exactly the same general rules as any other collection here.
-
 ### The many-to-many write shape
 
-A bare id or a payload-carrying object, the dedup rule for a mixed array, an object outranking a
-bare id, and the junction's own write grant are all covered in
-[Chapter 8: Relations](08-relations.md); this section only looks at what a many-to-many value
-looks like written into a `PUT` body.
-
-Here is an actual write and response, with one bare id and one payload-carrying object in the
-`tags` array:
+Bare IDs, payload-carrying objects, mixed-array deduplication (objects take precedence over bare IDs), and junction write grants are covered in [Chapter 8: Relations](08-relations.md). Here is a `PUT` combining a bare ID and a payload object:
 
 <!-- capture: ch12-put-tags-mixed-200 -->
 ```text
@@ -481,12 +303,11 @@ body:
 HTTP_STATUS:200
 ```
 
-`data` is the updated item itself, and its `version` moves from 1 to 2. The first target is only
-linked, so its existing note `hero` stays; the second target is newly linked, with `note` set to
-`editor pick`.
+`data` returns the updated item (`version` increments from 1 to 2): the first tag remains linked with its existing note `hero` untouched, while the second tag is newly linked with `note: "editor pick"`. Keys not declared as relation payload (including junction foreign keys and structural columns) are ignored.
 
-When a payload field fails validation, the message names the relation and the target, so a form
-editing several links at once can pin down exactly where the problem is:
+Validation and permission rules for many-to-many writes:
+
+- **Payload field errors**: Name both the relation and target ID so multi-link forms can highlight the offending row:
 
 <!-- capture: ch12-put-tag-note-too-long-400 -->
 ```text
@@ -494,13 +315,7 @@ editing several links at once can pin down exactly where the problem is:
 HTTP_STATUS:400
 ```
 
-The message names both the relation and that target's id, so the caller knows exactly which row
-to flag. A key inside the object that isn't declared as this relation's payload, along with the
-junction's own foreign keys and structural fields, is always ignored.
-
-An object element sent to a relation that has no declared payload, or an invalid shape in the
-array — a boolean, an array, `null`, a non-integer, an id that is not of the target's key type —
-always gets the same general-purpose message:
+- **Invalid element shapes or ID types**: Sending an object to a relation without declared payload — or including booleans, arrays, `null`, non-integers, or wrong key types — produces a single generic message (without pinpointing the element):
 
 <!-- capture: ch12-put-tags-invalid-ids-400 -->
 ```text
@@ -508,23 +323,9 @@ always gets the same general-purpose message:
 HTTP_STATUS:400
 ```
 
-The message doesn't distinguish which element is at fault — it only says this relation's ids have
-a problem. An object element sent to a relation that does declare payload, but with no `id` key,
-gets a different message instead: `Each object in '<relation>' must carry an 'id'.` That check,
-too, runs before any payload value is bound.
-
-Naming a relation in a write needs a read grant on its target collection, checked before any id is
-looked at; [Chapter 8](08-relations.md#what-a-link-write-requires) has the rule for every kind of
-link.
-
-Every target id must genuinely exist; one that doesn't produces
-`One or more ids in '<relation>' do not exist in '<target>'.`. A revert is the one exception — it
-accepts even a target already sitting in the trash, because the target may not yet have been
-trashed at the moment the snapshot was captured, a point
-[Chapter 9: Revisions and Soft Delete](09-revisions-and-trash.md) already makes.
+- **Missing `id` in payload object**: Sending an object without an `id` key to a payload-bearing relation fails before binding payload fields with `Each object in '<relation>' must carry an 'id'.`.
+- **Target read grant and existence**: Naming a relation on write requires a read grant on the target collection, checked before inspecting any IDs (see [Chapter 8](08-relations.md#what-a-link-write-requires)). Every target ID must exist, or the request fails with `One or more ids in '<relation>' do not exist in '<target>'.` — except on revert, which also accepts trashed targets because they may have been live when the snapshot was taken (see [Chapter 9](09-revisions-and-trash.md)).
 
 ## What's next
 
-With the rules every endpoint shares now covered, the next step is listing exactly which endpoints
-each controller actually has — see
-[Chapter 13: REST API Endpoint Reference](13-rest-endpoints.md).
+With shared conventions established, proceed to [Chapter 13: REST API Endpoint Reference](13-rest-endpoints.md) for the complete controller-by-controller route listing.

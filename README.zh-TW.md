@@ -1,97 +1,95 @@
 # StruoCMS
 
-StruoCMS 是一個可直接 fork 的 headless CMS template，建構在 .NET 10 與 SqlSugar 之上，實際驗證過的資
-料庫是 PostgreSQL，管理後台是一個 Vue 3 單頁應用程式。fork 之後，你在自己的專案裡宣告內容集合，
-StruoCMS 把它們變成資料表、API 與後台介面。
-
-內容模型從你這邊開始：剛裝好的 StruoCMS 一個內容集合都沒有，Article、Tag、Category 這些集合都由你自
-己宣告。`samples/Struo.Sample.Blog` 是一個可選的示範專案，示範怎麼用核心提供的工具定義自己的集合，學
-完之後可以刪掉；完整的移除步驟留到之後專門介紹範例專案的章節。
-
 [![CI](https://github.com/jimmy-yu-UU/struo-cms/actions/workflows/ci.yml/badge.svg)](https://github.com/jimmy-yu-UU/struo-cms/actions/workflows/ci.yml)
 
-## 專案狀態
+StruoCMS 是一個可直接 fork 的 headless CMS template，建構於 .NET 10 與 SqlSugar 之上，已完整驗證的資料庫包含 PostgreSQL、SQL Server、MySQL 與 MariaDB，並提供以 Vue 3 打造的單頁管理後台。Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會將其轉化為資料表結構、API 與管理介面。
 
-StruoCMS 仍在開發與測試階段，版本之間可能出現 breaking change：設定鍵的預設值、資料表或端點的
-形狀都可能改變。目前版本與每一筆「破壞性變更」都記在[版本紀錄](docs/guide/zh-TW/changelog.md)；
-把新版核心合併進你的 fork 之前，先逐條核對你的 fork 有沒有碰到。
+內容模型完全由您定義：全新安裝的 StruoCMS 不包含任何預設內容集合，Article、Tag、Category 等集合皆由您自行宣告。`samples/Struo.Sample.Blog` 為選用的示範專案，展示如何運用核心機制建立自訂集合；熟悉後即可移除，完整移除步驟請參閱範例專案導覽章節。
 
-## 它包含什麼
+> [!NOTE]
+> **專案狀態**：StruoCMS 目前仍在開發與測試階段，版本間可能包含破壞性變更（例如設定鍵預設值、資料表結構或 API 端點格式異動）。現行版本與所有破壞性變更皆記錄於[版本紀錄](docs/guide/zh-TW/changelog.md)；將新版核心合併至您的 fork 前，請務必逐項核對影響範圍。
 
-- **集合引擎**：宣告一個帶有 attribute 的 C# entity，StruoCMS 便由這單一宣告推導出資料表結構、REST
-  端點、GraphQL schema、查詢 DSL，以及後台的表單畫面。
-- **REST API 與 GraphQL API**：兩者由同一份集合 metadata 產生；REST 的每個回應都包在同一個信封格式
-  裡。
-- **身分驗證與角色式權限**：cookie 與 bearer token 兩種方式、Argon2id 密碼雜湊、預設關閉的 OpenID
-  Connect 單一登入；讀取、寫入、刪除權限以集合為單位授予。
-- **檔案與媒體**：本機硬碟或 S3 相容的儲存後端，下載檔案時即時做圖片轉換。
-- **版本紀錄與軟刪除**：兩者都是核心功能，各自以集合為單位開關。
-- **多語內容、站台設定與品牌**：欄位可以各語言分開存翻譯；整站共用一筆設定，super-admin 直接在後台
-  改。
-- **管理後台**：一個 Vue 3 單頁應用程式，把以上功能收在同一個操作介面裡。
+## 核心功能
+
+- **集合引擎**：只需宣告帶有 attribute 的 C# entity，StruoCMS 即可由單一定義推導出資料表結構、REST 端點、GraphQL schema、查詢 DSL 與後台表單畫面。
+- **REST 與 GraphQL API**：兩者皆由同一份集合 metadata 自動產生；所有 REST 回應均採用統一回應格式。
+- **身分驗證與角色式權限（RBAC）**：支援 cookie 與 bearer token 驗證、Argon2id 密碼雜湊，以及預設關閉的 OpenID Connect（OIDC）單一登入；讀取、寫入與刪除權限以集合為單位授予。
+- **檔案與媒體管理**：支援本機硬碟或 S3 相容儲存後端，並於檔案下載時提供即時圖片轉換。
+- **版本紀錄與軟刪除**：兩者皆為核心功能，可依個別集合需求獨立啟用或停用。
+- **多語內容、網站設定與品牌**：欄位支援依語系獨立儲存翻譯；網站設定與品牌資訊由全站共用，super-admin 可直接於後台修改。
+- **管理後台**：整合上述所有功能的 Vue 3 單頁應用程式。
 
 ## 快速開始
 
-最簡單的啟動服務進行開發及測試的方式是 Docker Compose，只需要 Docker 加上 Compose：
+### 方式一：使用 Docker Compose 啟動完整服務（推薦）
+
+這是最快速的開發與測試啟動方式，僅需安裝 Docker 與 Compose。
+
+> [!IMPORTANT]
+> 首次啟動前，請先複製 `.env.example` 為 `.env` 並設定 `STRUO_ADMIN_PASSWORD`（建議同時更換 `STRUO_ADMIN_EMAIL` 預設值）。若未設定密碼，Compose 會拒絕啟動。
 
 ```bash
+cp .env.example .env
+# 編輯 .env，設定 STRUO_ADMIN_PASSWORD（並更換 STRUO_ADMIN_EMAIL）
+
 docker compose up -d --build
-docker compose ps   # 等 postgres、redis、api 都顯示 (healthy)
+docker compose ps   # 等待 postgres、redis 與 api 皆顯示 (healthy)
 ```
 
-開啟 `http://localhost:8080`，用 `admin@admin.com` 登入。API 在 `http://localhost:8081`。
-第一次啟動會建立資料表並植入這個帳號。先在 `.env` 設 `STRUO_ADMIN_PASSWORD`，沒設的話 compose
-不會啟動。`STRUO_ADMIN_EMAIL` 也請改掉預設值。
+啟動完成後，開啟 `http://localhost:8080` 並使用 `STRUO_ADMIN_EMAIL`（預設為 `admin@admin.com`）與您設定的密碼登入；API 服務位於 `http://localhost:8081`。首次啟動時，系統會自動執行資料庫 migration 並建立此管理員帳號。
 
-- 埠號：被佔用時，複製 `.env.example` 成 `.env`，覆寫 `STRUO_ADMIN_PORT`、`STRUO_API_PORT`、
-  `STRUO_PG_PORT` 或 `STRUO_REDIS_PORT`。
-- 埠預設只綁在 `127.0.0.1`；`STRUO_BIND_ADDRESS=0.0.0.0` 會把它們連同固定的開發密碼開放給網路。
-- 這套服務以 Production 執行，session cookie 帶 Secure：在 `http://localhost` 能登入，用其他主機名稱
-  連進來，前面要先架 HTTPS。
-- `docker compose down` 保留資料；`docker compose down -v` 連資料一起刪。
+- **自訂連接埠**：若預設埠號已被佔用，可在 `.env` 中覆寫 `STRUO_ADMIN_PORT`、`STRUO_API_PORT`、`STRUO_PG_PORT` 或 `STRUO_REDIS_PORT`。
+- **HTTPS 與 `Secure` Cookie**：此組態以正式環境（Production）模式執行，session cookie 帶有 `Secure` 屬性。本機透過 `http://localhost` 登入可正常運作；若以其他主機名稱連線，前方必須配置 HTTPS。
+- **資料保留與清除**：`docker compose down` 會保留資料庫與上傳檔案的 volume；`docker compose down -v` 則會一併清除所有資料。
 
-做開發或有特殊需求時，只起你需要的服務，其餘自己跑。Compose 每個指令都會讀整份檔案，
-所以即使不起 `api`，也要先在 `.env` 或環境變數設好 `STRUO_ADMIN_PASSWORD`。
-先決條件：.NET SDK 10.0.x、Node.js 24、pnpm 10.x、Docker 加上 Compose。
+> [!WARNING]
+> 預設情況下，所有連接埠僅綁定於 `127.0.0.1`。若設定 `STRUO_BIND_ADDRESS=0.0.0.0`，會將服務連同固定的開發密碼及未設密碼的 Redis 一併暴露於網路上。
+
+### 方式二：僅啟動基礎服務，於本機執行 API 與後台
+
+進行程式碼開發或有客製化需求時，可僅透過 Compose 啟動 PostgreSQL 與 Redis，並在本機執行後端與前端。
+
+**先決條件**：.NET SDK 10.0.x、Node.js 24、pnpm 10.x、Docker 與 Compose。
+
+> [!NOTE]
+> Compose 執行任何指令都會解析整份 `docker-compose.yml`，因此即使不啟動 `api` 服務，仍須先在 `.env` 或環境變數中設定非空的 `STRUO_ADMIN_PASSWORD`。
 
 ```bash
 # 1. 啟動 PostgreSQL 與 Redis
 docker compose up -d postgres redis
 
-# 2. 設定 API（gitignore 排除的本機設定檔）
+# 2. 建立本機設定檔（已列入 .gitignore，不會提交）
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 
-# 3. 建立資料表與種子資料（沒跑過這一步，API 不會啟動）
+# 3. 建立資料表與初始資料（執行前需先於設定檔或環境變數設定管理員密碼）
 dotnet run --project src/Struo.Api -- migrate
 
-# 4. 執行 API
+# 4. 啟動 API（監聽 http://localhost:5221）
 dotnet run --project src/Struo.Api
-# 監聽 http://localhost:5221
 
-# 5. 另開一個終端機，執行管理後台
+# 5. 另開終端機，啟動管理後台（監聽 http://localhost:5173，並將 /api 代理至 :5221）
 cd frontend
 pnpm install
 pnpm dev
-# 監聽 http://localhost:5173，並將 /api 轉發到 :5221
 ```
 
-開啟 `http://localhost:5173`，用 `admin@admin.com` 登入。這個帳號由 `migrate` 指令植入，執行它之前要先設
-`Auth__BootstrapAdmin__Password`（建議一併設 `Auth__BootstrapAdmin__Email` 換掉預設值）。完整
-步驟，包括 PostgreSQL／Redis 埠號覆寫與健康檢查，見
-[第 3 章：快速開始](docs/guide/zh-TW/03-getting-started.md)。
+開啟 `http://localhost:5173` 登入管理後台。管理員帳號由 `migrate` 指令植入，執行前須設定 `Auth__BootstrapAdmin__Password`（或設定檔內的對應鍵），並建議一併設定 `Auth__BootstrapAdmin__Email` 以替換預設值；未執行 `migrate` 前，API 會拒絕啟動。
 
-## 架構
+完整操作步驟（包含連接埠覆寫與健康檢查確認）請參閱[第 3 章：快速開始](docs/guide/zh-TW/03-getting-started.md)。
 
-後端有四個專案（`Struo.Domain`、`Struo.Application`、`Struo.Infrastructure`、`Struo.Api`），依賴只往
-一個方向走；另外還有獨立的 `frontend/` workspace 與 `schema/` 契約快照。完整說明見
-[第 2 章：系統架構](docs/guide/zh-TW/02-architecture.md)。
+## 系統架構
+
+後端包含四個單向依賴的專案（`Struo.Domain`、`Struo.Application`、`Struo.Infrastructure`、`Struo.Api`），並搭配獨立的 `frontend/` workspace 與 `schema/` 契約快照。詳細分層與核心邊界說明請參閱[第 2 章：系統架構](docs/guide/zh-TW/02-architecture.md)。
 
 ## 文件
 
-完整手冊放在 `docs/` 之下，以英文與繁體中文逐章對照撰寫，從
-[第 1 章：StruoCMS 是什麼](docs/guide/zh-TW/01-what-is-struocms.md)開始讀。剛 fork 完，先照
-[第 25 章：Fork 之後要做的事](docs/guide/zh-TW/25-after-forking.md)走一遍。用 AI coding agent 開發這
-個專案，先讀 [`AGENTS.md`](AGENTS.md)。文件站台是獨立的專案，用以下指令安裝並啟動：
+完整技術手冊存放於 `docs/` 目錄，提供英文與繁體中文逐章對照：
+
+- **初次認識**：從[第 1 章：StruoCMS 是什麼](docs/guide/zh-TW/01-what-is-struocms.md)開始閱讀。
+- **Fork 後初始化**：請依序完成[第 25 章：Fork 之後要做的事](docs/guide/zh-TW/25-after-forking.md)。
+- **AI 開發協作**：使用 AI coding agent 開發前，請先閱讀 [`AGENTS.md`](AGENTS.md)。
+
+文件站台為獨立的專案，可使用以下指令在本機預覽：
 
 ```bash
 pnpm -C docs install
@@ -100,17 +98,11 @@ pnpm -C docs dev
 
 ## CI 與 SonarQube Cloud
 
-`.github/workflows/ci.yml` 的 `sonar-backend`、`sonar-frontend` 兩個 job 把程式碼送到 SonarQube
-Cloud 分析。fork 要設定儲存庫變數 `SONAR_ORGANIZATION`、`SONAR_BACKEND_PROJECT_KEY`、
-`SONAR_FRONTEND_PROJECT_KEY`，以及 secret `SONAR_TOKEN`；沒有 `SONAR_ORGANIZATION` 時兩個 job 都會
-跳過。
+`.github/workflows/ci.yml` 中的 `sonar-backend` 與 `sonar-frontend` 兩個 job 會將程式碼送至 SonarQube Cloud 進行分析。若要在 fork 中啟用，請設定儲存庫變數 `SONAR_ORGANIZATION`、`SONAR_BACKEND_PROJECT_KEY`、`SONAR_FRONTEND_PROJECT_KEY` 以及 secret `SONAR_TOKEN`；未設定 `SONAR_ORGANIZATION` 時，這兩個 job 會自動略過。
 
 ## 授權
 
-StruoCMS 採用 [MIT 授權](LICENSE)。容器映像中宣告的授權不是 MIT、ISC、BSD 或 0BSD 的第三方元件，
-其授權條款列於 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)（API 映像）與
-[`frontend/THIRD-PARTY-NOTICES.md`](frontend/THIRD-PARTY-NOTICES.md)（後台映像）。這些檔案不是映像
-內容的完整清單。
+StruoCMS 採用 [MIT 授權](LICENSE)。容器映像中宣告授權非 MIT、ISC、BSD 或 0BSD 的第三方元件，其授權條款列於 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)（API 映像）與 [`frontend/THIRD-PARTY-NOTICES.md`](frontend/THIRD-PARTY-NOTICES.md)（管理後台映像）；上述檔案並非映像內容的完整清單。
 
 ---
 

@@ -1,76 +1,48 @@
 # 13. REST API 端點參考
 
-這一章一個控制器一個表格，列出每個端點的方法、路徑與所需權限；共用的信封、狀態碼、認證與 CSRF
-規則留給[第 12 章：REST API 慣例](12-rest-conventions.md)。
+本章依控制器整理所有 REST 端點的方法、路徑、權限需求與個別行為細節。共通的回應格式、狀態碼、認證方式與 CSRF 規範請見[第 12 章：REST API 慣例](12-rest-conventions.md)。
 
-## 怎麼讀這章
+## 權限標示與路由規則
 
-下面每個表格的「權限」欄只會出現這幾種說法：
+各端點表格的「權限」欄採以下五種定義：
 
-- **匿名** — 不檢查任何身分，也不檢查任何集合的授權。
-- **登入** — 只要求用 cookie 或 bearer 通過認證，不檢查特定集合的授權。
-- **讀／寫／刪** — 檢查呼叫端在該集合上的對應 RBAC 授權；寫入、刪除與還原動作另外一律要求先通過
-  登入。
-- **超級管理員** — 要求先登入，再加上呼叫端是超級管理員，不論委派的集合授權寫了什麼。
-- **超級管理員或本人** — 呼叫端是超級管理員，或是路徑上那個使用者本人；本人不需要管理員身分，但
-  要證明目前的密碼正確。
+- **匿名**：不檢查身分，也不檢查任何集合權限。
+- **登入**：僅要求通過 cookie 或 bearer token 認證，不檢查特定集合權限。
+- **讀／寫／刪**：檢查用戶端在該集合上的對應 RBAC 權限；寫入、刪除與還原操作另須先完成登入。
+- **超級管理員**：須已登入且具備超級管理員身分，不受委派集合權限影響。
+- **超級管理員或本人**：用戶端為超級管理員，或路徑指定的使用者本人（本人無須管理員身分，但必須驗證目前密碼）。
 
-這些檢查之前，路由自己的型別限制會先擋下不合的請求：項目端點的 `{id}` 不限型別，其餘端點的 id
-區段限定為 GUID，修訂號限定為整數；型別不符時路由整個不會比對到，回應是空 body 的普通 404，不是
-這裡說的錯誤信封。集合名稱不分大小寫。
+::: info 說明：路由型別約束與 `?purge=` 差異
+- **路由約束先於權限檢查**：項目端點的 `{id}` 不限型別，其餘端點的 `{id}` 限定為 GUID，修訂版號 `{n}` 限定為整數。型別不符時無法比對路由，會直接回傳空 body 的一般 `404`（不走統一錯誤回應格式）。集合名稱比對不分大小寫。
+- **`purge` 參數解讀不同**：項目端點僅認得 `?purge=true`（不分大小寫），其餘值一律視為 `false`；檔案端點則將 `purge` 繫結為布林值，拼寫錯誤會直接回傳 `400 VALIDATION`。
+:::
 
-項目與檔案對 `purge` 的解讀不一樣：項目端點只認得 `?purge=true`（大小寫不拘），其餘拼法一律當成
-false；檔案端點的 `purge` 是繫結的布林值，拼錯直接是 `VALIDATION` 400。
+## Items（`api/items/{collection}`）
 
-## Items `api/items/{collection}`
-
-篩選、排序、投影、分頁的完整語意留給[第 10 章：查詢：過濾、排序、分頁](10-query-basics.md)與
-[第 11 章：查詢：投影、深度展開、facet 與彙總](11-query-advanced.md)。
+查詢的篩選、排序、投影與分頁語法請見[第 10 章](10-query-basics.md)與[第 11 章](11-query-advanced.md)。
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
 | `GET api/items/{collection}` | 讀 | 列出項目 |
-| `POST api/items/{collection}/query` | 讀 | 同一種查詢，改用 JSON body |
+| `POST api/items/{collection}/query` | 讀 | 以 JSON body 查詢清單 |
 | `GET api/items/{collection}/{id}` | 讀 | 讀取單一項目 |
-| `POST api/items/{collection}` | 寫 | 建立一筆新項目 |
-| `PUT api/items/{collection}/{id}` | 寫 | 更新一筆項目 |
-| `DELETE api/items/{collection}/{id}` | 刪 | 依 `?purge=` 丟進垃圾桶或清除 |
-| `POST api/items/{collection}/{id}/restore` | 刪 | 從垃圾桶復原，回 200 帶項目 |
+| `POST api/items/{collection}` | 寫 | 建立新項目 |
+| `PUT api/items/{collection}/{id}` | 寫 | 更新項目 |
+| `DELETE api/items/{collection}/{id}` | 刪 | 丟入垃圾桶或依 `?purge=` 清除 |
+| `POST api/items/{collection}/{id}/restore` | 刪 | 從垃圾桶復原（回 `200` 帶項目） |
 | `GET api/items/{collection}/{id}/revisions` | 讀 | 列出版本紀錄 |
-| `GET api/items/{collection}/{id}/revisions/{n}` | 讀 | 讀一筆版本快照 |
-| `POST api/items/{collection}/{id}/revisions/{n}/revert` | 寫 | 還原到指定版本 |
+| `GET api/items/{collection}/{id}/revisions/{n}` | 讀 | 讀取單筆版本快照 |
+| `POST api/items/{collection}/{id}/revisions/{n}/revert` | 寫 | 還原至指定版本 |
 
-建立、更新、復原與版本還原的回應，只有在呼叫端讀得到這個集合時才帶項目內容。只有寫入授權（復原是
-刪除授權）、沒有讀取授權的呼叫端，拿到的是 `{ id, version }`；集合沒有 `version` 時只有 `{ id }`。
-兩種呼叫端的狀態碼與 `Location` 標頭相同。
+### 行為細節
 
-帶 `version` 的集合，更新 body 的 `version` 必須是整數、整數字串、`null`，或不帶；其他任何值，或以兩種不同
-大小寫各帶一次這個鍵，都是 `400` `INVALID_VERSION`（[第 12 章](12-rest-conventions.md)）；完全相同的名稱出現兩次，跟
-任何重複的鍵一樣是 `400` `BAD_USER_INPUT`。
+- **寫入回應的讀取權限控管**：建立、更新、復原與版本還原僅在用戶端同時擁有該集合**讀取權限**時回傳完整項目；僅有寫入（或復原所需的刪除）權限而無讀取權限時，只回傳 `{ id, version }`（無 `version` 欄位的集合僅回 `{ id }`），HTTP 狀態碼與 `Location` 標頭維持一致。
+- **重複鍵與 `version` 檢查**：建立與更新的 JSON body 頂層若出現完全同名的重複鍵，回傳 `400 BAD_USER_INPUT`；僅大小寫不同的鍵視為不同屬性，同一欄位若以兩種大小寫出現只取最後一個（指向關聯集合的鍵，每種拼法皆須通過[第 8 章](08-relations.md#連結的寫入要求)的讀取檢查）。`version` 必須為整數、整數字串、`null` 或省略，否則（或以兩種大小寫重複提供）回傳 `400 INVALID_VERSION`（見[第 12 章](12-rest-conventions.md)）。
+- **權限邊界**：單筆與清單查詢若指定非預設的 `deleted=` 模式，均須具備刪除權限（未知集合一律回 `404`）。寫入或刪除標記為 `AdminOnly` 的 junction 須為超級管理員（委派權限不適用）。內建的 `user`、`role`、`permission`、`userRole` 為一般集合：兩個隱藏 junction 沿用 `user` 與 `role` 權限，凡異動超級管理員帳號／角色或 `public` 角色皆限超級管理員執行（見[第 17 章](17-roles-and-permissions.md)）。
+- **不可透過通用端點建立的集合**：`file` 與 `user` 標註了 `Creatable = false`（見[第 5 章](05-collections.md#cmscollection-選項)），呼叫 `POST api/items/{collection}` 會在任何 body 檢查前直接回傳 `400 BAD_USER_INPUT`（例如重複 Email 亦回 `400` 而非 `409`）。請分別改用 `POST api/files` 上傳檔案與 `POST api/users` 建立使用者；兩者的讀取、更新與刪除仍走通用路由。GraphQL 的 `createFile`／`createUser` 若輸入通過 schema 驗證，會回傳相同代碼與訊息（HTTP `200`）；含未知欄位則為無代碼的 request 層級錯誤（見[第 14 章](14-graphql.md)）。
+- **版本與垃圾桶**：完整規則見[第 9 章](09-revisions-and-trash.md)。未啟用版本紀錄的集合列出版本時回傳空陣列（非 `404`）；未知 ID 或無刪除權限存取的垃圾桶項目皆回傳 `404`。
 
-要求 `deleted=` 非預設模式時，單筆讀取跟清單一樣需要刪除授權，不只是讀取授權；未知集合一律 404。
-寫入或刪除任何被 fork 標成 `AdminOnly` 的 junction，還要求呼叫端是超級管理員，委派的集合授權不算數。
-內建的 `user`、`role`、`permission`、`userRole` 是一般集合：兩個隱藏的 junction 沿用 `user` 與 `role` 的
-授權，碰到超級管理員帳號或角色、或 `public` 角色的寫入，則不讓不是超級管理員的呼叫端做
-（[第 17 章](17-roles-and-permissions.md)）。
-JSON body 的頂層屬性出現同一個名稱兩次，建立與更新都回 `400` `BAD_USER_INPUT`；只有大小寫不同的名稱
-是不同的屬性。同一個欄位用兩種大小寫各寫一次時，只讀最後一個；連到其他集合的鍵，每一種拼法都要通過
-[第 8 章](08-relations.md#連結的寫入要求)的讀取檢查。
-
-有兩個集合完全不能用 `POST api/items/{collection}` 建立：`file` 與 `user`。兩者都回 `400`
-`BAD_USER_INPUT`，訊息是點出集合名稱的通用句子。輸入通過 schema 時，GraphQL 的 `createFile`、
-`createUser` mutation 得到同一個代碼與訊息，狀態碼是 `200`；輸入帶 schema 沒有的欄位時，是沒有代碼的
-request 層級錯誤，見[第 14 章](14-graphql.md)。
-拒絕的依據是集合的 `Creatable = false` 旗標（見[第 5 章](05-collections.md#cmscollection-選項)）。檔案要上傳到
-`POST api/files`，使用者要走會設定密碼的 `POST api/users`。拒絕發生在任何 body 檢查之前，所以重複 email
-在這裡是 `400`，不是 `409`。這兩個集合的讀取、更新與刪除仍然走通用路由。
-
-版本紀錄與垃圾桶的完整規則（`DELETE` 的等冪行為、`?purge=` 的細節、版本快照的欄位形狀）留給
-[第 9 章：版本紀錄與軟刪除](09-revisions-and-trash.md)；沒有版本紀錄的集合，讀取版本列表會回空
-陣列，不是 404；未知的項目 id，或呼叫端沒有刪除授權的垃圾桶項目，則回 404。
-
-以下用 Blog 樣板的 `article`（有開版本紀錄）示範復原回 `200` 而不是 `204`；下面出現的 id 都是這
-批測試資料本身的，讀者環境會不同：
+以下示範刪除（`204`）與復原（`200` 附復原後項目）的差異（範例 ID 依測試資料而異）：
 
 <!-- capture: ch13-trash-and-restore -->
 ```text
@@ -83,99 +55,63 @@ $ POST /api/items/article/01a2079c-7f48-70b5-918e-8342d5dfebc0/restore
 HTTP_STATUS:200
 ```
 
-刪除回 204、沒有 body；復原回 200，`data` 是復原後的項目本身。
-
-## Files `api/files`
+## Files（`api/files`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `POST api/files` | 寫 | 上傳一個檔案，回 201 |
-| `GET api/files/{id}` | 匿名 | 讀檔案中繼資料 |
-| `GET api/files/{id}/content` | 匿名 | 讀內容，可加轉檔參數 |
-| `DELETE api/files/{id}` | 刪 | 刪除，預設丟進垃圾桶 |
-| `POST api/files/{id}/restore` | 刪 | 從垃圾桶復原，回 204 |
+| `POST api/files` | 寫 | 上傳檔案，回 `201` |
+| `GET api/files/{id}` | 匿名 | 讀取檔案 metadata |
+| `GET api/files/{id}/content` | 匿名 | 讀取檔案內容（可附轉檔參數） |
+| `DELETE api/files/{id}` | 刪 | 刪除檔案（預設丟入垃圾桶） |
+| `POST api/files/{id}/restore` | 刪 | 從垃圾桶復原，回 `204` |
 
-兩個讀取動作都不檢查任何授權：已發布的檔案任何人都讀得到，未發布的檔案則只有已登入且具備 `file`
-寫入授權的呼叫端才讀得到，其餘一律回 404，不是 403——即使一個 fork 收回 `file` 的公開讀取授權，已
-發布的檔案依然人人可讀。
+- **上傳（`POST`）**：成功回傳 `201`、`Location` 指向新建檔案，body 為 `{ id, fileName, contentType, size, width, height, status, folderId }`。Multipart 格式不正確會回傳 `400 BAD_USER_INPUT`——缺少名為 `file` 的區段回傳 `Missing 'file' part.`，`folderId` 非合法 GUID 回傳 `Invalid 'folderId'.`。
+- **內容與轉檔（`GET .../content`）**：預設直接串流檔案位元組；設定為 presigned 儲存時改回 `302`。支援 `width`、`height`、`format`、`fit`、`quality` 轉檔參數；若轉檔失敗會自動回退傳回原始檔案，不會使整個請求失敗（完整規則見第 15 章）。
+- **刪除與復原**：皆須具備 `file` 刪除權限，回傳 `204` 或 `404`。
 
-上傳回 201，`Location` 指向剛建立的檔案，body 是 `{ id, fileName, contentType, size, width,
-height, status, folderId }`；multipart 形狀本身不對會被直接擋下——缺一個叫 `file` 的分段回
-`Missing 'file' part.`，`folderId` 不是合法 GUID 回 `Invalid 'folderId'.`，都是
-`BAD_USER_INPUT`。
+::: warning 注意：已發布與未發布檔案的可見性
+`GET api/files/{id}` 與 `/content` 不檢查 `file` 集合的讀取授權：
+- **已發布檔案**：永遠開放所有人讀取——即使 fork 收回 `file` 的公開讀取權限亦然。
+- **未發布檔案**：僅限已登入且具備 `file` 寫入權限的用戶端讀取，其餘一律回傳 `404`（而非 `403`）。
+:::
 
-`GET api/files/{id}/content` 預設直接串流位元組，設定成 presigned 儲存時改成 302；帶 `width`、
-`height`、`format`、`fit`、`quality` 這幾個轉檔參數，通常回轉檔後的位元組，但轉檔失敗會被接住，
-退回原始檔案而不是讓請求整個失敗——完整的轉檔規則留給檔案那一章。刪除與復原都需要 `file` 的刪除
-授權，兩者都回 204 或 404。
-
-## Users `api/users`
+## Users（`api/users`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `POST api/users` | `user` 的寫入 | 建立使用者，回 `201` |
-| `PUT api/users/{id}/password` | `user` 的寫入，或本人 | 改密碼，本人需驗證目前密碼 |
-| `POST api/users/{id}/access-token` | `user` 的寫入 | 核發存取權杖，只顯示一次 |
-| `GET api/users/{id}/access-token` | `user` 的讀取 | 讀取權杖的核發與最後使用時間 |
-| `DELETE api/users/{id}/access-token` | `user` 的寫入 | 撤銷存取權杖 |
-| `GET api/users/{id}/effective-permissions` | `user` 的讀取；帶 `?roles=` 要寫入 | 預覽有效權限，支援 `?roles=` |
+| `POST api/users` | `user` 寫入 | 建立使用者，回 `201` |
+| `PUT api/users/{id}/password` | `user` 寫入或本人 | 變更密碼（本人須驗證目前密碼） |
+| `POST api/users/{id}/access-token` | `user` 寫入 | 核發存取 token（僅顯示一次） |
+| `GET api/users/{id}/access-token` | `user` 讀取 | 查詢 token 核發與最後使用時間 |
+| `DELETE api/users/{id}/access-token` | `user` 寫入 | 撤銷存取 token |
+| `GET api/users/{id}/effective-permissions` | `user` 讀取（註） | 預覽有效權限，支援 `?roles=` |
 
-建立使用者回 `201`，`Location` 指向 `api/items/user/{id}`——那裡才是使用者列真正的讀取路由；
-body 是 `{ id, email, name }`。空白 email、不符密碼規則、重複 email（`409 CONFLICT`）都會被擋
-下。沒有授權的呼叫端得到 `403` `Write permission on the user collection is required.`（兩個 `GET` 則是
-`Read permission …`）。重設超級管理員帳號的密碼、核發或撤銷它的權杖，不是超級管理員的呼叫端會被擋下：
-`403` `Only a super-admin can …`。
+> 註：`effective-permissions` 帶 `?roles=` 時須具備 `user` 寫入權限。
 
-改密碼是除了登入之外唯一有流量限制的端點，依呼叫端自己的 user id 分流；成功後會撤銷該使用者其他
-的工作階段與權杖，撤銷失敗回報 `SESSION_REVOCATION_FAILED`，而不是悄悄吞掉，因為密碼本身已經改成功。核
-發的權杖只顯示這一次，之後只存雜湊；撤銷回 204 或 404。
+- **建立使用者（`POST`）**：回傳 `201`、`Location` 指向 `api/items/user/{id}`，body 為 `{ id, email, name }`。空白 Email、不符合密碼原則或重複 Email（`409 CONFLICT`）皆會被拒。使用者的清單、更新與刪除均走通用項目 API 的 `user` 集合；若嘗試於該處建立使用者會回傳 `400`（`Items cannot be created in collection 'user' through the generic items API.`）。
+- **權限與超級管理員保護**：缺乏權限時回傳 `403`（`Write permission on the user collection is required.` 或 `Read permission …`）。非超級管理員不可重設超級管理員帳號密碼，或核發／撤銷其 token（`403 Only a super-admin can …`）。
+- **變更密碼（`PUT .../password`）**：是除登入外唯一設有頻率限制的端點（依呼叫者自身的 user ID 分流）。成功後會自動撤銷該使用者其他 session 與存取 token；若撤銷失敗仍回傳 `SESSION_REVOCATION_FAILED`（因密碼本身已變更成功）。核發的 token 僅顯示一次且僅儲存雜湊；撤銷回傳 `204` 或 `404`。
+- **有效權限預覽（`GET .../effective-permissions`）**：不帶 `?roles=` 時僅須 `user` 讀取權限；加上 `?roles=` 可預覽尚未儲存的角色組合，因此需要 `user` 寫入權限（僅有讀取權限回 `403 Write permission on the user collection is required.`）。傳入空字串 `?roles=` 代表預覽 `public` 角色的權限下限（與完全省略不同）；格式錯誤或不存在的角色 ID 一律拒絕。
 
-`effective-permissions` 的 `?roles=` 可以帶一串角色 id，預覽一個還沒儲存的角色組合；帶了但是空字
-串，預覽的是公開角色的權限下限，跟完全不帶這個參數不一樣；格式錯誤或不存在的角色 id 都會被擋下，
-不會悄悄少算。
-
-`user` 的讀取也能看到使用者的角色指派與有效權限。`effective-permissions` 不帶 `?roles=` 時只需要這個
-讀取；帶了 `?roles=` 要 `user` 的寫入，因為那是為了編輯而預覽一個角色組合；只有讀取的呼叫端得到
-`403` `Write permission on the user collection is required.`。
-
-使用者的列表、更新與刪除都走通用項目 API 的 `user` 集合——建立回應的 `Location` 就是指向那裡。在
-那裡建立使用者會被 `400` 擋下，訊息是 `Items cannot be created in collection 'user' through the generic items API.`。
-
-## Roles `api/roles`
+## Roles（`api/roles`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `GET api/roles/{id}/permissions` | `role` 的讀取 | 讀該角色目前的授權列 |
-| `PUT api/roles/{id}/permissions` | `role` 的寫入 | 整組覆寫該角色的授權，可帶 `?version=` |
+| `GET api/roles/{id}/permissions` | `role` 讀取 | 讀取該角色目前的權限列 |
+| `PUT api/roles/{id}/permissions` | `role` 寫入 | 整組覆寫角色權限（可帶 `?version=`） |
 
-`GET` 依集合名稱排序回傳 `{ collection, canRead, canWrite, canDelete }` 陣列。角色不存在時，兩個方法
-都回 404；`PUT` 在儲存進行中角色被刪除，也是 404。`PUT` 是整組覆寫，不是逐筆合併——三個旗標都是
-false 的那一列根本不會被存，回應也只會看到真的還留著的列；body 如果不是 JSON 陣列、有重複集合、或點
-名不存在的集合，都會被擋下，集合名稱的大小寫會被統一。
+- **讀取與覆寫**：`GET` 依集合名稱排序回傳 `{ collection, canRead, canWrite, canDelete }` 陣列。角色不存在（或儲存途中被刪除）皆回 `404`。`PUT` 採**整組覆寫**而非逐筆合併：三個旗標全為 `false` 的列不會寫入資料庫，回應僅列出實際保留的權限列；非 JSON 陣列、重複集合或不存在的集合一律被拒（集合名稱大小寫會自動正規化）。
+- **併發控制（`?version=`）**：`PUT` 支援選填查詢參數 `version`（取自 `GET api/items/role/{id}`）。與現值不符回傳 `409 VERSION_CONFLICT` 且不做修改；非整數或重複傳遞回傳 `400 INVALID_VERSION`；省略則直接覆寫。每次成功儲存皆會遞增角色的 `version` 並於回應的 `meta.version` 傳回（不會更動角色的 `updatedAt` 與 `updatedBy`）。
+- **角色保護**：無權限時回傳 `403`（`Read/Write permission on the role collection is required.`）。修改超級管理員角色或 `public` 角色權限僅限超級管理員（`403 Only a super-admin can change the grants of a super-admin role.`／`… of the public role.`）。新建角色可透過 `POST api/items/role`，但 `isSuperAdmin` 欄位會被忽略；任何人都無法刪除 `public` 角色（`409 CONFLICT`）。
 
-`PUT` 可帶選填的查詢參數 `version`：呼叫端最後從 `GET api/items/role/{id}` 讀到的角色 `version`。
-`version` 與角色目前的不同，回 `409` `VERSION_CONFLICT`，什麼都不會改；不是整數或重複給兩次，回
-`400` `INVALID_VERSION`。不帶就不檢查，直接覆寫。每次儲存成功，角色的 `version` 加 1，所以帶著較早
-`version` 的角色表單儲存會得到同一個 `409`。回應把新的值放在 `meta.version`，與 `data` 陣列並列。
-儲存授權不會改動角色的 `updatedAt` 與 `updatedBy`。
-
-沒有授權的呼叫端得到 `403` `Read permission on the role collection is required.` 或 `Write permission on the
-role collection is required.`。寫入超級管理員角色或 `public` 角色的授權，不是超級管理員的呼叫端會被擋下：
-`403` `Only a super-admin can change the grants of a super-admin role.`
-（`… of the public role.`）。角色本身是
-一般集合，`POST api/items/role` 就能建立一筆新角色，但 `isSuperAdmin` 旗標設不進去：帶著它的 body 會被接受，
-欄位則被忽略。`public` 角色任何人都不能刪除：`409` `CONFLICT`。
-
-## Login locks `api/login-locks`
+## Login Locks（`api/login-locks`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `POST api/login-locks/query` | `user` 的讀取 | 讀最多 100 個帳號的登入是否被鎖定 |
-| `DELETE api/login-locks?email=…` | `user` 的寫入 | 解除鎖定，回 `204` |
+| `POST api/login-locks/query` | `user` 讀取 | 批次查詢最多 100 個帳號的登入鎖定狀態 |
+| `DELETE api/login-locks?email=…` | `user` 寫入 | 解除帳號登入鎖定，回 `204` |
 
-`POST` 收 `{ "emails": [...] }`，一到 100 個位址，每個都不能空白、最長 255 字元；其他情況回 `400`
-`BAD_USER_INPUT`，沒有 `user` 讀取授權的呼叫端回 `403`。它依送出的順序，每個位址回一筆，同一個位址送兩次
-就回兩次：
+`POST` 接收 `{ "emails": [...] }`（1 至 100 個非空白位址，每個最長 255 字元，其餘回 `400 BAD_USER_INPUT`），並依送出順序逐筆回傳（重複送出則重複回傳）：
 
 <!-- capture: ch13-login-locks-query -->
 ```text
@@ -186,22 +122,14 @@ body:
 HTTP_STATUS:200
 ```
 
-帳號在目前視窗內已把依帳號的登入嘗試額度用光時，`locked` 為 `true`，`retryAfterSeconds` 是視窗還剩的秒數，
-沒鎖定時為 `0`。`clearable` 在目標是超級管理員帳號、而呼叫端不是超級管理員時為 `false`，其餘為 `true`。
-email 依登入的做法去頭尾空白並轉小寫，回應的項目則照送出的原樣回傳。讀取不會算一次嘗試。整份清單的帳號
-只用一次查詢找出，節流則對每個不重複的位址問一次。`email` 放在 body 而不在網址裡，所以不會進存取記錄。
+- **回應欄位**：當帳號在目前時間窗內用盡登入嘗試額度時，`locked` 為 `true` 且 `retryAfterSeconds` 為剩餘秒數（未鎖定為 `0`）。當目標為超級管理員帳號而呼叫者非超級管理員時，`clearable` 為 `false`，其餘為 `true`。Email 會比照登入規則去除前後空白並轉小寫查詢，回應則原樣回傳輸入值。查詢不計入登入嘗試，且整個清單僅執行一次帳號查詢、對每個相異位址詢問一次節流器。沒有單一位址的 `GET` 端點。
+- **解除鎖定（`DELETE`）**：缺少、空白或超過 255 字元的 `email` 回傳 `400`。無論該 Email 是否對應真實帳號，行為皆一致（不存在的帳號同樣回傳 `204`），唯獨非超級管理員嘗試解鎖超級管理員帳號（無論是否啟用）會回傳 `403`（`Only a super-admin can clear the lock on a super-admin account.`）且維持鎖定。使用 cookie 認證時須附帶 CSRF 標頭。每次 `DELETE` 皆記錄一筆 `Information` 日誌（含操作者與目標使用者 ID，或註明查無帳號）；遭拒時記錄 `Warning` 日誌。詳見[第 16 章](16-authentication.md)與[第 17 章](17-roles-and-permissions.md)。
 
-`DELETE` 需要 `user` 的寫入授權，沒有就是 `403`；`email` 缺少、空白或過長（超過 255 字元）回 `400`。
-答案不取決於這個 email 有沒有對應的帳號：沒有帳號的位址得到與已知帳號相同的形狀，`DELETE` 對它也回
-`204`。唯一的例外是不是超級管理員的呼叫端對超級管理員帳號（不論啟用與否）送 `DELETE`：回 `403` 與
-`Only a super-admin can clear the lock on a super-admin account.`，鎖定維持不變。用 cookie 登入的 `DELETE`
-跟其他寫入一樣要帶 CSRF 標頭。每次 `DELETE` 會寫一行 `Information` 記錄，內容是呼叫端的使用者 id 與目標
-使用者 id，找不到帳號時則註明沒有這個帳號；被拒絕的那次則寫一行 `Warning`，以 id 註明呼叫端與目標。API
-不會記錄 email，但 `DELETE` 把 email 放在網址裡，所以 API 前面的存取記錄（例如反向代理的）會留下它；必須
-讓 email 不進那些記錄的維運人員，要過濾 `login-locks` 路徑。沒有只查單一位址的 `GET`。
-見[第 16 章](16-authentication.md)與[第 17 章](17-roles-and-permissions.md)。
+::: warning 注意：反向代理存取日誌中的 Email
+`POST api/login-locks/query` 將 Email 置於請求 body 中，不進入網址日誌；但 `DELETE api/login-locks?email=…` 的 Email 位於查詢字串中。API 本身不會記錄 Email（僅記錄使用者 ID），但位於前方的反向代理存取日誌可能會留下網址中的 Email——若有隱私合規需求，維運人員應在代理層過濾 `login-locks` 路徑的查詢字串。
+:::
 
-## Languages `api/languages`
+## Languages（`api/languages`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
@@ -209,42 +137,36 @@ email 依登入的做法去頭尾空白並轉小寫，回應的項目則照送�
 
 回傳 `{ code, name, isDefault }` 陣列。
 
-## Settings `api/settings`
+## Settings（`api/settings`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
 | `PUT api/settings/branding` | 超級管理員 | 更新品牌名稱與 logo |
 
-body 是 `{ brandName, logoFileId? }`，回應是 `{ brandName, brandLogoUrl }`。空白或超過 100 字元
-的品牌名稱、找不到或還沒發布的 logo 檔案，都會被擋下。存檔會立刻清掉設定快取，下一次
-`GET api/config` 不必等滿 30 秒的 TTL 就能看到新值。這裡只有這一個 `PUT`，沒有對應的 `GET`——要
-讀回來看 `GET api/config`，見下面 Config 一節。
+Body 為 `{ brandName, logoFileId? }`，回應 `{ brandName, brandLogoUrl }`。空白或超過 100 字元的品牌名稱，以及不存在或未發布的 logo 檔案皆會被拒。儲存後立即清除設定快取，下一次 `GET api/config` 無須等待 30 秒 TTL 即可取得最新值。本控制器無對應 `GET`，讀取請改用 `GET api/config`。
 
-## Schema `api/schema`
+## Schema（`api/schema`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `GET api/schema` | 登入 | 列出所有集合的完整結構 |
-| `GET api/schema/{collection}` | 登入 | 讀單一集合的結構，未知集合回 404 |
+| `GET api/schema` | 登入 | 列出所有集合的完整 schema |
+| `GET api/schema/{collection}` | 登入 | 讀取單一集合 schema（未知回 `404`） |
 
-`Hidden` 欄位在兩個回應裡都不會出現。每個集合帶一個 `creatable` 旗標：集合的 `[CmsCollection]` 設了
-`Creatable = false` 就是 `false`，後台也依它決定要不要顯示「新增」按鈕。
+兩個端點均排除 `Hidden` 欄位。每個集合皆附帶 `creatable` 旗標（對應 `[CmsCollection(Creatable = false)]`），管理後台據此決定是否顯示「新增」按鈕。
 
-## Auth `api/auth`
+## Auth（`api/auth`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `POST api/auth/login` | 匿名 | 登入，設定工作階段 cookie |
-| `POST api/auth/logout` | 登入 | 登出，回 204 |
-| `GET api/auth/me` | 登入 | 讀目前登入者的身分與權限 |
+| `POST api/auth/login` | 匿名 | 登入並設定 session cookie |
+| `POST api/auth/logout` | 登入 | 登出，回 `204` |
+| `GET api/auth/me` | 登入 | 讀取目前登入者的身分與權限 |
 | `GET api/auth/login/oidc/{provider}` | 匿名 | 導向指定的 OIDC 提供者 |
 
-登入 body 是 `{ email, password }`，成功回 `200` 附 `{ id }` 並設定工作階段 cookie，失敗回
-`401`。兩道獨立的防線都會擋下嘗試過於頻繁的呼叫：依帳號節流，預設就開著，在真的驗證密碼之前先
-檢查；依呼叫端 IP 節流，預設是關的。兩者狀態碼、代碼、訊息都一樣，只有 `Retry-After` 不同，因為
-兩個時間窗不一樣。
+- **登入（`POST api/auth/login`）**：接收 `{ email, password }`，成功回 `200` 附 `{ id }` 並設定 session cookie，失敗回 `401`。具備兩道獨立節流：依帳號節流（預設啟用，先於密碼驗證檢查）與依來源 IP 節流（預設關閉）；兩者回傳相同狀態碼、錯誤代碼與訊息，僅 `Retry-After` 依各自時間窗而異。
+- **登出與 OIDC**：登出後呼叫 `GET api/auth/me` 會立即回傳 `401`，不必等待 cookie 過期。`login/oidc/{provider}` 接受 `Oidc:Providers` 中的提供者 ID：不存在或已停用回 `404`，啟用則回 `302` 轉址；`?returnUrl=` 僅在屬於站內相對路徑，或來源列於 `Struo:Cors:AllowedOrigins` 的絕對網址時採納，否則改用 `Oidc:ReturnUrlDefault`（OIDC 回呼細節見[第 16 章](16-authentication.md)）。
 
-登入接著讀 `me` 的一次實際回應：
+登入並緊接著讀取 `me` 的實際回應：
 
 <!-- capture: ch13-login-and-me -->
 ```text
@@ -270,53 +192,40 @@ $ GET /api/auth/me
 HTTP_STATUS:200
 ```
 
-`Set-Cookie` 的值很長，這裡省略；重點是標頭本身出現，帶著 `path=/`、`samesite=lax`、`httponly`。
-這段輸出來自沒有要求 cookie 一律帶 `Secure` 的主機；要求的環境，名稱是
-`__Host-struo.session`，並多一個 `secure`。`me` 對超級管理員回傳空的 `permissions`，因為每一項授權
-都已經隱含在這個身分裡。
+上例取自未強制要求 `Secure` cookie 的主機；在要求 `Secure` 的環境下，cookie 名稱會改為 `__Host-struo.session` 並附帶 `secure` 屬性。超級管理員的 `me` 回應中 `permissions` 為空物件，因該身分已隱含所有權限。
 
-`login/oidc/{provider}` 接受 `Oidc:Providers` 裡的提供者 id。提供者不存在或已停用時回 404，啟用時回 302 導向該提供者，
-`?returnUrl=` 只有在是站內相對路徑，或來源列在 `Struo:Cors:AllowedOrigins` 的絕對網址時才沿用，否則改用 `Oidc:ReturnUrlDefault`；
-登出之後立刻讀 `me` 就是 `401`，不必等 cookie 過期。OIDC 回呼的細節留給認證那一章。
-
-## Config `api/config`
+## Config（`api/config`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `GET api/config` | 匿名 | 讀公開設定，快取 30 秒 |
+| `GET api/config` | 匿名 | 讀取公開設定（快取 30 秒） |
 
-這個端點允許匿名呼叫，回傳 `{ oidcProviders, brandName, brandLogoUrl, passwordMinLength }`，伺服器
-端快取 30 秒。`oidcProviders` 是 `{ id, displayName, icon }` 的陣列，每個啟用的 OIDC 提供者一筆，依按鈕
-順序排列，沒有啟用任何提供者時是空陣列；提供者沒設圖示時 `icon` 為 `null`。已存的 logo 檔案如果後來被取消發布或刪除，這裡仍然退回設定檔裡的 logo，而不是讓匿
-名的登入頁看到一個死的網址。
+回傳 `{ oidcProviders, brandName, brandLogoUrl, passwordMinLength }`（伺服器快取 30 秒）。`oidcProviders` 為 `{ id, displayName, icon }` 陣列，依按鈕順序排列啟用的提供者（未設定圖示時 `icon` 為 `null`）。若先前設定的 logo 檔案遭到取消發布或刪除，會自動回退至設定檔中的預設 logo，避免匿名登入頁出現失效連結。
 
-## Ping `api/ping`
+## Ping（`api/ping`）
 
 | 方法與路徑 | 權限 | 用途 |
 |---|---|---|
-| `GET api/Ping` | 匿名 | 健康度探測，回 `{ status, service, utc }` |
+| `GET api/Ping` | 匿名 | 簡易探測，回 `{ status, service, utc }` |
 
-路由樣板是 `api/[controller]`，寫出來是 `api/Ping`，實際比對時不分大小寫，`api/ping` 一樣命中。
+路由樣板為 `api/[controller]`（寫作 `api/Ping`），比對不分大小寫，呼叫 `api/ping` 效果相同。
 
 ## GraphQL、OpenAPI 與健康檢查
 
-框架啟動時另外還有幾個路由，不屬於上面任何一個控制器；下表的「權限／閘道」欄改用兩種閘道說法，
-不是上面清單那幾種：
+以下非控制器路由於框架啟動時掛載：
 
-| 路由 | 權限／閘道 | 用途 |
+| 路由 | 權限／開關 | 用途 |
 |---|---|---|
-| `POST /graphql` | 查詢匿名，mutation 需登入 | GraphQL 查詢與 mutation 入口 |
-| `GET /graphql?sdl` | 依 `GraphQl:ExposeSchema` | 讀目前的 SDL 文字，預設僅 Development |
-| `GET /health/live` | 匿名 | 純文字健康探測 |
+| `POST /graphql` | 查詢匿名，mutation 須登入 | GraphQL 查詢與 mutation 入口 |
+| `GET /graphql?sdl` | 受 `GraphQl:ExposeSchema` 控制 | 讀取 SDL 文字（預設僅開發環境） |
+| `GET /health/live` | 匿名 | 純文字存活探測 |
 | `GET /health/ready` | 匿名 | 純文字就緒探測 |
-| `GET /openapi/v1.json` 與 `/scalar` | 預設僅 Development（`OpenApi:Enabled`） | OpenAPI 文件與 Scalar 介面 |
+| `GET /openapi/v1.json`、`/scalar` | 受 `OpenApi:Enabled` 控制 | OpenAPI 文件與 Scalar（預設僅開發環境） |
 
-兩個健康探測都回純文字（例如 `Healthy`），不是這裡的 JSON 信封。GraphQL 本身的文件見
-[第 14 章：GraphQL API](14-graphql.md)；`/openapi/v1.json`、`/scalar` 這兩個由 `OpenApi:Enabled` 控制的
-路由的閘道規則，[第 3 章：快速開始](03-getting-started.md)與
-[第 4 章：設定參考](04-configuration.md)已經講過，這裡只列路由。
+::: info 說明：非統一格式路由與閘道設定
+`/health/live` 與 `/health/ready` 回傳純文字（例如 `Healthy`），不套用 JSON 統一回應格式。GraphQL 的完整說明見[第 14 章](14-graphql.md)；`OpenApi:Enabled` 的閘道控制細節見[第 3 章](03-getting-started.md)與[第 4 章](04-configuration.md)。
+:::
 
 ## 接下來
 
-端點都列完了，下一章換個角度：同一份查詢語意如何在 GraphQL 上表達——見
-[第 14 章：GraphQL API](14-graphql.md)。
+掌握所有 REST 端點後，下一章將介紹如何透過 GraphQL 使用同一套查詢與寫入能力，詳見[第 14 章：GraphQL API](14-graphql.md)。

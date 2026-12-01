@@ -1,165 +1,160 @@
 # 2. 系統架構
 
-fork 之後要加內容、要換元件，得先知道整個系統怎麼分層、哪裡是不能動的核心。
+Fork StruoCMS 之後，您將會陸續加入業務內容模型，甚至替換部分基礎元件。開始動手前，先掌握系統的分層方式、核心與範例的邊界，以及各元件的可替換程度。
 
 ## 四個專案與依賴方向
 
-後端 solution 在 `src/` 底下有四個專案，各自負責一層：
+後端 solution 在 `src/` 下分為四個專案，各自承擔明確的職責：
 
-- `Struo.Domain`：純粹的 domain 型別。
-- `Struo.Application`：應用層的介面與設定選項，以及查詢和安全性的合約。
-- `Struo.Infrastructure`：SqlSugar 的介接設定、身分驗證、檔案儲存、健康檢查與各種 DI 擴充。
-- `Struo.Api`：ASP.NET Core host 本身——controller、GraphQL、Scalar、Serilog、`AddStruoCms()` 背後的主機組裝，以及歸 fork 所有的 `Program.cs`。
+- **`Struo.Domain`**：純粹的 domain 型別定義。
+- **`Struo.Application`**：應用層介面、設定選項，以及查詢與安全性合約。
+- **`Struo.Infrastructure`**：SqlSugar 連線與組態、身分驗證、檔案儲存、健康檢查與各項 DI 擴充方法。
+- **`Struo.Api`**：ASP.NET Core 主機專案，包含 controller、GraphQL、Scalar、Serilog、`AddStruoCms()` 背後的主機組裝邏輯，以及由 fork 擁有的 `Program.cs`。
 
-依賴方向只能往一個方向走：`Struo.Domain` 不依賴任何專案；`Struo.Application` 依賴
-`Struo.Domain`；`Struo.Infrastructure` 依賴 `Struo.Application` 與 `Struo.Domain`；
-`Struo.Api` 依賴 `Struo.Application` 與 `Struo.Infrastructure`。`Struo.Api` 不會直接參照
-`Struo.Domain`，只是透過中間兩層間接用到它。
+專案之間的依賴為嚴格的單向流動：
 
-`Struo.Domain` 本身沒有任何 `PackageReference` 或 `ProjectReference`——連 SqlSugar 的持久化
-屬性都不會出現在 domain 型別上。
+- `Struo.Domain` 不依賴任何專案。
+- `Struo.Application` 依賴 `Struo.Domain`。
+- `Struo.Infrastructure` 依賴 `Struo.Application` 與 `Struo.Domain`。
+- `Struo.Api` 依賴 `Struo.Application` 與 `Struo.Infrastructure`（不直接參照 `Struo.Domain`，僅透過中間兩層間接使用）。
 
-測試專案 `tests/Struo.Tests` 參照全部四個專案，另外還有 `tests/Struo.Tests.Support` 與只給測試用的
-`tests/Struo.Tests.Fixtures`、`tests/Struo.Tests.InvalidFixtures`。
-`Struo.Api`、`Struo.Application` 與 `Struo.Infrastructure` 都對它開放 `InternalsVisibleTo`，
-fork 如果重新命名測試專案，這三個 `InternalsVisibleTo` 要一起改。
+`Struo.Domain` 不包含任何 `PackageReference` 或 `ProjectReference`，連 SqlSugar 的持久化屬性也不會出現在 domain 型別上。
+
+::: info 測試專案與 `InternalsVisibleTo`
+測試專案 `tests/Struo.Tests` 參照上述全部四個專案，以及 `tests/Struo.Tests.Support` 與測試專用的 `tests/Struo.Tests.Fixtures`、`tests/Struo.Tests.InvalidFixtures`。
+
+`Struo.Api`、`Struo.Application` 與 `Struo.Infrastructure` 皆對其開放 `InternalsVisibleTo`。若您的 fork 重新命名了測試專案，這三處 `InternalsVisibleTo` 宣告必須一併更新。
+:::
 
 ## 核心與範例的界線
 
-核心是 `src/Struo.*` 底下的所有程式碼，加上框架自己會持久化的 entity。這些 entity 集中列在
-`FrameworkEntityTypes.All`，一共十一筆。資料表的實際名稱是
-`Database:TablePrefix` 加上基底名，預設前綴 `struo_`，所以 `User` 的表是 `struo_users`；把前綴設成空
-字串就只剩基底名。範例專案與你自己的集合不加前綴。
+核心範圍涵蓋 `src/Struo.*` 底下的所有程式碼，以及框架自身持久化管理的十一個 entity（集中列於 `FrameworkEntityTypes.All`）。
 
-| Entity | 基底名 |
-|---|---|
-| `Language` | `languages` |
-| `File` | `files` |
-| `FileTranslation` | `file_translations` |
-| `MediaFolder` | `media_folders` |
-| `User` | `users` |
-| `Role` | `roles` |
-| `Permission` | `permissions` |
-| `UserRole` | `user_roles` |
-| `Revision` | `revisions` |
-| `SiteSettings` | `site_settings` |
-| `UserSession` | `user_sessions` |
+框架資料表的實際名稱為 `Database:TablePrefix` 加上基底名稱。`TablePrefix` 預設為 `struo_`，因此 `User` 對應的資料表為 `struo_users`；若將前綴設為空字串，則直接使用基底名稱。範例專案與您的自訂集合不套用此前綴。
 
-這十一種裡有七種本身也是集合（宣告了 `[CmsCollection]`）：`Language`、`File`、`MediaFolder`、
-`User`、`Role`、`Permission`、`UserRole`。另外四種——`FileTranslation`、`Revision`、
-`SiteSettings`、`UserSession`——是框架資料表，但不是集合。
+| Entity | 基底名稱 | 是否為集合 |
+|---|---|---|
+| `Language` | `languages` | 是 |
+| `File` | `files` | 是 |
+| `FileTranslation` | `file_translations` | 否 |
+| `MediaFolder` | `media_folders` | 是 |
+| `User` | `users` | 是 |
+| `Role` | `roles` | 是 |
+| `Permission` | `permissions` | 是 |
+| `UserRole` | `user_roles` | 是 |
+| `Revision` | `revisions` | 否 |
+| `SiteSettings` | `site_settings` | 否 |
+| `UserSession` | `user_sessions` | 否 |
 
-核心還有兩個不在 `src/Struo.*` 底下的資料夾，fork 時都要留著：
+上述十一個 entity 中，有七個宣告了 `[CmsCollection]`（本身即為集合）：`Language`、`File`、`MediaFolder`、`User`、`Role`、`Permission`、`UserRole`。其餘四個（`FileTranslation`、`Revision`、`SiteSettings`、`UserSession`）僅為框架資料表，不作為集合暴露。
 
-- `frontend/`：管理後台。
-- `schema/`：schema gate 用來比對前後端契約的快照。
+此外，核心還包含兩個位於 `src/Struo.*` 之外的目錄，fork 時務必保留：
 
-框架資料表由 `Struo.Infrastructure` 裡的核心 migration 建立：`CreateCoreSchema` 建表，
-`SeedCoreData` 植入初始資料，`AddLanguageCodeUniqueIndex` 為語言的 `code` 加上唯一索引，
-`CreateRoleCapabilities` 建立一張表、`DropRoleCapabilities` 再把它刪掉，所以資料庫最後沒有
-`role_capabilities` 表，`ConvertStringColumnsToUtf8Mb4` 把 MySQL／MariaDB 上核心資料表的字串欄位
-轉成 utf8mb4，在其他後端什麼都不做；這些都由
-`migrate` 或 `Database:MigrateOnStartup` 套用。API 不會照 entity 類別自己建表。fork 為自己的集合寫的
-migration 屬於那個 fork。
+- **`frontend/`**：Vue 3 管理後台。
+- **`schema/`**：供 schema contract gate 驗證前後端契約一致性的快照檔案。
 
-框架程式碼不會參照 `samples/` 底下的任何東西，這條邊界有測試守著。
+框架資料表由 `Struo.Infrastructure` 內的核心 migration 負責建立與維護：
 
-## 一個宣告推導出一切
+- `CreateCoreSchema`：建立框架資料表。
+- `SeedCoreData`：植入初始語言、角色與管理員帳號。
+- `AddLanguageCodeUniqueIndex`：為語言的 `code` 欄位加上唯一索引。
+- `CreateRoleCapabilities` 與 `DropRoleCapabilities`：先建立後移除 `role_capabilities` 表，因此完整套用後的資料庫不含此表。
+- `ConvertStringColumnsToUtf8Mb4`：於 MySQL／MariaDB 將核心資料表的字串欄位轉換為 `utf8mb4`（在其他資料庫後端不執行任何操作）。
 
-一個 entity 類別的宣告，就決定了資料表結構、REST 端點、GraphQL schema、查詢語法與後台表單
-這五樣東西的形狀。
+上述 migration 均透過 `migrate` 命令或 `Database:MigrateOnStartup` 套用；API 服務不會依 entity 類別自動建表。Fork 為自訂集合撰寫的 migration 則歸屬於該 fork。核心框架程式碼絕不參照 `samples/` 下的任何內容，此邊界受自動化測試保護。
 
-一個內容 entity 類別上，SqlSugar 自己的 `[SugarTable]`、`[SugarColumn]`、`[SugarIndex]`、
-`[Navigate]`，和 StruoCMS 的 `[CmsCollection]`／`[CmsField]` 寫在同一個類別上，不是兩層各管
-各的。
+## 單一宣告驅動全站介面
 
-這些屬性只在啟動時被掃描一次，結果快取進一個單例的 metadata provider，之後不會每個請求重新
-掃一次。
+一個內容 entity 類別的宣告，同時決定五個層面的形狀：資料表結構、REST 端點、GraphQL schema、查詢 DSL，以及管理後台表單。
 
-## 什麼可以換、什麼不能換
+內容 entity 類別會將兩組屬性宣告在同一類別上，而非由兩個獨立層分別維護：
 
-可以換的部分：
+- SqlSugar 屬性：`[SugarTable]`、`[SugarColumn]`、`[SugarIndex]`、`[Navigate]`
+- StruoCMS 屬性：`[CmsCollection]`、`[CmsField]`
 
-- **資料庫引擎**：`Database:DbType` 的五個值，一對一對應到 SqlSugar 自己的 `DbType`，換的
-  是 SqlSugar 底下的 provider，不是 SqlSugar 本身。Migration 透過 `AsShape`、`AsJson`、
-  `AsLongText`、`AsTimestamp` 這組欄位型別輔助方法，經由不分廠牌的 `[ColumnShape]`／
-  `ColumnTypeMap` 對應，五種引擎共用同一份 migration；哪幾種驗證過，第 1 章已列。
-- **檔案後端**：`IFileStorage` 是核心讓出去的介面，本機硬碟與 S3 相容儲存都是它的實作。
-- **搜尋提供者**：`ISearchProvider` 是同一種讓出去的介面，核心只內建一個
-  `NullSearchProvider`（用 `TryAddScoped` 註冊，永遠不處理搜尋），fork 沒註冊自己的實作之
-  前，走的是內建的 LIKE 掃描。
-- **變更通知**：`IItemChangeListener` 同樣是讓出去的介面，核心只提供一個預設註冊的
-  `ItemChangeNotifier` 負責派送；fork 沒註冊任何監聽者時，一次寫入通知零個監聽者，fork 可以
-  註冊任意數量。
-- **識別 store**：身分資料的存取也是收在幾個介面後面——`IUserCredentialStore`、`IUserAccountStore`、
-  `IPermissionGrantStore`、`IRolePermissionStore`、`ISuperAdminDirectory`、`IExternalUserStore`、
-  `IUserSessionStore`，都在 `Struo.Application/Security/` 底下。每個介面各自有對應的 `SqlSugar*` 實
-  作類別，在 `AddStruoInfrastructure` 裡用 `AddScoped` 註冊。fork 要換掉識別儲存的實作，得在呼叫
-  `AddStruoCms()` 之後再註冊自己的版本——後註冊的贏，這幾個不是 `TryAdd`。
+這些屬性僅於應用程式啟動時掃描一次，掃描結果會快取於單例的 metadata provider 中，不會在每次請求時重複掃描。
 
-不能換的是 SqlSugar 本身，以及它牽動的框架資料表：每個內容 entity 都直接背著 SqlSugar 的屬
-性，fork 寫的每一個 entity 都繼承這層語意；`IItemRepository` 也只有一個實作
-`SqlSugarItemRepository`，不是一層可以拿掉重寫的 ORM 抽象層。
+## 可替換與不可替換的元件
 
-FluentMigrator 同樣不能換：每支 migration 都是繼承 `StruoMigration` 的 FluentMigrator 類別，
-`migrate` 這組命令也建在它上面。
+### 可替換的元件
 
-SqlSugar 大版本升級，或是 `[SugarIndex]` 這類屬性的語意變動，會直接衝擊 fork 的每一個
-entity 類別，核心無法幫忙吸收——升級前，先比對 `Directory.Packages.props` 裡 `SqlSugarCore`
-的版本，讀過那個版本的 changelog 再動手。
+- **資料庫引擎**：`Database:DbType` 的五個設定值一對一對應 SqlSugar 的 `DbType`，替換的是底層資料庫 provider，而非 SqlSugar 本身。Migration 透過 `AsShape`、`AsJson`、`AsLongText`、`AsTimestamp` 等輔助方法，經由不分資料庫廠牌的 `[ColumnShape]`／`ColumnTypeMap` 進行型別對應，讓五種引擎共用同一份 migration（各引擎驗證狀態見第 1 章）。
+- **檔案儲存後端**：透過核心提供的 `IFileStorage` 介面替換，內建本機硬碟與 S3 相容儲存兩種實作。
+- **搜尋提供者**：透過 `ISearchProvider` 介面擴充。核心僅透過 `TryAddScoped` 註冊預設的 `NullSearchProvider`（不處理搜尋）；在 fork 註冊自訂搜尋實作之前，系統會使用內建的 `LIKE` 掃描。
+- **變更通知監聽器**：透過 `IItemChangeListener` 介面擴充。核心預設註冊 `ItemChangeNotifier` 負責事件派送；未註冊任何監聽器時，每次寫入通知零個監聽器，fork 可依需求註冊任意數量。
+- **身分儲存（Identity stores）**：身分資料存取封裝於 `Struo.Application/Security/` 下的七個介面——`IUserCredentialStore`、`IUserAccountStore`、`IPermissionGrantStore`、`IRolePermissionStore`、`ISuperAdminDirectory`、`IExternalUserStore` 與 `IUserSessionStore`。核心於 `AddStruoInfrastructure` 中使用 `AddScoped` 註冊對應的 `SqlSugar*` 實作（非 `TryAdd`）；若 fork 需替換其中任何實作，請在呼叫 `AddStruoCms()` 之後註冊自訂版本，讓後註冊的實作覆蓋預設值。
 
-框架資料表牽涉的 bare JSON 欄位寬度，是 `SqlSugarClientFactory` 內部算出來的；翻譯
-sidecar的唯一索引由 `TranslationSidecarIndexPolicy` 算出、由同一個 factory 套用；soft delete
-的過濾條件，也是同一個 factory 註冊的查詢過濾器（`db.QueryFilter.AddTableFilter<ISoftDeletable>`），
-fork 不需要自己重算或重新註冊。
+### 不可替換的元件
 
-所有資料庫存取都得經過 SqlSugar，結構變更與初始資料則是 FluentMigrator migration。只有四個刻
-意留下的例外會用字串 SQL：關聯篩選的子查詢包裝、migration 鎖 `MigrationLockSql`、
-`IndexCatalog` 讀索引用的唯讀系統目錄查詢，以及 SQL Server 啟動時讀一個系統目錄旗標的檢查。
-另有三個 MySQL／MariaDB 的目錄讀取，讀欄位字元集與資料庫及其資料表的預設字元集，都是型別化查詢，
-字串只有目錄資料表的名稱。
-細節見
-[第 21 章](21-schema-and-upgrades.md#核心的四個-raw-sql-例外)。
+- **SqlSugar 與核心資料存取層**：所有內容 entity 均直接標註 SqlSugar 屬性並繼承其語意；`IItemRepository` 僅有單一實作 `SqlSugarItemRepository`，並非可抽換的泛用 ORM 抽象層。
+- **FluentMigrator**：所有 migration 皆為繼承 `StruoMigration` 的 FluentMigrator 類別，`migrate` 系列命令亦建構於其上。
+
+::: warning 注意：升級 SqlSugar 前請審慎評估
+SqlSugar 的主版本升級，或 `[SugarIndex]` 等屬性的語意異動，會直接影響 fork 中的每一個 entity 類別，核心無法替您吸收此類變動。升級前，請先確認 `Directory.Packages.props` 中 `SqlSugarCore` 的版本，並詳細閱讀目標版本的 changelog。
+:::
+
+::: details 進階細節：`SqlSugarClientFactory` 內建慣例與 Raw SQL 例外
+**內建慣例（無須 fork 重複設定）**：
+- 框架資料表所需的 bare JSON 欄位寬度由 `SqlSugarClientFactory` 內部自動計算。
+- 翻譯 sidecar 資料表的唯一索引由 `TranslationSidecarIndexPolicy` 推導，並由同一個 factory 套用。
+- 軟刪除查詢過濾條件由同一個 factory 統一註冊（`db.QueryFilter.AddTableFilter<ISoftDeletable>`）。
+
+**資料庫存取原則與例外**：
+所有應用程式資料庫存取均須經由 SqlSugar，結構變更與初始資料則一律透過 FluentMigrator migration。核心僅保留四個刻意的字串 SQL 例外：
+1. 關聯篩選的子查詢包裝。
+2. Migration 鎖定語法（`MigrationLockSql`）。
+3. `IndexCatalog` 讀取索引資訊的唯讀系統目錄查詢。
+4. SQL Server 啟動時檢查 `READ_COMMITTED_SNAPSHOT` 的系統目錄查詢。
+
+此外，針對 MySQL／MariaDB 另有三個讀取欄位字元集與資料庫／資料表預設字元集的型別化查詢，其字串僅用於指定系統目錄資料表名稱。完整說明請參閱[第 21 章](21-schema-and-upgrades.md#核心的四個-raw-sql-例外)。
+:::
 
 ## 技術堆疊
 
-| 層 | 技術 | 版本或依據 |
+| 層級 | 技術 | 版本或依據 |
 |---|---|---|
-| .NET SDK | 10.0.0，`rollForward: latestMinor` | `global.json` |
-| 後端建置設定 | `net10.0`、nullable 開啟、警告視為錯誤 | `Directory.Build.props` |
-| 開發用資料庫容器 | PostgreSQL `17-alpine` | `docker-compose.yml` |
-| 開發用快取容器 | Redis `7-alpine` | `docker-compose.yml` |
-| 前端框架 | Vue 3.5.x、Vite 8.3.2、TypeScript 6.0.x | `frontend/package.json`／lockfile |
-| 前端樣式與元件 | Tailwind CSS 4.3.x、shadcn-vue（reka-ui 2.10.x） | `frontend/package.json`／lockfile |
-| 前端編輯器與狀態 | TipTap 3.31.x、Pinia 4.x、vue-router 5.x、vue-i18n 11.x | `frontend/package.json`／lockfile |
-| 前端測試 | Playwright 1.63.x、Vitest 4.1.x | `frontend/package.json`／lockfile |
-| CI 版本釘選 | Node 24、pnpm 10、.NET SDK `10.0.x` | `.github/workflows/ci.yml` |
+| .NET SDK | 10.0.0（`rollForward: latestMinor`） | `global.json` |
+| 後端建置 | `net10.0`、nullable、警告視為錯誤 | `Directory.Build.props` |
+| 開發資料庫 | PostgreSQL `17-alpine` | `docker-compose.yml` |
+| 開發快取 | Redis `7-alpine` | `docker-compose.yml` |
+| 前端框架 | Vue 3.5.x、Vite 8.3.2、TypeScript 6.0.x | `frontend/package.json` |
+| 前端樣式 | Tailwind CSS 4.3.x、shadcn-vue | `frontend/package.json` |
+| 前端元件 | reka-ui 2.10.x、TipTap 3.31.x | `frontend/package.json` |
+| 狀態與路由 | Pinia 4.x、vue-router 5.x、vue-i18n 11.x | `frontend/package.json` |
+| 前端測試 | Playwright 1.63.x、Vitest 4.1.x | `frontend/package.json` |
+| CI 版本 | Node 24、pnpm 10、.NET SDK `10.0.x` | `.github/workflows/ci.yml` |
 
-`Directory.Build.props` 的設定對整個 solution 生效，fork 新增的專案不用再設定一次就會照樣
-繼承。`global.json` 釘的 `10.0.0`＋`latestMinor` 與 CI 安裝的 `10.0.x`，是兩個各自獨立的
-版本釘選，不是同一件事。
+- `Directory.Build.props` 的設定套用於整個 solution，fork 新增的專案會自動繼承，無須重複設定。
+- `global.json` 釘選的 `10.0.0`（含 `latestMinor`）與 CI 安裝的 `10.0.x` 為兩組各自獨立的版本設定。
+- 外圍專案的套件依賴可直接查閱各自的 `.csproj`：`Struo.Api` 包含 GraphQL、OpenAPI 與 Serilog；`Struo.Infrastructure` 包含 `SqlSugarCore`、FluentMigrator、S3、密碼雜湊與影像處理套件。
+- API 文件採用 Scalar（Mars 主題，預設用戶端為 JavaScript／Axios）。
+- 設定 `Redis:ConnectionString` 時，Redis 除了提供快取之外，也負責儲存 cookie 驗證的 session ticket。
 
-兩個外圍專案的套件清單直接看各自的 `.csproj`：`Struo.Api` 那邊是 GraphQL、OpenAPI 與
-Serilog 這一組，`Struo.Infrastructure` 那邊是 SqlSugarCore、FluentMigrator、S3、密碼雜湊與
-影像處理。
+## 請求處理管線
 
-API 文件用 Scalar，套用 Mars 主題，預設客戶端是 JavaScript／Axios。
+在進入 controller 或 GraphQL 執行器之前，每筆 HTTP 請求會依下列順序通過中介軟體管線：
 
-設定了 `Redis:ConnectionString` 時，Redis 除了快取，也存 cookie 驗證的 session ticket。
+1. `X-Content-Type-Options: nosniff` 標頭
+2. Serilog 請求紀錄
+3. CORS
+4. 全域例外處理
+5. 身分驗證（Authentication）
+6. 授權（Authorization）
+7. CSRF 防護
+8. 權限解析
+9. 速率限制（Rate Limiter）
+10. Controller 或 GraphQL 端點
 
-## 一次請求經過哪裡
+::: info 說明：例外處理的順序
+全域例外處理刻意配置於身分驗證之前，確保即使驗證階段本身發生非預期錯誤，仍能回傳符合統一回應格式的 500 錯誤。
+:::
 
-進入 controller 之前，請求依序經過：nosniff header、Serilog 的請求紀錄、CORS、例外處理、身
-分驗證、授權、CSRF 防護、權限判斷、rate limiter，最後才到 controller 或 GraphQL。例外處理刻
-意排在身分驗證之前，這樣身分驗證階段本身出錯，也還是會回一個包好的 500。
+查詢參數在組裝 SQL 之前，會先經由 `QueryValidator` 對照 metadata 進行白名單驗證。進入 controller 後，資料存取一律經由 `IItemRepository`（唯一實作 `SqlSugarItemRepository`），沒有任何 controller 直接操作 `ISqlSugarClient`。
 
-查詢參數先由 `QueryValidator` 對照 metadata 驗證過，才會組成 SQL。進了 controller 之後，資
-料存取只走一條路：`IItemRepository` 這個介面只有一個實作 `SqlSugarItemRepository`；沒有一
-個 controller 直接碰 `ISqlSugarClient`。
+::: warning 注意：自訂程式碼存取資料庫必須使用 `async` 方法
+`ISqlSugarClient` 為整個應用程式行程共用的單一 `SqlSugarScope`。若您在 fork 的後端程式碼中存取資料庫，所有資料庫操作都必須位於 `async` 方法內。詳細規範請參閱 `docs/ai/conventions.md` 中的「Database access and the shared client」。
+:::
 
-如果你自己的後端程式碼要存取資料庫，請把這些工作放在 `async` 方法裡：`ISqlSugarClient` 是整個行程
-共用的一個 scope。規則寫在 `docs/ai/conventions.md` 的「Database access and the shared client」。
+## 下一步
 
-## 接下來
-
-分層與界線都看過了，接下來把 API 與後台實際跑起來：讀[第 3 章：快速開始](03-getting-started.md)。
+掌握系統分層與核心邊界後，接著透過[第 3 章：快速開始](03-getting-started.md)實際啟動 API 與管理後台。

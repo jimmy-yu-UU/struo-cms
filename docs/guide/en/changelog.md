@@ -8,6 +8,8 @@
   read back inside the transaction; it answered `201` with the values built from the request. No
   built-in path leads there. A write interceptor that deletes the row it was handed does. A row an
   interceptor moves to the trash in the transaction is read back and answered as stored.
+- The manual is rewritten for readability: all 25 chapters and both READMEs, in both languages,
+  use shorter sections, lists and tables. The behavior they describe is the same.
 
 ## 0.37.0 — 2026-12-01
 

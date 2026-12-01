@@ -1,18 +1,14 @@
 # 11. Querying: Projection, Deep Expansion, Facets and Aggregates
 
-The same list query can also ask for fewer fields back, expand relations a few levels further, and
-compute a few summary numbers along the way — these are this chapter's three topics, and all three
-build on [the query basics chapter](10-query-basics.md)'s query interface.
+Building on the query interface in [Chapter 10](10-query-basics.md), this chapter explains how to trim returned fields (`fields=`), expand nested relations (`deep=`), and compute facet counts (`facets=`) and aggregate summaries (`aggregate`) over the same filtered result set.
 
-## Field projection `fields=`
+## Field projection (`fields=`)
 
-`fields=` only restricts which of the collection's own fields get projected; `id` always comes
-back, whether or not it's listed in `fields=`. A collection that inherits `AuditableEntity` also
-always returns `version`, used for optimistic concurrency — a collection that only implements
-`IAuditable`, or inherits no auditing base at all, never has a `version` key in any response.
+`fields=` restricts which of the collection's own scalar fields are returned. The following fields are outside `fields=` control and are always included when applicable:
 
-`translations`, and any relation expanded by `deep`, are attached after projection — they show up
-whether or not `fields=` names them:
+- **`id`**: Always returned whether or not it appears in `fields=`.
+- **`version`**: Always returned for collections inheriting `AuditableEntity` (used for optimistic concurrency). Collections implementing only `IAuditable` or no auditing base never carry a `version` key.
+- **`translations` and `deep`-expanded relations**: Attached after projection and never excluded by `fields=`.
 
 <!-- capture: ch11-fields-id-status -->
 ```text
@@ -21,14 +17,11 @@ $ GET /api/items/article?fields=id,status
 HTTP_STATUS:200
 ```
 
-Even though only `id` and `status` were asked for, all three articles still carry `version` and the
-full `translations` — `fields=` governs neither. The later examples in this chapter reuse the same
-test data; the ids come from that data, so yours will differ.
+Even though only `id` and `status` were requested, all three articles still include `version` and full `translations`. Later examples reuse the same test dataset; actual `id` values will differ in your environment.
 
-The JSON envelope does the same thing; the key is `fields`, a string array — not `field`, not
-`select`: `{"fields":["id","status"]}`.
+In a `POST .../query` JSON body, pass a string array under `fields` (not `field` or `select`): `{"fields":["id","status"]}`.
 
-`fields=` only projects the collection's own scalar fields; a relation path is rejected outright:
+`fields=` only selects scalar fields on the root collection. Passing a relation path is rejected outright rather than ignored or reduced to `category`:
 
 <!-- capture: ch11-fields-relation-path-400 -->
 ```text
@@ -37,58 +30,38 @@ $ GET /api/items/article?fields=category.name
 HTTP_STATUS:400
 ```
 
-The error examples in this manual leave out `traceId`, which every error response carries; see
-[Chapter 12](12-rest-conventions.md#the-response-envelope).
+Error examples throughout this manual omit `traceId`, which every error response includes; see [Chapter 12](12-rest-conventions.md#the-response-envelope).
 
-The whole `category.name` path is rejected — it isn't silently dropped, and it doesn't fall back to
-projecting just `category`.
+::: info Info: Scope of `fields=`
+`fields=` applies only to list queries (`GET /api/items/{collection}` and `POST .../query`). Single-item reads (`GET /api/items/{collection}/{id}`) read only `deep` from the query string and always project all visible own fields — any `fields=` parameter is silently ignored.
+:::
 
-`fields=` only applies to the two list-shaped reads: the list endpoint and `POST .../query`. A
-single-item read, `GET /api/items/{collection}/{id}`, only reads `deep` from the query string and
-always projects every visible field of its own — `fields=` is silently ignored there.
+## Deep expansion (`deep=`)
 
-## Deep expansion `deep=`
+`deep` runs **after** root filtering, sorting, and pagination complete — it batch-expands relations solely for the fetched page of parent rows, not the whole table. As covered in [Chapter 8: Relations](08-relations.md), the entire `deep` tree is validated upfront before the search or root query executes, and query count does not scale with row count.
 
-From the query grammar's point of view, `deep` is just another field on the model, processed after
-filtering, sorting, and pagination are all done — its subject is the page of parent rows already
-fetched, not the whole table.
+::: warning Caution: Nested `filter` never shrinks the parent page
+A nested `filter` inside `deep` only filters the expanded child rows; it **never** removes parent rows from the root page. For example, `{"deep":{"tags":{"filter":{...}}}}` does not mean "return only articles having matching tags" — the parent page is already fixed, and only each article's `tags` array is filtered. To filter parent rows by related data, use a top-level relation filter or `_some`/`_none` (see [Chapter 10](10-query-basics.md)).
+:::
 
-That means a nested `filter` under `deep` only filters out the expanded relation rows; it never
-shrinks the parent page itself: `{"deep":{"tags":{"filter":{...}}}}` reads like "only return
-articles with a matching tag," but it isn't — this filter is applied only after the parent page is
-already fixed. [Chapter 8: Relations](08-relations.md) already covers how the whole `deep` tree is
-validated before the search lookup or the root query, independent of row count.
+### Nested filtering, sorting, and translations
 
-A nested relation's own `filter` and `sort` go through the same `QueryValidator`, checked against
-the target collection's own metadata.
+- **Validation and shared budgets**: Nested `filter` and `sort` run through `QueryValidator` against the target collection's metadata. Nested `sort` shares the `Query:MaxSortFields` limit; nested `filter` conditions and `_in`/`_nin` values share the request-wide `Query:MaxFilterConditions` and `Query:MaxInValues` budgets with the root `filter`.
+- **No dotted paths in nested `sort`**: Nested list sorting does not accept relation paths and returns `Sort across relations is not supported for nested lists: '<field>'.` (distinct from top-level `sort=` returning `Sort across to-many relations is not supported: '<path>'.` when crossing to-many relations).
+- **Translations and batching**: Expanded items on translatable collections always carry `translations` (unaffected by nested `fields`). Relations expanded on the same set of parent rows targeting the same collection share a single translation query, while further nested `deep` levels run their own batch. Junction payloads (`_junction`) are covered in [Chapter 8: Relations](08-relations.md) and shown in the complete example below.
 
-A nested `sort` can't be a dotted path; that trips its own message, `Sort across relations is not
-supported for nested lists: '<field>'.` It is not the message a top-level `sort=` gives on a to-many
-path — that one is `Sort across to-many relations is not supported: '<path>'.`, covered in [the
-query basics chapter](10-query-basics.md). One governs sorting inside a nested list, the other
-top-level sorting.
+### Depth, breadth, and row limits
 
-A nested `sort` holds at most `Query:MaxSortFields` fields, like a top-level one, and the nested
-`filter` conditions count toward the same `Query:MaxFilterConditions` budget as the root `filter`, and
-its `_in`/`_nin` values toward the same `Query:MaxInValues` budget.
+All limit keys can be configured as documented in [Chapter 4: Configuration Reference](04-configuration.md):
 
-The junction's payload (the `_junction` key) is already covered in
-[Chapter 8: Relations](08-relations.md); it shows up again in this chapter's complete example at
-the end.
+| Configuration key | Default | Purpose |
+|---|---|---|
+| `Query:MaxRelationDepth` | `6` | Maximum relation hops (inclusive; shared with filter/sort) |
+| `Query:MaxDeepRelations` | `20` | Maximum relation nodes across the entire `deep` tree |
+| `Query:MaxExpandRows` | `1000` | Maximum rows fetched per relation (never truncated) |
+| `Query:MaxOffset` | `100000` | Maximum `offset` for any nested list |
 
-An expanded row that belongs to a collection with a translation sidecar carries `translations`, and
-a nested `fields` list does not trim it. Relations expanded on the same parent rows that
-reach the same target collection share one translation query; a relation with a nested `deep`
-expands its own set. The number of queries does not depend on the number of rows.
-
-**The depth cap.** The `deep` tree's depth cap shares the same configuration key as filtering and
-sorting: `Query:MaxRelationDepth` (default 6); see
-[Chapter 4: Configuration Reference](04-configuration.md) for how to change it.
-
-The cap counts every hop, the first and the last included: `category` plus five more `parent` hops
-is six relation hops, which validates and runs normally; only a seventh hop is rejected, with
-`Relation nesting too deep (depth {n}); the maximum is {max}.`. Here is a request that hits the
-seventh hop:
+`Query:MaxRelationDepth` counts every hop inclusively: `category` plus five `parent` hops (depth 6) succeeds, while a seventh hop fails with `Relation nesting too deep (depth {n}); the maximum is {max}.`:
 
 <!-- capture: ch11-deep-too-deep-400 -->
 ```text
@@ -99,105 +72,54 @@ body:
 HTTP_STATUS:400
 ```
 
-`category` plus six more `parent` hops is seven relation hops total; the depth is 7, over the cap
-of 6, so it's rejected. Dropping the innermost `parent` back down to six hops validates and
-responds normally.
+Exceeding `Query:MaxDeepRelations` returns `Too many relations in deep (max 20).`. Exceeding `Query:MaxExpandRows` returns `400` naming the relation (e.g., `Relation 'children' has more than 1000 rows to expand; narrow the nested filter or expand fewer parent rows.`) rather than silently truncating results.
 
-**The breadth and row caps.** A `deep` tree may hold at most `Query:MaxDeepRelations` relation nodes
-(default 20), siblings and nested levels together: `Too many relations in deep (max 20).`. Each
-relation fetch reads at most `Query:MaxExpandRows` rows (default 1000). A fetch that finds more fails
-with a 400 naming the relation, such as `Relation 'children' has more than 1000 rows to expand; narrow
-the nested filter or expand fewer parent rows.`, and the rows are never truncated. Narrow with a
-nested `filter` or a smaller `limit` on the parent page.
+::: details Advanced details: `Query:MaxExpandRows` single-parent pushdown and many-to-many counting
+- **Single-parent one-to-many pushdown (bypasses the cap)**: When a page expands **exactly one** parent row across a **one-to-many** relation and the nested list specifies a `limit`, the database executes the nested `filter`, `sort`, `offset`, and `limit` directly, reading only that window. Parents with more than `Query:MaxExpandRows` children can therefore still be queried.
+  - Ordering matches list queries (`id` appended as the final tiebreaker; newest first when no nested `sort` is given).
+  - **Subtle ordering difference**: Pushdown delegates `NULL` placement and text collation to the database, whereas multi-parent in-memory sorting always places `NULL` first. The same nested `sort` may therefore order ties or `NULL`s differently between single-parent and multi-parent pages.
+  - A nested `sort` on a translatable field with no `locale=` in the request is not pushed down and remains subject to `Query:MaxExpandRows`.
+  - Whenever there are multiple parents, no nested `limit`, or a many-to-many relation, nested `limit` applies *after* fetching and does not reduce the row count checked against the cap.
+- **Many-to-many counts junction rows**: For many-to-many relations, the row count measures every junction row linking the page's parents to their targets, read *before* any nested `filter` runs. Because a nested `filter` cannot lower that count, reduce the parent page's `limit` (or links per parent) instead. Exceeding it returns: `Relation 'tags' has more than 1000 rows to expand; the count is junction rows linking this page's parents to their targets; a nested filter does not lower it, so request fewer parent rows.`.
+:::
 
-A nested list's `offset` is capped by `Query:MaxOffset` (default 100000); a larger one fails with a
-400 naming the relation and the cap.
+## Facet counting (`facets=`)
 
-One case skips the cap. When a page expands exactly one parent through a one-to-many relation and
-the nested list has a `limit`, the database applies the nested `filter`, `sort`, `offset` and
-`limit`, and only that window is read, so a parent with more than `Query:MaxExpandRows` children
-still answers. The order is the same as a list query's, with the id as the final tie-break, so
-paging through ties neither repeats nor drops a row; with no nested `sort` it is newest first. Null
-placement and text order are the database's there, while the in-memory sort used for several parents
-puts nulls first, so the same nested `sort` can order differently for one parent than for several. A
-nested `sort` on a translatable field with no locale in the request is not pushed down and stays
-under the cap. With several parents, a nested list without a `limit`, or a many-to-many relation,
-a nested `limit` is applied after the fetch, so it does not lower the count the cap checks.
+`facets=` computes value distribution summaries over the same filtered result set without altering `data` or pagination. When omitted, no facet queries run and `facets` is absent from `meta` (not `null`).
 
-For a many-to-many relation the count is junction rows: every link between the page's parents and
-their targets, read before the nested `filter` runs. A nested `filter` does not lower it, so the
-only way under the cap is a smaller `limit` on the parent page (or fewer links per parent). Its 400
-says so: `Relation 'tags' has more than 1000 rows to expand; the count is junction rows linking this
-page's parents to their targets; a nested filter does not lower it, so request fewer parent rows.`
+Pass a comma-separated list in query strings or a string array in JSON. Duplicate paths are deduplicated to their first occurrence using exact ordinal comparison (`StringComparer.Ordinal`) — neither rejected nor double-counted. Because matching is case-sensitive, `status` and `Status` are treated as two distinct paths and computed separately.
 
-## Facet counting
+### Four path forms and supported interfaces
 
-`facets=` computes an extra summary distribution over the same filtered result set; it never
-changes `data` or pagination. When it isn't requested, nothing is computed at all — the key itself
-is absent from `meta`, not present as `null`.
-
-In the query string it's a comma list; in the JSON envelope it's a string array. A duplicate path
-in the list is deduplicated down to its first occurrence — it's neither rejected nor counted twice.
-Duplicates are detected by an exact comparison (`StringComparer.Ordinal`), not by the
-case-insensitive matching field names normally get, so `status` and `Status` are two different paths
-and each is counted on its own.
-
-### Four path forms
-
-A facet path takes exactly one of four forms; a facet path can cross at most one relation hop, and
-it can never be a quantifier or a `_junction` segment:
+A facet path may cross **at most one** relation hop and can never include quantifiers (`_some`/`_none`) or `_junction`:
 
 | Form | Example | Grouped by |
 |---|---|---|
-| Own scalar field | `facets=status` | the field itself |
-| Many-to-one foreign key | `facets=categoryId` | the root row's own foreign-key field |
-| Bare relation name | `facets=tags` | the target id |
-| One-hop relation + leaf field | `facets=category.name` | first by target id, then by leaf value |
+| Own scalar field | `facets=status` | The field itself |
+| Many-to-one foreign key | `facets=categoryId` | The root row's foreign-key column |
+| Bare relation name | `facets=tags` | Target ID (see note) |
+| One-hop relation + leaf field | `facets=category.name` | Target ID first, then merged by leaf value |
 
-For the bare-relation-name form, the target id is the foreign key for many-to-one, the child row's
-own id for one-to-many, and the junction's target foreign key for many-to-many.
+> Note: For a bare relation name, the target ID is the foreign key (many-to-one), the child row's ID (one-to-many), or the junction's target foreign key (many-to-many).
 
-These field interfaces can be used as a facet; own fields and leaf fields share the same list:
+Own fields and leaf fields share the same list of supported interfaces:
 
-- Text-like: `Text`, `Textarea`, `Slug`, `Email`, `Url`, `Color`, `Phone`.
-- Choice-like: `Select`, `Radio`, `Boolean`, `Checkbox`.
-- Numeric: `Number`, `Slider`, `Rating`.
-- Date and identity: `Date`, `DateTime`, `Time`, `Uuid`, `File`, `Image`.
+- **Text**: `Text`, `Textarea`, `Slug`, `Email`, `Url`, `Color`, `Phone`
+- **Choice**: `Select`, `Radio`, `Boolean`, `Checkbox`
+- **Numeric**: `Number`, `Slider`, `Rating`
+- **Date and identity**: `Date`, `DateTime`, `Time`, `Uuid`, `File`, `Image`
 
-Long text (`RichText`/`Markdown`/`Code`), multi-value interfaces
-(`MultiSelect`/`CheckboxGroup`/`Tags`/`KeyValue`/`Files`/`Repeater`), `Json`, and
-`Hidden`/`Divider`/`Password` can't be used as a facet. A hidden field gets exactly the same message
-as a field that doesn't exist, so a facet path can't be used to probe whether a hidden field exists.
+Unsupported interfaces include long text (`RichText`, `Markdown`, `Code`), multi-value interfaces (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`), `Json`, `Hidden`, `Divider`, `Password`, and **translatable own fields** (whose values live per-locale on translation rows). Requesting a facet on a hidden field returns the exact same error as an unknown field so hidden fields cannot be probed.
 
-An own field that is translatable keeps its value on the translation row, one per locale, and
-can't be used as a facet.
+When a one-hop leaf field is translatable, it automatically uses the query's resolved locale (defaulting to the site default if `locale=` is omitted).
 
-For the one-hop-relation-plus-leaf-field form, a translatable leaf field always needs a valid query
-locale — without `locale=`, the site default is used, so a value is always available.
+### Pruning: why facets include filtered-out rows
 
-### Pruning: why a facet counts rows that were filtered out
+A facet answers: "If I switched this path to each candidate value, how many rows would still match *everything else* in the query?" — not "how many rows in the current result set hold each value?" Before computing each facet, the engine removes conditions in that facet's own family from a working copy of `filter`:
 
-A facet answers "if I switched this path to each of its candidate values in turn, how many rows
-would still match everything else in the request?" — not "how many rows in this result set already
-carry this value?"
-
-To get that, every facet computation first drops the conditions in its own family:
-
-- Own-field facet: drops that field's own condition.
-- Many-to-one foreign-key facet: drops the foreign-key field's own condition, any path starting
-  with `<relation>.`, and any `_some`/`_none` on that relation. `categoryId` and `category.name`
-  count as the same family.
-
-This pruning only treats a many-to-one's own foreign-key field as the family's root — the foreign
-key a one-to-many relation declares belongs to the child row, so a root-level filter that happens
-to share the same name is never swept in.
-
-Dropping conditions all the way down can leave `filter` with nothing left; an `_and`/`_or` group
-emptied out this way collapses along with it, and pruning everything away leaves the request
-equivalent to having no `filter` at all.
-
-`search=` is never pruned either — a facet only prunes its own copy of `filter`; pruning and
-`search` are separate, independent steps.
+- **Own-field facet**: Drops conditions on that field.
+- **Many-to-one foreign-key facet**: Drops conditions on the foreign key, any path starting with `<relation>.`, and any `_some`/`_none` on that relation (`categoryId` and `category.name` belong to the same family). Only a many-to-one's own foreign key acts as a family root — a root filter that happens to share a child foreign-key name on a one-to-many relation is never swept in.
+- Emptied `_and`/`_or` groups collapse automatically; if every condition is pruned away, the facet runs with no `filter`. `search=` is never pruned.
 
 <!-- capture: ch11-facets-status -->
 ```text
@@ -206,118 +128,51 @@ $ GET /api/items/article?filter[categoryId][_eq]=01a2079c-7ebb-7ddb-a3b3-f967732
 HTTP_STATUS:200
 ```
 
-`data` above has been replaced with `...` — the point here is `meta`; the full content of the two
-articles doesn't matter to this section. `data` and `total` only cover the two published articles,
-matching what `filter` says — but `facets.status` still reports `published: 2`, `draft: 1`, because
-`status`'s own condition was dropped before that facet was computed, so the draft still sitting in
-the `Guides` category (`categoryId=<Guides>`) gets counted too.
+`data` is abbreviated to `...` to highlight `meta`. Although `filter[status][_eq]=published` restricts `data` and `total` to the 2 published articles, `status`'s own condition is pruned before computing `facets.status`, so the draft article in `Guides` is counted as `draft: 1`. For any own-field facet, every `{"value": v, "count": n}` equals `meta.total` when replacing that field's filter with `filter[<field>][_eq]=v`.
 
-You can check any of this yourself: for an own-field facet, `{"value": v, "count": n}` must equal
-`meta.total` for the same request with that facet's own condition swapped for
-`filter[<field>][_eq]=v`.
+### Counting semantics, `NULL` buckets, and limits
 
-`count` counts distinct root rows, not raw rows on the relation table.
+- **Distinct root rows**: `count` counts distinct root rows rather than raw join rows. Bare-relation to-many facets group by target ID with `COUNT(DISTINCT ...)`, preventing duplicate counts when one root links to multiple targets; own fields and foreign keys belong to one group per row and need no `DISTINCT`.
+- **Ordering and truncation**: Every facet sorts by `count DESC, value ASC` and truncates to `Query:MaxFacetValues` (default 50, with no `otherCount`). Own-field, foreign-key, and bare-relation facets sort and truncate in SQL (database decides `NULL` tie placement); one-hop leaf facets re-sort and truncate in memory with `null` always sorted last.
+- **Per-request caps**: Limited by `Query:MaxFacets` (default 10) facet paths and `Query:MaxAggregates` (default 10) aggregate op/field pairs.
+- **Soft delete and custom search providers**: `deleted=` governs only root rows. Any facet crossing a relation always enforces the target collection's soft-delete filter — except a many-to-one foreign-key facet, which reads the root row's own column and still counts IDs pointing to trashed targets. If a fork replaces the `search=` candidate-ID source (see [Chapter 18: Extension Points](18-extension-points.md)), facets and aggregates still operate on the `deleted=`-filtered candidate set and cannot leak trashed rows.
 
-The to-many forms group by target id and count with `COUNT(DISTINCT ...)`: a root row linked to
-two targets that happen to share a value is never counted twice. Own fields and foreign keys don't
-need `DISTINCT` — each root row only ever falls into one group anyway.
+::: warning Caution: One-hop leaf merging and the four `null` bucket meanings
+- **Double counting and two-stage truncation**: One-hop relation + leaf facets run an ID/count query first, fetch leaf values second, and merge equal leaf values in memory. Consequently, a root row linked to two distinct targets sharing the same leaf value is counted twice. In addition, `Query:MaxFacetValues` (default 50) truncates once on the first-stage target-ID grouping and again after merging, so values that only become equal after merging can still be dropped if their target IDs fall past the first-stage cap.
+- **Different meanings of `null` across forms**:
+  1. **Own field / many-to-one foreign key**: Root rows where the column is `NULL`.
+  2. **Bare relation name**: **No** "unlinked" bucket exists (no anti-join is run; use `_none` to count unlinked rows).
+  3. **One-hop + translatable leaf**: The target exists, but has no translation row for the current locale (not "missing target").
+  4. **One-hop + non-translatable leaf**: If the target row was hard-deleted or the ID resolves to no row, that group is dropped entirely rather than merged into `null`.
+:::
 
-The one-hop-relation-plus-leaf-field form is the exception. It runs an id/count query first, then a
-separate leaf-value query, and merges groups sharing the same value in memory — a root row linked
-to two targets that happen to share the same leaf value is counted twice in this case.
+::: details Advanced details: Additional SQL query cost
+A standard list query executes 2 SQL statements (one `COUNT`, one paginated `SELECT`). Facets and aggregates leave those untouched and run additional queries:
 
-`Query:MaxFacetValues` (default 50) truncates once on the first stage's target-id grouping, and
-again after merging — so even when the target collection has fewer distinct leaf values than the
-cap, two values that only become equal after merging can still lose one of them to that first-stage
-truncation.
+- **Own field, foreign key, or bare relation**: +1 query each (a bare relation on a soft-deletable target adds +1 more query to filter out trashed targets, except for one-to-many whose query already applies soft-delete filtering).
+- **One-hop relation + leaf field**: +2 queries (or +3 if the target is soft-deletable and the leaf is translatable, to check live target IDs first).
+- **Aggregates**: Batched in groups of 10 `(op, field)` pairs — the batch size of 10 is a hard-coded constant independent of `Query:MaxAggregates`, so a default request adds just 1 query unless you raise the cap above 10.
+:::
 
-`deleted=` only governs the root row itself: whenever a facet reaches the other end of a relation,
-it always keeps the target collection's own soft-delete floor regardless of the outer request's
-`deleted=`. The many-to-one foreign-key form is the one exception, because it counts the root
-row's own field — a target already sitting in the trash still has its id counted.
+## Aggregates (`aggregate[<op>]`)
 
-If a fork swaps out `search=`'s candidate-id source (a search-provider topic covered in
-[Chapter 18: Extension Points](18-extension-points.md)),
-facets and aggregates still see the same candidate set with the `deleted=` floor already applied —
-swapping the source can't leak a row sitting in the trash.
+Aggregates compute only when requested, never alter `data` or pagination, and are **never pruned** — even alongside `facets`, aggregates always run against the request's complete, unpruned `filter`.
 
-### NULL bucket, ordering, and count caps
+In query strings, each op is a key holding a comma-separated field list (`aggregate[sum]=price&aggregate[max]=price,rating`); in JSON, pass an object mapping each op to an array of field names.
 
-Own fields and many-to-one foreign keys both get their own `NULL` bucket, because the grouping field
-in both cases is already part of the root row. The bare-relation-name form never gets a "no
-relation" bucket — building one would need an anti-join, which the implementation doesn't have; the
-question "how many rows have no relation" is already answered by `_none`.
-
-The one-hop-relation-plus-leaf-field form's `null` carries a third, easiest-to-confuse meaning: the
-target id resolved fine, there's just no translation row for this locale — it doesn't mean "no
-target."
-
-A non-translatable leaf field has a fourth case: if the target row itself has been hard-deleted, or
-the id doesn't resolve to any row, that group is dropped entirely — it never gets merged into the
-`null` bucket.
-
-Every facet is ordered by `count` descending, then `value` ascending, and truncated at
-`Query:MaxFacetValues` (default 50) — there's no `otherCount` remainder.
-
-For the own-field, foreign-key, and bare-relation-name forms, ordering and truncation both happen
-in the database, and where `NULL` lands on a tie is up to the database. The
-one-hop-relation-plus-leaf-field form re-sorts and re-truncates its merged groups in memory, and
-`null` always sorts last there, regardless of the database engine.
-
-`Query:MaxFacets` (default 10) limits how many facet paths one request can list;
-`Query:MaxAggregates` (default 10) limits the total op/field combinations an aggregate can request.
-Both are set in [Chapter 4: Configuration Reference](04-configuration.md).
-
-### Cost
-
-A plain list query runs two SQL statements — one `COUNT`, one paginated `SELECT`. Facets and
-aggregates leave those two alone; each just runs a few more of its own:
-
-- Own field, foreign key, or bare relation name: one extra query each.
-- One-hop relation plus leaf field: two extra queries; if the target collection is soft-deletable
-  and the leaf field is translatable, one more query first checks which ids survive — three in
-  total.
-- Bare relation name: if the target collection is soft-deletable, one more query filters out
-  targets already in the trash; one-to-many doesn't need this, because its own query already
-  carries the soft-delete filter.
-
-Aggregates are batched 10 op/field combinations at a time; the batch size is a hard-coded constant,
-not `Query:MaxAggregates` — the default cap just happens to also be 10, so a typical request only
-adds one query, and raising the cap is what splits it into more batches.
-
-## Aggregates `aggregate[<op>]`
-
-Like a facet, an aggregate is only computed when requested, and it never changes `data` or
-pagination. In the query string, each op is its own key with a comma-separated field list as its
-value — `aggregate[sum]=price&aggregate[max]=price,rating`; in the JSON envelope it's an object,
-keyed by op, whose value is an array of field names. The five ops, the interfaces each allows, and
-each one's empty result:
-
-| Op | Allowed interfaces | Empty result |
+| Op | Allowed interfaces | Result when 0 rows match |
 |---|---|---|
-| `count` | any own field (including many-to-one foreign keys) | `0` |
-| `sum`/`avg` | `Number`, `Slider`, `Rating` | `null` |
-| `min`/`max` | those three plus `Date`, `DateTime` | `null` |
+| `count` | Any own field (including many-to-one foreign keys) | `0` |
+| `sum` / `avg` | `Number`, `Slider`, `Rating` | `null` |
+| `min` / `max` | The three above plus `Date`, `DateTime` | `null` |
 
-`sum` keeps the field's own numeric type family — an integer widens to a bigger type, `decimal`
-stays `decimal`, and `double`/`float` become `double`; `avg` is always `double`, regardless of the
-field's type. A many-to-one foreign key without a `[CmsField]` only supports `count`: the
-validator falls back to the `Uuid` interface, which lands on neither the numeric nor the date side —
-deliberately, since summing or averaging a foreign key means nothing.
+- **Return types**: `sum` preserves the field's numeric family (integers widen to a larger integer type, `decimal` stays `decimal`, `double`/`float` become `double`); `avg` is always `double`.
+- **Foreign keys and translatable fields**: A many-to-one foreign key without `[CmsField]` supports only `count` (the validator defaults it to `Uuid`, intentionally preventing nonsensical sums or averages). Translatable own fields cannot be aggregated with any op, including `count`.
 
-An own field that is translatable can't be aggregated, whatever the op — `count` included.
-
-The precision of `avg` follows the database. MySQL/MariaDB return an average with only
-`div_precision_increment` more decimals than the field (4 by default), so the average of 1, 2 and 2
-comes back as 1.6667; PostgreSQL, SQL Server and SQLite have no such four-decimal cut.
-
-On SQL Server, `avg` over an integer field is cast to `FLOAT` before averaging, and `sum` to
-`BIGINT` before adding up, so there is no integer division and a total past 2^31 does not overflow.
-`FLOAT` holds integers exactly only up to 2^53, so an average of `long` values above that loses
-precision.
-
-An aggregate is never pruned, no matter what facets the same request also asks for — it always runs
-against the request's complete, unpruned `filter`:
+::: warning Caution: Cross-database `avg` and `sum` precision
+- **MySQL / MariaDB `avg` truncation**: Averages return only `div_precision_increment` extra decimal places beyond the column's scale (default 4), so averaging `1, 2, 2` returns `1.6667`. PostgreSQL, SQL Server, and SQLite do not impose this four-decimal cut.
+- **SQL Server integer casts**: Integer `avg` casts to `FLOAT` (preventing integer division) and `sum` casts to `BIGINT` (preventing overflow past 2^31). Because `FLOAT` represents integers exactly only up to 2^53, averaging `long` values beyond that range loses precision.
+:::
 
 <!-- capture: ch11-aggregate-count-max -->
 ```text
@@ -326,50 +181,31 @@ $ GET /api/items/article?aggregate[count]=publishedAt&aggregate[max]=publishedAt
 HTTP_STATUS:200
 ```
 
-`data` is again replaced with `...` — the point here is also `meta`. Only two of the three articles
-have a `publishedAt`, so `count` reports 2; `max` is the later of those two timestamps — the draft
-among the three has no `publishedAt`, so it doesn't affect either result.
+Only two of the three articles have a `publishedAt` value (`count: 2`), and `max` returns the later timestamp; the draft article's null `publishedAt` affects neither result.
 
-## Errors
+## Validation errors
 
-Every facet and aggregate validation error is `BAD_USER_INPUT`/400, with one exception: a
-read-grant refusal, which — like the relation paths in
-[the query basics chapter](10-query-basics.md) — is `FORBIDDEN`, or `UNAUTHORIZED` for an
-anonymous caller. The error envelope's full shape is left to the next chapter. Below is each
-message and what triggers it.
+Facet and aggregate validation errors return `400` / `BAD_USER_INPUT`, except when crossing into an unreadable target collection, which returns `FORBIDDEN` (or `UNAUTHORIZED` for anonymous callers). See the next chapter for the full error envelope format.
 
-- An own field that doesn't exist, or a single-segment path that doesn't resolve: `Unknown field
-  'bogusField' on collection 'article'.`
-- More than one relation hop: `Facet paths support exactly one relation hop:
-  'category.parent.name'.`
-- An interface that can't be used as a facet: `Field 'regions' on collection 'article'
-  (MultiSelect) cannot be used as a facet.`
-- A translatable own field used as a facet: `Field '<field>' on collection '<collection>' is
-  translatable and cannot be used as a facet.`
-- A translatable field aggregated (any op, `count` included): `Field '<field>' on collection
-  '<collection>' is translatable and cannot be aggregated.`
-- An aggregate op incompatible with the field's interface: `Aggregate 'sum' is not supported on
-  field 'status' (Select).`
-- An empty segment in the path: `Facet path must not be empty.`
-- In the one-hop-relation-plus-leaf-field form, a relation segment that doesn't resolve: `Unknown
-  relation 'bogusRelation' on collection 'article'.` — a different message from an own field that
-  doesn't resolve.
-- A segment in the path that's a quantifier or `_junction`: `Facet paths cannot contain quantifiers
-  or '_junction': '<path>'.`
-- Over a cap: `Too many facets (max 10).`, `Too many aggregate fields (max 10).`
-- The relation segment's target collection isn't readable:
-  `Read not permitted on '<collection>'.` — this one is a `FORBIDDEN`, or an `UNAUTHORIZED` for an
-  anonymous caller, not a `BAD_USER_INPUT`; this check runs before the path form is parsed, so the
-  error can't be used to infer which fields an unreadable relation has.
-- A misspelled aggregate op name: `Unknown aggregate op 'bogus'.`
-- Type checks on the JSON envelope's shape: `'facets' must be an array of strings.`, `'aggregate'
-  must be an object.`, `'aggregate.<op>' must be an array of strings.`; the query string adds one
-  more: `Malformed aggregate key '<key>'.`
+::: details Advanced details: Facet and aggregate error messages
+- Unknown own field or unresolved single-segment path: `Unknown field 'bogusField' on collection 'article'.`
+- Unresolved relation segment in a one-hop path: `Unknown relation 'bogusRelation' on collection 'article'.`
+- More than one relation hop: `Facet paths support exactly one relation hop: 'category.parent.name'.`
+- Empty path segment: `Facet path must not be empty.`
+- Quantifier or `_junction` in facet path: `Facet paths cannot contain quantifiers or '_junction': '<path>'.`
+- Unsupported facet interface: `Field 'regions' on collection 'article' (MultiSelect) cannot be used as a facet.`
+- Translatable own field as facet: `Field '<field>' on collection '<collection>' is translatable and cannot be used as a facet.`
+- Translatable field in aggregate (including `count`): `Field '<field>' on collection '<collection>' is translatable and cannot be aggregated.`
+- Incompatible aggregate op for interface: `Aggregate 'sum' is not supported on field 'status' (Select).`
+- Unknown aggregate op: `Unknown aggregate op 'bogus'.`
+- Cap exceeded: `Too many facets (max 10).`, `Too many aggregate fields (max 10).`
+- Target collection unreadable (`FORBIDDEN` / `UNAUTHORIZED`, checked before path parsing): `Read not permitted on '<collection>'.`
+- Shape errors (JSON and query string): `'facets' must be an array of strings.`, `'aggregate' must be an object.`, `'aggregate.<op>' must be an array of strings.`, `Malformed aggregate key '<key>'.`
+:::
 
-## A complete example
+## Complete example
 
-Put `filter`, `sort`, `limit`/`offset`, `fields`, `deep`, `facets`, and `aggregate` all in the same
-request, and each one's rules still hold — none of them interfere with each other:
+`filter`, `sort`, `limit`/`offset`, `fields`, `deep`, `facets`, and `aggregate` all compose cleanly in a single request without interfering with one another:
 
 <!-- capture: ch11-full-example -->
 ```text
@@ -378,23 +214,11 @@ $ GET /api/items/article?filter[status][_eq]=published&sort=-publishedAt&limit=1
 HTTP_STATUS:200
 ```
 
-`meta` carries every summary for this request at once: `total` is 2, the row count after filtering,
-not the row count on this page; `limit`/`offset` are the pagination values in effect after
-clamping; `facets.status` still reports `published: 2`, `draft: 1`, unaffected by `filter[status]`'s
-own condition, because that condition was dropped before this facet was computed;
-`aggregate.count.publishedAt` counts against the complete, unpruned `filter`.
+Notice how each feature behaves together:
 
-`fields=id,status` didn't block the two expanded relations `category` and `tags`, and it didn't
-block `version` or `translations` either — `fields=` governs none of these four.
-
-The extra `_junction` on each entry under `tags` holds the link's own note, a shape already covered
-in [Chapter 8: Relations](08-relations.md). [The query basics chapter](10-query-basics.md)'s
-`filter`, `sort`, `limit`, `offset` and this chapter's `fields`, `deep`, `facets`, `aggregate` are
-parameters on the same query string, and can be carried together exactly as shown.
+- **`meta`**: `total` is `2` (total filtered rows, not page size), `limit`/`offset` show the clamped pagination values, `facets.status` includes `draft: 1` due to self-pruning, and `aggregate.count.publishedAt` runs against the full unpruned `filter`.
+- **`data`**: `fields=id,status` keeps only the requested scalar fields while still attaching `version`, `translations`, and the `deep`-expanded `category` and `tags` (with each tag's `_junction` payload).
 
 ## What's next
 
-With projection, expansion, facets, and aggregates covered, the next chapter shifts focus back to
-the REST layer itself: what the response envelope looks like, how status codes map to error codes,
-and how writes check for concurrency — the subject of
-[the REST API conventions chapter](12-rest-conventions.md).
+With querying complete, [Chapter 12: REST API Conventions](12-rest-conventions.md) covers the REST layer itself: the unified response envelope, HTTP status and error code mappings, optimistic concurrency, and security headers.

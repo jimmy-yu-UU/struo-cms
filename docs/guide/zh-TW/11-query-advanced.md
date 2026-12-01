@@ -1,16 +1,14 @@
-# 11. 查詢：投影、深度展開、facet 與彙總
+# 11. 查詢：投影、深度展開、Facet 與彙總
 
-同一份清單查詢，可以少拿幾個欄位回來、把關聯多展開幾層、再順便算幾組摘要數字——這是這一章的三個主
-題，都建在[第 10 章](10-query-basics.md)的查詢介面上。
+在[第 10 章](10-query-basics.md)的清單查詢基礎上，本章說明如何精簡回傳欄位（`fields=`）、多層展開關聯（`deep=`），以及在同一份篩選結果上計算分類計數（`facets=`）與彙總統計（`aggregate`）。
 
 ## 欄位投影 `fields=`
 
-`fields=` 只限制集合自己要投影哪些欄位；`id` 永遠會回來，不管有沒有列進 `fields=`。集合如果繼承
-`AuditableEntity`，樂觀併發用的 `version` 也永遠會回來——只用 `IAuditable`、或完全沒繼承任何審計
-基底的集合，任何回應都沒有 `version` 這個鍵。
+`fields=` 用於指定只回傳集合自身的哪些純量欄位。以下欄位不受 `fields=` 限制，永遠會隨回應附帶：
 
-`translations` 這份翻譯資料，以及任何 `deep` 展開出來的關聯，都是投影之後另外附加上去的，不管
-`fields=` 有沒有點名它們，都照樣出現：
+- **`id`**：無論是否列出，一律回傳。
+- **`version`**：繼承 `AuditableEntity` 的集合一律回傳供樂觀併發控制使用；僅實作 `IAuditable` 或未繼承審計基底的集合則不會出現此鍵。
+- **`translations` 與 `deep` 展開的關聯**：於投影之後另外附加，不會被 `fields=` 排除。
 
 <!-- capture: ch11-fields-id-status -->
 ```text
@@ -19,13 +17,11 @@ $ GET /api/items/article?fields=id,status
 HTTP_STATUS:200
 ```
 
-只要求 `id` 跟 `status`，三篇文章卻都還帶著 `version` 跟完整的 `translations`——這兩者本來就不歸
-`fields=` 管。後面的例子沿用同一批測試資料，id 是資料本身的，讀者環境會不同。
+上述請求僅要求 `id` 與 `status`，但三篇文章依然包含 `version` 與完整的 `translations`。後續範例沿用同一批測試資料，實際環境中的 `id` 會有所不同。
 
-JSON 封裝形式是同一件事，鍵名是 `fields`，一個字串陣列，不是 `field` 也不是 `select`：
-`{"fields":["id","status"]}`。
+在 `POST .../query` 的 JSON 請求中，對應鍵名為 `fields`（字串陣列，非 `field` 或 `select`）：`{"fields":["id","status"]}`。
 
-`fields=` 只投影集合自己的純量欄位，一條關聯路徑會被整個拒絕：
+`fields=` 僅接受集合自身的純量欄位；傳入關聯路徑會整條被拒絕（不會靜默略過或退回投影 `category`）：
 
 <!-- capture: ch11-fields-relation-path-400 -->
 ```text
@@ -34,44 +30,38 @@ $ GET /api/items/article?fields=category.name
 HTTP_STATUS:400
 ```
 
-本手冊的錯誤範例省略了每個錯誤回應都帶有的 `traceId`，
-見[第 12 章](12-rest-conventions.md#回應信封)。
+本手冊的錯誤範例皆省略了每個錯誤回應實際包含的 `traceId`，詳見[第 12 章](12-rest-conventions.md#回應信封)。
 
-`category.name` 整條被拒絕，不是被忽略、也不是只投影 `category`。
-
-`fields=` 只在清單與 `POST .../query` 這兩個讀取動作上生效。單筆讀取
-`GET /api/items/{collection}/{id}` 只從查詢字串讀 `deep`，一律投影每個看得到的自有欄位，`fields=`
-在那裡是被靜靜忽略的。
+::: info 說明：`fields=` 的適用範圍
+`fields=` 僅在清單端點與 `POST .../query` 生效。單筆讀取 `GET /api/items/{collection}/{id}` 只會從查詢字串讀取 `deep`，並永遠投影集合所有可見的自有欄位——傳入的 `fields=` 會被靜默忽略。
+:::
 
 ## 深度展開 `deep=`
 
-從查詢語法的角度看，`deep` 只是模型上的另一個欄位，在篩選、排序、分頁都算完之後才處理——對象是已
-經撈回來的那一頁父列，不是整張表。這代表 `deep` 底下的巢狀 `filter` 只會篩掉展開出來的關聯列，不
-會讓父層那一頁跟著變小：`{"deep":{"tags":{"filter":{...}}}}` 讀起來像「只回傳有符合標籤的文
-章」，其實不是——這個篩選是在父層那一頁已經固定之後才套用的。[第 8 章：關聯](08-relations.md)已
-經說過整棵 `deep` 樹會在搜尋查詢與根層查詢之前驗證完，跟列數無關。
+從執行順序來看，`deep` 是在根查詢完成篩選、排序與分頁**之後**才執行的批次展開，對象僅限該頁已取回的父資料列，而非整張資料表。[第 8 章：關聯](08-relations.md)已說明整棵 `deep` 樹會在搜尋與根查詢執行前完成驗證，且查詢次數與資料列數無關。
 
-巢狀關聯自己的 `filter` 跟 `sort`，走的是同一個 `QueryValidator`，對照的是目標集合自己的中繼資料；巢
-狀 `sort` 不能是帶點號的路徑，觸發的是另一個訊息——`Sort across relations is not supported for nested
-lists: '<field>'.`——跟[第 10 章](10-query-basics.md)頂層 `sort=` 碰到多對多路徑時的 `Sort across
-to-many relations is not supported: '<path>'.` 是兩回事，一個管巢狀清單自己的排序，一個管頂層排序。
+::: warning 注意：巢狀 `filter` 不會影響父層分頁結果
+`deep` 內的巢狀 `filter` 只會過濾展開後的關聯列，**不會**縮減父層的結果頁。例如 `{"deep":{"tags":{"filter":{...}}}}` 看起來像「只回傳含有符合標籤的文章」，但實際上父頁文章早已固定，該條件只會篩選每篇文章底下展開出來的 `tags` 清單。若要依關聯條件篩選父列，請使用頂層 `filter` 的關聯路徑或 `_some`／`_none`（見[第 10 章](10-query-basics.md)）。
+:::
 
-巢狀 `sort` 跟頂層一樣最多 `Query:MaxSortFields` 個欄位，巢狀 `filter` 的條件也跟根層 `filter` 共用
-同一份 `Query:MaxFilterConditions` 額度，它的 `_in`／`_nin` 值則共用同一份 `Query:MaxInValues` 額度。
+### 巢狀篩選、排序與翻譯
 
-junction 的 payload（`_junction` 鍵）[第 8 章：關聯](08-relations.md)已經介紹過，本章最後的完整
-範例會再看到一次。
+- **獨立驗證與共用預算**：巢狀關聯的 `filter` 與 `sort` 均經由 `QueryValidator` 對照目標集合的 metadata 驗證。巢狀 `sort` 同樣受 `Query:MaxSortFields` 限制；巢狀 `filter` 的條件數與 `_in`／`_nin` 值數量，分別與根層共用 `Query:MaxFilterConditions` 與 `Query:MaxInValues` 額度。
+- **巢狀排序不可跨關聯**：巢狀清單的 `sort` 不接受點號路徑，觸發訊息為 `Sort across relations is not supported for nested lists: '<field>'.`（與頂層 `sort=` 碰到一對多／多對多時的 `Sort across to-many relations is not supported: '<path>'.` 不同）。
+- **翻譯資料與批次合併**：展開的列若屬於可翻譯集合，一律附帶 `translations`（巢狀 `fields` 不會排除它）。同一批父列上指向同一目標集合的展開會共用一次翻譯查詢，而進一步巢狀 `deep` 展開的集合則另行批次查詢，總查詢次數與資料列數無關。多對多連結的 `_junction` payload 結構見[第 8 章：關聯](08-relations.md)與本章末的完整範例。
 
-展開出來的列只要屬於有翻譯 sidecar 的集合，就帶 `translations`，巢狀 `fields` 篩不掉它。同一組父列上
-展開、指向同一個目標集合的關聯，共用一次翻譯查詢；帶巢狀 `deep` 的關聯往下展開的那一組另算。
-查詢次數跟列數無關。
+### 深度、廣度與展開列數上限
 
-**深度上限。** `deep` 樹的深度上限跟篩選、排序共用同一個設定鍵：`Query:MaxRelationDepth`（預設
-6），改法見[第 4 章：設定參考](04-configuration.md)。
+所有上限設定鍵均詳列於[第 4 章：設定參考](04-configuration.md)：
 
-這個上限含頭尾：`category` 加五層 `parent`，一共六層關聯跳，驗證會通過、請求正常執行；第七層才
-會被擋下，訊息是 `Relation nesting too deep (depth {n}); the maximum is {max}.`。下面是踩到第
-七層的請求：
+| 設定鍵 | 預設值 | 說明 |
+|---|---|---|
+| `Query:MaxRelationDepth` | `6` | 關聯展開最大層數（含頭尾，與篩選／排序共用） |
+| `Query:MaxDeepRelations` | `20` | 整棵 `deep` 樹的關聯節點總數（同層與巢狀合計） |
+| `Query:MaxExpandRows` | `1000` | 單次關聯讀取的最大列數（超限回 `400`，不截斷） |
+| `Query:MaxOffset` | `100000` | 巢狀清單的 `offset` 上限（超限回 `400`） |
+
+`Query:MaxRelationDepth` 含頭尾計算：`category` 加五層 `parent` 共 6 層可正常執行，第 7 層即回傳 `Relation nesting too deep (depth {n}); the maximum is {max}.`：
 
 <!-- capture: ch11-deep-too-deep-400 -->
 ```text
@@ -82,89 +72,54 @@ body:
 HTTP_STATUS:400
 ```
 
-`category` 加六層 `parent`，一共七個關聯跳，深度是 7，超過上限 6，所以被擋下；拿掉最內層的
-`parent`、變回六層，就會是驗證通過、正常回應的請求。
+超過 `Query:MaxDeepRelations` 會回傳 `Too many relations in deep (max 20).`；超過 `Query:MaxExpandRows` 則回傳 `400` 並點名該關聯（例如 `Relation 'children' has more than 1000 rows to expand; narrow the nested filter or expand fewer parent rows.`），絕不靜默截斷結果。
 
-**廣度與列數上限。** 一棵 `deep` 樹最多只能有 `Query:MaxDeepRelations` 個關聯節點（預設 20），同層與
-巢狀層合併計算：`Too many relations in deep (max 20).`。每次關聯讀取最多讀 `Query:MaxExpandRows` 列
-（預設 1000）；讀到更多就回 400 並點名該關聯，例如 `Relation 'children' has more than 1000 rows to
-expand; narrow the nested filter or expand fewer parent rows.`，不會截斷結果。要縮小範圍，用巢狀
-`filter`，或減少父頁的 `limit`。
+::: details 進階細節：`Query:MaxExpandRows` 的例外推下與多對多計算方式
+- **單一父列＋一對多＋巢狀 `limit`（跳過上限）**：當該頁僅展開**單一筆**父列、經由**一對多**關聯且巢狀清單指定了 `limit` 時，巢狀的 `filter`、`sort`、`offset` 與 `limit` 會直接下推由資料庫執行，只讀取該分頁視窗，因此子列超過 `Query:MaxExpandRows` 仍可正常回應。
+  - 排序行為與一般清單一致：以 `id` 作為最終平手判定避免翻頁重複或漏列；未指定巢狀 `sort` 時由新到舊排列。
+  - **排序細微差異**：下推時 `NULL` 位置與文字順序交由資料庫決定；多筆父列採記憶體排序時則固定將 `NULL` 排在最前，因此同一組巢狀 `sort` 在「單一父列」與「多筆父列」下的順序可能略有差異。
+  - 若請求未帶 `locale=`，對可翻譯欄位的巢狀 `sort` 不會下推，仍受 `Query:MaxExpandRows` 限制。
+  - 只要是多筆父列、巢狀清單未帶 `limit`，或為多對多關聯，巢狀 `limit` 都是在撈出資料後才套用，無法降低上限檢查的列數。
+- **多對多關聯計算 junction 列數**：多對多展開計算的是這頁父列與目標之間的所有 junction 連結列數，且在套用巢狀 `filter` **之前**就先讀取計算。因此巢狀 `filter` 無法降低此數字，只能縮小父頁的 `limit`（或減少單一父列的連結數）。超限時回傳：`Relation 'tags' has more than 1000 rows to expand; the count is junction rows linking this page's parents to their targets; a nested filter does not lower it, so request fewer parent rows.`。
+:::
 
-巢狀清單的 `offset` 受 `Query:MaxOffset`（預設 100000）限制；更大的值回 400，訊息點名該關聯與這個上限。
+## Facet 計數 `facets=`
 
-有一種情況不受這個上限限制：一頁只展開一個父列、經由一對多關聯，而且巢狀清單帶有 `limit`。這時巢狀
-`filter`、`sort`、`offset` 與 `limit` 都由資料庫執行，只會讀取那個視窗，所以子列超過
-`Query:MaxExpandRows` 的父列也能正常回應。排序與一般列表查詢相同，最後用 id 作為決勝，在排序值相同的
-列之間翻頁不會重複或漏列；沒有巢狀 `sort` 時是最新的在前。這裡 null 的位置與文字順序依資料庫，而
-多個父列使用的記憶體排序把 null 放在最前面，所以同一個巢狀 `sort` 在一個父列與多個父列之間，順序可能
-不同。請求沒有帶 locale 時，對可翻譯欄位做巢狀
-`sort` 不會下推，仍受上限約束。有多個父列、巢狀清單沒有 `limit`，或是多對多關聯時，巢狀 `limit` 還是在
-讀取之後才套用，不會降低上限檢查的列數。
+`facets=` 會在同一批經過篩選的結果上計算分類分佈摘要，不影響 `data` 與分頁。未要求時不會執行任何計算，`meta` 中也不會出現 `facets` 鍵（而非回傳 `null`）。
 
-多對多關聯算的是 junction 列：這一頁父列與其目標之間的每一筆連結，都在巢狀 `filter` 執行之前就被讀進來
-計算。巢狀 `filter` 無法降低這個數字，要低於上限只能縮小父頁的 `limit`（或減少每個父列的連結數）。它的
-400 訊息也這樣說：`Relation 'tags' has more than 1000 rows to expand; the count is junction rows linking
-this page's parents to their targets; a nested filter does not lower it, so request fewer parent rows.`
+查詢字串以逗號分隔，JSON 請求則傳遞字串陣列。重複路徑會依精確比對（`StringComparer.Ordinal`）去重並保留首次出現項，不報錯也不重複計算；因採區分大小寫比對，`status` 與 `Status` 會被視為兩條不同路徑各自計算。
 
-## Facet 計數
+### 四種路徑形態與支援介面
 
-`facets=` 在同一批經過篩選的結果上另外算摘要分佈，不會改變 `data` 或分頁；沒被要求就完全不會算，
-連鍵本身都不會出現在 `meta` 裡，不是回傳一個 `null`。
+一條 facet 路徑最多只能跨**一層**關聯，且不可包含量詞（`_some`／`_none`）或 `_junction`：
 
-查詢字串上是一份逗號清單，JSON 封裝裡是一個字串陣列；清單裡的重複路徑會被去掉重複、只留第一次出
-現的那一份，既不會被拒絕，也不會被算兩次。判斷重複用的是精確比對（`StringComparer.Ordinal`），
-不是欄位名稱那種不分大小寫的規則，所以 `status` 跟 `Status` 是兩條不同的路徑，都會被個別計算。
-
-### 四種路徑形態
-
-一個 facet 路徑只有四種形態；一條 facet 路徑最多只能跨一層關聯，也絕不能是量詞或 `_junction` 片
-段：
-
-| 形態 | 例 | 分組依據 |
+| 形態 | 範例 | 分組依據 |
 |---|---|---|
 | 自有純量欄位 | `facets=status` | 欄位本身 |
 | 多對一外鍵 | `facets=categoryId` | 根列自己的外鍵欄位 |
-| 純關聯名稱 | `facets=tags` | 目標 id |
-| 一跳關聯＋葉欄位 | `facets=category.name` | 先依目標 id 分組，再換上葉欄位的值 |
+| 純關聯名稱 | `facets=tags` | 目標 id（註） |
+| 一跳關聯＋葉欄位 | `facets=category.name` | 先依目標 id 分組，再依葉欄位值合併 |
 
-純關聯名稱這種形態的目標 id，多對一取外鍵、一對多取子項自己的 id、多對多取 junction 的目標外鍵。
+> 註：「純關聯名稱」的目標 id 在多對一取外鍵、一對多取子項 id、多對多取 junction 的目標外鍵。
 
-這些欄位介面可以拿來當 facet，自有欄位跟葉欄位共用同一份清單：
+自有欄位與關聯葉欄位共用同一份支援介面清單：
 
-- 文字類：`Text`、`Textarea`、`Slug`、`Email`、`Url`、`Color`、`Phone`
-- 選擇類：`Select`、`Radio`、`Boolean`、`Checkbox`
-- 數值類：`Number`、`Slider`、`Rating`
-- 時間與識別：`Date`、`DateTime`、`Time`、`Uuid`、`File`、`Image`
+- **文字類**：`Text`、`Textarea`、`Slug`、`Email`、`Url`、`Color`、`Phone`
+- **選擇類**：`Select`、`Radio`、`Boolean`、`Checkbox`
+- **數值類**：`Number`、`Slider`、`Rating`
+- **時間與識別**：`Date`、`DateTime`、`Time`、`Uuid`、`File`、`Image`
 
-長文字（`RichText`／`Markdown`／`Code`）、多值介面（`MultiSelect`／`CheckboxGroup`／`Tags`／
-`KeyValue`／`Files`／`Repeater`）、`Json`，以及 `Hidden`／`Divider`／`Password`
-都不能拿來當 facet。一個隱藏欄位拿到的訊息，跟一個不存在的欄位完全一樣，所以 facet 路徑不能被拿
-來探測一個隱藏欄位存不存在。
+不支援長文字（`RichText`／`Markdown`／`Code`）、多值介面（`MultiSelect`／`CheckboxGroup`／`Tags`／`KeyValue`／`Files`／`Repeater`）、`Json`、`Hidden`／`Divider`／`Password`，以及**可翻譯的自有欄位**（值存於翻譯列上、每個 locale 各自一份）。對隱藏欄位下 facet 會回傳與「未知欄位」完全相同的錯誤訊息，避免洩漏隱藏欄位存在與否。
 
-可翻譯的自有欄位，值存在翻譯列上、每個 locale 一份，不能當 facet。
+若「一跳關聯＋葉欄位」的葉欄位可翻譯，系統會自動套用當次查詢的有效 locale（未指定 `locale=` 時使用站台預設語系）。
 
-一跳關聯＋葉欄位如果葉欄位可翻譯，一律需要一個有效的查詢 locale——沒帶 `locale=` 就用站台預設
-值，永遠有值可用。
+### 剪枝（Pruning）：為何會計入被目前篩選排除的列
 
-### 剪枝：facet 為什麼會算到被篩掉的列
+Facet 回答的問題是：「如果將這個條件改選為各個候選值，搭配請求中**其餘條件**各自會符合多少筆？」——而非「目前 `data` 中各值有多少筆」。因此計算每條 facet 前，系統會先將**同家族**的篩選條件從該 facet 專用的 `filter` 副本中移除：
 
-一個 facet 回答的是「如果改選這條路徑的每一個候選值，請求裡其餘的一切還會匹配多少
-列？」，不是「目前這批結果裡有多少列帶這個值？」。
-
-要拿到前者，每算一個 facet 之前都會先把同一個家族上的條件拿掉：
-
-- 自有欄位 facet：拿掉這個欄位自己的條件。
-- 多對一外鍵 facet：拿掉外鍵欄位本身的條件、任何以 `<relation>.` 開頭的路徑，以及對這個關聯的
-  `_some`／`_none`。`categoryId` 跟 `category.name` 算同一個家族。
-
-這個剪枝只認多對一自己的外鍵欄位當家族的根——一對多關聯宣告的外鍵是子項自己的欄位，一個根層篩選
-剛好同名也不會被牽連。
-
-一路拿掉下去，`filter` 有可能一條都不剩；被拿空的 `_and`／`_or` 群組會跟著塌縮，一路剪光時整個
-請求就等於沒有 `filter`。
-
-`search=` 也不會被剪枝，facet 剪的只是自己那份 `filter`，跟 `search` 是各自獨立的手續。
+- **自有欄位 facet**：移除該欄位自身的條件。
+- **多對一外鍵 facet**：移除外鍵欄位本身、任何 `<relation>.` 開頭的路徑，以及該關聯上的 `_some`／`_none`（`categoryId` 與 `category.name` 屬同一家族）。此規則僅以多對一外鍵為家族根節點，一對多子表上的同名外鍵不會受到牽連。
+- 若條件全數被移除，空的 `_and`／`_or` 群組會隨之塌縮，等同無 `filter`。`search=` 獨立於 `filter`，永遠不會被剪枝。
 
 <!-- capture: ch11-facets-status -->
 ```text
@@ -173,96 +128,51 @@ $ GET /api/items/article?filter[categoryId][_eq]=01a2079c-7ebb-7ddb-a3b3-f967732
 HTTP_STATUS:200
 ```
 
-上面把 `data` 換成了 `...`——這裡的重點是 `meta`，兩篇文章的完整內容跟這一節無關。`data` 跟
-`total` 只有兩篇已發佈的文章，跟 `filter` 說的一致——但 `facets.status` 照樣回報
-`published: 2`、`draft: 1`，因為算 `status` 這個 facet 之前，`status` 自己的條件先被剪掉了，留
-在 `categoryId=<Guides>` 這個分類底下的草稿一樣被算了進去。
+上例省略了 `data` 內容以聚焦於 `meta`。雖然 `filter[status][_eq]=published` 使 `data` 與 `total` 只包含 2 篇已發佈文章，但計算 `facets.status` 前已剪除 `status` 條件，因此同一分類（`Guides`）下的 1 篇草稿仍計入 `draft: 1`。對自有欄位 facet 而言，每筆 `{"value": v, "count": n}` 必然等於將該欄位條件換成 `filter[<欄位>][_eq]=v` 後的 `meta.total`。
 
-驗收的辦法也一樣：對一個自有欄位 facet 而言，`{"value": v, "count": n}` 要等於把 facet 自己的條
-件換成 `filter[<欄位>][_eq]=v` 之後，同一請求的 `meta.total`。
+### 計數語意、`NULL` bucket 與排序上限
 
-`count` 數的是相異的根列，不是關聯表上的原始列數。
+- **以相異根列計數**：`count` 計算的是相異根列數而非關聯表原始列數。一對多／多對多的「純關聯名稱」採目標 id 分組搭配 `COUNT(DISTINCT ...)`，同一根列連到多個目標不會重複計算；自有欄位與外鍵每列本就只屬一組，無需 `DISTINCT`。
+- **排序與上限**：每個 facet 固定依 `count` 遞減、`value` 遞增排序，並截斷至 `Query:MaxFacetValues`（預設 50，不提供 `otherCount`）。自有欄位、外鍵與純關聯名稱在資料庫端完成排序與截斷（平手時 `NULL` 位置依資料庫決定）；一跳關聯＋葉欄位則於記憶體重新排序與截斷，`null` 一律排在最後。
+- **數量上限**：單一請求最多查詢 `Query:MaxFacets`（預設 10）條 facet 路徑，以及 `Query:MaxAggregates`（預設 10）個彙總欄位組合。
+- **軟刪除與自訂搜尋提供者**：`deleted=` 僅控制根列；凡跨越關聯的 facet 一律維持目標集合自身的軟刪除過濾，唯獨「多對一外鍵」因讀取根列自身欄位，仍會計入指向已軟刪除目標的 id。若 fork 替換了 `search=` 的候選 id 提供者（見[第 18 章：擴充點](18-extension-points.md)），facet 與彙總看到的仍是已套用 `deleted=` 條件的候選集，不會洩漏垃圾桶內的資料。
 
-to-many 的形態依目標 id 分組，用 `COUNT(DISTINCT ...)` 算：一個根列同時連到兩個共用某個值的目標
-不會被算兩次。自有欄位跟外鍵不需要 `DISTINCT`，每個根列本來就只落在一組。
+::: warning 注意：一跳關聯＋葉欄位的合併行為與四種 `null` 語意
+- **雙重計數與兩階段截斷**：「一跳關聯＋葉欄位」先查詢「目標 id 與計數」，再查詢葉欄位值，最後於記憶體合併同值分組。因此若同一根列同時連到兩個具有相同葉值的目標，計數會被加總兩次。此外，`Query:MaxFacetValues`（預設 50）會在第一階段目標 id 分組先截斷一次，合併後再截斷一次；即使相異葉值總數低於上限，合併前超出上限的目標仍可能在第一階段被截除。
+- **各形態的 `null` bucket 意義不同**：
+  1. **自有欄位／多對一外鍵**：欄位本身為 `NULL` 的根列計數。
+  2. **純關聯名稱**：**沒有**「無關聯」的 bucket（實作不執行反連接；請改用 `_none` 查詢）。
+  3. **一跳關聯＋可翻譯葉欄位**：目標存在，但在當前 locale 下缺少翻譯列（並非沒有目標）。
+  4. **一跳關聯＋非翻譯葉欄位**：若目標列已硬刪除或 id 找不到對應列，該分組會直接丟棄，不會併入 `null` bucket。
+:::
 
-一跳關聯＋葉欄位是例外。它先做 id、計數查詢，再做一次葉值查詢，最後在記憶體裡把同值的分組合
-併——一個根列同時連到兩個剛好共用同一個葉值的目標，這時會被算兩次。
+::: details 進階細節：額外 SQL 查詢成本
+一般清單查詢執行 2 條 SQL（一次 `COUNT`、一次分頁 `SELECT`）。Facet 與彙總不改動這兩條，而是各自追加查詢：
 
-`Query:MaxFacetValues`（預設 50）在第一段的目標 id 分組上就先截斷一次，合併之後又再截斷一次，
-所以就算目標集合的相異葉值比上限少，合併後才會相等的兩個值仍然可能因為第一段截斷而漏掉其中一
-個。
-
-`deleted=` 只管根列本身：facet 只要碰到關聯的另一端，一律維持目標集合自己的軟刪除下限，不管外
-層請求的 `deleted=` 是什麼；多對一外鍵這種形態是唯一的例外，因為它算的是根列自己的欄位，一個已
-經被丟進垃圾桶的目標，id 照樣算得進去。
-
-如果一個 fork 換掉了 `search=` 的候選 id 來源（這是
-[第 18 章：擴充點](18-extension-points.md)的搜尋提供者話題），facet
-跟彙總看到的還是同一份、已經套上 `deleted=` 下限的候選集，不會因此洩漏一筆垃圾桶裡的資料列。
-
-### NULL bucket、排序與數量上限
-
-自有欄位跟多對一外鍵的 `NULL` 都有自己的 bucket，因為兩者分組用的欄位本來就是根列的一部分。純
-關聯名稱這種形態永遠沒有「無關聯」的 bucket——建這種 bucket 需要一個反連接，實作裡沒有；
-要問「沒有關聯的有幾筆」，`_none` 已經回答了。一跳關聯＋葉欄位的 `null` 是第三種、也是最容易
-搞混的意義：目標 id 解析出來了，只是在這個 locale 下沒有翻譯列，不是「沒有目標」。
-
-非翻譯的葉欄位還有第四種情況：如果目標列本身已經被硬刪除、或 id 對不到任何列，這個分組會被整個
-丟掉，不會併進 `null` 這個 bucket。
-
-每個 facet 都依 `count` 遞減、`value` 遞增排序，截到 `Query:MaxFacetValues`（預設 50），沒有
-`otherCount` 這種餘量。
-
-自有欄位、外鍵跟純關聯名稱這三種形態，排序跟截斷都在資料庫裡做完，`NULL` 剛好平手時排在哪裡由
-資料庫決定。一跳關聯＋葉欄位是在記憶體裡把合併後的分組重新排序、重新截斷，`null` 一律排在最
-後，不看資料庫引擎。
-
-`Query:MaxFacets`（預設 10）限制一個請求能列出幾條 facet 路徑，`Query:MaxAggregates`（預設
-10）限制彙總的 op、欄位組合總數，兩者都設在[第 4 章：設定參考](04-configuration.md)。
-
-### 成本
-
-一般的清單查詢會跑兩條 SQL——一次 `COUNT`、一次分頁 `SELECT`。facet 跟彙總不動這兩條，只是各自
-再多跑幾條：
-
-- 自有欄位、外鍵或純關聯名稱：各多跑一條。
-- 一跳關聯＋葉欄位：多跑兩條；如果目標集合可軟刪除、葉欄位又可翻譯，要再多跑一條先查存活 id，
-  一共三條。
-- 純關聯名稱：如果目標集合可軟刪除，也多跑一條篩掉已丟進垃圾桶的目標；一對多不需要，因為它自
-  己那條查詢本來就帶著軟刪除的篩選。
-
-彙總依 10 個 op、欄位組合一批，批次大小是寫死的常數，不是 `Query:MaxAggregates`——預設上限剛好
-是 10，所以一般請求只多跑一條，把上限調高才會多分幾批。
+- **自有欄位、外鍵或純關聯名稱**：各加 1 條（純關聯名稱若目標集合啟用軟刪除，除一對多外須再加 1 條排除垃圾桶內的目標）。
+- **一跳關聯＋葉欄位**：加 2 條；若目標集合可軟刪除且葉欄位可翻譯，須再加 1 條確認存活 id，合計 3 條。
+- **彙總（`aggregate`）**：固定每 10 組 `(op, field)` 合併為 1 批查詢（批次大小 10 為固定常數，與 `Query:MaxAggregates` 無關；僅在調高上限超過 10 時才會拆成多批）。
+:::
 
 ## 彙總 `aggregate[<op>]`
 
-跟 facet 一樣，彙總只在被要求時才算，不改變 `data` 或分頁。查詢字串上每個 op 各一個鍵，值是逗號
-分隔的欄位清單——`aggregate[sum]=price&aggregate[max]=price,rating`；JSON 封裝裡是一個物件，鍵
-是 op、值是欄位名稱陣列。五個 op 各自允許的介面跟空結果如下：
+彙總同樣僅在請求時計算，不影響 `data` 或分頁，且**永遠不會被剪枝**——即使同一請求中要求了 `facets`，彙總仍一律套用完整未剪枝的 `filter`。
 
-| op | 允許的介面 | 空結果 |
+查詢字串每個 op 為一個鍵，值為逗號分隔欄位清單（如 `aggregate[sum]=price&aggregate[max]=price,rating`）；JSON 請求則以物件表示，鍵為 op、值為欄位陣列。
+
+| op | 允許的介面 | 無符合列時的結果 |
 |---|---|---|
 | `count` | 任意自有欄位（含多對一外鍵） | `0` |
 | `sum`／`avg` | `Number`、`Slider`、`Rating` | `null` |
-| `min`／`max` | 上面三種再加 `Date`、`DateTime` | `null` |
+| `min`／`max` | 上述三種另加 `Date`、`DateTime` | `null` |
 
-`sum` 保留欄位自己的數字型別家族——整數會放大成更寬的型別、`decimal` 不變、`double`／`float`
-變 `double`；`avg` 不管欄位型別，一律是 `double`。沒有 `[CmsField]` 的多對一外鍵只能用
-`count`：驗證器退回 `Uuid` 介面，不落在數字或時間任何一邊，這是刻意的，因為一個外鍵求和或
-求平均沒有意義。
+- **回傳型別**：`sum` 維持欄位的數值型別家族（整數放寬至較大整數型別、`decimal` 維持 `decimal`、`double`／`float` 轉為 `double`）；`avg` 一律回傳 `double`。
+- **多對一外鍵與可翻譯欄位**：未標註 `[CmsField]` 的多對一外鍵僅支援 `count`（驗證器視其為 `Uuid` 介面，避免對外鍵做無意義的加總或平均）。可翻譯的自有欄位不支援任何彙總操作，包含 `count`。
 
-可翻譯的自有欄位不能彙總，每個 op 都一樣，連 `count` 也不例外。
-
-`avg` 的精度跟著資料庫走。MySQL／MariaDB 的平均值只比欄位多出 `div_precision_increment` 位小數
-（預設 4 位），1、2、2 的平均回傳 1.6667；PostgreSQL、SQL Server 與 SQLite 沒有這個四位小數的截斷。
-
-SQL Server 上，整數欄位的 `avg` 先轉成 `FLOAT` 再平均，`sum` 先轉成 `BIGINT` 再加總，所以不會整
-數相除，加總超過 2^31 也不會溢位。`FLOAT` 只能精確表示 2^53 以內的整數，超過的 `long` 值平均起
-來會失去精度。
-
-彙總永遠不會被剪枝，不管同一個請求裡還要求了哪些 facet——它一律針對請求完整、未剪枝的 `filter`
-執行：
+::: warning 注意：跨資料庫的 `avg` 與 `sum` 精度差異
+- **MySQL／MariaDB 的 `avg` 小數位數**：回傳精度僅比原欄位多出 `div_precision_increment` 位小數（預設 4 位），例如 `1, 2, 2` 的平均值會回傳 `1.6667`；PostgreSQL、SQL Server 與 SQLite 沒有此四位小數截斷。
+- **SQL Server 的整數型別轉換**：整數欄位的 `avg` 會先轉為 `FLOAT`（避免整數相除），`sum` 會先轉為 `BIGINT`（避免超過 2^31 溢位）。但請注意 `FLOAT` 僅能精確表示 2^53 以內的整數，超過該範圍的 `long` 平均值會有精度損失。
+:::
 
 <!-- capture: ch11-aggregate-count-max -->
 ```text
@@ -271,43 +181,31 @@ $ GET /api/items/article?aggregate[count]=publishedAt&aggregate[max]=publishedAt
 HTTP_STATUS:200
 ```
 
-`data` 同樣換成了 `...`——這裡的重點也是 `meta`。三篇文章裡只有兩篇有 `publishedAt`，`count`
-回報 2；`max` 是那兩個時間裡比較晚的一個——三篇裡的草稿沒有 `publishedAt`，不影響這兩個結果。
+三篇文章中僅兩篇有 `publishedAt`，因此 `count` 為 `2`，`max` 回傳較晚的發佈時間；草稿文章的 `publishedAt` 為 `null`，不影響兩項結果。
 
-## 錯誤
+## 驗證錯誤一覽
 
-facet 跟彙總的驗證錯誤走 `BAD_USER_INPUT`／400，只有讀取授權被擋下的那一項例外——它跟
-[第 10 章](10-query-basics.md)的關聯路徑一樣是 `FORBIDDEN`，匿名呼叫端則是 `UNAUTHORIZED`；信封的
-完整形狀留給下一章。以下是各自的訊息跟觸發條件。
+Facet 與彙總的驗證錯誤皆回傳 `400`／`BAD_USER_INPUT`，唯獨跨越關聯讀取無權存取的目標集合時回傳 `FORBIDDEN`（匿名用戶端為 `UNAUTHORIZED`），回應格式詳見下一章。
 
-- 一個不存在的自有欄位，或一條解析不出來的單段路徑：`Unknown field 'bogusField' on collection
-  'article'.`
-- 超過一個關聯跳：`Facet paths support exactly one relation hop: 'category.parent.name'.`
-- 介面不能拿來當 facet：`Field 'regions' on collection 'article' (MultiSelect) cannot be used
-  as a facet.`
-- 自有欄位可翻譯，不能當 facet：`Field '<field>' on collection '<collection>' is translatable and
-  cannot be used as a facet.`
-- 彙總的欄位可翻譯（任何 op，含 `count`）：`Field '<field>' on collection '<collection>' is
-  translatable and cannot be aggregated.`
-- 彙總 op 跟欄位介面不相容：`Aggregate 'sum' is not supported on field 'status' (Select).`
-- 路徑裡有一段是空的：`Facet path must not be empty.`
-- 一跳關聯＋葉欄位裡，關聯那一段解析不出來：`Unknown relation 'bogusRelation' on collection
-  'article'.`——跟自有欄位解析不出來是不同的訊息。
-- 路徑裡有一段是量詞或 `_junction`：`Facet paths cannot contain quantifiers or '_junction':
-  '<path>'.`
-- 超過上限：`Too many facets (max 10).`、`Too many aggregate fields (max 10).`
-- 關聯那一段的目標集合讀不到：`Read not permitted on '<collection>'.`——這一項是 `FORBIDDEN`，匿名
-  呼叫端則是 `UNAUTHORIZED`，不是 `BAD_USER_INPUT`；這個檢查先於路徑形態解析，一個讀不到的關聯底下
-  有哪些欄位不會被反推出來。
-- 彙總 op 名稱打錯：`Unknown aggregate op 'bogus'.`
-- 封裝形式的型別檢查：`'facets' must be an array of strings.`、`'aggregate' must be an
-  object.`、`'aggregate.<op>' must be an array of strings.`；查詢字串上多一種
-  `Malformed aggregate key '<key>'.`
+::: details 進階細節：Facet 與彙總錯誤訊息對照
+- 不存在的自有欄位或單段路徑：`Unknown field 'bogusField' on collection 'article'.`
+- 一跳關聯中不存在的關聯段：`Unknown relation 'bogusRelation' on collection 'article'.`
+- 超過一層關聯：`Facet paths support exactly one relation hop: 'category.parent.name'.`
+- 路徑含空區段：`Facet path must not be empty.`
+- 路徑含量詞或 `_junction`：`Facet paths cannot contain quantifiers or '_junction': '<path>'.`
+- 不支援的 facet 介面：`Field 'regions' on collection 'article' (MultiSelect) cannot be used as a facet.`
+- 可翻譯自有欄位作為 facet：`Field '<field>' on collection '<collection>' is translatable and cannot be used as a facet.`
+- 可翻譯欄位做彙總（含 `count`）：`Field '<field>' on collection '<collection>' is translatable and cannot be aggregated.`
+- 彙總 op 與介面不相容：`Aggregate 'sum' is not supported on field 'status' (Select).`
+- 未知的彙總 op：`Unknown aggregate op 'bogus'.`
+- 超過數量上限：`Too many facets (max 10).`、`Too many aggregate fields (max 10).`
+- 目標集合無讀取權限（`FORBIDDEN`／`UNAUTHORIZED`，優先於路徑解析執行）：`Read not permitted on '<collection>'.`
+- JSON 與查詢字串格式錯誤：`'facets' must be an array of strings.`、`'aggregate' must be an object.`、`'aggregate.<op>' must be an array of strings.`、`Malformed aggregate key '<key>'.`
+:::
 
-## 一個完整的例子
+## 完整綜合範例
 
-把 `filter`、`sort`、`limit`／`offset`、`fields`、`deep`、`facets`、`aggregate` 全部放進同一
-個請求，各自的規則照樣成立，不會互相干擾：
+`filter`、`sort`、`limit`／`offset`、`fields`、`deep`、`facets` 與 `aggregate` 皆可在同一筆請求中自由組合，彼此依循各自規則而不互相干擾：
 
 <!-- capture: ch11-full-example -->
 ```text
@@ -316,19 +214,11 @@ $ GET /api/items/article?filter[status][_eq]=published&sort=-publishedAt&limit=1
 HTTP_STATUS:200
 ```
 
-`meta` 一次帶齊這個請求的所有摘要：`total` 是 2，篩選後的總列數，不是這一頁的列數；`limit`／
-`offset` 是夾完後生效的分頁值；`facets.status` 照樣回報 `published: 2`、`draft: 1`，沒被
-`filter[status]` 自己的條件影響，因為算這個 facet 之前那個條件先被剪掉了；
-`aggregate.count.publishedAt` 算的是完整、未剪枝的 `filter`。
+這個回應完整展現了各項機制的協作結果：
 
-`fields=id,status` 沒有擋掉 `category`、`tags` 這兩個展開出來的關聯，也沒有擋掉 `version` 跟
-`translations`——這四者都不歸 `fields=` 管；`tags` 底下每一筆多出來的 `_junction`，裝的是連結
-本身的備註，[第 8 章：關聯](08-relations.md)已經介紹過這個形狀。[第 10 章](10-query-basics.md)
-的 `filter`、`sort`、`limit`、`offset` 跟這裡的 `fields`、`deep`、`facets`、`aggregate` 是同一
-個查詢字串上的參數，可以照樣一起帶。
+- **`meta`**：`total` 為 2（篩選後總筆數而非本頁筆數），`limit`／`offset` 為生效分頁值；`facets.status` 因剪枝而包含 `draft: 1`，`aggregate.count.publishedAt` 則依完整未剪枝的 `filter` 計算。
+- **`data`**：`fields=id,status` 保留指定欄位，同時自動附帶 `version`、`translations`，以及 `deep` 展開的 `category` 與 `tags`（每筆 tag 皆包含連結備註 `_junction`）。
 
 ## 接下來
 
-投影、展開、facet 與彙總都講完之後，下一章換個角度，把焦點放回 REST 這一層本身：回應信封長什麼
-樣、狀態碼跟錯誤代碼怎麼對應、寫入怎麼做並發檢查，這是
-[第 12 章：REST API 慣例](12-rest-conventions.md)的主題。
+完成查詢語法後，下一章將轉向 REST 協定本身，說明統一回應格式、HTTP 狀態碼與錯誤代碼對應，以及寫入時的並發與安全機制，詳見[第 12 章：REST API 慣例](12-rest-conventions.md)。
