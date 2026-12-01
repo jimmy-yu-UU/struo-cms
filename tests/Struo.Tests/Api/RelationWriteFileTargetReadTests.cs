@@ -320,11 +320,13 @@ public sealed class RelationWriteFileTargetReadTests : IClassFixture<NoPublicFil
     {
         var client = await h.CallerAsync([], ["file"]);
         var folder = await h.SeedFolderAsync();
+        var filesBefore = await h.FileCountAsync();
         var outcomes = new List<WriteOutcome>();
         foreach (var kind in IdKinds) outcomes.Add(await UploadAsync(client, IdOf(kind, folder)));
         outcomes.Add(await UploadAsync(client, Guid.Empty.ToString()));
 
         AssertRefusedAlike(outcomes, Rest, "mediaFolder");
+        (await h.FileCountAsync()).Should().Be(filesBefore);
     }
 
     [Theory]
