@@ -131,7 +131,7 @@ test('Reload latest on the permissions notice re-reads the grants and gives focu
 })
 
 // A role whose permissions the other administrator changed, with a tick of ours not yet saved: the permissions
-// notice is showing, and the grants can no longer be read when its Reload latest is pressed.
+// notice is showing, and reading the grants fails when its Reload latest is pressed.
 async function armFailedReread(page: Page, roleId: string) {
   const permissionsUrl = new RegExp(`/api/roles/${roleId}/permissions`)
   await page.goto(`/collections/role/${roleId}`)
