@@ -8,7 +8,7 @@
 
 `src/Struo.Api/appsettings.json` → `appsettings.{Environment}.json` → 環境變數 → 命令列參數
 
-- **預設檔案未列出的區段**：`Query`、`Struo:Cors` 與 `GraphQl` 三個區段未包含於預設的 `appsettings.json` 中；如需調整，直接自行新增對應區段即可。
+- **預設檔案未列出的區段**：出貨的 `appsettings.json` 未包含 `Struo:Cors` 與 `GraphQl` 兩個區段；`Query` 區段在出貨檔中僅含 `MaxOffset`，其餘 `Query` 鍵與上述兩個區段如需調整，請自行加入。
 - **環境變數覆寫**：所有設定鍵皆可透過環境變數覆寫，只需將 `:` 替換為 `__`（例如 `Database__ConnectionString`）。唯一的例外是 `Testing` 區段的四個測試連線鍵，詳見本章最後一節。
 - **重啟生效**：修改任何設定鍵都必須重新啟動應用程式行程才會生效。
 - **型別與驗證規則**：文中若註明某鍵「無額外驗證規則」，代表型別正確的值不會再接受範圍或內容檢查；但型別錯誤（例如 `Database:DbType` 拼錯、數值欄位填入文字）仍會造成錯誤——透過 `ValidateOnStart` 綁定的區段會在啟動時立即中止，其餘區段多於首次讀取時拋出例外。
@@ -75,7 +75,7 @@ Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REP
 - **`MigrateOnStartup`**：為 `false`（所有環境的預設）時，資料庫有待套用的 migration 就拒絕啟動，由部署流程先執行 `migrate`；設為 `true` 則在開始服務請求前自動套用。
 - **`MigrationLockTimeoutSeconds`**：`migrate`、`migrate:baseline` 與 `MigrateOnStartup` 等待 migration 鎖的逾時秒數，範圍 `1`–`3600`（超出範圍將導致啟動失敗）。
 - **`ReadinessTimeoutSeconds`**：`/health/ready` 等待資料庫回應的秒數上限，逾時則回傳 `503`；範圍 `1`–`60`，建議設為小於負載平衡器的探測逾時時間。
-- **`CommandTimeoutSeconds`**：單一資料庫命令的最長執行秒數，超過即由驅動程式中止；範圍 `1`–`86400`（超出範圍將導致啟動失敗）。此值僅套用於一般請求的資料庫命令，`/health/ready` 與 migration 各有獨立逾時。當資料庫停止回應時，等待中的請求大約會阻塞至此上限，實測數據見[第 20 章](20-deployment.md)。
+- **`CommandTimeoutSeconds`**：單一資料庫命令的最長執行秒數，超過即由驅動程式中止；範圍 `1`–`86400`（超出範圍將導致啟動失敗）。此值僅套用於一般請求的資料庫命令，`/health/ready` 與 migration 各有獨立逾時。當資料庫停止回應時，等待中的請求阻塞時間為此值加上驅動程式的餘裕（公式見[第 20 章](20-deployment.md)）；設定代理伺服器讀取逾時請依第 20 章的公式計算，不要只用此鍵的值。
 - **`UnavailableRetryAfterSeconds`**：`503` `DATABASE_UNAVAILABLE` 回應中 `Retry-After` 標頭的秒數（見[第 12 章](12-rest-conventions.md)）；範圍 `1`–`3600`（超出範圍將導致啟動失敗）。
 
 ::: warning 注意：切勿對既有資料庫直接變更 `TablePrefix`
@@ -120,7 +120,7 @@ API 不會使用 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`。若�
 |---|---|---|
 | `Struo:Files:Backend` | 字串 | `"local"` |
 | `Struo:Files:MaxUploadBytes` | 長整數（bytes） | `26214400` |
-| `Struo:Files:AllowedContentTypes` | 字串陣列 | `[]` |
+| `Struo:Files:AllowedContentTypes` | 字串陣列 | 程式為 `[]`；出貨檔預填 18 種 |
 | `Struo:Files:DefaultStatus` | 字串 | `"published"` |
 | `Struo:Files:PresignedRedirect` | 布林 | `false` |
 

@@ -196,7 +196,7 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 - **`frontend`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`、`pnpm build`（`vue-tsc -b && vite build`），於建置階段完成 TypeScript 型別檢查。
 - **`docs`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`，接著執行四段式的 `pnpm build`。
 - **`docker`**：不需要任何 secret（fork PR 與 Dependabot 皆可完整執行）。
-  - 建置並標記 `struo-api:ci` 與 `struo-admin:ci`（不同於本機慣用的 `:local` 標籤）。
+  - 建置並標記 `struo-api:ci` 與 `struo-admin:ci`（不同於[第 20 章](20-deployment.md)本機慣用的 `:local` 標籤）。
   - API 映像以 SQLite（`Data Source=/app/App_Data/struo-ci.db` 掛載於具名 volume `struo-ci-data`）執行 `migrate`，隨後啟動 API 並輪詢 `/health/ready`。
   - 後台映像啟動後輪詢首頁，確認回應包含 `assets/index-` 以驗證靜態資源可經 nginx 存取。
   - Trivy 掃描兩個映像：凡有上游修補版本的 `HIGH` 或 `CRITICAL` 漏洞即阻擋合併（尚無修補版本者忽略）。

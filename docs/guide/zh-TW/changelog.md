@@ -1,5 +1,24 @@
 # 版本紀錄
 
+## 0.39.0
+
+### 變更
+
+- 手冊在複核找到與程式不符的地方改成與程式一致。行為沒有變。
+  - [第 20 章](20-deployment.md#資料庫不可用時)：PostgreSQL 伺服器凍結時，使用
+    池中連線的請求等待命令逾時加上連線逾時；連線字串帶 `GSS Encryption Mode=Disable` 或
+    `SSL Mode=Disable` 時加一倍，其餘加兩倍。原本只寫了第一個鍵。伺服器開與不開 SSL 都量過；
+    連線有沒有用 SSL 不影響倍數。
+  - [第 20 章](20-deployment.md)：nginx 範本有四處設定 `X-Forwarded-Proto`，後台 nginx 直接面向
+    用戶端時四處都要改成 `$scheme`。原本寫兩處。
+  - [第 4 章](04-configuration.md)：出貨的 `appsettings.json` 有 `Query` 區段與 `MaxOffset`，
+    `Struo:Files:AllowedContentTypes` 預填 18 種類型，程式的預設則是空的。資料庫停止回應時，
+    請求等待的是 `Database:CommandTimeoutSeconds` 加上第 20 章的驅動程式餘裕，不是只有這個鍵。
+  - [第 17 章](17-roles-and-permissions.md)：垃圾桶內項目的版本歷史另外需要 `canDelete`。
+  - [第 19 章](19-admin-customization.md)：只有 `apiClient.ts` 讀取 `VITE_API_BASE_URL`。
+  - [第 21 章](21-schema-and-upgrades.md)：出貨設定下 `migrate:status` 列出六支 migration；
+    列入範例組件時才有 `CreateBlogSchema`。
+
 ## 0.38.0 — 2026-12-01
 
 ### 變更

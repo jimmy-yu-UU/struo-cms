@@ -62,6 +62,8 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 7 applied, 0 pending, 0 orphaned
 ```
 
+`CreateBlogSchema` appears only when the sample assembly is listed in `Struo:ContentAssemblies`; with the shipped configuration, six core migrations are listed and the summary ends with `6 applied, 0 pending, 0 orphaned`.
+
 `Pending` indicates an unapplied migration; `Orphaned` indicates a record in the version table whose migration class is absent from the scanned assemblies (for example, after removing the sample from `Struo:ContentAssemblies`). Orphaned records do not block startup.
 
 - **`migrate:preview`**: Outputs the SQL pending migrations would run without modifying the database, ending with `-- <n> migration(s) pending`.

@@ -178,7 +178,7 @@ In development, the `server` block in `frontend/vite.config.ts` (excerpt) govern
 - **Targeting another dev API**: Change `API_TARGET` in `frontend/vite.proxy.ts`. For a host-routed remote API, also set `changeOrigin: true` on `/api` (note that this shifts OIDC `redirect_uri` to the remote host, which must be registered with your provider).
 
 ::: warning Caution: Cross-origin deployment and `VITE_API_BASE_URL`
-Set `VITE_API_BASE_URL` in `frontend/.env` (copied from `frontend/.env.example`) only when hosting the SPA on a different origin from the API. It is a build-time variable read in `apiClient.ts`, `filesApi.ts`, and `richTextImages.ts` (falling back to `/api` when unset), requiring a dev-server restart or rebuild after changes.
+Set `VITE_API_BASE_URL` in `frontend/.env` (copied from `frontend/.env.example`) only when hosting the SPA on a different origin from the API. It is a build-time variable read in `apiClient.ts` (falling back to `/api` when unset), requiring a dev-server restart or rebuild after changes.
 
 Cross-origin hosting also requires `Struo:Cors:AllowedOrigins` on the API, which forces `Secure` session cookies (HTTPS on both sides) and supports **only sibling subdomains of one registrable domain** (see [Chapter 4](04-configuration.md)). For full static-hosting setup and required response headers, see "Hosting the admin SPA on a static host" in [Chapter 20: Deployment](20-deployment.md).
 :::

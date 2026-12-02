@@ -62,6 +62,8 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 7 applied, 0 pending, 0 orphaned
 ```
 
+`CreateBlogSchema` 只有在 `Struo:ContentAssemblies` 列入範例組件時才會出現；出貨設定下共六支核心 migration，結尾為 `6 applied, 0 pending, 0 orphaned`。
+
 其中 `Pending` 表示尚未套用；`Orphaned` 表示版本表中有紀錄，但目前掃描的組件已找不到該支 migration（例如將範例從 `Struo:ContentAssemblies` 移除後）。孤兒紀錄不會阻止系統啟動。
 
 - **`migrate:preview`**：印出待套用 migration 將執行的 SQL 且不寫入資料庫，最後一行輸出 `-- <n> migration(s) pending`。

@@ -8,7 +8,7 @@ Configuration layers in the following order, with each later source overriding e
 
 `src/Struo.Api/appsettings.json` → `appsettings.{Environment}.json` → environment variables → command-line arguments
 
-- **Sections omitted from defaults**: `Query`, `Struo:Cors`, and `GraphQl` do not appear in the shipped `appsettings.json`. Their keys still exist—simply add the section when you need to customize them.
+- **Sections omitted from defaults**: `Struo:Cors` and `GraphQl` do not appear in the shipped `appsettings.json`; `Query` appears with only `MaxOffset`. Add `Struo:Cors`, `GraphQl`, or the remaining `Query` keys when you need to customize them.
 - **Environment variable overrides**: Override any key by replacing `:` with `__` (for example, `Database__ConnectionString`). The sole exception is the four `Testing` connection keys covered in the final section of this chapter.
 - **Restart required**: Changing any setting requires restarting the application process to take effect.
 - **Type mismatches vs. validation rules**: Where a section notes that a key has "no additional validation rule", any correctly typed value is accepted as-is. Type mismatches (such as a misspelled `Database:DbType` or text in a numeric key) still fail—at startup for sections bound with `ValidateOnStart`, and on first read for most other sections.
@@ -75,7 +75,7 @@ Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REP
 - **`MigrateOnStartup`**: With `false` (the default in every environment), the API refuses to start while the database has pending migrations, so the deployment runs `migrate` first. With `true`, the API applies pending migrations before it starts serving.
 - **`MigrationLockTimeoutSeconds`**: Maximum seconds `migrate`, `migrate:baseline`, and `MigrateOnStartup` wait to acquire the migration lock before failing. Range `1`–`3600` (out-of-range values fail startup).
 - **`ReadinessTimeoutSeconds`**: Maximum seconds `/health/ready` waits for the database before returning `503`. Range `1`–`60`. Keep this below your load balancer's probe timeout.
-- **`CommandTimeoutSeconds`**: Maximum seconds a single database command may run before the driver aborts it. Range `1`–`86400` (out-of-range values fail startup). Applies to request commands only; `/health/ready` and migrations keep their own timeouts. Requests waiting on an unresponsive database are held for roughly this duration (measured figures in [Chapter 20](20-deployment.md)).
+- **`CommandTimeoutSeconds`**: Maximum seconds a single database command may run before the driver aborts it. Range `1`–`86400` (out-of-range values fail startup). Applies to request commands only; `/health/ready` and migrations keep their own timeouts. When the database stops responding, a waiting request blocks for this duration plus a driver-specific margin (see [Chapter 20](20-deployment.md) for the formula); use the Chapter 20 formula, not this key alone, when sizing proxy read timeouts.
 - **`UnavailableRetryAfterSeconds`**: Value in seconds for the `Retry-After` header on `503` `DATABASE_UNAVAILABLE` responses ([Chapter 12](12-rest-conventions.md)). Range `1`–`3600` (out-of-range values fail startup).
 
 ::: warning Caution: Do not change `TablePrefix` on an existing database
@@ -120,7 +120,7 @@ This key is read directly from `builder.Configuration` before `builder.Build()` 
 |---|---|---|
 | `Struo:Files:Backend` | string | `"local"` |
 | `Struo:Files:MaxUploadBytes` | long (bytes) | `26214400` |
-| `Struo:Files:AllowedContentTypes` | string array | `[]` |
+| `Struo:Files:AllowedContentTypes` | string array | `[]` in code; shipped file lists 18 |
 | `Struo:Files:DefaultStatus` | string | `"published"` |
 | `Struo:Files:PresignedRedirect` | bool | `false` |
 
