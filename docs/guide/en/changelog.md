@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.39.0
+
+### Changed
+
+- The manual matches the code in the places a review found it did not. No behavior changed.
+  - [Chapter 20](20-deployment.md#when-the-database-is-unavailable): on a frozen PostgreSQL
+    server a request on a pooled connection waits the command timeout plus the connect timeout
+    once when the connection string carries `GSS Encryption Mode=Disable` or `SSL Mode=Disable`,
+    and twice otherwise. The chapter named only the first key. Measured with the server's SSL on
+    and off; whether the connection uses SSL does not change it.
+  - [Chapter 20](20-deployment.md): the nginx template sets `X-Forwarded-Proto` in four places,
+    and all four take `$scheme` when the admin nginx faces clients directly. The chapter said two.
+  - [Chapter 4](04-configuration.md): the shipped `appsettings.json` has a `Query` section with
+    `MaxOffset`, and lists 18 types under `Struo:Files:AllowedContentTypes` where the code
+    default is empty. A request on a database that stopped responding waits
+    `Database:CommandTimeoutSeconds` plus the driver's margin of Chapter 20, not that key alone.
+  - [Chapter 17](17-roles-and-permissions.md): the revision history of an item in the trash also
+    needs `canDelete`.
+  - [Chapter 19](19-admin-customization.md): `VITE_API_BASE_URL` is read in `apiClient.ts` only.
+  - [Chapter 21](21-schema-and-upgrades.md): `migrate:status` lists six migrations on the shipped
+    configuration; `CreateBlogSchema` is there when the sample assembly is listed.
+
 ## 0.38.0 — 2026-12-01
 
 ### Changed

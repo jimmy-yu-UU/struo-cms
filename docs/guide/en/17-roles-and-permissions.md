@@ -31,7 +31,7 @@ Because a single user can hold multiple roles simultaneously, effective permissi
 
 The three flags map directly to the permission column in [Chapter 13: REST API Endpoint Reference](13-rest-endpoints.md):
 
-- **`canRead`**: Listing, single-item `GET`, revision listing and reads, GraphQL reads, and list facets/aggregates.
+- **`canRead`**: Listing, single-item `GET`, revision listing and reads, GraphQL reads, and list facets/aggregates. Viewing revision history of a trashed item also requires `canDelete` (see [Chapter 9](09-revisions-and-trash.md)).
 - **`canWrite`**: Generic create, update, and revision revert, plus file upload.
 - **`canDelete`**: Generic delete (trash or purge) and restore, plus file delete and restore.
 

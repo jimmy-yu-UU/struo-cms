@@ -140,6 +140,14 @@ After 40 s without a request the pool still held its connection and the wait was
 was 15 s, as it was after 330 s without a request on the defaults, one run. A started API that had
 served no request held one connection, and its first request waited 38 s.
 
+`GSS Encryption Mode` against `SSL Mode`, measured 2026-12-02 on the same versions with a command
+timeout of 8 and `Timeout=15`, two runs per case, on a server with `ssl` off and on one with `ssl`
+on and a self-signed certificate. The request on a pooled connection answered 503 after 23 s with
+`GSS Encryption Mode=Disable`, with `SSL Mode=Disable` and with both, and after 38 s with neither
+key, with `SSL Mode=Prefer` and with `SSL Mode=Require`. The server's `ssl` setting changed no
+case: with `SSL Mode=Require` the connection used SSL and the wait was 38 s, and 23 s once
+`GSS Encryption Mode=Disable` was added.
+
 ## Unknowns
 
 - Oracle is not measured.
@@ -149,8 +157,8 @@ served no request held one connection, and its first request waited 38 s.
   `lock_timeout` are read from the driver and not run through the API.
 - SQL Server reports a paused server on a pooled connection as error -2 of class 11, the shape of
   an ordinary command timeout, so that one request answers 500.
-- Why the PostgreSQL wait on a pooled connection holds the connect timeout twice without
-  `GSS Encryption Mode=Disable` and once with it is not measured.
+- Why the PostgreSQL wait on a pooled connection holds the connect timeout once with
+  `GSS Encryption Mode=Disable` or `SSL Mode=Disable` and twice with neither is not measured.
 - SqlClient fails new connection attempts at once for about five seconds after a failed one. That
   it is the pool blocking period is inferred from `Pool Blocking Period=NeverBlock` removing it.
 - A rollback that fails on a connection that is still open replaces the exception that caused it;

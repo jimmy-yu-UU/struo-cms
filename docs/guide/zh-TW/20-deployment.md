@@ -104,7 +104,7 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 
 ::: danger 避免標頭偽造與不當信任網段
 - **勿信任共用 Docker 網路與直接暴露 API 埠**：當後台映像位於 API 前方時，API 的代理即為該 nginx 容器。請僅列出該容器的 IP，或將兩者置於專屬網路後信任該專屬網段，切勿信任共用 Docker 網路（它包含 bridge 閘道，經由已發布埠口進來的請求會透過閘道到達 API，進而可偽造 `X-Forwarded-*`）。當 API 位於 nginx 後方時，完全不要對外發布 API 連接埠。
-- **當後台 nginx 直接面向用戶端（無前置 TLS 代理）**：後台映像的 nginx 預設僅轉送單一 `X-Forwarded-Proto`——若收到前置代理傳來的值就原樣轉發，未收到才使用自身連線的 `$scheme`。若無前置 TLS 代理而由用戶端直連此 nginx，用戶端可自行偽造 `X-Forwarded-Proto: https`。請修改 `frontend/nginx/default.conf.template`，將兩行 `proxy_set_header X-Forwarded-Proto` 中的 `$struo_forwarded_proto` 改為 `$scheme`，如此才可安全地將此容器列入 `KnownProxies`／`KnownNetworks`。若未修改，切勿將其列入受信任代理（此時 API 會忽略 `X-Forwarded-For`，所有用戶端皆顯示為 nginx 容器 IP，若啟用 `RateLimiting:Login` 則所有用戶端會共用同一個限流桶）。
+- **當後台 nginx 直接面向用戶端（無前置 TLS 代理）**：後台映像的 nginx 預設僅轉送單一 `X-Forwarded-Proto`——若收到前置代理傳來的值就原樣轉發，未收到才使用自身連線的 `$scheme`。若無前置 TLS 代理而由用戶端直連此 nginx，用戶端可自行偽造 `X-Forwarded-Proto: https`。請修改 `frontend/nginx/default.conf.template`，將全部四處 `proxy_set_header X-Forwarded-Proto` 中的 `$struo_forwarded_proto` 改為 `$scheme`，如此才可安全地將此容器列入 `KnownProxies`／`KnownNetworks`。若未修改，切勿將其列入受信任代理（此時 API 會忽略 `X-Forwarded-For`，所有用戶端皆顯示為 nginx 容器 IP，若啟用 `RateLimiting:Login` 則所有用戶端會共用同一個限流桶）。
 :::
 
 ### `Redis:ConnectionString`：多副本或需保留 session 時必設
@@ -372,7 +372,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
 ::: warning 同步調整上傳上限與容器 `/tmp` 空間
 - **`CLIENT_MAX_BODY_SIZE`** 使用 nginx 大小格式（如 `32m`、`128m`），僅套用於 `POST /api/files`（其他路徑維持固定 `32m`）。若為空或格式錯誤（例如 `32MB`），nginx 會拒絕啟動並輸出 `[emerg] "client_max_body_size" directive invalid value`。Compose 檔透過 `STRUO_CLIENT_MAX_BODY_SIZE`（預設 `32m`）傳入。
-- **同步調高兩處上限**：API 上傳端點允許 `Struo:Files:MaxUploadBytes` 加上 64 KiB 的 multipart 外框，超限時回傳 JSON 錯誤回應（`413`、`PAYLOAD_TOO_LARGE`，上限位於 `error.details[0].maxBytes`，見[第 15 章](15-files-and-media.md)）；超過 nginx 上限的請求則不會到達 API，直接由 nginx 回傳 HTML 格式的 `413` 頁面。例如將 `Struo__Files__MaxUploadBytes` 設為 `104857600`（100 MiB）時，應同步將 `CLIENT_MAX_BODY_SIZE` 設為 `128m`。若只調高 API 鍵，40,000,000 bytes 的上傳會被 nginx 擋下；若只調高 `CLIENT_MAX_BODY_SIZE`，超過 API 上限的檔案仍會由 API 拒絕。
+- **同步調高兩處上限**：API 上傳端點允許 `Struo:Files:MaxUploadBytes` 加上 64 KiB 的 multipart 外框，超限時回傳 JSON 錯誤回應（`413`、`PAYLOAD_TOO_LARGE`，上限位於 `error.details[0].maxBytes`，見[第 15 章](15-files-and-media.md)）；超過 nginx 上限的請求則不會到達 API，直接由 nginx 回傳 HTML 格式的 `413` 頁面。例如將 `Struo__Files__MaxUploadBytes` 設為 `104857600`（100 MiB）時，應同步將 `CLIENT_MAX_BODY_SIZE` 設為 `128m`。若只調高 API 鍵，31,000,000 bytes 的上傳可以通過，40,000,000 bytes 的上傳則會被 nginx 擋下；若只調高 `CLIENT_MAX_BODY_SIZE`，超過 API 上限的檔案仍會由 API 拒絕。
 - **預留 `/tmp` 空間**：nginx 轉送前會先將整個請求 body 暫存於容器的 `/tmp/client_temp`。在上傳路徑上，無論用戶端是否已登入，nginx 都會先收完最多 `CLIENT_MAX_BODY_SIZE` 大小的 body，API 才有機會回傳 `401`、`403` 或 `413`。請依設定的上限為容器 `/tmp` 保留足夠磁碟空間。
 :::
 
@@ -500,7 +500,7 @@ Healthy
 
 ::: details 進階細節：伺服器凍結等待時間、連線池行為與 SQLite 差異
 - **伺服器凍結（無回應但未關閉連線，如容器暫停或網路分區）**：
-  - 使用池中連線的請求會等待「`Database:CommandTimeoutSeconds` + 驅動程式餘裕」：PostgreSQL 餘裕為連線逾時（預設 15 秒）的兩倍（30 秒），若已依建議加上 `GSS Encryption Mode=Disable` 則縮減為一倍（15 秒）；SQL Server 固定多 5 秒（與連線逾時無關）。
+  - 使用池中連線的請求會等待「`Database:CommandTimeoutSeconds` + 驅動程式餘裕」：PostgreSQL 餘裕為連線逾時（預設 15 秒）的兩倍（30 秒），若連線字串含 `GSS Encryption Mode=Disable`（本章建議的設定）或 `SSL Mode=Disable` 則為一倍（15 秒）；SQL Server 固定多 5 秒（與連線逾時無關）。
   - 開啟新連線的請求僅等待連線逾時（PostgreSQL `Timeout`、SQL Server `Connect Timeout`，預設 15 秒）；MySQL 與 MariaDB 上所有請求皆走此路徑。
   - 若 `Database:CommandTimeoutSeconds` 維持預設 `300`，凍結期間請求可能阻塞數分鐘；調低該值雖可縮短等待，但也會中斷原本合理執行較久的指令（[第 4 章](04-configuration.md)）。
 - **PostgreSQL 池中連線生命週期**：API 啟動完成後連線池內即持有一條連線，因此啟動後的第一個請求會使用池中連線。連線閒置超過 `Connection Idle Lifetime`（預設 300 秒）後會由驅動程式關閉，之後的第一個請求則會開啟新連線。

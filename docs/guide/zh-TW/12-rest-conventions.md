@@ -228,7 +228,7 @@ Token 僅於核發當下顯示一次，伺服器端僅儲存其雜湊值；撤�
 - **豁免條件**：使用 bearer token 的請求，或完全未帶 session cookie 的請求（例如登入本身）免附此標頭；若同時攜帶 bearer 標頭與 cookie，優先套用 bearer 豁免。
 - **適用範圍涵蓋所有路徑**：包含 `POST /api/items/{collection}/query` 與 `POST /graphql`（無論是查詢或 mutation）——CSRF 檢查只看 HTTP 方法，不區分是否實際寫入資料。
 
-缺少標頭時的回應如下：
+缺少標頭時回傳 `403`：
 
 <!-- capture: ch12-query-no-csrf-403 -->
 ```text

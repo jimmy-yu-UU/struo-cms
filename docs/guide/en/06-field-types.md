@@ -105,7 +105,7 @@ Column types generated for `DateTime` across backends:
 | `Tags` | `List<TagItem>` | JSON | `TagsField` |
 
 - **`[CmsOptions]` requirements**: `MultiSelect` and `CheckboxGroup` must carry a non-empty `[CmsOptions]` attribute or startup fails (an empty option list would reject every write). `Select` and `Radio` need `[CmsOptions]` to offer choices; `Tags` supports optional `[CmsOptions]` but is usually free-form. See [Chapter 5: Defining Collections](05-collections.md) for attribute syntax.
-- **Write validation**: `MultiSelect`, `CheckboxGroup`, `Select`, and `Radio` validate every submitted value against the option list. `Select` and `Radio` require an exact case-sensitive match (`Field '{name}' value '{value}' is not in its options.`) across top-level fields, translations, and `Repeater` sub-fields. A `Select` or `Radio` without `[CmsOptions]` accepts any string; `null` and `""` skip validation.
+- **Write validation**: `MultiSelect`, `CheckboxGroup`, `Select`, and `Radio` validate every submitted value against the option list. `Select` and `Radio` require an exact case-sensitive match (failing with `400`: `Field '{name}' value '{value}' is not in its options.`) across top-level fields, translations, and `Repeater` sub-fields. A `Select` or `Radio` without `[CmsOptions]` accepts any string; `null` and `""` skip validation.
 - **Fixed value sets**: Declare a `string` with `[CmsOptions]` rather than a CLR `enum` (enum properties are rejected at startup).
 
 ### `Json`, `KeyValue`, and `Repeater`

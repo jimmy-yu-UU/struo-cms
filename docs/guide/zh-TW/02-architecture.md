@@ -146,7 +146,7 @@ SqlSugar 的主版本升級，或 `[SugarIndex]` 等屬性的語意異動，會�
 10. Controller 或 GraphQL 端點
 
 ::: info 說明：例外處理的順序
-全域例外處理刻意配置於身分驗證之前，確保即使驗證階段本身發生非預期錯誤，仍能回傳符合統一回應格式的 500 錯誤。
+全域例外處理刻意配置於身分驗證之前，確保即使驗證階段本身發生非預期錯誤，仍能回傳符合統一回應格式的 `500` 錯誤。
 :::
 
 查詢參數在組裝 SQL 之前，會先經由 `QueryValidator` 對照 metadata 進行白名單驗證。進入 controller 後，資料存取一律經由 `IItemRepository`（唯一實作 `SqlSugarItemRepository`），沒有任何 controller 直接操作 `ISqlSugarClient`。

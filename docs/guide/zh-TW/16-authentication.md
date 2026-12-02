@@ -82,7 +82,7 @@ Cookie 本身只是一把不透明的鑰匙，實際的 session 狀態存放於�
 - 設定 `Redis:ConnectionString` 時存入 Redis，可跨副本共享並在服務重啟後保留；未設定時退回應用程式記憶體快取，重啟即清空且無法跨副本共用（鍵名見[第 4 章](04-configuration.md)的 `Redis` 一節）。
 - Cookie、快取項目與索引表共用同一組 **8 小時滑動視窗**，三者期限保持一致。
 
-每次攜帶 cookie 的請求都會重新驗證帳號是否存在且處於啟用狀態。一旦帳號已被移除或停用，cookie 處理器會在進入 MVC 動作前直接拒絕請求、強制登出並自快取刪除該 session。未附憑證存取受保護端點的 `401`（`Authentication required.`）與 `403`（`Forbidden.`）同樣於此層攔截。
+每次攜帶 cookie 的請求都會重新驗證帳號是否存在且處於啟用狀態。一旦帳號已被移除或停用，cookie 處理器會在進入 MVC 動作前直接拒絕請求、強制登出並自快取刪除該 session。驗證處理器發出的標準 `401`（`Authentication required.`）與 `403`（`Forbidden.`）回應同樣於此層攔截（集合授權失敗的 `403` 則由權限層發出，各自帶有 `Read not permitted.`、`Write not permitted.` 等訊息）。
 
 系統的預設驗證機制實為一個**轉發 scheme**：請求帶有 `Authorization: Bearer …` 就交給 bearer 處理，否則交給 cookie。因此連未明確指定 scheme 的端點（一般讀取、`/graphql`、檔案讀取）也能識別 bearer 用戶端。在這些端點上，無效或已撤銷的 bearer token 會一律降級為匿名，**不會**退回嘗試 cookie（即使請求同時附帶兩者）；要求登入的寫入端點則會驗證並合併兩種 scheme，詳見[第 12 章：REST API 慣例](12-rest-conventions.md)。
 

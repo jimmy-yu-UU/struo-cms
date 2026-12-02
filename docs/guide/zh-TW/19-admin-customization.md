@@ -178,7 +178,7 @@ StruoCMS 後台是一個 Vue 3 SPA，多數客製化需求僅靠後端 metadata 
 - **切換開發目標 API**：修改 `frontend/vite.proxy.ts` 的 `API_TARGET`。若遠端 API 依主機名稱路由，須於 `/api` 規則補上 `changeOrigin: true`（注意：此舉會使 OIDC `redirect_uri` 改指向該遠端主機，須同步於提供者端登記）。
 
 ::: warning 注意：跨來源部署與 `VITE_API_BASE_URL`
-僅當 SPA 與 API 部署於不同來源時，才需於 `frontend/.env`（自 `frontend/.env.example` 複製）設定建置期變數 `VITE_API_BASE_URL` 指向 API 完整來源（由 `apiClient.ts`、`filesApi.ts`、`richTextImages.ts` 讀取，未設定時退回相對路徑 `/api`；修改後須重開 dev server 或重新建置）。
+僅當 SPA 與 API 部署於不同來源時，才需於 `frontend/.env`（自 `frontend/.env.example` 複製）設定建置期變數 `VITE_API_BASE_URL` 指向 API 完整來源（由 `apiClient.ts` 讀取，未設定時退回相對路徑 `/api`；修改後須重開 dev server 或重新建置）。
 
 跨來源模式同時需要後端設定 `Struo:Cors:AllowedOrigins`：一旦啟用 CORS，session cookie 會強制帶 `Secure`（雙邊須走 HTTPS），且僅支援 SPA 與 API 為同一主網域下的兄弟子網域（見[第 4 章](04-configuration.md)）。靜態託管服務的完整部署方式與必要回應標頭，請參閱[第 20 章](20-deployment.md)的〈後台放在靜態託管服務〉。
 :::
