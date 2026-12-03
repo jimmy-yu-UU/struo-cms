@@ -694,6 +694,10 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
 <template>
   <section class="item-form-view grid gap-1">
     <p v-if="loading" class="text-muted-foreground">{{ t('itemForm.loading') }}</p>
+    <div v-else-if="!meta && schema.loadError" class="grid justify-items-start gap-3">
+      <p class="error" role="alert">{{ schema.loadError }}</p>
+      <Button type="button" variant="outline" class="schema-retry" @click="init">{{ t('common.retry') }}</Button>
+    </div>
     <div v-else-if="!meta" class="grid justify-items-start gap-3">
       <PageHeader :title="t('itemForm.collectionNotFound')" />
       <Button type="button" variant="outline" @click="onBackToDashboard">{{ t('itemForm.backToDashboard') }}</Button>

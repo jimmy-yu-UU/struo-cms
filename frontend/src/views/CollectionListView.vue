@@ -49,6 +49,8 @@ const { t } = useI18n()
 
 const name = computed(() => route.params.name as string)
 const meta = computed(() => schema.get(name.value))
+// The schema is neither loaded nor failed: a collection missing from `meta` is not yet known to be absent.
+const schemaPending = computed(() => !schema.loaded && !schema.loadError)
 const canRead = computed(() => auth.canRead(name.value))
 const canWrite = computed(() => auth.canWrite(name.value))
 const canDelete = computed(() => auth.canDelete(name.value))
@@ -521,7 +523,12 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
 <template>
   <section class="collection-list">
     <template v-if="!meta">
-      <p class="notice">{{ t('collectionList.notFound') }}</p>
+      <p v-if="schemaPending" class="notice" role="status">{{ t('common.loading') }}</p>
+      <div v-else-if="schema.loadError" class="grid justify-items-start gap-3">
+        <p class="error" role="alert">{{ schema.loadError }}</p>
+        <Button type="button" variant="outline" class="schema-retry" @click="loadItems">{{ t('common.retry') }}</Button>
+      </div>
+      <p v-else class="notice">{{ t('collectionList.notFound') }}</p>
     </template>
     <template v-else-if="!canRead">
       <p class="notice">{{ t('collectionList.noAccess') }}</p>
