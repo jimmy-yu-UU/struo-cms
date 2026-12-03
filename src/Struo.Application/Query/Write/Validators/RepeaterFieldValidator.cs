@@ -7,7 +7,7 @@ namespace Struo.Application.Query;
 
 /// <summary>
 /// Repeater fields (List&lt;TChild&gt;) live on the parent entity as an ordered list of typed child
-/// objects. Drop fully-blank rows (every sub-field null or whitespace string), enforce each
+/// objects. Drop fully-blank rows (every sub-field missing by <see cref="FieldValueRules.IsMissing"/>), enforce each
 /// kept row's sub-field Required / MaxLength / Select-Radio option membership / Email-Url format
 /// (<see cref="FieldFormatRules"/>), and enforce the parent Required as a non-empty list.
 /// Non-translatable only. A wrong-shaped element already 400s at the deserialize guard.
@@ -27,23 +27,15 @@ public sealed class RepeaterFieldValidator : IFieldValidator
             rowIndex++;
             if (row is null) continue;
 
-            // Blank-row detection: every sub-field is null or a whitespace-only string.
-            var allBlank = true;
-            foreach (var sub in field.Fields)
-            {
-                var v = PropertyAccessorCache.Read(row, sub.Name);
-                if (v is null) continue;
-                if (v is string sv && string.IsNullOrWhiteSpace(sv)) continue;
-                allBlank = false; break;
-            }
-            if (allBlank) continue;
+            // Blank-row detection: every sub-field is missing (null, whitespace-only text or an empty Guid).
+            if (field.Fields.All(sub => FieldValueRules.IsMissing(PropertyAccessorCache.Read(row, sub.Name)))) continue;
 
             foreach (var sub in field.Fields)
             {
                 var v = PropertyAccessorCache.Read(row, sub.Name);
                 var sv = v as string;
 
-                if (sub.Required && (v is null || (sv is not null && string.IsNullOrWhiteSpace(sv))))
+                if (sub.Required && FieldValueRules.IsMissing(v))
                     throw new QueryException(
                         $"Repeater field '{field.Name}' row {rowIndex}: '{sub.Name}' is required.");
 
