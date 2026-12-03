@@ -296,7 +296,7 @@ public sealed class FilesSweepCommandTests : IDisposable
         var db = new DatabaseOptions
             { DbType = StruoDbType.PostgreSQL, ConnectionString = "Host=h;Database=prod_cms;Username=u;Password=pw" };
         using var sp = Services(files, db);
-        _storage.Description = new LocalFileStorage(files.Local.RootPath).Describe();
+        _storage.Description = new LocalFileStorage(files).Describe();
         _storage.Blobs[Key(1)] = Old;
         _storage.Blobs[Key(2)] = Old;
         Row(Key(2));

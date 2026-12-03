@@ -28,7 +28,7 @@ public class FileStorageDescribeTests
     {
         var root = Path.Combine(Path.GetTempPath(), "describe-root");
 
-        var text = new LocalFileStorage(root).Describe();
+        var text = new LocalFileStorage(new FileStorageOptions { Local = { RootPath = root } }).Describe();
 
         text.Should().StartWith("local").And.Contain(Path.GetFullPath(root));
     }

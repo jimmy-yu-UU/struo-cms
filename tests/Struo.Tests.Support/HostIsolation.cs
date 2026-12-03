@@ -7,7 +7,8 @@ namespace Struo.Tests.Support;
 /// <summary>
 /// The configuration every test host that loads the gitignored <c>appsettings.Development.json</c> must
 /// override, so it never reaches the maintainer's real services: Redis, an S3 or MinIO bucket, the image
-/// cache path and the single-sign-on providers. Layer it as an in-memory source; it wins over the file.
+/// cache path and the single-sign-on providers. It also turns the log file sink off, so a host whose content
+/// root is the source tree writes no <c>logs/</c> directory there. Layer it as an in-memory source; it wins over the file.
 /// </summary>
 public static class HostIsolation
 {
@@ -26,6 +27,7 @@ public static class HostIsolation
         ["Struo:Files:S3:SecretKey"] = "",
         ["Oidc:Providers:microsoft:Enabled"] = "false",
         ["Oidc:Providers:google:Enabled"] = "false",
+        ["Struo:Logging:FileEnabled"] = "false",
     };
 
     /// <summary>
