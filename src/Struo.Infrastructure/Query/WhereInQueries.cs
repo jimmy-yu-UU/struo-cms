@@ -56,27 +56,46 @@ internal sealed class WhereInQueries(
         {
             var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
             return WhereInFilteredDispatcher.For(entityType)(this, conditionals, cap, ct);
-        });
+        }, PrimaryKeyOf(entityType));
     }
 
     // Reads `values` in chunks of at most chunkSize and concatenates the rows. A non-null cap bounds the
     // rows of the whole call: each chunk is asked for what is left of it, and reading stops once it is met.
-    // A list that fits one chunk is passed on as it is; a longer one is de-duplicated first so a repeated
-    // value cannot match its row in two chunks.
-    private async Task<IReadOnlyList<object>> ChunkedAsync(
+    // A list that fits one chunk is passed on as it is. A longer one is de-duplicated first, and when the
+    // rows are entities (`rowKey` names their primary key) a row already returned by an earlier chunk is
+    // dropped: on a case-insensitive collation two values that differ only by case match one row from two
+    // chunks.
+    internal async Task<IReadOnlyList<object>> ChunkedAsync(
         IReadOnlyList<object> values, int? maxRows,
-        Func<IReadOnlyList<object>, int?, Task<IReadOnlyList<object>>> fetch)
+        Func<IReadOnlyList<object>, int?, Task<IReadOnlyList<object>>> fetch,
+        Func<object, object>? rowKey = null)
     {
         if (values.Count <= chunkSize) return await fetch(values, maxRows);
 
         var rows = new List<object>();
+        var seen = new HashSet<object>();
         foreach (var chunk in values.Distinct().Chunk(chunkSize))
         {
             int? remaining = maxRows is { } cap ? cap - rows.Count : null;
             if (remaining <= 0) break;
-            rows.AddRange(await fetch(chunk, remaining));
+            var fetched = await fetch(chunk, remaining);
+            rows.AddRange(rowKey is null ? fetched : fetched.Where(row => seen.Add(rowKey(row))));
         }
         return rows;
+    }
+
+    // The primary key of a row of `entityType`, as one comparable value; null when the type has no key.
+    private Func<object, object>? PrimaryKeyOf(Type entityType)
+    {
+        var keys = db.EntityMaintenance.GetEntityInfo(entityType).Columns
+            .Where(c => c.IsPrimarykey && !c.IsIgnore)
+            .Select(c => entityType.GetProperty(c.PropertyName)!).ToArray();
+        return keys.Length switch
+        {
+            0 => null,
+            1 => row => keys[0].GetValue(row)!,
+            _ => row => string.Join('', keys.Select(k => k.GetValue(row))),
+        };
     }
 
     // Typed Take; SqlSugar emits the backend's own row-limit form (LIMIT / TOP / FETCH FIRST).
@@ -122,7 +141,7 @@ internal sealed class WhereInQueries(
                 conditionals.AddRange(filters.Translate(collection, extraFilter, null, null, [], queryLocale));
             ParameterNames.EnsureDistinct(db, () => d.EntityType, conditionals);
             return WhereInFilteredDispatcher.For(d.EntityType)(this, conditionals, cap, ct);
-        });
+        }, PrimaryKeyOf(d.EntityType));
     }
 
     private async Task<IReadOnlyList<object>> WhereInFilteredGenericAsync<T>(
@@ -162,7 +181,7 @@ internal sealed class WhereInQueries(
         {
             var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
             return WhereInWithDeletedDispatcher.For(d.EntityType)(this, conditionals, ct);
-        });
+        }, PrimaryKeyOf(d.EntityType));
     }
 
     private async Task<IReadOnlyList<object>> WhereInWithDeletedGenericAsync<T>(
@@ -175,11 +194,21 @@ internal sealed class WhereInQueries(
         return rows.Cast<object>().ToList();
     }
 
+    // The same read over a collection's rows, trashed ones included.
+    public Task<IReadOnlyList<object>> QueryColumnWhereInWithDeletedAsync(
+        string collection, string property, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default)
+    {
+        var d = RepositoryHelpers.Descriptor(registry, collection);
+        var clrProperty = d.FieldToProperty.TryGetValue(property, out var p) ? p : property;
+        return QueryColumnWhereInAsync(d.EntityType, clrProperty, values, selectProperty, DeletedFilter.With, ct);
+    }
+
     // The values of one column of the rows whose filter column is in `values`; one column is selected and
     // no entity is loaded.
     public async Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
         Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
-        DeletedFilter deleted = DeletedFilter.Exclude, CancellationToken ct = default)
+        DeletedFilter deleted, CancellationToken ct)
     {
         if (values.Count == 0) return [];
         var target = TargetOf(db, entityType, filterProperty);

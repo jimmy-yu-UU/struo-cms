@@ -30,7 +30,7 @@ public sealed class ItemPurgePipeline(
         var inbound = graph.InboundRestrict(collection);
         if (inbound.Count == 0) return;
 
-        // Coerce the string id to the PK's CLR type ONCE so QueryWhereInAsync receives a typed
+        // Coerce the string id to the PK's CLR type ONCE so the read receives a typed
         // value that matches the FK column. Fail loudly on misconfiguration / bad id — a silent
         // fallback would make the IN comparison miss and skip a real Restrict block.
         var typedId = TypedId(collection, id);
@@ -153,8 +153,11 @@ public sealed class ItemPurgePipeline(
         var srcDesc = registry.Get(sourceCollection);
         if (srcDesc is null) return [];   // defensive: RelationshipGraph already validates targets are known
         var foreignKeyProperty = srcDesc.FieldToProperty.TryGetValue(foreignKey, out var mapped) ? mapped : foreignKey;
-        var ids = await repository.QueryColumnWhereInAsync(
-            srcDesc.EntityType, foreignKeyProperty, [typedId], srcDesc.IdProperty, deleted, ct);
+        var ids = deleted == DeletedFilter.With
+            ? await repository.QueryColumnWhereInWithDeletedAsync(
+                sourceCollection, foreignKey, [typedId], srcDesc.IdProperty, ct)
+            : await repository.QueryColumnWhereInAsync(
+                srcDesc.EntityType, foreignKeyProperty, [typedId], srcDesc.IdProperty, ct);
         return ids.Select(id => id.ToString()!).ToList();
     }
 
@@ -168,7 +171,7 @@ public sealed class ItemPurgePipeline(
     {
         var desc = inbound.Descriptor;
         var parentIds = await repository.QueryColumnWhereInAsync(
-            desc.JunctionType, desc.TargetFkProperty, [typedId], desc.ParentFkProperty, ct: ct);
+            desc.JunctionType, desc.TargetFkProperty, [typedId], desc.ParentFkProperty, ct);
         if (parentIds.Count == 0) return;
 
         var srcDesc = registry.Get(inbound.SourceCollection);
@@ -176,7 +179,7 @@ public sealed class ItemPurgePipeline(
 
         var srcName = Meta(inbound.SourceCollection).Name;
         var liveParentIds = await repository.QueryColumnWhereInAsync(
-            srcDesc.EntityType, srcDesc.IdProperty, parentIds, srcDesc.IdProperty, ct: ct);
+            srcDesc.EntityType, srcDesc.IdProperty, parentIds, srcDesc.IdProperty, ct);
         foreach (var parentId in liveParentIds)
             changes.Add(srcName, parentId.ToString()!, ItemChangeKind.Updated);
     }

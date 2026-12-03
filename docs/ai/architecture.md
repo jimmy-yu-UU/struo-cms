@@ -234,15 +234,14 @@ create/update/delete, soft-delete/restore, transaction scoping, batched `WHERE..
 (`QueryWhereInFilteredAsync` takes a `string? queryLocale` before its trailing `CancellationToken`,
 so a translatable leaf inside its `extraFilter` resolves at that locale), M2M sync,
 translation-sidecar load/sync, facet/aggregate computation, and a set of purge referential-integrity
-primitives (`SetForeignKeyNullAsync`, `DeleteByPropertyAsync`, `QueryWhereInWithDeletedAsync`,
-`QueryColumnWhereInAsync`, `CountTrashedWhereInAsync`, `SetForeignKeyNullForTrashedAsync` and
-`IsForeignKeyNullable`), plus `GetByIdLockedAsync`, the locking read the self-reference cycle guard
-uses. Those eight members are
+primitives (`SetForeignKeyNullAsync`, `DeleteByPropertyAsync`, `CountTrashedWhereInAsync`,
+`SetForeignKeyNullForTrashedAsync`, `IsForeignKeyNullable` and `QueryWhereInWithDeletedAsync`), plus
+`GetByIdLockedAsync`, the locking read the self-reference cycle guard uses. Those seven members are
 declared with default bodies that `throw new NotSupportedException(...)` rather than a silent no-op
 — the interface's own comment explains why: a second implementation that forgot to override one of
 them would otherwise silently orphan referential rows on purge, or read without the row lock,
 exactly the defect classes the defaults exist to prevent. A wrapper around another `IItemRepository`
-must forward all eight. `GetByIdLockedAsync` needs an open transaction and throws
+must forward all seven. `GetByIdLockedAsync` needs an open transaction and throws
 `InvalidOperationException` without one.
 `FacetAsync` and `AggregateAsync` (the facet-bucket and aggregate-value computation behind
 `docs/guide/en/11-query-advanced.md`'s "Facet counting" and "Aggregates `aggregate[<op>]`" sections)
@@ -255,13 +254,16 @@ implementation: `SqlSugarItemRepository`
 (`src/Struo.Infrastructure/DependencyInjection/DataServiceCollectionExtensions.cs`). This is the
 seam a fork would implement to point at a different storage engine, not a different ORM — see *ORM
 coupling* above; the content entities' SqlSugar attributes stay regardless. Any replacement must
-implement the seven purge primitives and `GetByIdLockedAsync` explicitly. A purge throws when it
-reaches a missing one: `SetForeignKeyNullAsync` for a SetNull relation,
-`QueryColumnWhereInAsync` for a SetNull or Cascade relation or an inbound many-to-many link,
-`DeleteByPropertyAsync` for many-to-many
+implement those seven explicitly. A purge throws when it reaches a missing one:
+`SetForeignKeyNullAsync` for a SetNull relation, `DeleteByPropertyAsync` for many-to-many
 junction rows and translation rows, and `CountTrashedWhereInAsync` for every `OnDelete.Restrict`
 relation that points at the row (`SetForeignKeyNullForTrashedAsync` and `IsForeignKeyNullable` once
-trashed rows reference it). An update throws in a self-referencing collection without
+trashed rows reference it). `QueryWhereInWithDeletedAsync` is also what a revert uses to validate a
+many-to-many target trashed since the snapshot. `QueryColumnWhereInAsync` and
+`QueryColumnWhereInWithDeletedAsync` (the id-only reads of SetNull, Cascade and inbound many-to-many
+handling) are not on that list: their default bodies read whole rows through `QueryEntityWhereInAsync` /
+`QueryWhereInWithDeletedAsync` and project the column, so an implementation that does not override them
+purges correctly, only without the one-column read. An update throws in a self-referencing collection without
 `GetByIdLockedAsync`.
 
 **M2M sync strategy — diff-and-patch, not delete-and-recreate.** `SyncManyToManyAsync` (implemented by
@@ -312,7 +314,8 @@ identically to sharing one:
 - `TransactionRunner` (`TransactionRunner.cs`) — nesting-safe `InTransactionAsync` (both overloads).
 - `WhereInQueries` (`WhereInQueries.cs`) — the batched `WHERE...IN` reads: `QueryWhereInAsync`,
   `QueryEntityWhereInAsync`, `QueryWhereInFilteredAsync`, `QueryWhereInWithDeletedAsync`,
-  `QueryColumnWhereInAsync` (a typed one-column projection, no entity loaded) and
+  `QueryColumnWhereInAsync` / `QueryColumnWhereInWithDeletedAsync` (a typed one-column projection, no
+  entity loaded) and
   `CountTrashedWhereInAsync` (a typed COUNT over trashed rows). A value list longer than
   `WhereInQueries.DefaultChunkSize` (900, below Oracle's 1000-expression IN limit) is split into chunks,
   one statement each; a `maxRows` cap is global across the chunks (no further chunk is read once it is
@@ -636,7 +639,7 @@ row found adds `Updated`; a trashed child is silently skipped. Each parent losin
 many-to-many link is read the same way, via `CollectInboundM2MUpdatesAsync` — the parent ids are read
 from the junction rows as one column before `DeleteByPropertyAsync` deletes them, then filtered to live
 parents only through `QueryColumnWhereInAsync` — and adds `Updated` for each. A Cascade relation's child
-ids are read the same way with the soft-delete filter lifted. `ItemChangeSet.Add` deduplicates by `(collection, id)`
+ids are read the same way through `QueryColumnWhereInWithDeletedAsync`, with the soft-delete filter lifted. `ItemChangeSet.Add` deduplicates by `(collection, id)`
 (`StringComparer.OrdinalIgnoreCase`), with `Purged` always overwriting any other kind already recorded
 for that key — a row first reached earlier in the same cascade as a `SetNull` target, then purged later
 in it, ends up in the batch once, as `Purged`.

@@ -163,6 +163,23 @@ public sealed class PurgeLoadTests : IDisposable
         rows.Should().HaveCount(4);
     }
 
+    // On a case-insensitive collation two values that differ only by case match one row, and when they fall in
+    // different chunks both chunks return it. The fetch below plays that backend.
+    [Fact]
+    public async Task A_row_returned_by_two_chunks_is_returned_once()
+    {
+        var shared = new FxTag { Id = Guid.NewGuid(), Name = "shared" };
+        var other = new FxTag { Id = Guid.NewGuid(), Name = "other" };
+        object[] values = ["a", "A", "b"];
+
+        var rows = await NewQueries(1).ChunkedAsync(
+            values, null,
+            (chunk, _) => Task.FromResult<IReadOnlyList<object>>(chunk[0] is "b" ? [other] : [shared]),
+            row => ((FxTag)row).Id);
+
+        rows.Should().Equal(shared, other);
+    }
+
     [Fact]
     public async Task Chunked_trashed_counts_add_up()
     {
@@ -190,7 +207,7 @@ public sealed class PurgeLoadTests : IDisposable
         _statements.Clear();
 
         var values = await NewQueries(2).QueryColumnWhereInAsync(
-            typeof(FxArticleTag), nameof(FxArticleTag.TagId), [tagId], nameof(FxArticleTag.ArticleId));
+            typeof(FxArticleTag), nameof(FxArticleTag.TagId), [tagId], nameof(FxArticleTag.ArticleId), DeletedFilter.Exclude, default);
 
         values.Cast<Guid>().Should().BeEquivalentTo(articles);
         _statements.Should().OnlyContain(s => !s.Contains("note", StringComparison.OrdinalIgnoreCase));
@@ -205,9 +222,9 @@ public sealed class PurgeLoadTests : IDisposable
         var queries = NewQueries(5);
 
         var liveOnly = await queries.QueryColumnWhereInAsync(
-            typeof(FxCategory), nameof(FxCategory.ParentId), [Guid.Empty], nameof(FxCategory.Id));
-        var both = await queries.QueryColumnWhereInAsync(
-            typeof(FxCategory), nameof(FxCategory.ParentId), [Guid.Empty], nameof(FxCategory.Id), DeletedFilter.With);
+            typeof(FxCategory), nameof(FxCategory.ParentId), [Guid.Empty], nameof(FxCategory.Id), DeletedFilter.Exclude, default);
+        var both = await queries.QueryColumnWhereInWithDeletedAsync(
+            "fxCategory", "parentId", [Guid.Empty], nameof(FxCategory.Id));
 
         liveOnly.Should().Equal(live.Id);
         both.Cast<Guid>().Should().BeEquivalentTo([live.Id, trashed.Id]);

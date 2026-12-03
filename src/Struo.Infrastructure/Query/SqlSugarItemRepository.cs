@@ -284,8 +284,13 @@ public sealed class SqlSugarItemRepository(
 
     public Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
         Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
-        DeletedFilter deleted = DeletedFilter.Exclude, CancellationToken ct = default) =>
-        whereIn.QueryColumnWhereInAsync(entityType, filterProperty, values, selectProperty, deleted, ct);
+        CancellationToken ct = default) =>
+        whereIn.QueryColumnWhereInAsync(entityType, filterProperty, values, selectProperty, DeletedFilter.Exclude, ct);
+
+    public Task<IReadOnlyList<object>> QueryColumnWhereInWithDeletedAsync(
+        string collection, string property, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default) =>
+        whereIn.QueryColumnWhereInWithDeletedAsync(collection, property, values, selectProperty, ct);
 
     public Task<IReadOnlyList<object>?> QueryWhereInWindowAsync(
         WhereInWindowRequest request, CancellationToken ct = default) =>

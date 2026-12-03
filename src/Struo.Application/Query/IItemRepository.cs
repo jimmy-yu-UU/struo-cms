@@ -98,15 +98,32 @@ public interface IItemRepository
     /// <summary>
     /// Returns the non-null values of <paramref name="selectProperty"/> for the rows of the CLR
     /// <paramref name="entityType"/> whose <paramref name="filterProperty"/> is in <paramref name="values"/>
-    /// (both CLR property names). A typed one-column projection: no entity is loaded. Rows come from the live
-    /// set unless <paramref name="deleted"/> says otherwise. Empty <paramref name="values"/> returns an empty
-    /// list without issuing a query.
+    /// (both CLR property names), from the live set. An implementation returns a typed one-column projection
+    /// that loads no entity. The default loads the entities through <see cref="QueryEntityWhereInAsync"/> and
+    /// reads the property from them, so an implementation that does not override it keeps working. Empty
+    /// <paramref name="values"/> returns an empty list without issuing a query.
     /// </summary>
-    Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
+    async Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
         Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
-        DeletedFilter deleted = DeletedFilter.Exclude, CancellationToken ct = default) =>
-        throw new NotSupportedException(
-            "IItemRepository.QueryColumnWhereInAsync must be overridden by implementations that support purge integrity.");
+        CancellationToken ct = default) =>
+        ProjectColumn(await QueryEntityWhereInAsync(entityType, filterProperty, values, ct: ct), selectProperty);
+
+    /// <summary>
+    /// Like <see cref="QueryColumnWhereInAsync"/> for the rows of <paramref name="collection"/> (a camelCase
+    /// <paramref name="property"/>) including trashed ones, so a Cascade purge finds an already-trashed row
+    /// that still references its target. The default loads the entities through
+    /// <see cref="QueryWhereInWithDeletedAsync"/> and reads <paramref name="selectProperty"/> (a CLR property
+    /// name) from them.
+    /// </summary>
+    async Task<IReadOnlyList<object>> QueryColumnWhereInWithDeletedAsync(
+        string collection, string property, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default) =>
+        ProjectColumn(await QueryWhereInWithDeletedAsync(collection, property, values, ct), selectProperty);
+
+    // The non-null values of one property of each row.
+    private static IReadOnlyList<object> ProjectColumn(IReadOnlyList<object> rows, string property) =>
+        rows.Select(row => row.GetType().GetProperty(property)?.GetValue(row))
+            .Where(value => value is not null).Select(value => value!).ToList();
 
     /// <summary>
     /// Diffs and patches the junction rows for <paramref name="parentId"/> on the given
@@ -229,13 +246,14 @@ public interface IItemRepository
 
     /// <summary>
     /// Like <see cref="QueryWhereInAsync"/> but bypasses the soft-delete query filter, so an
-    /// already-trashed row of <paramref name="collection"/> that still references the purge target
-    /// is found too (Cascade must recurse into it, not silently skip it).
+    /// already-trashed row of <paramref name="collection"/> is found too. Used to validate the targets of a
+    /// revert, which may name a many-to-many target trashed since the snapshot, and as the default body of
+    /// <see cref="QueryColumnWhereInWithDeletedAsync"/>.
     /// </summary>
     Task<IReadOnlyList<object>> QueryWhereInWithDeletedAsync(
         string collection, string property, IReadOnlyList<object> values, CancellationToken ct = default) =>
         throw new NotSupportedException(
-            "IItemRepository.QueryWhereInWithDeletedAsync must be overridden by implementations that support purge integrity.");
+            "IItemRepository.QueryWhereInWithDeletedAsync must be overridden by implementations that read trashed rows.");
 
     /// <summary>
     /// Computes value/count buckets for one resolved facet path over <see cref="FacetRequest.Collection"/>,
