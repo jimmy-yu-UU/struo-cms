@@ -64,7 +64,7 @@ internal static class StruoCmsServiceRegistration
         var graphQl = services.AddStruoGraphQlServer(environment, configuration);
         services.AddStruoFiles();
         services.AddStruoAuth(configuration, environment);
-        services.AddStruoCors(configuration);
+        services.AddStruoCors();
         services.AddStruoForwardedHeaders(configuration);
         services.AddStruoOidc(configuration);
         return graphQl;

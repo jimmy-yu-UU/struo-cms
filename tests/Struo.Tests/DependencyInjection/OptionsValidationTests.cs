@@ -52,6 +52,7 @@ public sealed class OptionsValidationTests
             builder.Services.AddStruoData();
             builder.Services.AddStruoFiles();
             builder.Services.AddStruoOidc(builder.Configuration);
+            builder.Services.AddStruoCors();
 
             using var host = builder.Build();
             try
@@ -240,6 +241,23 @@ public sealed class OptionsValidationTests
         var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
         ove.Should().NotBeNull();
         string.Join(" ", ove!.Failures).Should().Contain("Struo:Files:S3:Bucket").And.Contain("Struo__Files__S3__Bucket");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Cors_bare_wildcard_origin_fails_startup_naming_the_key()
+    {
+        var error = await StartupErrorAsync(s => s["Struo:Cors:AllowedOrigins:0"] = "*");
+        var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
+        ove.Should().NotBeNull("a bare '*' with credentials must fail at startup, not on the first request");
+        string.Join(" ", ove!.Failures).Should().Contain("Struo:Cors:AllowedOrigins:0")
+            .And.Contain("Struo__Cors__AllowedOrigins__0");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Cors_explicit_origin_starts()
+    {
+        var error = await StartupErrorAsync(s => s["Struo:Cors:AllowedOrigins:0"] = "https://admin.example.com");
+        error.Should().BeNull();
     }
 
     [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
