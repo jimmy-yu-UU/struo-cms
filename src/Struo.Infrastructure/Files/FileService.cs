@@ -41,6 +41,9 @@ public sealed class FileService(
     // Width of the `filename` and `title` string columns (core migration `AsString(255)`).
     private const int NameColumnWidth = 255;
 
+    // Leading bytes read for the signature check; covers an ftyp box with its compatible brands.
+    private const int HeaderSniffBytes = 256;
+
     // U5b: post-commit, best-effort, CancellationToken.None (the write already committed).
     private Task NotifyAsync(Guid id, ItemChangeKind kind)
     {
@@ -64,12 +67,15 @@ public sealed class FileService(
             .ExecuteCommandAsync(ct);
 
     public async Task<File> UploadAsync(
-        Stream content, string fileName, string contentType, long length, Guid? folderId = null,
+        Stream content, string fileName, string declaredContentType, long length, Guid? folderId = null,
         CancellationToken ct = default)
     {
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)
             throw TooLarge();
+        // Everything below, and the stored row, sees the bare media type without parameters.
+        if (!DeclaredContentType.TryNormalize(declaredContentType, out var contentType))
+            throw new QueryException("The content type is missing or malformed.");
         if (fileOptions.AllowedContentTypes.Length > 0 &&
             !fileOptions.AllowedContentTypes.Contains(contentType, StringComparer.OrdinalIgnoreCase))
             throw new QueryException($"Content type '{contentType}' is not allowed.");
@@ -103,8 +109,8 @@ public sealed class FileService(
             // Conservative content sniff: if the client claims a type we have a signature for,
             // the leading bytes must match it — blocks e.g. a script stored as image/png. Unknown
             // types pass.
-            var header = new byte[12];
-            var read = await buffer.ReadAsync(header.AsMemory(0, header.Length), ct);
+            var header = new byte[HeaderSniffBytes];
+            var read = await buffer.ReadAtLeastAsync(header.AsMemory(), header.Length, throwOnEndOfStream: false, ct);
             if (!FileSignatureValidator.IsConsistent(header.AsSpan(0, read), contentType))
                 throw new QueryException($"File contents do not match the declared content type '{contentType}'.");
 
