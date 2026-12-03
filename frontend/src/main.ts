@@ -26,6 +26,8 @@ app.use(pinia)
 app.use(i18n)
 
 useThemeStore(pinia).apply()
+// Before boot: the connection-error screen can be the first thing shown, in the saved language.
+useUiLocaleStore(pinia).init()
 
 const auth = useAuthStore(pinia)
 apiClient.setUnauthorizedHandler(() => { void handleUnauthorized(auth, router) })
@@ -38,7 +40,6 @@ const appConfig = useAppConfigStore(pinia)
 const connectionScreen = createConnectionScreenHost(app._context, document.getElementById('app')!)
 
 await bootSession(auth, () => appConfig.load(), connectionScreen)
-useUiLocaleStore(pinia).init()
 // Keep the tab title in sync with the brand name reactively: it changes at runtime when a
 // super-admin edits branding (Site Settings), not only at bootstrap. `immediate` sets it now.
 watch(() => appConfig.brandName, (name) => { document.title = name }, { immediate: true })
