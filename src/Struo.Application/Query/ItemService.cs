@@ -188,11 +188,11 @@ public sealed class ItemService(
         var entity = deserializer.DeserializeForCreate(collection, body, meta);
         var d = registry.Get(collection)!;
         // The links the body sent, read before an interceptor can assign any: server code is not policed by this check.
-        var links = linkExistence.RootLinks(meta, d, ItemDeserializer.PresentNames(body), stored: null, entity);
-        var hooks = writeInterceptors.Begin(
-            ItemWriteOperation.Create, meta, entity, id: null, ItemDeserializer.PresentNames(body), body);
+        var sentKeys = ItemDeserializer.PresentNames(body);
+        var links = linkExistence.RootLinks(meta, d, sentKeys, stored: null, entity);
+        var hooks = writeInterceptors.Begin(ItemWriteOperation.Create, meta, entity, id: null, sentKeys, body);
         await hooks.BeforeWriteAsync(ct);
-        ItemDeserializer.EnforceRequiredFields(meta, d, entity);
+        ItemDeserializer.EnforceRequiredFields(meta, d, entity, sentKeys);
 
         // Parent row + M2M junctions + translation sidecars must commit together or not at all —
         // otherwise a failure after the parent insert leaves a row that violates invariants the API
