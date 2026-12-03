@@ -1,5 +1,8 @@
 // src/Struo.Api/GraphQl/FileFieldResolvers.cs
 using System.Collections;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using GreenDonut;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
@@ -39,7 +42,8 @@ internal static class FileFieldResolvers
         var raw = ctx.Parent<IReadOnlyDictionary<string, object?>>().GetValueOrDefault(idFieldName);
         var id = ToGuid(raw);
         if (id is null) return null;
-        return await ctx.DataLoader<FileByIdDataLoader>().LoadAsync(KeyOf(ctx, id.Value), ctx.RequestAborted);
+        var shape = ShapeOf(ctx);
+        return await ctx.DataLoader<FileByIdDataLoader>().LoadAsync(new FileLoadKey(id.Value, shape), ctx.RequestAborted);
     }
 
     private static async ValueTask<object?> ResolveList(IResolverContext ctx, string listFieldName)
@@ -53,17 +57,18 @@ internal static class FileFieldResolvers
         var ids = seq.Cast<object?>().Select(ToGuid).Where(g => g is not null).Select(g => g!.Value).ToArray();
         if (ids.Length == 0) return Array.Empty<object>();
 
-        var loaded = await ctx.DataLoader<FileByIdDataLoader>().LoadAsync(ids.Select(id => KeyOf(ctx, id)).ToArray(), ctx.RequestAborted);
+        var shape = ShapeOf(ctx);
+        var loaded = await ctx.DataLoader<FileByIdDataLoader>().LoadAsync(ids.Select(id => new FileLoadKey(id, shape)).ToArray(), ctx.RequestAborted);
         return loaded.Where(x => x is not null).Cast<object>().ToList(); // preserve order, drop missing
     }
 
     // A file is loaded in the shape the field asks for: the locale of the collection field above it and the
     // relations of the file the selection names, as the top-level files query resolves them.
-    private static FileLoadKey KeyOf(IResolverContext ctx, Guid id)
+    private static FileLoadShape ShapeOf(IResolverContext ctx)
     {
         var locale = ctx.ScopedContextData.TryGetValue(CollectionResolvers.LocaleScopeKey, out var scoped) ? scoped as string : null;
         var deep = CollectionResolvers.SelectionDeepSpec(ctx, FileCollection.Name, ctx.Service<IMetadataProvider>(), elementIsDirect: true);
-        return new FileLoadKey(id, locale, deep);
+        return new FileLoadShape(locale, deep);
     }
 
     private static Guid? ToGuid(object? v) => v switch
@@ -130,32 +135,151 @@ internal static class FileFieldResolvers
         }
     }
 
-    /// <summary>
-    /// What one file load asks for: the file id, the locale its translations are read at and the relations
-    /// selected under it. Equality is on the id and the shape (<see cref="Shape"/>), not on the
-    /// <see cref="Deep"/> instance, so keys of equal shape share a load and keys of different shape never do.
-    /// </summary>
-    internal sealed class FileLoadKey(Guid id, string? locale, DeepSpec? deep) : IEquatable<FileLoadKey>
+    /// <summary>The locale a file is read at and the relations selected under it, with a text that identifies the pair.</summary>
+    internal sealed class FileLoadShape(string? locale, DeepSpec? deep)
     {
-        public Guid Id { get; } = id;
-
         public string? Locale { get; } = locale;
 
         public DeepSpec? Deep { get; } = deep;
 
+        /// <summary>A structural, deterministic text of the locale and the spec: equal pairs give equal text, different pairs different text.</summary>
+        public string Text { get; } = Describe(locale, deep);
+
+        private static string Describe(string? locale, DeepSpec? deep)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(locale);
+                WriteSpec(writer, deep);
+                writer.WriteEndArray();
+            }
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+
+        private static void WriteSpec(Utf8JsonWriter writer, DeepSpec? deep)
+        {
+            if (deep is null) { writer.WriteNullValue(); return; }
+            writer.WriteStartArray();
+            foreach (var (name, relation) in deep.Relations.OrderBy(r => r.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(name.ToLowerInvariant());
+                WriteStrings(writer, relation.Fields);
+                WriteNumber(writer, relation.Limit);
+                WriteNumber(writer, relation.Offset);
+                WriteFilter(writer, relation.Filter);
+                writer.WriteStartArray();
+                foreach (var sort in relation.Sort ?? [])
+                {
+                    writer.WriteStringValue(sort.Field);
+                    writer.WriteBooleanValue(sort.Descending);
+                }
+                writer.WriteEndArray();
+                WriteSpec(writer, relation.Deep);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndArray();
+        }
+
+        private static void WriteStrings(Utf8JsonWriter writer, IReadOnlyList<string>? values)
+        {
+            if (values is null) { writer.WriteNullValue(); return; }
+            writer.WriteStartArray();
+            foreach (var value in values) writer.WriteStringValue(value);
+            writer.WriteEndArray();
+        }
+
+        private static void WriteNumber(Utf8JsonWriter writer, int? value)
+        {
+            if (value is { } n) writer.WriteNumberValue(n); else writer.WriteNullValue();
+        }
+
+        private static void WriteFilter(Utf8JsonWriter writer, FilterNode? node)
+        {
+            writer.WriteStartArray();
+            switch (node)
+            {
+                case null:
+                    break;
+                case LogicalFilter logical:
+                    writer.WriteStringValue("logical");
+                    writer.WriteStringValue(logical.Op.ToString());
+                    foreach (var child in logical.Children) WriteFilter(writer, child);
+                    break;
+                case ComparisonFilter comparison:
+                    writer.WriteStringValue("comparison");
+                    writer.WriteStringValue(comparison.FieldPath);
+                    writer.WriteStringValue(comparison.Op.ToString());
+                    WriteValue(writer, comparison.Value);
+                    break;
+                case RelationPredicateFilter predicate:
+                    writer.WriteStringValue("relation");
+                    writer.WriteStringValue(predicate.RelationPath);
+                    writer.WriteStringValue(predicate.Quantifier.ToString());
+                    WriteFilter(writer, predicate.Inner);
+                    break;
+                default:
+                    throw new NotSupportedException($"Unknown filter node '{node.GetType().Name}'.");
+            }
+            writer.WriteEndArray();
+        }
+
+        // A value is a scalar, a list of values or a dictionary; a scalar is written with its type so 1 and "1" differ.
+        private static void WriteValue(Utf8JsonWriter writer, object? value)
+        {
+            switch (value)
+            {
+                case null:
+                    writer.WriteNullValue();
+                    break;
+                case string text:
+                    writer.WriteStringValue(text);
+                    break;
+                case IDictionary dictionary:
+                    writer.WriteStartArray();
+                    foreach (var key in dictionary.Keys.Cast<object>().OrderBy(k => Convert.ToString(k, CultureInfo.InvariantCulture), StringComparer.Ordinal))
+                    {
+                        writer.WriteStringValue(Convert.ToString(key, CultureInfo.InvariantCulture));
+                        WriteValue(writer, dictionary[key]);
+                    }
+                    writer.WriteEndArray();
+                    break;
+                case IEnumerable sequence:
+                    writer.WriteStartArray();
+                    foreach (var item in sequence) WriteValue(writer, item);
+                    writer.WriteEndArray();
+                    break;
+                default:
+                    writer.WriteStringValue($"{value.GetType().FullName}:{Convert.ToString(value, CultureInfo.InvariantCulture)}");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// What one file load asks for: the file id and its <see cref="FileLoadShape"/>. Equality is on the id and
+    /// the shape text, not on the <see cref="Deep"/> instance, so keys of equal shape share a load and keys of
+    /// different shape never do.
+    /// </summary>
+    internal sealed class FileLoadKey(Guid id, FileLoadShape shape) : IEquatable<FileLoadKey>
+    {
+        public FileLoadKey(Guid id, string? locale, DeepSpec? deep) : this(id, new FileLoadShape(locale, deep)) { }
+
+        public Guid Id { get; } = id;
+
+        public string? Locale => shape.Locale;
+
+        public DeepSpec? Deep => shape.Deep;
+
         /// <summary>The locale and the selected relations, as one comparable text.</summary>
-        public string Shape { get; } = $"{locale}{Describe(deep)}";
+        public string Shape => shape.Text;
 
         public bool Equals(FileLoadKey? other) => other is not null && Id == other.Id && Shape == other.Shape;
 
         public override bool Equals(object? obj) => Equals(obj as FileLoadKey);
 
         public override int GetHashCode() => HashCode.Combine(Id, Shape);
-
-        private static string Describe(DeepSpec? deep) =>
-            deep is null
-                ? ""
-                : string.Join(",", deep.Relations.OrderBy(r => r.Key, StringComparer.OrdinalIgnoreCase).Select(r =>
-                    $"{r.Key}[{string.Join("|", r.Value.Fields ?? [])};{r.Value.Limit};{r.Value.Offset};{r.Value.Filter};{string.Join("|", r.Value.Sort ?? [])}]{{{Describe(r.Value.Deep)}}}"));
     }
 }
