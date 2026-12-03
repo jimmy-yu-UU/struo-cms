@@ -58,6 +58,22 @@ public class GraphQlVariableBatchingTests
         error.GetProperty("extensions").GetProperty("fieldCost").GetDouble().Should().Be(33);
     }
 
+    // Pin: the type cost adds up the same way. One set costs 3; a limit of 5 admits one set and refuses three (9).
+    [SqliteOnlyFact("starts a full host on a SQLite temp database")]
+    public async Task The_type_cost_of_a_variable_batch_is_summed_across_its_sets()
+    {
+        await using var host = await ForkHost.StartAsync(mutate: s => s["GraphQl:MaxTypeCost"] = "5");
+
+        var (_, single) = await PostAsync(host, 1, Everything);
+        var (status, batch) = await PostAsync(host, 3, Everything);
+
+        single.Should().NotContain("maximum allowed type cost", "one set costs 3, under the limit of 5");
+        status.Should().Be(HttpStatusCode.BadRequest, batch);
+        var extensions = FirstError(batch).GetProperty("extensions");
+        extensions.GetProperty("code").GetString().Should().Be("HC0047");
+        extensions.GetProperty("typeCost").GetDouble().Should().Be(9);
+    }
+
     [SqliteOnlyFact("starts a full host on a SQLite temp database")]
     public async Task A_batch_at_the_limit_runs_every_set()
     {
