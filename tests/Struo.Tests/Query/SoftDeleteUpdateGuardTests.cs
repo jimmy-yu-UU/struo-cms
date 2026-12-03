@@ -133,7 +133,14 @@ public sealed class SoftDeleteUpdateGuardTests : IDisposable
             .Where(n => n.Id == id).ExecuteCommandAsync();
         release.Set();
 
-        (await update.WaitAsync(TimeSpan.FromSeconds(30))).Should().BeNull();
+        // MariaDB with innodb_snapshot_isolation refuses the UPDATE of a row changed since the snapshot; the API answers that as a retryable conflict.
+        var refused = await Record.ExceptionAsync(async () =>
+            (await update.WaitAsync(TimeSpan.FromSeconds(30))).Should().BeNull());
+        if (refused is not null)
+        {
+            TestBackend.Current.Should().Be(TestBackendKind.MariaDb, refused.ToString());
+            DeadlockVictim.IsMatch(refused).Should().BeTrue(refused.ToString());
+        }
         (await StoredNameAsync(id)).Should().Be("original");
     }
 
