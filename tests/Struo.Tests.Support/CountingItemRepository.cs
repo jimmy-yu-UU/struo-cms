@@ -140,4 +140,9 @@ public sealed class CountingItemRepository(IItemRepository inner) : IItemReposit
     public Task<IReadOnlyList<object>> QueryWhereInWithDeletedAsync(
         string collection, string property, IReadOnlyList<object> values, CancellationToken ct = default) =>
         inner.QueryWhereInWithDeletedAsync(collection, property, values, ct);
+
+    public Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
+        Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
+        DeletedFilter deleted = DeletedFilter.Exclude, CancellationToken ct = default) =>
+        inner.QueryColumnWhereInAsync(entityType, filterProperty, values, selectProperty, deleted, ct);
 }

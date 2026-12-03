@@ -96,6 +96,19 @@ public interface IItemRepository
         int? maxRows = null, CancellationToken ct = default);
 
     /// <summary>
+    /// Returns the non-null values of <paramref name="selectProperty"/> for the rows of the CLR
+    /// <paramref name="entityType"/> whose <paramref name="filterProperty"/> is in <paramref name="values"/>
+    /// (both CLR property names). A typed one-column projection: no entity is loaded. Rows come from the live
+    /// set unless <paramref name="deleted"/> says otherwise. Empty <paramref name="values"/> returns an empty
+    /// list without issuing a query.
+    /// </summary>
+    Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
+        Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
+        DeletedFilter deleted = DeletedFilter.Exclude, CancellationToken ct = default) =>
+        throw new NotSupportedException(
+            "IItemRepository.QueryColumnWhereInAsync must be overridden by implementations that support purge integrity.");
+
+    /// <summary>
     /// Diffs and patches the junction rows for <paramref name="parentId"/> on the given
     /// <paramref name="junctionType"/> so that exactly the targets named in <paramref name="links"/>
     /// remain linked, in that order. Rows for targets absent from <paramref name="links"/> are

@@ -36,7 +36,9 @@ public sealed class ItemPurgePipeline(
         var typedId = TypedId(collection, id);
         foreach (var (sourceCollection, foreignKey) in inbound)
         {
-            var refs = await repository.QueryWhereInAsync(sourceCollection, foreignKey, [typedId], ct);
+            // One row is enough to refuse the delete, so the read is capped at one.
+            var refs = await repository.QueryWhereInFilteredAsync(
+                sourceCollection, foreignKey, [typedId], null, null, maxRows: 1, ct: ct);
             if (refs.Count > 0)
                 throw new RelationConflictException(
                     $"Cannot delete '{collection}/{id}': referenced by '{sourceCollection}'.");
@@ -81,20 +83,11 @@ public sealed class ItemPurgePipeline(
 
         foreach (var (sourceCollection, foreignKey) in graph.InboundCascade(collection))
         {
-            var srcDesc = registry.Get(sourceCollection);
-            if (srcDesc is null) continue;   // defensive: RelationshipGraph already validates targets are known
-            var srcIdProp = srcDesc.EntityType.GetProperty(srcDesc.IdProperty);
-            if (srcIdProp is null) continue;
-
             // Bypasses the soft-delete filter: an already-trashed row of a Cascade source collection
             // that still references the purge target must still be found and cascade-purged too.
-            var referencing = await repository.QueryWhereInWithDeletedAsync(sourceCollection, foreignKey, [typedId], ct);
-            foreach (var row in referencing)
-            {
-                var childId = srcIdProp.GetValue(row)?.ToString();
-                if (childId is not null)
-                    await PurgeCoreAsync(sourceCollection, childId, visited, changes, ct);
-            }
+            var childIds = await ReferencingIdsAsync(sourceCollection, foreignKey, typedId, DeletedFilter.With, ct);
+            foreach (var childId in childIds)
+                await PurgeCoreAsync(sourceCollection, childId, visited, changes, ct);
         }
 
         foreach (var desc in m2mSource.M2MDescriptors(collection))
@@ -141,57 +134,51 @@ public sealed class ItemPurgePipeline(
             await repository.SetForeignKeyNullForTrashedAsync(sourceCollection, foreignKey, typedId, ct);
     }
 
-    // U5b: a SetNull child's document changes too (its FK is about to be cleared), so record an
-    // Updated for every LIVE row that still points at the purge target — read before the UPDATE,
-    // through the same typed QueryWhereInAsync the Restrict guard uses. Trashed children are skipped:
-    // they are not in any index and a later restore raises its own Restored.
+    // A SetNull child's document changes too (its FK is about to be cleared), so record an Updated for
+    // every LIVE row that still points at the purge target, read before the UPDATE as ids only. Trashed
+    // children are skipped: they are not in any index and a later restore raises its own Restored.
     private async Task CollectSetNullUpdatesAsync(
         string sourceCollection, string foreignKey, object typedId, ItemChangeSet changes, CancellationToken ct)
     {
-        var srcDesc = registry.Get(sourceCollection);
-        var srcIdProp = srcDesc?.EntityType.GetProperty(srcDesc.IdProperty);
-        if (srcDesc is null || srcIdProp is null) return;
         var srcName = Meta(sourceCollection).Name;
-        foreach (var row in await repository.QueryWhereInAsync(sourceCollection, foreignKey, [typedId], ct))
-        {
-            var childId = srcIdProp.GetValue(row)?.ToString();
-            if (childId is not null) changes.Add(srcName, childId, ItemChangeKind.Updated);
-        }
+        foreach (var childId in await ReferencingIdsAsync(sourceCollection, foreignKey, typedId, DeletedFilter.Exclude, ct))
+            changes.Add(srcName, childId, ItemChangeKind.Updated);
     }
 
-    // U5b fix round 1 (spec R4 extension): purging a target whose inbound M2M junction rows are about
-    // to be deleted also changes each LIVE parent that carried the link — e.g. purging a Tag drops it
-    // from every Article that referenced it. Reads the junction rows via the same typed
-    // QueryEntityWhereInAsync the delete just below uses, resolves each row's parent id (reflection on
-    // the junction type, same style as the Cascade/SetNull id reads above), then keeps only LIVE
-    // parents via QueryWhereInAsync (soft-delete floor applies), mirroring CollectSetNullUpdatesAsync's
-    // own live-only semantics — a trashed parent is skipped, not raised.
+    // The primary keys, as strings, of the rows of `sourceCollection` whose foreign key equals `typedId`:
+    // an id-only read, so no row is loaded in full.
+    private async Task<List<string>> ReferencingIdsAsync(
+        string sourceCollection, string foreignKey, object typedId, DeletedFilter deleted, CancellationToken ct)
+    {
+        var srcDesc = registry.Get(sourceCollection);
+        if (srcDesc is null) return [];   // defensive: RelationshipGraph already validates targets are known
+        var foreignKeyProperty = srcDesc.FieldToProperty.TryGetValue(foreignKey, out var mapped) ? mapped : foreignKey;
+        var ids = await repository.QueryColumnWhereInAsync(
+            srcDesc.EntityType, foreignKeyProperty, [typedId], srcDesc.IdProperty, deleted, ct);
+        return ids.Select(id => id.ToString()!).ToList();
+    }
+
+    // Purging a target whose inbound M2M junction rows are about to be deleted also changes each LIVE
+    // parent that carried the link — e.g. purging a Tag drops it from every Article that referenced it.
+    // Reads the parent ids from the junction rows as one column, then keeps only LIVE parents (the
+    // soft-delete floor applies), mirroring CollectSetNullUpdatesAsync's live-only semantics — a trashed
+    // parent is skipped, not raised.
     private async Task CollectInboundM2MUpdatesAsync(
         InboundM2MDescriptor inbound, object typedId, ItemChangeSet changes, CancellationToken ct)
     {
         var desc = inbound.Descriptor;
-        var junctionRows = await repository.QueryEntityWhereInAsync(desc.JunctionType, desc.TargetFkProperty, [typedId], ct: ct);
-        if (junctionRows.Count == 0) return;
-
-        var parentFkProp = desc.JunctionType.GetProperty(desc.ParentFkProperty);
-        if (parentFkProp is null) return;
-        var parentIds = junctionRows
-            .Select(row => parentFkProp.GetValue(row))
-            .Where(v => v is not null)
-            .Select(v => v!)
-            .ToList();
+        var parentIds = await repository.QueryColumnWhereInAsync(
+            desc.JunctionType, desc.TargetFkProperty, [typedId], desc.ParentFkProperty, ct: ct);
         if (parentIds.Count == 0) return;
 
         var srcDesc = registry.Get(inbound.SourceCollection);
-        var srcIdProp = srcDesc?.EntityType.GetProperty(srcDesc.IdProperty);
-        if (srcDesc is null || srcIdProp is null) return;
+        if (srcDesc is null) return;
 
         var srcName = Meta(inbound.SourceCollection).Name;
-        foreach (var row in await repository.QueryWhereInAsync(inbound.SourceCollection, srcDesc.IdProperty, parentIds, ct))
-        {
-            var parentId = srcIdProp.GetValue(row)?.ToString();
-            if (parentId is not null) changes.Add(srcName, parentId, ItemChangeKind.Updated);
-        }
+        var liveParentIds = await repository.QueryColumnWhereInAsync(
+            srcDesc.EntityType, srcDesc.IdProperty, parentIds, srcDesc.IdProperty, ct: ct);
+        foreach (var parentId in liveParentIds)
+            changes.Add(srcName, parentId.ToString()!, ItemChangeKind.Updated);
     }
 
     /// <summary>Coerces a string id to <paramref name="collection"/>'s PK CLR type (e.g. Guid, long).</summary>

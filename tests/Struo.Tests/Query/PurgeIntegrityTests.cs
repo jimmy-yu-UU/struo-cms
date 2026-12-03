@@ -544,9 +544,9 @@ public sealed class PurgeIntegrityTests
 
     // ── Soft-deleted-source handling (context callout, not one of the 6 numbered scenarios) ──────
     // A row that is already trashed (soft-deleted) but still references the purge target must be
-    // found and processed too — QueryWhereInAsync (used by the Restrict/Cascade discovery queries)
-    // is filtered by the global ISoftDeletable query floor, so Cascade discovery specifically uses
-    // QueryWhereInWithDeletedAsync (bypasses the floor); SetNull uses Updateable<T>, which SqlSugar
+    // found and processed too — the Restrict check's read is filtered by the global ISoftDeletable
+    // query floor, so Cascade discovery asks QueryColumnWhereInAsync with DeletedFilter.With (bypasses
+    // the floor); SetNull uses Updateable<T>, which SqlSugar
     // never subjects to the floor in the first place (see SoftDeleteGenericAsync's own comment).
 
     [Fact]

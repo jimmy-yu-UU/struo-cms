@@ -1,4 +1,5 @@
 // src/Struo.Infrastructure/Query/WhereInQueries.cs
+using System.Linq.Expressions;
 using System.Reflection;
 using SqlSugar;
 using Struo.Application.Metadata;
@@ -7,8 +8,18 @@ using Struo.Domain.Query;
 
 namespace Struo.Infrastructure.Query;
 
-internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registry, FilterTranslator filters)
+/// <summary>
+/// The batched "column IN (values)" reads. A value list longer than one chunk is split into chunks, one
+/// statement each, so no statement carries more IN-list expressions than the smallest backend accepts
+/// (Oracle: 1000). A row cap is global: the chunks share it and no further chunk is read once it is met.
+/// The windowed single-parent fetch (<see cref="WhereInWindowQueries"/>) sorts and pages across the whole
+/// set in SQL, so it takes one IN list and is not chunked.
+/// </summary>
+internal sealed class WhereInQueries(
+    ISqlSugarClient db, IEntityRegistry registry, FilterTranslator filters, int chunkSize = WhereInQueries.DefaultChunkSize)
 {
+    public const int DefaultChunkSize = 900;
+
     private static readonly GenericDispatcher<Func<WhereInQueries, List<IConditionalModel>, int?, CancellationToken, Task<IReadOnlyList<object>>>> WhereInFilteredDispatcher =
         new(typeof(WhereInQueries), nameof(WhereInFilteredGenericAsync), [typeof(List<IConditionalModel>), typeof(int?), typeof(CancellationToken)]);
 
@@ -17,6 +28,10 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
 
     private static readonly GenericDispatcher<Func<WhereInQueries, List<IConditionalModel>, CancellationToken, Task<int>>> CountTrashedDispatcher =
         new(typeof(WhereInQueries), nameof(CountTrashedGenericAsync), [typeof(List<IConditionalModel>), typeof(CancellationToken)]);
+
+    private static readonly BiGenericDispatcher<Func<WhereInQueries, List<IConditionalModel>, DeletedFilter, string, CancellationToken, Task<IReadOnlyList<object>>>> ColumnDispatcher =
+        new(typeof(WhereInQueries), nameof(ColumnGenericAsync),
+            [typeof(List<IConditionalModel>), typeof(DeletedFilter), typeof(string), typeof(CancellationToken)]);
 
     public Task<IReadOnlyList<object>> QueryWhereInAsync(
         string collection, string property, IReadOnlyList<object> values, CancellationToken ct = default)
@@ -36,8 +51,32 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
 
         // The typed In primitive (not Equal, which binds FieldValue as text and fails as
         // "bigint = text" 42883 on PostgreSQL); the values are checked against the column's CLR type.
-        var conditionals = new List<IConditionalModel> { InCondition(TargetOf(db, entityType, propertyName), values) };
-        return await WhereInFilteredDispatcher.For(entityType)(this, conditionals, maxRows, ct);
+        var target = TargetOf(db, entityType, propertyName);
+        return await ChunkedAsync(values, maxRows, (chunk, cap) =>
+        {
+            var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
+            return WhereInFilteredDispatcher.For(entityType)(this, conditionals, cap, ct);
+        });
+    }
+
+    // Reads `values` in chunks of at most chunkSize and concatenates the rows. A non-null cap bounds the
+    // rows of the whole call: each chunk is asked for what is left of it, and reading stops once it is met.
+    // A list that fits one chunk is passed on as it is; a longer one is de-duplicated first so a repeated
+    // value cannot match its row in two chunks.
+    private async Task<IReadOnlyList<object>> ChunkedAsync(
+        IReadOnlyList<object> values, int? maxRows,
+        Func<IReadOnlyList<object>, int?, Task<IReadOnlyList<object>>> fetch)
+    {
+        if (values.Count <= chunkSize) return await fetch(values, maxRows);
+
+        var rows = new List<object>();
+        foreach (var chunk in values.Distinct().Chunk(chunkSize))
+        {
+            int? remaining = maxRows is { } cap ? cap - rows.Count : null;
+            if (remaining <= 0) break;
+            rows.AddRange(await fetch(chunk, remaining));
+        }
+        return rows;
     }
 
     // Typed Take; SqlSugar emits the backend's own row-limit form (LIMIT / TOP / FETCH FIRST).
@@ -73,14 +112,17 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
         if (values.Count == 0) return [];
         var (d, target) = ResolveColumn(db, registry, collection, property);
 
-        var conditionals = new List<IConditionalModel> { InCondition(target, values) };
-        // AND the extra filter — relation paths/predicates and translatable leaves are pushed down as
-        // subqueries by FilterTranslator. SqlSugar ANDs consecutive IConditionalModel entries.
-        if (extraFilter is not null)
-            conditionals.AddRange(filters.Translate(collection, extraFilter, null, null, [], queryLocale));
-        ParameterNames.EnsureDistinct(db, () => d.EntityType, conditionals);
-
-        return await WhereInFilteredDispatcher.For(d.EntityType)(this, conditionals, maxRows, ct);
+        return await ChunkedAsync(values, maxRows, (chunk, cap) =>
+        {
+            var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
+            // AND the extra filter — relation paths/predicates and translatable leaves are pushed down as
+            // subqueries by FilterTranslator. SqlSugar ANDs consecutive IConditionalModel entries. It is
+            // translated once per chunk: SqlSugar may rewrite a condition while it renders it.
+            if (extraFilter is not null)
+                conditionals.AddRange(filters.Translate(collection, extraFilter, null, null, [], queryLocale));
+            ParameterNames.EnsureDistinct(db, () => d.EntityType, conditionals);
+            return WhereInFilteredDispatcher.For(d.EntityType)(this, conditionals, cap, ct);
+        });
     }
 
     private async Task<IReadOnlyList<object>> WhereInFilteredGenericAsync<T>(
@@ -98,8 +140,13 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
         if (values.Count == 0) return 0;
         var (d, target) = ResolveColumn(db, registry, collection, property);
         if (!typeof(ISoftDeletable).IsAssignableFrom(d.EntityType)) return 0;
-        var conditionals = new List<IConditionalModel> { InCondition(target, values) };
-        return await CountTrashedDispatcher.For(d.EntityType)(this, conditionals, ct);
+        var total = 0;
+        foreach (var chunk in DistinctChunks(values))
+        {
+            var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
+            total += await CountTrashedDispatcher.For(d.EntityType)(this, conditionals, ct);
+        }
+        return total;
     }
 
     private async Task<int> CountTrashedGenericAsync<T>(List<IConditionalModel> conditionals, CancellationToken ct)
@@ -111,8 +158,11 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
     {
         if (values.Count == 0) return [];
         var (d, target) = ResolveColumn(db, registry, collection, property);
-        var conditionals = new List<IConditionalModel> { InCondition(target, values) };
-        return await WhereInWithDeletedDispatcher.For(d.EntityType)(this, conditionals, ct);
+        return await ChunkedAsync(values, null, (chunk, _) =>
+        {
+            var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
+            return WhereInWithDeletedDispatcher.For(d.EntityType)(this, conditionals, ct);
+        });
     }
 
     private async Task<IReadOnlyList<object>> WhereInWithDeletedGenericAsync<T>(
@@ -124,4 +174,32 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
         var rows = await q.Where(conditionals).ToListAsync(ct);
         return rows.Cast<object>().ToList();
     }
+
+    // The values of one column of the rows whose filter column is in `values`; one column is selected and
+    // no entity is loaded.
+    public async Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
+        Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
+        DeletedFilter deleted = DeletedFilter.Exclude, CancellationToken ct = default)
+    {
+        if (values.Count == 0) return [];
+        var target = TargetOf(db, entityType, filterProperty);
+        var selectType = ColumnSelectorFactory.PropertyType(entityType, selectProperty);
+        return await ChunkedAsync(values, null, (chunk, _) =>
+        {
+            var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
+            return ColumnDispatcher.For(entityType, selectType)(this, conditionals, deleted, selectProperty, ct);
+        });
+    }
+
+    private async Task<IReadOnlyList<object>> ColumnGenericAsync<T, TValue>(
+        List<IConditionalModel> conditionals, DeletedFilter deleted, string selectProperty, CancellationToken ct)
+        where T : class, new()
+    {
+        var projection = (Expression<Func<T, TValue>>)ColumnSelectorFactory.TypedSelector(typeof(T), selectProperty);
+        var rows = await DeletedScope.Root<T>(db, conditionals, deleted).Select(projection).ToListAsync(ct);
+        return rows.Where(v => v is not null).Select(v => (object)v!).ToList();
+    }
+
+    private IEnumerable<IReadOnlyList<object>> DistinctChunks(IReadOnlyList<object> values) =>
+        values.Count <= chunkSize ? [values] : values.Distinct().Chunk(chunkSize);
 }
