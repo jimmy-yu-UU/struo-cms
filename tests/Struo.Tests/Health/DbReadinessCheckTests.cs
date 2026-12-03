@@ -237,14 +237,17 @@ public class DbReadinessCheckTests
         try
         {
             using var release = new ManualResetEventSlim();
+            using var hangingStarted = new ManualResetEventSlim();
             var clock = new ManualClock();
-            var started = 0;
+            // Armed once: the probe body that finds it set hangs, every later one answers at once.
+            var hangNext = 1;
             var tasks = new System.Collections.Concurrent.ConcurrentQueue<Task<bool>>();
             var check = new DbReadinessCheck(
                 null!, Options.Create(new DatabaseOptions { ReadinessTimeoutSeconds = 30 }),
                 () =>
                 {
-                    if (Interlocked.Increment(ref started) != 1) return true;
+                    if (Interlocked.Exchange(ref hangNext, 0) != 1) return true;
+                    hangingStarted.Set();
                     release.Wait();
                     throw new HangingProbeFailure();
                 },
@@ -253,15 +256,16 @@ public class DbReadinessCheckTests
             using var second = new CancellationTokenSource();
 
             var waitingFirst = check.CheckHealthAsync(new HealthCheckContext(), first.Token);
+            hangingStarted.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue("the first probe body must be the one that hangs");
             clock.Advance(TimeSpan.FromSeconds(30));
             var waitingSecond = check.CheckHealthAsync(new HealthCheckContext(), second.Token);
-            started.Should().Be(1, "a caller inside the window joins the running probe");
+            tasks.Should().HaveCount(1, "a caller inside the window joins the running probe");
 
             clock.Advance(TimeSpan.FromSeconds(30 * DbReadinessCheck.StaleProbeTimeoutMultiple));
             var recovered = await check.CheckHealthAsync(new HealthCheckContext());
 
             recovered.Status.Should().Be(HealthStatus.Healthy, "a caller past the window starts a fresh probe");
-            started.Should().Be(2);
+            tasks.Should().HaveCount(2);
 
             await first.CancelAsync();
             await second.CancelAsync();
