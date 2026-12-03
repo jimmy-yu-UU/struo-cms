@@ -76,9 +76,8 @@ public interface IItemRepository
     /// Like <see cref="QueryWhereInFilteredAsync"/> for a single parent: the filter,
     /// the request's sort (typed, with the list query's stable id tie-break; empty means the
     /// default order), offset and limit (all in <paramref name="request"/>) all run in SQL, so
-    /// only the requested window is read. Returns <c>null</c> when the sort cannot be expressed in
-    /// SQL (a translatable field with no query locale); the caller then windows
-    /// in memory. The default returns <c>null</c>, so an implementation without a SQL window keeps
+    /// only the requested window is read. A sort on a translatable field without a query locale throws a
+    /// <c>QueryException</c>. The default returns <c>null</c>, so an implementation without a SQL window keeps
     /// the capped in-memory path.
     /// </summary>
     Task<IReadOnlyList<object>?> QueryWhereInWindowAsync(

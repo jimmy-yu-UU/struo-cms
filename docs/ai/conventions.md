@@ -551,6 +551,12 @@ rather than re-deriving which fields count as payload; a field only reaches any 
 and the sort column when the relation declares one) and it survived the `!IsSystem && !ReadOnly`
 filter applied there.
 
+A many-to-one foreign key that is not a declared field is filterable, sortable and aggregatable, so
+`QueryValidator` requires `CanRead` on the relation's target for it, as the facet path does
+(`DenyUnreadableFacetTarget`): a 403 `Read not permitted on '<target>'.`. A foreign key that is a declared,
+visible field needs no such grant because an item read returns it, and a relation to the collection itself
+needs none beyond the grant the request holds. Nested `deep` filters and sorts go through the same check.
+
 A many-to-many relation's write-side array element (REST body key, or GraphQL `<rel>Links` entry
 after `MutationResolvers.FoldLinks` folds it into the REST shape) is one of two forms: a **bare id**
 (link this target, leave its junction row's payload untouched) or an **object** `{ id, ...payload }`

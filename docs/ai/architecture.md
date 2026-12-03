@@ -328,8 +328,8 @@ identically to sharing one:
   windowed single-parent fetch is not chunked: it sorts and pages across the whole set in SQL.
 - `WhereInWindowQueries` (`WhereInWindowQueries.cs`) — `QueryWhereInWindowAsync`: one batched fetch of a
   to-many relation's rows for a single parent, with the nested filter, sort, offset and limit applied in
-  SQL. It sorts through its own `OrderByExpressionBuilder`, and returns `null` when it cannot take the
-  window (a translatable sort with no locale), which leaves the caller on the capped in-memory path.
+  SQL. It sorts through its own `OrderByExpressionBuilder`, and refuses a translatable sort with no
+  locale with a `QueryException` (400).
 - `SoftDeleteOps` (`SoftDeleteOps.cs`) — `SoftDeleteAsync`/`RestoreAsync`, the atomic
   `UPDATE ... WHERE deletedat IS [NOT] NULL` with the version bump.
 - `PurgeOps` (`PurgeOps.cs`) — the purge referential-integrity primitives, `SetForeignKeyNullAsync`,
@@ -369,6 +369,17 @@ references SqlSugar internals. Implementation: `RelationExpander`
 (`src/Struo.Infrastructure/Query/RelationExpander.cs`). Registered scoped:
 `services.AddScoped<IRelationExpander, RelationExpander>()`
 (`DataServiceCollectionExtensions.cs`).
+
+`RelationExpander` reads each collection's primary key through `RelationshipGraph.IdProperty` (the
+declared key, not a property called `Id`), at every nesting level. A to-many list with several parents is
+windowed per parent in memory; a sort on a translatable field of the target reads the sidecar value at the
+query locale, loaded for all fetched rows in one `LoadTranslationsAsync` call before windowing, with nulls
+first when ascending. A one-to-many list breaks ties ascending by id in .NET; a many-to-many list keeps
+its junction order. The one-parent SQL window breaks ties in the database's own id order, which equals
+the .NET order on PostgreSQL, MySQL, MariaDB and SQLite and differs on SQL Server
+(`docs/ai/decisions/guid-ordering-per-backend.md`). A sort on the wire field `id` reads the declared key
+on both paths. Without a query locale a translatable sort is a 400 (`TranslatableSortGuard`) on both the
+one-parent SQL window and the in-memory path.
 
 ### `FilterTranslator` (not a DI seam)
 
