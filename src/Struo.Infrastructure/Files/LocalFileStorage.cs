@@ -6,6 +6,11 @@ namespace Struo.Infrastructure.Files;
 /// <summary>Stores blobs as files under <paramref name="rootPath"/>; a relative path is taken from the process working directory, so the host passes an absolute one.</summary>
 public sealed class LocalFileStorage(string rootPath) : IFileStorage
 {
+    /// <summary>Stores blobs under <c>options.Local.RootPath</c>, taken from the process working directory when relative.</summary>
+    public LocalFileStorage(FileStorageOptions options) : this(options.Local.RootPath)
+    {
+    }
+
     private string Root { get; } = Path.GetFullPath(rootPath);
 
     public string Describe() => $"local, root {Root}";
