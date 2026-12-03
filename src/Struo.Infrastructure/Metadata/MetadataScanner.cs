@@ -845,7 +845,12 @@ public static class MetadataScanner
             if (subAttr.Translatable)
                 throw new MetadataException(
                     $"Repeater field '{Camel(prop.Name)}' sub-field '{Camel(sub.Name)}' cannot be translatable.");
-            if (checkTypes) ColumnDeclarationCheck.RequireSubFieldType(sub, subAttr, $"{prop.DeclaringType?.Name}.{prop.Name}");
+            if (checkTypes)
+            {
+                var repeater = $"{prop.DeclaringType?.Name}.{prop.Name}";
+                ColumnDeclarationCheck.RequireSubFieldType(sub, subAttr, repeater);
+                RepeaterSubFieldNullabilityCheck.Require(childType, sub, repeater);
+            }
             fields.Add(BuildField(sub, subAttr, isColumn: false));
         }
         return fields;

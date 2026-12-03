@@ -428,7 +428,11 @@ collections. It throws a `MetadataException` naming `Class.Property` and both de
 
 A `Repeater` sub-field has no column, so only the type checks run on it
 (`ColumnDeclarationCheck.RequireSubFieldType`: the interface table and the `object` walk above), and
-none of them runs when the `Repeater` property carries `[SugarColumn(IsIgnore = true)]`. A
+none of them runs when the `Repeater` property carries `[SugarColumn(IsIgnore = true)]`.
+`RepeaterSubFieldNullabilityCheck` refuses a sub-field of a value type that is not `Nullable<T>`: a key
+left out of a row binds to the type's default, so `Required` can never fail and a blank row is never
+dropped by `RepeaterFieldValidator`. A sub-field no request body can set (`FieldSetterCheck.CanBeSetByRequest`,
+the rule `RequireReadOnlyRowFieldsUnbound` uses) is exempt; the first offender is reported. A
 `MultiSelect` or `CheckboxGroup` property with no `[CmsOptions]`, or one that lists no value, is
 rejected by `MetadataScanner.RequireOptionsForChoice`. A `[CmsField]` on a static or non-public
 property of a collection class, a translation class, a `Repeater` child type or a base class of
