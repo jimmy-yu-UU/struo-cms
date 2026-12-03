@@ -1,5 +1,5 @@
 using AwesomeAssertions;
-using Struo.Infrastructure.Files;
+using Struo.Application.Files;
 using Xunit;
 
 namespace Struo.Tests.Files;
@@ -12,6 +12,8 @@ public class DeclaredContentTypeTests
     [InlineData("text/plain; charset=utf-8", "text/plain")]
     [InlineData("image/png; x=1", "image/png")]
     [InlineData("  image/jpeg  ", "image/jpeg")]
+    [InlineData("image/png ; x=1", "image/png")]
+    [InlineData("\timage/png", "image/png")]
     public void Parameters_are_dropped_and_the_media_type_is_lower_cased(string declared, string expected)
     {
         DeclaredContentType.TryNormalize(declared, out var mediaType).Should().BeTrue();
@@ -27,6 +29,10 @@ public class DeclaredContentTypeTests
     [InlineData("image/png, image/gif")]
     [InlineData("image/png;")]
     [InlineData("image/p ng")]
+    [InlineData("*/*")]
+    [InlineData("image/*")]
+    [InlineData("image /png")]
+    [InlineData("image/ png")]
     public void Unparsable_values_are_rejected(string? declared) =>
         DeclaredContentType.TryNormalize(declared, out _).Should().BeFalse();
 

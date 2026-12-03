@@ -149,4 +149,41 @@ public sealed class FileUploadContentTypeTests : IDisposable
         file.StorageKey.Should().NotContain(".");
         StorageKey.IsStorageKey(file.StorageKey).Should().BeTrue();
     }
+
+    // Returns at most `chunk` bytes per read, like a socket delivering a request body in small pieces.
+    private sealed class TrickleStream(byte[] bytes, int chunk) : MemoryStream(bytes)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, chunk));
+
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, chunk)]);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+            base.ReadAsync(buffer[..Math.Min(buffer.Length, chunk)], ct);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+            base.ReadAsync(buffer, offset, Math.Min(count, chunk), ct);
+    }
+
+    [Fact]
+    public async Task The_signature_check_sees_the_whole_header_when_the_stream_delivers_it_in_small_reads()
+    {
+        byte[] avif =
+        [
+            0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'i', (byte)'f', (byte)'1', 0, 0, 0, 0,
+            (byte)'m', (byte)'i', (byte)'a', (byte)'f', (byte)'a', (byte)'v', (byte)'i', (byte)'f',
+        ];
+
+        var file = await Service().UploadAsync(new TrickleStream(avif, 3), "a.avif", "image/avif", avif.Length);
+
+        file.ContentType.Should().Be("image/avif");
+    }
+
+    [Fact]
+    public async Task The_content_type_can_be_passed_as_a_named_argument()
+    {
+        var file = await Service().UploadAsync(
+            new MemoryStream([1, 2, 3]), fileName: "a.txt", contentType: "text/plain; charset=utf-8", length: 3);
+
+        file.ContentType.Should().Be("text/plain");
+    }
 }

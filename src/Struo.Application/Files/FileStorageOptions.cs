@@ -153,12 +153,29 @@ public sealed class FileStorageOptions
     /// <c>PostConfigure</c> callback.</summary>
     public void ApplyCollectionDefaults() => ImageTransform.ApplyCollectionDefaults();
 
+    // Uploads are compared as bare media types, so an entry with parameters, a wildcard or stray blanks
+    // could never match and would silently allow nothing.
+    private void RequireBareContentTypes()
+    {
+        const string Key = "Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>)";
+        foreach (var entry in AllowedContentTypes)
+        {
+            if (!DeclaredContentType.TryNormalize(entry, out var bare))
+                throw new InvalidOperationException(
+                    $"{Key} entry '{entry}' is not a media type such as 'image/png'; wildcards and lists are not supported.");
+            if (!string.Equals(entry, bare, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"{Key} entry '{entry}' can never match an upload, because uploaded content types are compared as bare media types without parameters. Use '{bare}'.");
+        }
+    }
+
     public void Validate()
     {
         ImageTransform.Validate();
         if (MaxUploadBytes is < 1 or > MaxUploadBytesCeiling)
             throw new InvalidOperationException(
                 $"Struo:Files:MaxUploadBytes must be between 1 and {MaxUploadBytesCeiling} (got {MaxUploadBytes}).");
+        RequireBareContentTypes();
         if (DefaultStatus is not (PublishedStatus or DraftStatus))
             throw new InvalidOperationException(
                 $"Unknown Struo:Files:DefaultStatus '{DefaultStatus}' (expected '{PublishedStatus}' or '{DraftStatus}').");

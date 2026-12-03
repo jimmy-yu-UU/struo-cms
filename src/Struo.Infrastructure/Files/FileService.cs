@@ -67,18 +67,18 @@ public sealed class FileService(
             .ExecuteCommandAsync(ct);
 
     public async Task<File> UploadAsync(
-        Stream content, string fileName, string declaredContentType, long length, Guid? folderId = null,
+        Stream content, string fileName, string contentType, long length, Guid? folderId = null,
         CancellationToken ct = default)
     {
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)
             throw TooLarge();
         // Everything below, and the stored row, sees the bare media type without parameters.
-        if (!DeclaredContentType.TryNormalize(declaredContentType, out var contentType))
+        if (!DeclaredContentType.TryNormalize(contentType, out var mediaType))
             throw new QueryException("The content type is missing or malformed.");
         if (fileOptions.AllowedContentTypes.Length > 0 &&
-            !fileOptions.AllowedContentTypes.Contains(contentType, StringComparer.OrdinalIgnoreCase))
-            throw new QueryException($"Content type '{contentType}' is not allowed.");
+            !fileOptions.AllowedContentTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase))
+            throw new QueryException($"Content type '{mediaType}' is not allowed.");
 
         // Spool through a FileBufferingReadStream instead of an unconditional MemoryStream:
         // small uploads (<= 64KB) stay in memory, larger ones spill to a temp file, so concurrent
@@ -111,11 +111,11 @@ public sealed class FileService(
             // types pass.
             var header = new byte[HeaderSniffBytes];
             var read = await buffer.ReadAtLeastAsync(header.AsMemory(), header.Length, throwOnEndOfStream: false, ct);
-            if (!FileSignatureValidator.IsConsistent(header.AsSpan(0, read), contentType))
-                throw new QueryException($"File contents do not match the declared content type '{contentType}'.");
+            if (!FileSignatureValidator.IsConsistent(header.AsSpan(0, read), mediaType))
+                throw new QueryException($"File contents do not match the declared content type '{mediaType}'.");
 
             buffer.Position = 0;
-            var dims = imageReader.TryRead(buffer, contentType);
+            var dims = imageReader.TryRead(buffer, mediaType);
 
             // FileBufferingReadStream.Length only reflects bytes buffered SO FAR, not the true total,
             // until the inner stream has been fully consumed — S3FileStorage's PutObjectRequest reads
@@ -125,7 +125,7 @@ public sealed class FileService(
             await buffer.CopyToAsync(Stream.Null, ct);
             buffer.Position = 0;
 
-            return await SaveAsync(buffer, fileName, contentType, dims, folderId, ct);
+            return await SaveAsync(buffer, fileName, mediaType, dims, folderId, ct);
         }
         catch (IOException ex) when (ex.Message.Contains("Buffer limit", StringComparison.OrdinalIgnoreCase))
         {
