@@ -12,6 +12,7 @@ public sealed class Utf8Mb4LiveTests
     public static TheoryData<string> Backends => LiveBackend.Names("MySql", "MariaDb");
 
     private const int CoreStringColumns = 22;
+    private const string StorageKeyIndex = "files index ix_files_storagekey unique=False (storagekey)";
     private const int EntityStringColumns = 21;
 
     [LiveBackendTheory, MemberData(nameof(Backends))]
@@ -52,7 +53,9 @@ public sealed class Utf8Mb4LiveTests
         legacy.NonUtf8Mb4Columns().Should().BeEmpty();
         legacy.SampleValues().Should().Equal(valuesBefore);
         valuesBefore.Should().Contain($"role|{Utf8LiveDatabase.Cjk} role|{Utf8LiveDatabase.Snowman}");
-        legacy.Structure().Should().Equal(structureBefore);
+        // The migrations after the legacy point add one index; everything else is the legacy structure.
+        legacy.Structure().Should().Contain(StorageKeyIndex);
+        legacy.Structure().Where(line => line != StorageKeyIndex).Should().Equal(structureBefore);
         legacy.Structure().Should().Equal(fresh.Structure());
         legacy.CharacterSets().Should().NotBeEmpty().And.Equal(fresh.CharacterSets());
     }
