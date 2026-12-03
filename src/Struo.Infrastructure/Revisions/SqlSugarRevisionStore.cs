@@ -9,8 +9,8 @@ public sealed class SqlSugarRevisionStore(ISqlSugarClient db, ICurrentUserAccess
     public async Task CaptureAsync(string collection, string itemId, string operation, string snapshotJson,
         long? sourceRevisionNumber = null, CancellationToken ct = default)
     {
-        // Next per-item sequence. Inside ItemService's write transaction the single-item write path is
-        // serialized, so max+1 is race-free here. MaxAsync over no rows returns null -> 0.
+        // Next per-item sequence: max + 1. Two writers that read the same max pick the same number; the
+        // unique (collection, item, revision number) index rejects the second insert, which answers 409.
         var max = await db.Queryable<Revision>()
             .Where(r => r.CollectionName == collection && r.ItemId == itemId)
             .MaxAsync(r => (long?)r.RevisionNumber, ct);
