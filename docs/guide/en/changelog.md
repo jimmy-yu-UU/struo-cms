@@ -64,8 +64,8 @@
 - The built-in log file starts a new file when `Struo:Logging:FileSizeLimitBytes` (default 1 GiB)
   is reached and keeps only `Struo:Logging:RetainedFileCountLimit` files (default 31). Raise the
   key to keep more.
-- The `ExternalLoginService` constructor without the super-admin guard is marked `[Obsolete]`. A
-  fork that builds the service itself uses the new constructor.
+- The `ExternalLoginService` constructor takes a `SuperAdminGuard`; the one taking only an
+  `IExternalUserStore` is removed. A fork that builds the service itself passes the guard.
 :::
 
 ### Added

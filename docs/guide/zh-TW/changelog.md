@@ -49,8 +49,8 @@
   不限），而且優先於連線字串裡寫的命令逾時。需要跑更久的 migration，調高這個鍵。
 - 內建的紀錄檔在 `Struo:Logging:FileSizeLimitBytes`（預設 1 GiB）滿了之後換新檔，並只保留
   `Struo:Logging:RetainedFileCountLimit` 個檔案（預設 31）。需要保留更多的部署調高這個鍵。
-- `ExternalLoginService` 不帶超級管理員防護的建構式標上 `[Obsolete]`。自己建立這個服務的 fork 改用
-  新的建構式。
+- `ExternalLoginService` 的建構式需要 `SuperAdminGuard`；只收 `IExternalUserStore` 的建構式移除了。
+  自己建立這個服務的 fork 補上這個參數。
 :::
 
 ### 新增
