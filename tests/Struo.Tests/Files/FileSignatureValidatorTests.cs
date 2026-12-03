@@ -121,4 +121,27 @@ public class FileSignatureValidatorTests
         bytes[3] = 4;
         FileSignatureValidator.IsConsistent(bytes, "image/avif").Should().BeFalse();
     }
+
+    [Fact]
+    public void Ftyp_box_size_zero_extends_to_the_end_of_the_buffer()
+    {
+        var withAvif = Ftyp("mif1", "miaf", "avif");
+        withAvif[2] = 0;
+        withAvif[3] = 0;
+        var withoutAvif = Ftyp("mif1", "heic", "miaf");
+        withoutAvif[2] = 0;
+        withoutAvif[3] = 0;
+
+        FileSignatureValidator.IsConsistent(withAvif, "image/avif").Should().BeTrue();
+        FileSignatureValidator.IsConsistent(withoutAvif, "image/avif").Should().BeFalse();
+    }
+
+    [Fact]
+    public void Ftyp_box_size_one_announces_a_64_bit_size_and_reads_no_brands()
+    {
+        var bytes = Ftyp("mif1", "miaf", "avif");
+        bytes[2] = 0;
+        bytes[3] = 1;
+        FileSignatureValidator.IsConsistent(bytes, "image/avif").Should().BeFalse();
+    }
 }
