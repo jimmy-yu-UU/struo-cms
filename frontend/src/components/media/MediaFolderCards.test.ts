@@ -139,7 +139,7 @@ describe('MediaFolderCards', () => {
     expect(card.attributes('data-dropping')).toBeUndefined()
   })
 
-  // Permissions: folder moves require canWrite('mediafolder') -- without that grant the card
+  // Permissions: folder moves require canWrite('mediaFolder') -- without that grant the card
   // must not be a drag source at all, regardless of canManage (which also covers delete-only
   // users who should still be able to see rename/delete but not drag folders around).
   it('is not draggable when canMove is false or unset', () => {

@@ -57,7 +57,7 @@ const fileMeta = {
   // `deep` expansion on the GET, it would populate `model.relations.folder = null` regardless of
   // the removed widget, and buildItemPayload would then emit `folderId: null` on every save.
   relations: [
-    { name: 'folder', label: 'Folder', kind: 'manyToOne', targetCollection: 'mediafolder', interface: 'treeSelect', foreignKey: 'folderId', displayTemplate: null, editable: true, selfReferencing: false },
+    { name: 'folder', label: 'Folder', kind: 'manyToOne', targetCollection: 'mediaFolder', interface: 'treeSelect', foreignKey: 'folderId', displayTemplate: null, editable: true, selfReferencing: false },
   ],
 }
 
