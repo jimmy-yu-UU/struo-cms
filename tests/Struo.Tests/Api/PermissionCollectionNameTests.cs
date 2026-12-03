@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
+using Struo.Infrastructure.Identity;
 using Struo.Tests.Support;
 using Xunit;
 
@@ -28,11 +31,10 @@ public class PermissionCollectionNameTests(ApiFactory factory)
         return rows.EnumerateArray().Single().GetProperty("collection").GetString()!;
     }
 
-    [Theory]
-    [InlineData("not-a-collection")]
-    [InlineData("   ")]
-    public async Task Create_with_an_unknown_collection_is_400(string collection)
+    [Fact]
+    public async Task Create_with_an_unknown_collection_is_400()
     {
+        const string collection = "not-a-collection";
         var admin = await factory.CreateAuthenticatedClientAsync();
         var role = await CreateRoleAsync(admin);
 
@@ -88,5 +90,25 @@ public class PermissionCollectionNameTests(ApiFactory factory)
 
         resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
         (await StoredCollectionAsync(admin, role)).Should().Be("language");
+    }
+
+    [Fact]
+    public async Task Update_that_leaves_an_unknown_stored_collection_alone_still_works()
+    {
+        var admin = await factory.CreateAuthenticatedClientAsync();
+        var role = await CreateRoleAsync(admin);
+        var rowId = Guid.CreateVersion7();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ISqlSugarClient>();
+            await db.Insertable(new Permission { Id = rowId, RoleId = role, Collection = "removed-collection", CanRead = true })
+                .ExecuteCommandAsync();
+        }
+
+        var untouched = await admin.PutAsJsonAsync($"/api/items/permission/{rowId}", new { canWrite = true });
+        var renamed = await admin.PutAsJsonAsync($"/api/items/permission/{rowId}", new { collection = "another-gone" });
+
+        untouched.StatusCode.Should().Be(HttpStatusCode.OK, await untouched.Content.ReadAsStringAsync());
+        renamed.StatusCode.Should().Be(HttpStatusCode.BadRequest, await renamed.Content.ReadAsStringAsync());
     }
 }

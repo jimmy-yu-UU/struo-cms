@@ -90,11 +90,11 @@ public sealed class PermissionWriteInterceptor(
     public bool AppliesTo(string collection) =>
         string.Equals(collection, RbacCollections.Permission, StringComparison.OrdinalIgnoreCase);
 
-    public Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct)
+    public async Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct)
     {
+        await guard.RequireToChangeRolesAsync(JunctionRowReader.Ids(registry, context, "RoleId"), grants: true, ct);
         if (context.Operation is ItemWriteOperation.Create or ItemWriteOperation.Update or ItemWriteOperation.Revert)
             CanonicalizeCollection(context);
-        return guard.RequireToChangeRolesAsync(JunctionRowReader.Ids(registry, context, "RoleId"), grants: true, ct);
     }
 
     private void CanonicalizeCollection(ItemWriteContext context)

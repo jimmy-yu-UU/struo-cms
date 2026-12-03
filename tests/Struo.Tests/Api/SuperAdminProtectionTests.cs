@@ -273,6 +273,17 @@ public class SuperAdminProtectionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_grant_on_a_super_admin_role_is_403_before_its_collection_name_is_checked()
+    {
+        var superRole = await SuperRoleIdAsync();
+        using var manager = await RoleManagerAsync();
+
+        await ShouldBeAsync(manager.PostAsJsonAsync("/api/items/permission",
+            new { roleId = superRole, collection = "not-a-collection", canRead = true }),
+            HttpStatusCode.Forbidden, "Only a super-admin");
+    }
+
+    [Fact]
     public async Task Write_on_role_cannot_touch_a_super_admin_role_or_its_grants()
     {
         var superRole = await SuperRoleIdAsync();
