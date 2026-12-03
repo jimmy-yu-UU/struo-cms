@@ -427,3 +427,20 @@ describe('ItemForm required asterisk', () => {
     expect(asterisk(w, 'note')).toBe(false)
   })
 })
+
+describe('ItemForm required asterisk on a file field the caller cannot read', () => {
+  const fileMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    field('name', { required: true, sort: 1 }),
+    field('hero', { required: true, interface: 'image', sort: 2 }),
+  ] }
+  const asterisk = (w: ReturnType<typeof mountForm>, key: string) =>
+    w.findAll('.field').find((f) => f.attributes('data-field-key') === key)!.find('label .text-destructive').exists()
+  const props = { meta: fileMeta, model: { shared: {}, translations: {}, relations: {} }, locales: [], errors: {} }
+
+  it('marks the file field only while the caller can read files', () => {
+    expect(asterisk(mountForm({ ...props, canReadCollection: () => true }), 'hero')).toBe(true)
+    const denied = mountForm({ ...props, canReadCollection: (c: string) => c !== 'file' })
+    expect(asterisk(denied, 'hero')).toBe(false)
+    expect(asterisk(denied, 'name')).toBe(true)
+  })
+})

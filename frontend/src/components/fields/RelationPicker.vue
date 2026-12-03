@@ -151,30 +151,47 @@ async function fetchRowsById(ids: string[]): Promise<Record<string, unknown>[]> 
   }
 }
 
-// A row the server does not return is labelled with its id (deleted / inaccessible). A rejected `_in` list (400) is
-// split in half until it is accepted; any other failure yields no label, so the ids are looked up again later.
+// Ids whose lookup is in flight, so a value that arrives while the options load is not looked up twice.
+const pendingLookups = new Set<string>()
+
+// The server reports a too-long `_in` list as a 400 BAD_USER_INPUT whose only discriminator is its message, which names
+// the Query:MaxInValues setting and the maximum: "Too many values in _in/_nin filters (max 30, Query:MaxInValues)."
+const IN_LIMIT_TOKEN = 'Query:MaxInValues'
+
+// The list size to retry with after `e` refused `size` ids, or null when `e` is not the `_in` size limit. The size is
+// the maximum the message names when it is smaller than `size`, else half of `size`.
+function allowedListSize(e: unknown, size: number): number | null {
+  if (!(e instanceof ApiError) || e.status !== 400 || !e.message.includes(IN_LIMIT_TOKEN) || size < 2) return null
+  const named = Number(/max (\d+)/.exec(e.message)?.[1])
+  return Number.isInteger(named) && named >= 1 && named < size ? named : Math.ceil(size / 2)
+}
+
+// A row the server does not return is labelled with its id (deleted / inaccessible). A list refused for its size is
+// re-sent in lists of the allowed size; any other failure yields no label for those ids.
 async function lookupLabels(ids: string[]): Promise<Option[]> {
   try {
     const found = (await fetchRowsById(ids)).map(toOption)
     const foundIds = new Set(found.map((o) => o.id))
     return [...found, ...ids.filter((id) => !foundIds.has(id)).map((id) => ({ id, label: id, raw: {} }))]
   } catch (e) {
-    if (!(e instanceof ApiError && e.status === 400 && ids.length > 1)) return []
-    const half = Math.ceil(ids.length / 2)
-    const halves = await Promise.all([lookupLabels(ids.slice(0, half)), lookupLabels(ids.slice(half))])
-    return halves.flat()
+    const size = allowedListSize(e, ids.length)
+    if (size === null) return []
+    return (await Promise.all(chunk(ids, size).map(lookupLabels))).flat()
   }
 }
 
-// Ids whose lookup is in flight, so a value that arrives while the options load is not looked up twice.
-const pendingLookups = new Set<string>()
+// The sets of missing ids whose lookup failed, so the same failed lookup is not sent again on every selection change.
+const failedLookups = new Set<string>()
 
 async function ensureSelectedLabels(): Promise<void> {
   const missing = [...new Set(selectedIds())].filter((id) => !labelById.value[id] && !pendingLookups.has(id))
+  const key = missing.join(',')
+  if (missing.length === 0 || failedLookups.has(key)) return
   missing.forEach((id) => pendingLookups.add(id))
   try {
-    const batches = await Promise.all(chunk(missing, LABEL_BATCH_SIZE).map(lookupLabels))
-    rememberOptions(batches.flat())
+    const labelled = (await Promise.all(chunk(missing, LABEL_BATCH_SIZE).map(lookupLabels))).flat()
+    rememberOptions(labelled)
+    if (labelled.length < missing.length) failedLookups.add(key)
   } finally {
     missing.forEach((id) => pendingLookups.delete(id))
   }

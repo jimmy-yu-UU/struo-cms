@@ -2,7 +2,7 @@
 export const TREE_PAGE_SIZE = 100
 // A tree relation loads every row of its target for the picker; past this many rows it stops and says so.
 export const TREE_NODE_CAP = 1000
-// The ids of one label lookup, which is one `_in` filter and one page.
+// The most ids one label lookup puts in its `_in` filter.
 export const LABEL_BATCH_SIZE = 100
 
 export function chunk<T>(items: readonly T[], size: number): T[][] {

@@ -203,7 +203,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
             :data-field-key="translationErrorKey(loc.code, f.name, defaultCode)"
           >
             <div class="lbl-row flex items-center gap-2">
-              <FieldLabel :for="translatableFieldId(f.name, loc.code)">{{ f.label }}<span v-if="f.required && isEditableField(f) && (loc.isDefault || localeFilled(loc.code))" class="text-destructive ml-0.5">*</span></FieldLabel>
+              <FieldLabel :for="translatableFieldId(f.name, loc.code)">{{ f.label }}<span v-if="f.required && isEditableField(f) && !isFileFieldUnreadable(f, canReadCollection) && (loc.isDefault || localeFilled(loc.code))" class="text-destructive ml-0.5">*</span></FieldLabel>
               <Badge variant="secondary" class="tr-badge" :title="t('itemForm.translatableBadgeHint')">{{ t('itemForm.translatableBadge') }}</Badge>
             </div>
             <template v-if="isFileFieldUnreadable(f, canReadCollection)">
@@ -237,7 +237,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
     </Tabs>
 
     <Field v-for="f in fields.shared" :key="f.name" class="field" :data-field-key="f.name">
-      <FieldLabel :for="sharedFieldId(f.name)">{{ f.label }}<span v-if="f.required && isEditableField(f)" class="text-destructive ml-0.5">*</span></FieldLabel>
+      <FieldLabel :for="sharedFieldId(f.name)">{{ f.label }}<span v-if="f.required && isEditableField(f) && !isFileFieldUnreadable(f, canReadCollection)" class="text-destructive ml-0.5">*</span></FieldLabel>
       <template v-if="isFileFieldUnreadable(f, canReadCollection)">
         <Input :id="sharedFieldId(f.name)" disabled :aria-describedby="unreadableNoteId(f.name)" />
         <FieldDescription :id="unreadableNoteId(f.name)">{{ unreadableNote(FILE_COLLECTION) }}</FieldDescription>

@@ -320,6 +320,13 @@ describe('validateItem repeater rows', () => {
     expect(check([], [sub('q', 'text')], { required: true }).faqs).toMatch(/required/i)
   })
 
+  it('does not require or measure a read-only sub-field, and still checks an editable one in the same row', () => {
+    const subs = [sub('q', 'text'), sub('calc', 'text', { required: true, readOnly: true, maxLength: 2 }), sub('y', 'number', { required: true })]
+    expect(check([{ q: 'kept', calc: '', y: 1 }], subs)).toEqual({})
+    expect(check([{ q: 'kept', calc: 'long', y: 1 }], subs)).toEqual({})
+    expect(check([{ q: 'kept', calc: '', y: '' }], subs).faqs).toBe('FAQs › Y is required (row 1).')
+  })
+
   it('does not look at the rows of a repeater the user cannot edit', () => {
     expect(check([{ q: 'kept', x: '' }], [sub('q', 'text'), sub('x', 'number', { required: true })], { readOnly: true })).toEqual({})
   })

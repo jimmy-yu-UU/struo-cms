@@ -1019,7 +1019,7 @@ describe('RelationPicker label lookup against server limits', () => {
     return vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
       const ids = o.filter?.id?.value.split(',')
       if (!ids) return { data: [], total: 0 }
-      if (opts.maxIn !== undefined && ids.length > opts.maxIn) throw new ApiError(400, 'Too many values', 'BAD_USER_INPUT')
+      if (opts.maxIn !== undefined && ids.length > opts.maxIn) throw new ApiError(400, `Too many values in _in/_nin filters (max ${opts.maxIn}, Query:MaxInValues).`, 'BAD_USER_INPUT')
       const known = ids.filter((id) => !opts.unknown?.includes(id))
       const size = Math.min(o.rows, opts.maxLimit ?? o.rows)
       return { data: known.slice(o.page * size, (o.page + 1) * size).map((id) => ({ id, name: id.toUpperCase() })), total: known.length }
@@ -1036,15 +1036,44 @@ describe('RelationPicker label lookup against server limits', () => {
     expect(chipTexts(w)).toEqual(ids.map((id) => id.toUpperCase()))
   })
 
-  it('halves an oversized _in list until the server accepts it', async () => {
+  it('re-batches an oversized _in list at the maximum the server names', async () => {
     setupStores()
     const ids = idsOf(100)
     const list = serverWith({ maxIn: 30 })
     const w = mountPicker({ multiple: true, modelValue: ids }, live)
     await flushPromises()
-    expect(Math.max(...labelCalls(list).map(([, o]) => o.filter!.id.value.split(',').length))).toBe(100)
-    expect(labelCalls(list).filter(([, o]) => o.filter!.id.value.split(',').length <= 30).length).toBeGreaterThan(0)
+    expect(labelCalls(list).map(([, o]) => o.filter!.id.value.split(',').length)).toEqual([100, 30, 30, 30, 10])
     expect(chipTexts(w)).toEqual(ids.map((id) => id.toUpperCase()))
+  })
+
+  it('halves the list when the size-limit error does not name a maximum', async () => {
+    setupStores()
+    const ids = idsOf(4)
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const sent = o.filter?.id?.value.split(',')
+      if (!sent) return { data: [], total: 0 }
+      if (sent.length > 2) throw new ApiError(400, 'Too many values in _in/_nin filters (Query:MaxInValues).', 'BAD_USER_INPUT')
+      return { data: sent.map((id) => ({ id, name: id.toUpperCase() })), total: sent.length }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(labelCalls(list).map(([, o]) => o.filter!.id.value.split(',').length)).toEqual([4, 2, 2])
+    expect(chipTexts(w)).toEqual(['I0', 'I1', 'I2', 'I3'])
+  })
+
+  it('sends a lookup refused for another reason once, and not again for an unrelated selection change', async () => {
+    setupStores()
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      if (o.filter?.id) throw new ApiError(400, 'Locale not supported.', 'BAD_USER_INPUT')
+      return { data: [{ id: 'c', name: 'C' }], total: 1 }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ['a', 'b'] }, live)
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    await w.setProps({ modelValue: ['a', 'b', 'c'] })
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    expect(chipTexts(w)).toEqual(['a', 'b', 'C'])
   })
 
   it('still labels a row the server does not have with its id', async () => {

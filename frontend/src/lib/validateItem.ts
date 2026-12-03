@@ -62,14 +62,15 @@ function isMissing(v: unknown, f: FieldMeta): boolean {
 }
 
 // The first row of a repeater that the server would refuse, in the order it checks: per sub-field, required and then
-// maximum length. A row the server drops as blank is skipped, and rows are numbered as the user sees them.
+// maximum length, over the sub-fields the user can edit (the server accepts a read-only one it fills itself). A row the
+// server drops as blank is skipped, and rows are numbered as the user sees them.
 function firstRowError(f: FieldMeta, value: unknown, t: Translate): string | null {
   if (f.interface !== 'repeater' || !Array.isArray(value)) return null
   const subs = f.fields ?? []
   for (const [i, row] of value.entries()) {
     if (isBlankRow(row, subs)) continue
     const sent = serializeRow(row, subs)
-    for (const sub of subs) {
+    for (const sub of subs.filter(isEditableField)) {
       const v = sent[sub.name]
       const params = { relation: f.label, label: sub.label, max: sub.maxLength ?? '', row: i + 1 }
       if (sub.required && (v === undefined || isEmpty(v, sub))) return t('validation.rowRequired', params)
