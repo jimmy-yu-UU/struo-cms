@@ -187,6 +187,11 @@ export default {
     title: '儀表板',
     comingSoon: '此儀表板尚未設定。',
   },
+  notFound: {
+    title: '找不到頁面',
+    body: '此網址沒有對應的後台頁面。',
+    back: '回到儀表板',
+  },
   collectionList: {
     count: '共 {n} 筆',
     new: '新增',

@@ -32,6 +32,17 @@ describe('router guards', () => {
     expect(router.currentRoute.value.params.name).toBe(name)
   })
 
+  it('resolves an unknown path to the not-found route for a signed-in visitor', async () => {
+    useAuthStore().user = { id: 'u', isSuperAdmin: true, permissions: {} }
+    await router.push('/no/such/page')
+    expect(router.currentRoute.value.name).toBe('not-found')
+  })
+
+  it('sends a signed-out visitor on an unknown path to login', async () => {
+    await router.push('/no/such/page')
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+
   it('opens the create form for another collection', async () => {
     useAuthStore().user = { id: 'u', isSuperAdmin: true, permissions: {} }
     await router.push('/collections/article/new')

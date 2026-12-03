@@ -187,6 +187,11 @@ export default {
     title: 'Dashboard',
     comingSoon: 'This dashboard is not configured yet.',
   },
+  notFound: {
+    title: 'Page not found',
+    body: 'This address does not match any page of the admin.',
+    back: 'Back to dashboard',
+  },
   collectionList: {
     count: '{n} items',
     new: 'New',
