@@ -36,7 +36,11 @@ public sealed class FileStorageOptions
     public S3Options S3 { get; set; } = new();
     public ImageTransformOptions ImageTransform { get; set; } = new();
 
-    public sealed class LocalOptions { public string RootPath { get; set; } = "App_Data/uploads"; }
+    public sealed class LocalOptions
+    {
+        /// <summary>Directory of the local backend. A relative path resolves against the content root, an absolute one is used as given.</summary>
+        public string RootPath { get; set; } = "App_Data/uploads";
+    }
 
     public sealed class S3Options
     {
@@ -134,11 +138,9 @@ public sealed class FileStorageOptions
         public string[] AllowedFormats { get; set; } = [];
         public int DefaultQuality { get; set; } = 82;
 
-        // Root directory for cached transformed-image variants (IImageVariantCache). Relative
-        // paths are resolved against the app's content root (IHostEnvironment.ContentRootPath) at DI
-        // registration time, never the process CWD — a relative path resolved against CWD is a known
-        // footgun for this codebase once the process is launched from a different working directory
-        // (e.g. a systemd unit or a different shell) than the project folder.
+        // Root directory for cached transformed-image variants (IImageVariantCache). A relative path
+        // resolves against the content root (IHostEnvironment.ContentRootPath) at DI registration
+        // time, never the process working directory; an absolute path is used as given.
         public string CachePath { get; set; } = "App_Data/image-cache";
 
         public static readonly int[] DefaultSizeSteps =
@@ -186,6 +188,9 @@ public sealed class FileStorageOptions
         {
             if (MaxWidth < 1)
                 throw new InvalidOperationException("Struo:Files:ImageTransform:MaxWidth must be at least 1.");
+            if (ContentRootPaths.IsDriveRelative(CachePath))
+                throw new InvalidOperationException(
+                    ContentRootPaths.DriveRelativeMessage("Struo:Files:ImageTransform:CachePath", CachePath));
             if (MaxHeight < 1)
                 throw new InvalidOperationException("Struo:Files:ImageTransform:MaxHeight must be at least 1.");
             if (DefaultQuality is < 1 or > 100)
@@ -241,6 +246,9 @@ public sealed class FileStorageOptions
             case "local":
                 if (string.IsNullOrWhiteSpace(Local.RootPath))
                     throw new InvalidOperationException("Struo:Files:Local:RootPath is required when Backend=local.");
+                if (ContentRootPaths.IsDriveRelative(Local.RootPath))
+                    throw new InvalidOperationException(
+                        ContentRootPaths.DriveRelativeMessage("Struo:Files:Local:RootPath", Local.RootPath));
                 break;
             case "s3":
                 S3.Validate();

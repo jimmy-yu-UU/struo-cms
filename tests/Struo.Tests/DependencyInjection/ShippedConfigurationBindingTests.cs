@@ -153,6 +153,7 @@ public sealed class ShippedConfigurationBindingTests
         bound.ConnectionString.Should().Be(shipped.GetProperty("ConnectionString").GetString());
         bound.MigrateOnStartup.Should().Be(shipped.GetProperty("MigrateOnStartup").GetBoolean());
         bound.TablePrefix.Should().Be(shipped.GetProperty("TablePrefix").GetString());
+        bound.MigrationCommandTimeoutSeconds.Should().Be(shipped.GetProperty("MigrationCommandTimeoutSeconds").GetInt32());
     }
 
     [Fact]
@@ -333,6 +334,28 @@ public sealed class ShippedConfigurationBindingTests
     [Fact]
     public void Shipped_appsettings_password_policy_keys_match_PasswordPolicyOptions() =>
         AssertShippedKeysMatchProperties<PasswordPolicyOptions>(PasswordPolicyOptions.SectionName);
+
+    /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
+    [Fact]
+    public void Shipped_appsettings_logging_keys_match_LoggingOptions() =>
+        AssertShippedKeysMatchProperties<LoggingOptions>(LoggingOptions.SectionName);
+
+    [Fact]
+    public void Shipped_appsettings_logging_values_bind_and_pass_their_range_rules()
+    {
+        var bound = ShippedConfiguration().GetSection(LoggingOptions.SectionName).Get<LoggingOptions>()!;
+
+        bound.FileSizeLimitBytes.Should().Be(1073741824L);
+        bound.RetainedFileCountLimit.Should().Be(31);
+        System.ComponentModel.DataAnnotations.Validator
+            .TryValidateObject(bound, new System.ComponentModel.DataAnnotations.ValidationContext(bound), null, validateAllProperties: true)
+            .Should().BeTrue();
+    }
+
+    /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
+    [Fact]
+    public void Shipped_appsettings_database_keys_match_DatabaseOptions() =>
+        AssertShippedKeysMatchProperties<DatabaseOptions>(DatabaseOptions.SectionName);
 
     private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName)
     {

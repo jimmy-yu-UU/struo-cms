@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Struo.Application.Configuration;
 
 /// <summary>How the Console sink formats an event.</summary>
@@ -28,8 +30,25 @@ public sealed class LoggingOptions
     public ConsoleLogFormat ConsoleFormat { get; set; } = ConsoleLogFormat.Text;
 
     /// <summary>
-    /// Whether the rolling file sink (<c>logs/struo-.log</c>, one file per day, shared between processes)
+    /// Whether the rolling file sink (<c>logs/struo-.log</c>, one file per day plus one per size limit reached, shared between processes)
     /// is added. Default <c>true</c>.
     /// </summary>
     public bool FileEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Size in bytes at which the file sink starts a new file within the same day (<c>struo-20260101_001.log</c>
+    /// and so on). Range 1048576 (1 MiB) to 10737418240 (10 GiB). Default 1073741824 (1 GiB).
+    /// </summary>
+    [Range(1048576L, 10737418240L,
+        ErrorMessage = "Struo:Logging:FileSizeLimitBytes (env Struo__Logging__FileSizeLimitBytes) must be between 1048576 and 10737418240.")]
+    public long FileSizeLimitBytes { get; set; } = 1073741824L;
+
+    /// <summary>
+    /// How many log files the sink keeps, the current one and the size-rolled ones of a day included; older
+    /// files are deleted when a new file starts. Range 2-3650: the file another process is still appending to
+    /// is not deleted by the next roll. Default 31.
+    /// </summary>
+    [Range(2, 3650,
+        ErrorMessage = "Struo:Logging:RetainedFileCountLimit (env Struo__Logging__RetainedFileCountLimit) must be between 2 and 3650.")]
+    public int RetainedFileCountLimit { get; set; } = 31;
 }

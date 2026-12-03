@@ -3,18 +3,24 @@ using Struo.Domain.Query;
 
 namespace Struo.Infrastructure.Files;
 
-public sealed class LocalFileStorage(FileStorageOptions options) : IFileStorage
+/// <summary>Stores blobs as files under <paramref name="rootPath"/>; a relative path is taken from the process working directory, so the host passes an absolute one.</summary>
+public sealed class LocalFileStorage(string rootPath) : IFileStorage
 {
-    private string Root => options.Local.RootPath;
+    /// <summary>Stores blobs under <c>options.Local.RootPath</c>, taken from the process working directory when relative.</summary>
+    public LocalFileStorage(FileStorageOptions options) : this(options.Local.RootPath)
+    {
+    }
 
-    public string Describe() => $"local, root {Path.GetFullPath(Root)}";
+    private string Root { get; } = Path.GetFullPath(rootPath);
+
+    public string Describe() => $"local, root {Root}";
 
     private string FullPath(string key)
     {
         // Reject traversal: the resolved path must stay under Root. Compare against Root plus a
         // trailing separator so a sibling directory sharing the prefix (e.g. "C:\data" vs "C:\dataX")
         // cannot slip through a bare StartsWith.
-        var root = Path.GetFullPath(Root);
+        var root = Root;
         var full = Path.GetFullPath(Path.Combine(root, key));
         var rootWithSep = root.EndsWith(Path.DirectorySeparatorChar)
             ? root
@@ -64,7 +70,7 @@ public sealed class LocalFileStorage(FileStorageOptions options) : IFileStorage
     // Lazy: the directory walk advances one file per MoveNext, so the listing is never held in memory.
     private IEnumerable<StoredBlob> EnumerateBlobs(CancellationToken ct)
     {
-        var root = Path.GetFullPath(Root);
+        var root = Root;
         if (!Directory.Exists(root)) yield break;
 
         foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))

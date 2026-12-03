@@ -7,10 +7,11 @@ using Xunit;
 namespace Struo.Tests.Template;
 
 /// <summary>
-/// Guards <c>.github/workflows/ci.yml</c>: every job bounds its run time, and no step installs a
-/// tool or action at an unpinned version. Tools come from <c>.config/dotnet-tools.json</c> (restored with
-/// <c>dotnet tool restore</c>) and from the frontend lockfile, so a new upstream release never
-/// reaches CI unreviewed.
+/// Guards every file under <c>.github/workflows/</c>: every job bounds its run time, no step installs a
+/// tool or action at an unpinned version, and no <c>run:</c> script interpolates a <c>${{ }}</c> expression
+/// (a value reaches a script through <c>env:</c>). Tools come from <c>.config/dotnet-tools.json</c>
+/// (restored with <c>dotnet tool restore</c>) and from the frontend lockfile, so a new upstream release
+/// never reaches CI unreviewed. The Docker job's Trivy gate is checked on <c>ci.yml</c>, where that job lives.
 /// </summary>
 public sealed partial class CiWorkflowConventionTests
 {
@@ -19,6 +20,10 @@ public sealed partial class CiWorkflowConventionTests
 
     [GeneratedRegex(@"^    timeout-minutes:\s*\d+\s*$")]
     private static partial Regex JobTimeout();
+
+    // A job that calls a reusable workflow carries `uses:` at job level, and GitHub rejects timeout-minutes there.
+    [GeneratedRegex(@"^    uses:\s*\S+")]
+    private static partial Regex JobLevelUses();
 
     [GeneratedRegex(@"dotnet\s+tool\s+install\s+(--global|-g)\b|\bpnpm\s+dlx\b")]
     private static partial Regex UnpinnedToolInstall();
@@ -32,36 +37,137 @@ public sealed partial class CiWorkflowConventionTests
     private static bool IsLocalOrDocker(string reference) =>
         reference.StartsWith("./", StringComparison.Ordinal) || reference.StartsWith("docker://", StringComparison.Ordinal);
 
-    private static string[] WorkflowLines() =>
-        File.ReadAllLines(Path.Combine(RepoRoot.Find(), ".github", "workflows", "ci.yml"));
+    [GeneratedRegex(@"^(\s*)(?:-\s+)?run:\s*(.*?)\s*$")]
+    private static partial Regex RunLine();
 
-    [Fact]
-    public void Every_job_sets_timeout_minutes()
+    private static string WorkflowDirectory() => Path.Combine(RepoRoot.Find(), ".github", "workflows");
+
+    private static string[] WorkflowFileNames() =>
+        [.. Directory.GetFiles(WorkflowDirectory(), "*.y*ml").Select(p => Path.GetFileName(p)).Order(StringComparer.Ordinal)];
+
+    public static TheoryData<string> WorkflowFiles() => [.. WorkflowFileNames()];
+
+    private static string[] WorkflowLines(string file = "ci.yml") =>
+        File.ReadAllLines(Path.Combine(WorkflowDirectory(), file));
+
+    // The lines of every `run:` script: the inline value, or the block scalar that follows `run: |` / `run: >-`.
+    private static IEnumerable<(string text, int number)> RunScriptLines(string[] lines)
     {
-        var lines = WorkflowLines();
-        var start = Array.FindIndex(lines, l => l.TrimEnd() == "jobs:");
-        start.Should().BeGreaterThanOrEqualTo(0, "ci.yml has a jobs: section");
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var match = RunLine().Match(lines[i]);
+            if (!match.Success) continue;
+            var keyIndent = lines[i].Length - lines[i].TrimStart().Length + (lines[i].TrimStart().StartsWith('-') ? 2 : 0);
+            var inline = match.Groups[2].Value;
+            if (inline.Length > 0 && inline[0] != '|' && inline[0] != '>')
+            {
+                yield return (lines[i], i + 1);
+                continue;
+            }
 
-        var jobs = new List<(string name, bool hasTimeout)>();
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                var indent = lines[j].Length - lines[j].TrimStart().Length;
+                if (lines[j].Trim().Length > 0 && indent <= keyIndent) break;
+                yield return (lines[j], j + 1);
+            }
+        }
+    }
+
+    // Every line of a run script that holds an expression, comment lines included: GitHub expands
+    // ${{ }} before the shell sees the script, so a value holding a newline escapes a shell comment.
+    private static List<string> InterpolatedRunLines(string file, string[] lines) =>
+        [.. RunScriptLines(lines)
+            .Where(x => x.text.Contains("${{", StringComparison.Ordinal))
+            .Select(x => $"{file}:{x.number}: {x.text.Trim()}")];
+
+    private static List<string> JobsWithoutTimeout(string[] lines)
+    {
+        var start = Array.FindIndex(lines, l => l.TrimEnd() == "jobs:");
+        var jobs = new List<(string name, bool satisfied)>();
         foreach (var line in lines.Skip(start + 1))
         {
             var header = JobHeader().Match(line);
             if (header.Success) jobs.Add((header.Groups[1].Value, false));
-            else if (jobs.Count > 0 && JobTimeout().IsMatch(line)) jobs[^1] = (jobs[^1].name, true);
+            else if (jobs.Count > 0 && (JobTimeout().IsMatch(line) || JobLevelUses().IsMatch(line)))
+                jobs[^1] = (jobs[^1].name, true);
         }
 
-        jobs.Should().NotBeEmpty();
-        jobs.Where(j => !j.hasTimeout).Select(j => j.name).Should().BeEmpty(
-            "every job needs a job-level timeout-minutes so a hung step cannot hold a runner for six hours");
+        return [.. jobs.Where(j => !j.satisfied).Select(j => j.name)];
     }
 
     [Fact]
-    public void No_step_installs_an_unpinned_tool()
+    public void A_commented_line_inside_a_run_block_is_checked_for_expressions()
     {
-        var offenders = WorkflowLines()
+        string[] yaml =
+        [
+            "    steps:",
+            "      - run: |",
+            "          # ${{ github.head_ref }}",
+            "          echo ok",
+            "      # ${{ github.head_ref }} (a YAML comment outside the script)",
+            "      - run: echo \"$X\"",
+            "        env:",
+            "          X: ${{ github.head_ref }}",
+        ];
+
+        InterpolatedRunLines("sample.yml", yaml).Should().Equal("sample.yml:3: # ${{ github.head_ref }}");
+    }
+
+    [Fact]
+    public void A_job_calling_a_reusable_workflow_needs_no_timeout_but_a_job_with_steps_does()
+    {
+        string[] yaml =
+        [
+            "jobs:",
+            "  reuse:",
+            "    uses: ./.github/workflows/other.yml",
+            "  plain:",
+            "    runs-on: ubuntu-latest",
+            "    steps:",
+            "      - run: echo hi",
+            "  bounded:",
+            "    runs-on: ubuntu-latest",
+            "    timeout-minutes: 5",
+        ];
+
+        JobsWithoutTimeout(yaml).Should().Equal("plain");
+    }
+
+    [Fact]
+    public void Every_workflow_file_is_covered()
+    {
+        WorkflowFileNames().Should().Contain(["ci.yml", "dependabot-auto-merge.yml"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void No_run_script_interpolates_an_expression(string file)
+    {
+        InterpolatedRunLines(file, WorkflowLines(file)).Should().BeEmpty(
+            "an expression expanded inside a script is shell syntax the event data can write; pass it through env: and read \"$VAR\"");
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void Every_job_sets_timeout_minutes(string file)
+    {
+        var lines = WorkflowLines(file);
+        var start = Array.FindIndex(lines, l => l.TrimEnd() == "jobs:");
+        start.Should().BeGreaterThanOrEqualTo(0, $"{file} has a jobs: section");
+
+        JobsWithoutTimeout(lines).Should().BeEmpty(
+            "every job needs a job-level timeout-minutes so a hung step cannot hold a runner for six hours");
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void No_step_installs_an_unpinned_tool(string file)
+    {
+        var offenders = WorkflowLines(file)
             .Select((line, i) => (line, number: i + 1))
             .Where(x => !x.line.TrimStart().StartsWith('#') && UnpinnedToolInstall().IsMatch(x.line))
-            .Select(x => $"ci.yml:{x.number}: {x.line.Trim()}")
+            .Select(x => $"{file}:{x.number}: {x.line.Trim()}")
             .ToList();
 
         offenders.Should().BeEmpty(
@@ -94,13 +200,14 @@ public sealed partial class CiWorkflowConventionTests
             "a gating Trivy scan must fail the job on fixable HIGH/CRITICAL findings, ignoring ones with no upstream fix");
     }
 
-    [Fact]
-    public void Every_action_is_pinned_to_a_full_commit_sha()
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void Every_action_is_pinned_to_a_full_commit_sha(string file)
     {
-        var offenders = WorkflowLines()
+        var offenders = WorkflowLines(file)
             .Select((line, i) => (match: UsesLine().Match(line), number: i + 1))
             .Where(x => x.match.Success && !IsLocalOrDocker(x.match.Groups[1].Value) && !FullShaPin().IsMatch(x.match.Groups[1].Value))
-            .Select(x => $"ci.yml:{x.number}: {x.match.Groups[1].Value}")
+            .Select(x => $"{file}:{x.number}: {x.match.Groups[1].Value}")
             .ToList();
 
         offenders.Should().BeEmpty(

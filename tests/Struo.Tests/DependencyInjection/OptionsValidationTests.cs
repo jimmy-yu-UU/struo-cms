@@ -119,6 +119,8 @@ public sealed class OptionsValidationTests
     [SqliteOnlyTheory("options validation; the SQLite temp file only satisfies the required connection string")]
     [InlineData("Database:CommandTimeoutSeconds", "0")]
     [InlineData("Database:CommandTimeoutSeconds", "86401")]
+    [InlineData("Database:MigrationCommandTimeoutSeconds", "-1")]
+    [InlineData("Database:MigrationCommandTimeoutSeconds", "86401")]
     [InlineData("Database:UnavailableRetryAfterSeconds", "0")]
     [InlineData("Database:UnavailableRetryAfterSeconds", "3601")]
     public async Task Database_timing_key_out_of_range_fails_startup_naming_the_key(string key, string value)
@@ -132,12 +134,22 @@ public sealed class OptionsValidationTests
     [SqliteOnlyTheory("options validation; the SQLite temp file only satisfies the required connection string")]
     [InlineData("Database:CommandTimeoutSeconds", "1")]
     [InlineData("Database:CommandTimeoutSeconds", "86400")]
+    [InlineData("Database:MigrationCommandTimeoutSeconds", "0")]
+    [InlineData("Database:MigrationCommandTimeoutSeconds", "86400")]
     [InlineData("Database:UnavailableRetryAfterSeconds", "1")]
     [InlineData("Database:UnavailableRetryAfterSeconds", "3600")]
     public async Task Database_timing_key_at_its_range_bounds_starts(string key, string value)
     {
         var error = await StartupErrorAsync(s => s[key] = value);
         error.Should().BeNull();
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Migration_command_timeout_failure_names_the_env_var()
+    {
+        var error = await StartupErrorAsync(s => s["Database:MigrationCommandTimeoutSeconds"] = "-1");
+        var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
+        string.Join(" ", ove!.Failures).Should().Contain("Database__MigrationCommandTimeoutSeconds");
     }
 
     // A valid enabled provider; `mutate` breaks one key. Providers are keyed by id under Oidc:Providers.

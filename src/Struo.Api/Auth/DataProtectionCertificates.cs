@@ -25,9 +25,12 @@ internal sealed class DataProtectionCertificates : IDisposable
     /// <summary>Every certificate that can decrypt a key: the current one, then the previous ones.</summary>
     public IReadOnlyList<X509Certificate2> Decrypting => _all;
 
-    /// <summary>Loads the certificates, or returns null when no <c>Certificate:Path</c> is set.</summary>
+    /// <summary>
+    /// Loads the certificates, or returns null when no <c>Certificate:Path</c> is set. A relative path
+    /// resolves against <paramref name="contentRootPath"/>, an absolute one is used as given.
+    /// </summary>
     /// <exception cref="InvalidOperationException">A configured file cannot be loaded.</exception>
-    public static DataProtectionCertificates? Load(StruoDataProtectionOptions options)
+    public static DataProtectionCertificates? Load(StruoDataProtectionOptions options, string contentRootPath)
     {
         var certificate = options.Certificate;
         if (string.IsNullOrWhiteSpace(certificate.Path)) return null;
@@ -35,7 +38,7 @@ internal sealed class DataProtectionCertificates : IDisposable
         var loaded = new List<X509Certificate2>();
         try
         {
-            var current = LoadFile("DataProtection:Certificate:Path", certificate.Path, certificate.Password);
+            var current = LoadFile("DataProtection:Certificate:Path", certificate.Path, certificate.Password, contentRootPath);
             loaded.Add(current);
             var previous = new List<X509Certificate2>();
             for (var i = 0; i < certificate.Previous.Count; i++)
@@ -44,7 +47,7 @@ internal sealed class DataProtectionCertificates : IDisposable
                 var key = $"DataProtection:Certificate:Previous:{i}:Path";
                 if (string.IsNullOrWhiteSpace(entry.Path))
                     throw new InvalidOperationException($"{key} must not be blank.");
-                var certificateFile = LoadFile(key, entry.Path, entry.Password);
+                var certificateFile = LoadFile(key, entry.Path, entry.Password, contentRootPath);
                 loaded.Add(certificateFile);
                 previous.Add(certificateFile);
             }
@@ -58,8 +61,11 @@ internal sealed class DataProtectionCertificates : IDisposable
         }
     }
 
-    private static X509Certificate2 LoadFile(string key, string path, string? password)
+    private static X509Certificate2 LoadFile(string key, string configuredPath, string? password, string contentRootPath)
     {
+        if (ContentRootPaths.IsDriveRelative(configuredPath))
+            throw new InvalidOperationException(ContentRootPaths.DriveRelativeMessage(key, configuredPath));
+        var path = ContentRootPaths.Resolve(configuredPath, contentRootPath);
         if (!File.Exists(path))
             throw new InvalidOperationException($"{key} '{path}' does not exist.");
         try

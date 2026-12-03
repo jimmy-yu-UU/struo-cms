@@ -4,6 +4,7 @@ using Struo.Application.Query;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Struo.Application.Configuration;
 using Struo.Application.Files;
 using Struo.Infrastructure.Files;
 
@@ -55,7 +56,8 @@ public static class FileStorageServiceCollectionExtensions
                     "Register your implementation after AddStruoCms(), or set Struo:Files:Backend to 'local' or 's3'.");
             return string.Equals(options.Backend, "s3", StringComparison.OrdinalIgnoreCase)
                 ? new S3FileStorage(options)
-                : new LocalFileStorage(options);
+                : new LocalFileStorage(ContentRootPaths.Resolve(
+                    options.Local.RootPath, sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
         });
 
         services.AddSingleton<IImageDimensionReader, ImageDimensionReader>();
@@ -76,15 +78,8 @@ public static class FileStorageServiceCollectionExtensions
         services.AddSingleton<IImageVariantCache>(sp =>
         {
             var options = sp.GetRequiredService<FileStorageOptions>();
-            var cachePath = options.ImageTransform.CachePath;
-
-            // Relative CachePath must resolve against the app's content root, never the process CWD
-            // (see FileStorageOptions.ImageTransformOptions.CachePath doc — a recurring prod footgun
-            // in this codebase when a relative path is resolved against the launch directory instead).
             var env = sp.GetRequiredService<IHostEnvironment>();
-            var root = Path.IsPathRooted(cachePath)
-                ? cachePath
-                : Path.Combine(env.ContentRootPath, cachePath);
+            var root = ContentRootPaths.Resolve(options.ImageTransform.CachePath, env.ContentRootPath);
             return new DiskImageVariantCache(
                 root, options.ImageTransform.CacheMaxBytes, sp.GetRequiredService<ILogger<DiskImageVariantCache>>());
         });

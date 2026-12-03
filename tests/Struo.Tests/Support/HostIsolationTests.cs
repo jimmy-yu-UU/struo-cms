@@ -5,6 +5,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Struo.Api.Auth;
+using Struo.Application.Configuration;
 using Struo.Application.Security;
 using Struo.Infrastructure.Files;
 using Xunit;
@@ -33,6 +34,9 @@ public class HostIsolationTests(ApiFactory factory)
         var storage = services.GetRequiredService<Struo.Application.Files.IFileStorage>();
         (storage is LocalFileStorage).Should().BeTrue("the file backend must be the local one");
         (storage is S3FileStorage).Should().BeFalse("no test host may talk to a remote bucket");
+
+        services.GetRequiredService<IConfiguration>().GetSection(LoggingOptions.SectionName).Get<LoggingOptions>()!
+            .FileEnabled.Should().BeFalse("a test host must not write a log file into the source tree's content root");
     }
 
     // The pins below are read while services are registered, so they come from process environment
