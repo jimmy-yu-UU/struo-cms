@@ -22,7 +22,9 @@ public sealed class SqlSugarSiteSettingsStore(ISqlSugarClient db) : ISiteSetting
     /// INSERT attempt runs inside its own transaction specifically so a caught 23505 can be cleanly
     /// rolled back before the fallback UPDATE runs: Postgres marks a transaction "aborted" after any
     /// statement error, and further statements in that same transaction fail with "current transaction
-    /// is aborted" — rolling back first avoids that trap. <see cref="SiteSettings"/> has no
+    /// is aborted" — rolling back first avoids that trap. When the connection is already inside a
+    /// caller's transaction, a duplicate-key failure is not retried (the caller's transaction is the
+    /// aborted one on PostgreSQL) and propagates. <see cref="SiteSettings"/> has no
     /// version/rowver column, so a genuine concurrent *update* (not the first-insert race) is
     /// last-writer-wins.
     ///
@@ -45,10 +47,13 @@ public sealed class SqlSugarSiteSettingsStore(ISqlSugarClient db) : ISiteSetting
 
         // No row existed as of the UPDATE above — attempt the insert. Scoped to its own transaction so a
         // caught duplicate-key failure can be rolled back cleanly (see method doc) — UNLESS the scoped
-        // connection is already inside an ambient transaction (an outer caller's), in which case we join
-        // it rather than opening — and committing/rolling back — a second one, which would end the outer
-        // transaction early. Mirrors SqlSugarItemRepository.InTransactionAsync's identical nesting guard.
-        // No caller nests this today; kept for consistency and to fail safe if one ever does.
+        // connection is already inside an ambient transaction (an outer caller's), in which case the insert
+        // joins it rather than opening — and committing/rolling back — a second one, which would end the
+        // outer transaction early. Mirrors SqlSugarItemRepository.InTransactionAsync's nesting guard.
+        // Inside an outer transaction a duplicate-key failure is not retried: on PostgreSQL the failed
+        // statement aborts that transaction, so the follow-up UPDATE would fail with 25P02. The exception
+        // propagates and the outer caller ends its transaction. The only caller, SettingsController, runs
+        // this outside any transaction.
         var ownsTransaction = db.Ado.Transaction is null;
         if (ownsTransaction) await DatabaseTransaction.BeginAsync(db, ct);
         try
@@ -60,17 +65,17 @@ public sealed class SqlSugarSiteSettingsStore(ISqlSugarClient db) : ISiteSetting
             }).ExecuteCommandAsync(ct);
             if (ownsTransaction) await DatabaseTransaction.CommitAsync(db, ct);
         }
-        catch (Exception ex) when (UniqueViolation.IsMatch(ex))
+        catch (Exception ex) when (ownsTransaction && UniqueViolation.IsMatch(ex))
         {
-            if (ownsTransaction) await DatabaseTransaction.RollbackAsync(db);
+            await DatabaseTransaction.RollbackAsync(db);
             // Lost the insert race to a concurrent first save: the singleton row now exists, so the
             // update this method started with will succeed this time.
             await UpdateRowAsync(db, brandName, logoFileId, updatedBy, now, ct);
         }
         catch
         {
-            // Any OTHER insert failure (not a duplicate-key race) must still roll back before
-            // propagating — otherwise the scoped connection is left with an open (Postgres: aborted)
+            // Any OTHER insert failure (not a duplicate-key race the store retries) must still roll back
+            // its own transaction before propagating — otherwise the scoped connection is left with an open (Postgres: aborted)
             // transaction and the next DB call on this request fails with an unrelated 25P02.
             if (ownsTransaction) await DatabaseTransaction.RollbackAsync(db);
             throw;

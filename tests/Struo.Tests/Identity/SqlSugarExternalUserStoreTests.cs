@@ -62,4 +62,33 @@ public class SqlSugarExternalUserStoreTests
         row.Password.Should().BeEmpty();
         row.AccessToken.Should().BeNull();
     }
+
+    [Fact]
+    public async Task TryCreate_reports_a_lost_race_when_the_address_already_exists_without_throwing()
+    {
+        using var file = TestBackend.CreateUnitDatabase();
+        var db = NewDb(file);
+        var existing = Guid.CreateVersion7();
+        await db.Insertable(new User { Id = existing, Email = "race@corp.com", Password = "x", IsActive = true }).ExecuteCommandAsync();
+        var store = new SqlSugarExternalUserStore(db);
+
+        var created = await store.TryCreateExternalUserAsync("Race@Corp.com", "Second");
+
+        created.Should().BeNull();
+        (await db.Queryable<User>().CountAsync()).Should().Be(1);
+        (await store.FindByEmailAsync("race@corp.com"))!.Id.Should().Be(existing);
+    }
+
+    [Fact]
+    public async Task TryCreate_returns_the_new_id_when_the_address_is_free()
+    {
+        using var file = TestBackend.CreateUnitDatabase();
+        var db = NewDb(file);
+        var store = new SqlSugarExternalUserStore(db);
+
+        var created = await store.TryCreateExternalUserAsync("free@corp.com", "Free");
+
+        created.Should().NotBeNull();
+        (await db.Queryable<User>().Where(u => u.Id == created!.Value).CountAsync()).Should().Be(1);
+    }
 }

@@ -29,8 +29,24 @@ public sealed class ExternalLoginService(IExternalUserStore store) : IExternalLo
         if (match is not null)
             return ResolveExistingAccount(match, email);
 
-        var newId = await store.CreateExternalUserAsync(email, identity.Name, ct);
-        return ExternalLoginResult.Ok(newId, provisioned: true);
+        var newId = await store.TryCreateExternalUserAsync(email, identity.Name, ct);
+        if (newId is { } created)
+            return ExternalLoginResult.Ok(created, provisioned: true);
+
+        // Another request created the user between the lookup and the insert: sign in as that user, under
+        // the same rules as for any existing account.
+        match = await store.FindByEmailAsync(email, ct);
+        if (match is not null)
+            return ResolveExistingAccount(match, email);
+
+        // That user is gone again: create once more. A second lost race with nobody to find is a failure
+        // the sign-in endpoint reports as a generic external-login failure.
+        if (await store.TryCreateExternalUserAsync(email, identity.Name, ct) is { } retried)
+            return ExternalLoginResult.Ok(retried, provisioned: true);
+        match = await store.FindByEmailAsync(email, ct)
+            ?? throw new InvalidOperationException(
+                "Creating the external user reported a duplicate twice, but no user matches the address.");
+        return ResolveExistingAccount(match, email);
     }
 
     private static bool IsDomainAllowed(ExternalLoginPolicy policy, string email)
