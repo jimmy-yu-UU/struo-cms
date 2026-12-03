@@ -36,12 +36,13 @@ public class RateLimiterPrecedesPermissionResolutionTests(ApiFactory factory)
             inner.LoadForRolesAsync(roleIds, ct);
     }
 
-    private sealed class GatedPasswordHasher : IPasswordHasher
+    private sealed class GatedPasswordHasher : IPasswordHasher, IDisposable
     {
         private readonly Argon2idPasswordHasher _inner = new();
         private readonly ManualResetEventSlim _gate = new(false);
         public int Entered;
         public void Release() => _gate.Set();
+        public void Dispose() => _gate.Dispose();
         public string Hash(string password) => _inner.Hash(password);
         public bool Verify(string encoded, string password)
         {
@@ -54,7 +55,7 @@ public class RateLimiterPrecedesPermissionResolutionTests(ApiFactory factory)
     [Fact]
     public async Task Rejected_request_does_not_load_role_permissions()
     {
-        var hasher = new GatedPasswordHasher();
+        using var hasher = new GatedPasswordHasher();
         var counter = new LoadCounter();
         using var host = factory.WithWebHostBuilder(b =>
         {
@@ -75,19 +76,22 @@ public class RateLimiterPrecedesPermissionResolutionTests(ApiFactory factory)
         });
         var (email, password, _) = await factory.SeedEditorAsync([], []);
 
-        var first = Task.Run(() => host.CreateClient().PostAsJsonAsync("/api/auth/login", new { email, password }));
+        using var firstClient = host.CreateClient();
+        using var secondClient = host.CreateClient();
+        var first = Task.Run(() => firstClient.PostAsJsonAsync("/api/auth/login", new { email, password }));
         await WaitUntilAsync(() => hasher.Entered == 1);
         var loadsBeforeRejected = Volatile.Read(ref counter.Loads);
         loadsBeforeRejected.Should().Be(1);
 
-        var second = await host.CreateClient()
+        using var second = await secondClient
             .PostAsJsonAsync("/api/auth/login", new { email, password = "other" });
 
         second.StatusCode.Should().Be((HttpStatusCode)429);
         Volatile.Read(ref counter.Loads).Should().Be(loadsBeforeRejected);
 
         hasher.Release();
-        (await first).StatusCode.Should().Be(HttpStatusCode.OK);
+        using var firstResponse = await first;
+        firstResponse.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
