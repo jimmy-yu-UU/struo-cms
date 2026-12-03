@@ -56,12 +56,11 @@ describe('DateField time input', () => {
   it('tells the model on every input event', async () => {
     const w = mount(DateField, { props: { field: field('time'), modelValue: null }, global })
     await w.get('input[type="time"]').setValue('10:30')
-    const date = w.emitted('update:modelValue')?.at(-1)?.[0] as Date
-    expect([date.getHours(), date.getMinutes()]).toEqual([10, 30])
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['1970-01-01T10:30:00Z'])
   })
 
   it('clears a time-only field when the time is cleared', async () => {
-    const w = mount(DateField, { props: { field: field('time'), modelValue: new Date(2026, 0, 2, 9, 5) }, global })
+    const w = mount(DateField, { props: { field: field('time'), modelValue: '1970-01-01T09:05:00Z' }, global })
     await w.get('input[type="time"]').setValue('')
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual([null])
   })
