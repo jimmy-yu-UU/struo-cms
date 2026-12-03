@@ -36,7 +36,10 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
         if (missing.Count > 0)
             failures.Add($"{key} is enabled and requires {string.Join(", ", missing)}");
 
-        foreach (var field in required.Where(f => ConfigurationPlaceholders.ContainsPlaceholder(f.Value)))
+        // A non-blank AllowedTenantId counts as a tenant pin, so a placeholder there passes every other
+        // check and then rejects each sign-in.
+        var placeholderChecked = required.Append((Key: "AllowedTenantId", Value: p.AllowedTenantId));
+        foreach (var field in placeholderChecked.Where(f => ConfigurationPlaceholders.ContainsPlaceholder(f.Value)))
             failures.Add($"{key}:{field.Key} is still a shipped placeholder " +
                          $"({ConfigurationPlaceholders.Value} or {ConfigurationPlaceholders.TenantId}); " +
                          $"set a real value, for example with the environment variable " +

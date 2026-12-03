@@ -13,8 +13,8 @@ public sealed class StruoCorsOptions
 
 /// <summary>Fails startup for a <c>Struo:Cors:AllowedOrigins</c> entry that is not an explicit origin:
 /// <c>http://</c> or <c>https://</c>, a host and an optional port. The policy allows credentials, so a
-/// bare <c>*</c> would make the first request throw; a wildcard subdomain, a path, a query or a user
-/// name matches no browser origin.</summary>
+/// bare <c>*</c> would make the first request throw; a wildcard subdomain, a path, a query, a user name
+/// or an explicit default port matches no browser origin. A message names the key, never the value.</summary>
 public sealed class CorsOriginsValidator : IValidateOptions<StruoCorsOptions>
 {
     private static readonly char[] NotInAnOrigin = ['/', '?', '#', '@', '\\'];
@@ -27,7 +27,7 @@ public sealed class CorsOriginsValidator : IValidateOptions<StruoCorsOptions>
             var key = $"{StruoCorsOptions.SectionName}:AllowedOrigins:{i}";
             var problem = Problem(options.AllowedOrigins[i]);
             if (problem is not null)
-                failures.Add($"{key} ('{options.AllowedOrigins[i]}') {problem}; set it, for example with the " +
+                failures.Add($"{key} {problem}; set it, for example with the " +
                              $"environment variable {ConfigurationPlaceholders.EnvironmentVariable(key)}.");
         }
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
@@ -54,6 +54,10 @@ public sealed class CorsOriginsValidator : IValidateOptions<StruoCorsOptions>
             && !authority.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
             && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
             && uri.Host.Length > 0;
+        if (isOrigin && Uri.TryCreate(origin, UriKind.Absolute, out var parsed)
+            && parsed.IsDefaultPort && authority.EndsWith(":" + parsed.Port, StringComparison.Ordinal))
+            return $"carries the default port {parsed.Port} of its scheme, which a browser never sends in an " +
+                   "Origin header, so it would match nothing; drop the port";
         return isOrigin
             ? null
             : "must be an origin: http:// or https://, a host and an optional port, with no path, query, " +

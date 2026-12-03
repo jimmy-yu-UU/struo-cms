@@ -47,12 +47,12 @@ public sealed class GraphQlOptions
     /// <summary>How many times one field (a type and a field name) may appear along one path of an operation. Must be between 1 and 65535.</summary>
     public int MaxFieldCycleDepth { get; set; } = 3;
 
-    /// <summary>The longest variable batch one request may carry: how many variable sets a single operation may be run with. Must be between 1 and 1024, the HotChocolate ceiling.</summary>
+    /// <summary>The longest variable batch one request may carry: how many variable sets a single operation may be run with. Must be between 1 and 1024: 1024 is HotChocolate's own default and this range is this template's choice.</summary>
     public int MaxBatchSize { get; set; } = DefaultMaxBatchSize;
 
     /// <summary>The shipped value of <see cref="MaxBatchSize"/>.</summary>
     public const int DefaultMaxBatchSize = 50;
 
-    /// <summary>The largest accepted <see cref="MaxBatchSize"/>.</summary>
+    /// <summary>The largest accepted <see cref="MaxBatchSize"/>, equal to HotChocolate's default.</summary>
     public const int MaxBatchSizeCeiling = 1024;
 }

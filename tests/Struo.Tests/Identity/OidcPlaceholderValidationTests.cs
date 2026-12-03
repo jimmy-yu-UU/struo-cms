@@ -52,4 +52,22 @@ public class OidcPlaceholderValidationTests
     public void The_tenant_id_placeholder_is_rejected_in_the_authority() =>
         Failures(Options(p => p.Authority = "https://login.microsoftonline.com/REPLACE_TENANT_ID/v2.0"))
             .Should().Contain(f => f.Contains("Oidc:Providers:acme:Authority") && f.Contains("REPLACE_TENANT_ID"));
+
+    [Theory]
+    [InlineData("REPLACE_TENANT_ID")]
+    [InlineData("replace_me")]
+    public void An_enabled_provider_rejects_a_placeholder_pinned_tenant(string tenant) =>
+        Failures(Options(p => p.AllowedTenantId = tenant)).Should().ContainSingle(f =>
+            f.Contains("Oidc:Providers:acme:AllowedTenantId") && f.Contains("Oidc__Providers__acme__AllowedTenantId"));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("11111111-2222-3333-4444-555555555555")]
+    public void An_enabled_provider_accepts_no_tenant_pin_or_a_real_one(string? tenant) =>
+        Failures(Options(p => p.AllowedTenantId = tenant)).Should().BeEmpty();
+
+    [Fact]
+    public void A_disabled_provider_may_keep_the_placeholder_tenant() =>
+        Failures(Options(p => p.AllowedTenantId = "REPLACE_TENANT_ID", enabled: false)).Should().BeEmpty();
 }

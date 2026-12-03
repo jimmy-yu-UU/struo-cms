@@ -343,20 +343,6 @@ public sealed class ShippedConfigurationBindingTests
             "the C# default with no error");
     }
 
-    [Fact]
-    public void Shipped_appsettings_GraphQl_batch_size_is_what_the_limit_reader_returns()
-    {
-        var shipped = ShippedSection("GraphQl").GetProperty("MaxBatchSize").GetInt32();
-
-        var limits = Struo.Api.GraphQl.GraphQlServiceCollectionExtensions.ResolveLimits(ShippedConfiguration());
-
-        // The shipped value is 50 against a C# default that is also 50, so the file value is pinned
-        // separately from the constant: a change to either side is a deliberate, visible edit.
-        shipped.Should().Be(50);
-        limits.MaxBatchSize.Should().Be(shipped);
-        GraphQlOptions.DefaultMaxBatchSize.Should().Be(shipped);
-    }
-
     // Both startup warnings fire on CoreSeedData.DefaultAdminEmail. A shipped default that drifted from it
     // would silence them for the very address the template ships.
     [Fact]

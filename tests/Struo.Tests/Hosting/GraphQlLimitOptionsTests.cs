@@ -36,6 +36,12 @@ public class GraphQlLimitOptionsTests
         string.Join(" ", ove!.Failures).Should().Contain($"GraphQl:{key}");
     }
 
+    [Fact]
+    public void The_batch_size_defaults_to_fifty_when_nothing_configures_it() =>
+        Struo.Api.GraphQl.GraphQlServiceCollectionExtensions
+            .ResolveLimits(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build())
+            .MaxBatchSize.Should().Be(50);
+
     [SqliteOnlyFact("starts a full host on a SQLite temp database")]
     public async Task The_depth_limit_comes_from_configuration()
     {

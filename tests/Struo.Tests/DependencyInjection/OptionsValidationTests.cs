@@ -52,7 +52,7 @@ public sealed class OptionsValidationTests
             builder.Services.AddStruoData();
             builder.Services.AddStruoFiles();
             builder.Services.AddStruoOidc(builder.Configuration);
-            builder.Services.AddStruoCors();
+            builder.Services.AddStruoCors(builder.Configuration);
 
             using var host = builder.Build();
             try
@@ -225,6 +225,20 @@ public sealed class OptionsValidationTests
             s["Oidc:Providers:acme:ClientId"] = "REPLACE_ME";
         });
         text.Should().Contain("Oidc:Providers:acme:ClientId").And.Contain("Oidc__Providers__acme__ClientId");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Oidc_enabled_provider_with_the_placeholder_tenant_fails_startup_and_a_disabled_one_starts()
+    {
+        var text = await OidcFailureTextAsync(s =>
+        {
+            ValidProvider(s);
+            s["Oidc:Providers:acme:AllowedTenantId"] = "REPLACE_TENANT_ID";
+        });
+        text.Should().Contain("Oidc:Providers:acme:AllowedTenantId").And.Contain("Oidc__Providers__acme__AllowedTenantId");
+
+        var disabled = await StartupErrorAsync(s => s["Oidc:Providers:acme:AllowedTenantId"] = "REPLACE_TENANT_ID");
+        disabled.Should().BeNull();
     }
 
     [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]

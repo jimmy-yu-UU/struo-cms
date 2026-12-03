@@ -13,7 +13,7 @@ public static class CorsWiring
     public static bool HasConfiguredOrigins(IConfiguration config) =>
         ConfiguredOrigins(config).Length > 0;
 
-    public static IServiceCollection AddStruoCors(this IServiceCollection services)
+    public static IServiceCollection AddStruoCors(this IServiceCollection services, IConfiguration config)
     {
         // Fails startup for an entry the policy cannot serve; see CorsOriginsValidator.
         services.AddOptions<StruoCorsOptions>()
@@ -21,26 +21,24 @@ public static class CorsWiring
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<StruoCorsOptions>, CorsOriginsValidator>();
 
-        // Registration is unconditional so the policy is always resolvable by name. The policy reads the
-        // DI-resolved IConfiguration when it is first built, the same final configuration UseStruoCors
-        // reads, not the `config` captured here at registration time. The policy itself is empty (matches
-        // nothing) unless cross-origin is actually configured, which keeps the default-off behavior
-        // byte-for-byte: UseStruoCors only calls app.UseCors(...) when HasConfiguredOrigins is true, so
-        // an empty policy is never invoked.
+        // Registration is unconditional so the policy is always resolvable by name. The policy callback
+        // reads `config` when CorsOptions is first resolved, not here, so it sees the origins the host's
+        // configuration holds at that point, the same ones UseStruoCors checks. The policy is empty
+        // (matches nothing) unless cross-origin is configured, and UseStruoCors only calls
+        // app.UseCors(...) when HasConfiguredOrigins is true, so an empty policy is never invoked.
         services.AddCors();
-        services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
-            .Configure<IConfiguration>((options, resolvedConfig) =>
+        services.Configure<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>(options =>
+        {
+            options.AddPolicy(PolicyName, policy =>
             {
-                options.AddPolicy(PolicyName, policy =>
-                {
-                    var origins = ConfiguredOrigins(resolvedConfig);
-                    if (origins.Length == 0) return;
-                    policy.WithOrigins(origins)
-                          .AllowCredentials()
-                          .AllowAnyHeader()
-                          .AllowAnyMethod();
-                });
+                var origins = ConfiguredOrigins(config);
+                if (origins.Length == 0) return;
+                policy.WithOrigins(origins)
+                      .AllowCredentials()
+                      .AllowAnyHeader()
+                      .AllowAnyMethod();
             });
+        });
         return services;
     }
 
