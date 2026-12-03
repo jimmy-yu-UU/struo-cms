@@ -61,7 +61,7 @@ defineExpose({ uploadFiles })
   >
     <label class="dropzone__label">
       <span>{{ $t('media.dropzone') }}</span>
-      <input type="file" multiple class="dropzone__input" @change="onInput" />
+      <input type="file" multiple class="sr-only" @change="onInput" />
     </label>
     <ul v-if="rows.length" class="dropzone__rows">
       <li v-for="(r, i) in rows" :key="i" :class="[r.state, { 'text-muted-foreground': r.state === 'uploading' }]">
@@ -99,8 +99,12 @@ defineExpose({ uploadFiles })
   cursor: pointer;
 }
 
-.dropzone__input {
-  display: none;
+/* The input is visually hidden but stays focusable; the focus ring sits on the label, which
+   covers the whole drop zone. */
+.dropzone__label:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: 6px;
 }
 
 .dropzone__rows {

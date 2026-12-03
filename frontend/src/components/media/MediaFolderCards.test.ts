@@ -68,10 +68,41 @@ describe('MediaFolderCards', () => {
     expect(w.emitted('open')).toBeUndefined()
   })
 
-  it('opens the folder when Enter is pressed on the card itself', async () => {
-    const w = mountCards(false)
-    await w.findAll('.folder-card')[1].trigger('keydown.enter')
-    expect(w.emitted('open')).toEqual([['b']])
+  describe('open control', () => {
+    const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [tabindex]'
+
+    it('is a real button named by the folder, and the card itself is not a focusable control', () => {
+      const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
+      const card = w.findAll('.folder-card')[1]
+      expect(card.attributes('role')).toBeUndefined()
+      expect(card.attributes('tabindex')).toBeUndefined()
+      const open = card.get('button.folder-card__open')
+      expect(open.attributes('type')).toBe('button')
+      expect(open.text()).toBe('Beta')
+    })
+
+    it('opens the folder when the open button is activated (Enter and Space on a native button fire click)', async () => {
+      const w = mountCards(false)
+      await w.findAll('.folder-card__open')[1].trigger('click')
+      expect(w.emitted('open')).toEqual([['b']])
+    })
+
+    it('nests no interactive element inside another interactive element', () => {
+      const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
+      const all = Array.from(w.element.querySelectorAll(INTERACTIVE))
+      expect(all.length).toBeGreaterThan(0)
+      for (const el of all) {
+        expect(el.parentElement?.closest(INTERACTIVE)).toBeNull()
+      }
+    })
+
+    it('does not open when the checkbox or a manage button is clicked', async () => {
+      const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
+      const card = w.findAll('.folder-card')[0]
+      await card.get('[role="checkbox"]').trigger('click')
+      for (const b of card.findAll('button:not(.folder-card__open)')) await b.trigger('click')
+      expect(w.emitted('open')).toBeUndefined()
+    })
   })
 
   // Regression guard for the a11y finding: keydown bubbles from the inner rename/delete buttons

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import MediaUploadDropzone from './MediaUploadDropzone.vue'
 import { filesApi } from '../../api/filesApi'
@@ -48,6 +48,44 @@ describe('MediaUploadDropzone', () => {
     const file = new File(['a'], 'a', { type: 'image/png' })
     await (w.vm as unknown as { uploadFiles: (f: File[]) => Promise<void> }).uploadFiles([file])
     expect(upload).toHaveBeenCalledWith(file, 'fid')
+  })
+
+  describe('keyboard access', () => {
+    it('keeps the file input in the tab order, named by the drop zone text', () => {
+      const w = mount(MediaUploadDropzone, { global: { plugins: [i18n] } })
+      const input = w.get('input[type="file"]')
+      expect(input.classes()).toContain('sr-only')
+      expect(input.classes()).not.toContain('hidden')
+      expect(input.attributes('tabindex')).toBeUndefined()
+      expect(input.attributes('disabled')).toBeUndefined()
+      const labels = Array.from((input.element as HTMLInputElement).labels ?? [])
+      expect(labels.map((l) => l.textContent?.trim())).toEqual(['Drop files here or click to upload'])
+    })
+
+    it('has no interactive element nested in the label besides the input', () => {
+      const w = mount(MediaUploadDropzone, { global: { plugins: [i18n] } })
+      expect(w.get('label').findAll('button, a, input, select, textarea')).toHaveLength(1)
+    })
+
+    it('uploads what the keyboard-focused input picks', async () => {
+      const upload = vi.spyOn(filesApi, 'upload').mockImplementation((f) => Promise.resolve(meta((f as File).name)))
+      const w = mount(MediaUploadDropzone, { global: { plugins: [i18n] } })
+      const input = w.get('input[type="file"]')
+      const file = new File(['a'], 'k.png', { type: 'image/png' })
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+      expect(upload).toHaveBeenCalledWith(file, undefined)
+    })
+
+    it('still uploads a dropped file', async () => {
+      const upload = vi.spyOn(filesApi, 'upload').mockImplementation((f) => Promise.resolve(meta((f as File).name)))
+      const w = mount(MediaUploadDropzone, { global: { plugins: [i18n] } })
+      const file = new File(['a'], 'd.png', { type: 'image/png' })
+      await w.get('.dropzone').trigger('drop', { dataTransfer: { files: [file] } })
+      await flushPromises()
+      expect(upload).toHaveBeenCalledWith(file, undefined)
+    })
   })
 
   describe('an upload over the size limit', () => {

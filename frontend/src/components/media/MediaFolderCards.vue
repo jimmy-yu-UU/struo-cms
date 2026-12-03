@@ -101,10 +101,10 @@ defineExpose({ toggleBatchSelect })
       @move="emit('requestMove', { files: [], folders: [f.id] })"
       @remove="emit('remove', f)"
     >
-      <div class="folder-card rounded-xl border border-border hover:border-primary" role="button" tabindex="0"
+      <div class="folder-card rounded-xl border border-border hover:border-primary"
            :draggable="canMove ? 'true' : undefined"
            :data-dropping="droppingId === f.id ? 'true' : undefined"
-           @click="onCardClick($event, f.id)" @keydown.enter.self="emit('open', f.id)"
+           @click="onCardClick($event, f.id)"
            @contextmenu.stop
            @pointerdown.stop
            @dragstart="onDragStart($event, f)"
@@ -119,7 +119,11 @@ defineExpose({ toggleBatchSelect })
           />
         </span>
         <Folder class="folder-card__icon size-4 shrink-0 text-primary" aria-hidden="true" />
-        <span class="folder-card__name">{{ f.name }}</span>
+        <!-- The only focusable open control. Its click bubbles to the card's handler, which also serves
+             pointer clicks anywhere on the card; Enter and Space reach it as a native button click. -->
+        <button type="button" class="folder-card__open">
+          <span class="folder-card__name">{{ f.name }}</span>
+        </button>
         <span v-if="canManage" class="folder-card__actions flex">
           <Button type="button" variant="ghost" size="icon-sm" :aria-label="$t('media.folderRename')"
                   @click.stop="emit('rename', f)">
@@ -145,6 +149,8 @@ defineExpose({ toggleBatchSelect })
   transition: border-color var(--speed, .15s), box-shadow var(--speed, .15s);
 }
 .folder-card:hover { box-shadow: var(--shadow-1); }
-.folder-card__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.folder-card__open { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.folder-card__open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.folder-card__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
 .folder-card[data-dropping='true'] { outline: 2px solid var(--primary); outline-offset: -2px; }
 </style>
