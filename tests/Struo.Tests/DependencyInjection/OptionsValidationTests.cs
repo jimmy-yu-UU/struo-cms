@@ -216,6 +216,33 @@ public sealed class OptionsValidationTests
     }
 
     [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Oidc_enabled_provider_with_the_placeholder_client_id_fails_startup()
+    {
+        var text = await OidcFailureTextAsync(s =>
+        {
+            ValidProvider(s);
+            s["Oidc:Providers:acme:ClientId"] = "REPLACE_ME";
+        });
+        text.Should().Contain("Oidc:Providers:acme:ClientId").And.Contain("Oidc__Providers__acme__ClientId");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task S3_backend_with_the_shipped_placeholders_fails_startup_naming_the_key()
+    {
+        var error = await StartupErrorAsync(s =>
+        {
+            s["Struo:Files:Backend"] = "s3";
+            s["Struo:Files:S3:Endpoint"] = "https://s3.example.com";
+            s["Struo:Files:S3:Bucket"] = "REPLACE_ME";
+            s["Struo:Files:S3:AccessKey"] = "key";
+            s["Struo:Files:S3:SecretKey"] = "secret";
+        });
+        var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
+        ove.Should().NotBeNull();
+        string.Join(" ", ove!.Failures).Should().Contain("Struo:Files:S3:Bucket").And.Contain("Struo__Files__S3__Bucket");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
     public async Task Oidc_disabled_provider_is_not_validated()
     {
         var error = await StartupErrorAsync(s => s["Oidc:Providers:acme:ClientId"] = "");
