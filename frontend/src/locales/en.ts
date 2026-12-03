@@ -285,6 +285,7 @@ export default {
     folderName: 'Folder name',
     folderNameDescription: 'Enter a name for this folder.',
     folderConfirm: 'OK',
+    folderOpen: 'Open folder {name}',
     folderRename: 'Rename folder',
     folderDelete: 'Delete folder',
     folderDeleteConfirm: 'Delete folder "{name}"? Files are not deleted — a non-empty folder cannot be removed.',
@@ -314,7 +315,7 @@ export default {
   },
   revisions: {
     title: 'Revision history',
-    description: 'Browse earlier versions of this item and revert to one.',
+    description: 'Browse earlier versions of this item.',
     open: 'History',
     loading: 'Loading…',
     loadError: 'Failed to load revisions',

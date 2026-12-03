@@ -19,7 +19,7 @@ const i18n = createI18n({
     opUnknown: 'Changed', system: 'System',
     revert: 'Revert to this revision', revertConfirmHeader: 'Confirm revert',
     revertConfirmMessage: 'Revert to {n}?', revertKeptHeading: 'These fields are left out:', reverted: 'Reverted to {n}', revertFailed: 'Revert failed',
-    description: 'Browse earlier versions of this item and revert to one.', detailError: 'Failed to load this revision', selectHint: 'Select a revision', reverting: 'Reverting…',
+    description: 'Browse earlier versions of this item.', detailError: 'Failed to load this revision', selectHint: 'Select a revision', reverting: 'Reverting…',
   } } },
 })
 
@@ -74,7 +74,7 @@ describe('RevisionHistoryDrawer', () => {
     const w = mountDrawer({}, document.body)
     await flushPromises()
     const desc = w.get('[data-slot="sheet-description"]')
-    expect(desc.text()).toBe('Browse earlier versions of this item and revert to one.')
+    expect(desc.text()).toBe('Browse earlier versions of this item.')
     expect(desc.classes()).toContain('sr-only')
     const messages = warn.mock.calls.map((c) => String(c[0]))
     expect(messages.filter((m) => /Description|aria-describedby/.test(m))).toEqual([])

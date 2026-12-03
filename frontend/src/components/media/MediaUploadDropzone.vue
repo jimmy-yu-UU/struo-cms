@@ -99,9 +99,9 @@ defineExpose({ uploadFiles })
   cursor: pointer;
 }
 
-/* The input is visually hidden but stays focusable; the focus ring sits on the label, which
-   covers the whole drop zone. */
-.dropzone__label:focus-within {
+/* The input is visually hidden but focusable; the ring sits on the label, which covers the whole
+   drop zone, and shows only for keyboard focus. */
+.dropzone__label:has(> input:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: -4px;
   border-radius: 6px;

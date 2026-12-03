@@ -67,7 +67,7 @@ describe('MediaUploadDropzone', () => {
       expect(w.get('label').findAll('button, a, input, select, textarea')).toHaveLength(1)
     })
 
-    it('uploads what the keyboard-focused input picks', async () => {
+    it('uploads the files chosen in the file input', async () => {
       const upload = vi.spyOn(filesApi, 'upload').mockImplementation((f) => Promise.resolve(meta((f as File).name)))
       const w = mount(MediaUploadDropzone, { global: { plugins: [i18n] } })
       const input = w.get('input[type="file"]')

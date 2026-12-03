@@ -118,12 +118,14 @@ defineExpose({ toggleBatchSelect })
             @update:model-value="toggleBatchSelect(f.id)"
           />
         </span>
-        <Folder class="folder-card__icon size-4 shrink-0 text-primary" aria-hidden="true" />
-        <!-- The only focusable open control. Its click bubbles to the card's handler, which also serves
-             pointer clicks anywhere on the card; Enter and Space reach it as a native button click. -->
-        <button type="button" class="folder-card__open">
-          <span class="folder-card__name">{{ f.name }}</span>
+        <!-- A small control around the icon, not the name: Firefox does not start a drag of the
+             draggable card from a pointer-down on a button, so the name stays plain text. A click
+             on it bubbles to the card's handler, which serves every pointer click on the card. -->
+        <button type="button" class="folder-card__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                :aria-label="$t('media.folderOpen', { name: f.name })">
+          <Folder class="size-4 shrink-0 text-primary" aria-hidden="true" />
         </button>
+        <span class="folder-card__name">{{ f.name }}</span>
         <span v-if="canManage" class="folder-card__actions flex">
           <Button type="button" variant="ghost" size="icon-sm" :aria-label="$t('media.folderRename')"
                   @click.stop="emit('rename', f)">
@@ -149,8 +151,7 @@ defineExpose({ toggleBatchSelect })
   transition: border-color var(--speed, .15s), box-shadow var(--speed, .15s);
 }
 .folder-card:hover { box-shadow: var(--shadow-1); }
-.folder-card__open { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.folder-card__open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
-.folder-card__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.folder-card__open { display: inline-flex; padding: 2px; border: 0; background: none; cursor: pointer; }
+.folder-card__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
 .folder-card[data-dropping='true'] { outline: 2px solid var(--primary); outline-offset: -2px; }
 </style>
