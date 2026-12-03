@@ -154,7 +154,7 @@ public sealed class FileStorageOptions
     public void ApplyCollectionDefaults() => ImageTransform.ApplyCollectionDefaults();
 
     // Uploads are compared as bare media types, so an entry with parameters, a wildcard or stray blanks
-    // could never match and would silently allow nothing.
+    // can never match; it would silently allow no upload, while the other entries still apply.
     private void RequireBareContentTypes()
     {
         const string Key = "Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>)";
@@ -164,8 +164,11 @@ public sealed class FileStorageOptions
                 throw new InvalidOperationException(
                     $"{Key} entry '{entry}' is not a media type such as 'image/png'; wildcards and lists are not supported.");
             if (!string.Equals(entry, bare, StringComparison.OrdinalIgnoreCase))
+            {
+                var reason = entry.Contains(';') ? "this entry has parameters" : "this entry has surrounding blanks";
                 throw new InvalidOperationException(
-                    $"{Key} entry '{entry}' can never match an upload, because uploaded content types are compared as bare media types without parameters. Use '{bare}'.");
+                    $"{Key} entry '{entry}' can never match an upload, because uploaded content types are compared as bare media types and {reason}. Use '{bare}'.");
+            }
         }
     }
 

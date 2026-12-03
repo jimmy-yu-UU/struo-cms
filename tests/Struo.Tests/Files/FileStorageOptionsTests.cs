@@ -121,7 +121,7 @@ public class FileStorageOptionsTests
             .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
             .WithMessage("Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>) "
                 + "entry 'Text/Plain; charset=utf-8' can never match an upload, because uploaded content types are "
-                + "compared as bare media types without parameters. Use 'text/plain'.");
+                + "compared as bare media types and this entry has parameters. Use 'text/plain'.");
 
     [Theory]
     [InlineData("image/*")]
@@ -140,5 +140,7 @@ public class FileStorageOptionsTests
     public void An_allowed_content_type_with_surrounding_blanks_fails_with_the_trimmed_form() =>
         new FileStorageOptions { AllowedContentTypes = [" image/png "] }
             .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
-            .WithMessage("*Use 'image/png'.");
+            .WithMessage("Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>) "
+                + "entry ' image/png ' can never match an upload, because uploaded content types are "
+                + "compared as bare media types and this entry has surrounding blanks. Use 'image/png'.");
 }
