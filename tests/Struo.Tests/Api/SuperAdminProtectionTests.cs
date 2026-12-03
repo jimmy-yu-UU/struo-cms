@@ -284,6 +284,22 @@ public class SuperAdminProtectionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task An_update_of_a_grant_on_a_super_admin_role_is_403_before_its_collection_name_is_checked()
+    {
+        var superRole = await SuperRoleIdAsync();
+        var grantRow = await WithDbAsync(async db =>
+        {
+            var row = new Permission { Id = Guid.CreateVersion7(), RoleId = superRole, Collection = "file", CanRead = true };
+            await db.Insertable(row).ExecuteCommandAsync();
+            return row.Id;
+        });
+        using var manager = await RoleManagerAsync();
+
+        await ShouldBeAsync(Put(manager, $"/api/items/permission/{grantRow}", new { collection = "not-a-collection" }),
+            HttpStatusCode.Forbidden, "Only a super-admin");
+    }
+
+    [Fact]
     public async Task Write_on_role_cannot_touch_a_super_admin_role_or_its_grants()
     {
         var superRole = await SuperRoleIdAsync();
