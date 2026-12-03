@@ -79,11 +79,27 @@ public sealed class FileStorageOptions
                     throw new InvalidOperationException(
                         $"{key} is still the shipped placeholder {ConfigurationPlaceholders.Value}; set a real value, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable(key)}.");
             }
-            if (!Uri.TryCreate(Endpoint!.Trim(), UriKind.Absolute, out var endpoint)
-                || endpoint.Scheme is not ("http" or "https"))
-                throw new InvalidOperationException(
-                    $"{SectionPrefix}:{nameof(Endpoint)} ('{Endpoint}') must be an absolute http or https URI such as https://s3.example.com; set it, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{SectionPrefix}:{nameof(Endpoint)}")}.");
+            ValidateEndpoint();
             ValidatePresignTtl();
+        }
+
+        // The client takes the value as written and picks http or https from its first characters, so
+        // surrounding whitespace is refused rather than trimmed. A message never echoes the value, which
+        // may carry credentials.
+        private void ValidateEndpoint()
+        {
+            var key = $"{SectionPrefix}:{nameof(Endpoint)}";
+            var env = ConfigurationPlaceholders.EnvironmentVariable(key);
+            var value = Endpoint!;
+            if (value != value.Trim())
+                throw new InvalidOperationException(
+                    $"{key} has leading or trailing whitespace; remove it, for example in the environment variable {env}.");
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException(
+                    $"{key} must be an absolute http or https URI such as https://s3.example.com; set it, for example with the environment variable {env}.");
+            if (endpoint.UserInfo.Length > 0)
+                throw new InvalidOperationException(
+                    $"{key} must not carry a user name or password (set it with the environment variable {env} without them); the credentials belong in {SectionPrefix}:{nameof(AccessKey)} and {SectionPrefix}:{nameof(SecretKey)}.");
         }
 
         internal void ValidatePresignTtl()

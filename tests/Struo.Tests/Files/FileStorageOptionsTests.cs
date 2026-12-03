@@ -83,6 +83,46 @@ public class FileStorageOptionsTests
     }
 
     [Theory]
+    [InlineData(" http://minio:9000")]
+    [InlineData("https://s3.example.com ")]
+    [InlineData("https://s3.example.com\t")]
+    public void S3_endpoint_with_surrounding_whitespace_is_rejected_because_the_client_uses_it_untrimmed(string endpoint)
+    {
+        var s3 = CompleteS3();
+        s3.Endpoint = endpoint;
+
+        new FileStorageOptions { Backend = "s3", S3 = s3 }
+            .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
+            .WithMessage("*Struo:Files:S3:Endpoint*whitespace*Struo__Files__S3__Endpoint*");
+    }
+
+    [Theory]
+    [InlineData("https://user:s3cret@s3.example.com")]
+    [InlineData("https://s3cret@s3.example.com")]
+    public void S3_endpoint_with_userinfo_is_rejected_and_the_message_does_not_echo_it(string endpoint)
+    {
+        var s3 = CompleteS3();
+        s3.Endpoint = endpoint;
+
+        var thrown = new FileStorageOptions { Backend = "s3", S3 = s3 }
+            .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>().Which;
+
+        thrown.Message.Should().Contain("Struo:Files:S3:Endpoint").And.Contain("user name or password")
+            .And.Contain("Struo__Files__S3__Endpoint").And.NotContain("s3cret");
+    }
+
+    [Fact]
+    public void A_malformed_S3_endpoint_message_does_not_echo_the_value()
+    {
+        var s3 = CompleteS3();
+        s3.Endpoint = "not-a-uri-s3cret";
+
+        new FileStorageOptions { Backend = "s3", S3 = s3 }
+            .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
+            .Which.Message.Should().NotContain("s3cret");
+    }
+
+    [Theory]
     [InlineData("http://minio:9000")]
     [InlineData("https://s3.eu-west-1.amazonaws.com")]
     public void S3_endpoint_http_and_https_uris_pass(string endpoint)
