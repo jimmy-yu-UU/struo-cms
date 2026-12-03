@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using AwesomeAssertions;
+using Struo.Api.Auth;
 using Struo.Application.Security;
 using Xunit;
 
@@ -207,5 +209,19 @@ public class ExternalLoginServiceTests
             throw new InvalidOperationException("unused");
         public Task<Guid?> TryCreateExternalUserAsync(string email, string? name, CancellationToken ct = default) =>
             Task.FromResult<Guid?>(++Creates == 2 && secondCreateSucceeds ? SecondCreateId : null);
+    }
+
+    [Fact]
+    public async Task Preferred_username_fallback_is_refused_when_verification_is_required()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("preferred_username", "bob@corp.com"), new Claim("email_verified", "true")]));
+        var existing = new ExternalUserMatch(Guid.CreateVersion7(), IsActive: true, Email: "bob@corp.com");
+        var sut = new ExternalLoginService(new FakeStore(existing));
+
+        var r = await sut.ResolveOrProvisionAsync(OidcClaimsMapper.Map(principal), Policy(requireVerified: true));
+
+        r.Succeeded.Should().BeFalse();
+        r.Failure.Should().Be(ExternalLoginFailure.EmailNotVerified);
     }
 }

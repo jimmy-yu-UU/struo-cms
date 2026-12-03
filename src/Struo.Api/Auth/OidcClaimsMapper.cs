@@ -13,13 +13,15 @@ public static class OidcClaimsMapper
             keys.Select(k => principal.FindFirst(k)?.Value)
                 .FirstOrDefault(v => !string.IsNullOrEmpty(v));
 
-        var email = Get("email", ClaimTypes.Email) ?? Get("preferred_username");
+        var emailClaim = Get("email", ClaimTypes.Email);
+        var email = emailClaim ?? Get("preferred_username");
         var name = Get("name", ClaimTypes.Name);
         var issuer = Get("iss") ?? "";
         var tid = Get("tid");
 
         var verifiedRaw = Get("email_verified");
-        bool? verified = verifiedRaw is not null && bool.TryParse(verifiedRaw, out var b) ? b : null;
+        // email_verified describes the email claim only; preferred_username is mutable and no verified mailbox.
+        bool? verified = emailClaim is not null && verifiedRaw is not null && bool.TryParse(verifiedRaw, out var b) ? b : null;
 
         return new ExternalIdentity(issuer, tid, email, verified, name);
     }
