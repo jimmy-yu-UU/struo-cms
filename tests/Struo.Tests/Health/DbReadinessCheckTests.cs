@@ -133,6 +133,86 @@ public class DbReadinessCheckTests
         }
     }
 
+    private static DbReadinessCheck CheckWith(Func<bool> probe, int timeoutSeconds = 30) =>
+        new(null!, Options.Create(new DatabaseOptions { ReadinessTimeoutSeconds = timeoutSeconds }), probe);
+
+    [Fact]
+    public async Task Concurrent_checks_share_one_in_flight_probe_and_a_later_check_starts_a_new_one()
+    {
+        var gate = new TaskCompletionSource();
+        var started = 0;
+        var check = CheckWith(() =>
+        {
+            Interlocked.Increment(ref started);
+            gate.Task.GetAwaiter().GetResult();
+            return true;
+        });
+
+        var concurrent = Enumerable.Range(0, 8).Select(_ => check.CheckHealthAsync(new HealthCheckContext())).ToArray();
+        gate.SetResult();
+        var results = await Task.WhenAll(concurrent);
+
+        results.Should().OnlyContain(r => r.Status == HealthStatus.Healthy);
+        started.Should().Be(1);
+
+        (await check.CheckHealthAsync(new HealthCheckContext())).Status.Should().Be(HealthStatus.Healthy);
+        started.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_failed_probe_is_not_reused_by_the_next_check()
+    {
+        var started = 0;
+        var check = CheckWith(() =>
+        {
+            if (Interlocked.Increment(ref started) == 1) throw new InvalidOperationException("down");
+            return true;
+        });
+
+        (await check.CheckHealthAsync(new HealthCheckContext())).Status.Should().Be(HealthStatus.Unhealthy);
+        (await check.CheckHealthAsync(new HealthCheckContext())).Status.Should().Be(HealthStatus.Healthy);
+        started.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Cancelling_one_waiting_check_leaves_the_others_waiting_on_the_shared_probe()
+    {
+        var gate = new TaskCompletionSource();
+        var started = 0;
+        var check = CheckWith(() =>
+        {
+            Interlocked.Increment(ref started);
+            gate.Task.GetAwaiter().GetResult();
+            return true;
+        });
+        using var cts = new CancellationTokenSource();
+
+        var cancelled = check.CheckHealthAsync(new HealthCheckContext(), cts.Token);
+        var other = check.CheckHealthAsync(new HealthCheckContext());
+        await cts.CancelAsync();
+        await cancelled.Invoking(t => t).Should().ThrowAsync<OperationCanceledException>();
+        other.IsCompleted.Should().BeFalse();
+
+        gate.SetResult();
+        (await other).Status.Should().Be(HealthStatus.Healthy);
+        started.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Each_waiting_check_applies_its_own_timeout_to_the_shared_probe()
+    {
+        using var release = new ManualResetEventSlim();
+        var check = CheckWith(() => { release.Wait(); return true; }, timeoutSeconds: 1);
+
+        var first = check.CheckHealthAsync(new HealthCheckContext());
+        var second = check.CheckHealthAsync(new HealthCheckContext());
+        var results = await Task.WhenAll(first, second);
+        release.Set();
+
+        results.Should().OnlyContain(r =>
+            r.Status == HealthStatus.Unhealthy && r.Description == "Database did not answer within the 1-second timeout.");
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(-1, false)]

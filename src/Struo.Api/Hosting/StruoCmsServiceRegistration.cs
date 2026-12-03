@@ -117,6 +117,8 @@ internal static class StruoCmsServiceRegistration
         // /api/config is anonymous. Responses are cached with a short TTL (ConfigController) and
         // evicted immediately on a branding save (SettingsController).
         services.AddMemoryCache();
+        // One instance serves every readiness request so that concurrent probes share one database read.
+        services.AddSingleton<DbReadinessCheck>();
         services.AddHealthChecks()
             .AddCheck<DbReadinessCheck>("database", tags: ["ready"])
             .AddCheck<Struo.Infrastructure.Health.CacheReadinessCheck>("cache", tags: ["ready"]);

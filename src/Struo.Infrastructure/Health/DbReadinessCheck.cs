@@ -10,8 +10,10 @@ namespace Struo.Infrastructure.Health;
 /// Reports the database as ready when one typed read of the <c>struo_languages</c> table answers within
 /// <see cref="DatabaseOptions.ReadinessTimeoutSeconds"/>. The read is a real round trip, so a pooled
 /// connection whose server is gone fails it. The probe is synchronous, so it runs on a pool thread and is
-/// raced against the timeout; the command timeout is the same value. A probe that outlives the timeout
-/// finishes in the background and its result is discarded.
+/// raced against the timeout; the command timeout is the same value. Concurrent checks share one running
+/// probe, each applying its own timeout and cancellation. A probe that outlives the timeout finishes in
+/// the background and its result is discarded. One instance serves every check, so it is registered as a
+/// singleton.
 /// </summary>
 public sealed class DbReadinessCheck : IHealthCheck
 {
@@ -19,6 +21,8 @@ public sealed class DbReadinessCheck : IHealthCheck
     private readonly Func<bool>? _probe;
     private readonly int _timeoutSeconds;
     private readonly Action<Task<bool>>? _onProbeStarted;
+    private readonly object _gate = new();
+    private Task<bool>? _inFlight;
 
     public DbReadinessCheck(ISqlSugarClient db, IOptions<DatabaseOptions> options)
         : this(db, options, null)
@@ -54,16 +58,31 @@ public sealed class DbReadinessCheck : IHealthCheck
         };
     }
 
-    public async Task<HealthCheckResult> CheckHealthAsync(
-        HealthCheckContext context, CancellationToken cancellationToken = default)
+    // Callers that arrive while a probe is running wait on that probe instead of starting their own, so a
+    // database that hangs costs one pool thread, not one per request. A completed probe, faulted or not,
+    // is never handed to a later caller.
+    private Task<bool> StartOrJoinProbe()
     {
-        try
+        lock (_gate)
         {
+            if (_inFlight is { IsCompleted: false }) return _inFlight;
+
             var probeTask = Task.Run(_probe ?? CreateDatabaseProbe(), CancellationToken.None);
             // Reading Exception marks a late failure of an abandoned probe as observed.
             _ = probeTask.ContinueWith(
                 static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             _onProbeStarted?.Invoke(probeTask);
+            _inFlight = probeTask;
+            return probeTask;
+        }
+    }
+
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var probeTask = StartOrJoinProbe();
 
             using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var delayTask = Task.Delay(TimeSpan.FromSeconds(_timeoutSeconds), delayCts.Token);
