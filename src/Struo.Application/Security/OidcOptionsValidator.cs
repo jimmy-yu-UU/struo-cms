@@ -50,11 +50,14 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
         if (p.AllowedTenantId is { Length: > 0 } && string.IsNullOrWhiteSpace(p.AllowedTenantId))
             failures.Add($"{key}:AllowedTenantId is blank; remove it or set a tenant id, for example with the " +
                          $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedTenantId")}");
-        for (var i = 0; i < p.AllowedEmailDomains.Length; i++)
-            if (string.IsNullOrWhiteSpace(p.AllowedEmailDomains[i]))
-                failures.Add($"{key}:AllowedEmailDomains:{i} is empty or blank; remove the entry or set a domain, " +
-                             $"for example with the environment variable " +
-                             ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedEmailDomains:{i}"));
+        var blankDomainIndexes = p.AllowedEmailDomains
+            .Select((domain, index) => (domain, index))
+            .Where(d => string.IsNullOrWhiteSpace(d.domain))
+            .Select(d => d.index);
+        foreach (var i in blankDomainIndexes)
+            failures.Add($"{key}:AllowedEmailDomains:{i} is empty or blank; remove the entry or set a domain, " +
+                         $"for example with the environment variable " +
+                         ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedEmailDomains:{i}"));
 
         if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))
             failures.Add($"{key}:CallbackPath must start with '/'");

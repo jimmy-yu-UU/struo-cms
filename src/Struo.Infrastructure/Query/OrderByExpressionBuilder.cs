@@ -69,8 +69,11 @@ public sealed class OrderByExpressionBuilder(
         }
 
         // The wire name "id" is the declared primary key, whatever its property is called.
-        var prop = string.Equals(s.Field, "id", StringComparison.OrdinalIgnoreCase) ? d.IdProperty
-            : d.FieldToProperty.TryGetValue(s.Field, out var p) ? p : s.Field;
+        string prop;
+        if (string.Equals(s.Field, "id", StringComparison.OrdinalIgnoreCase))
+            prop = d.IdProperty;
+        else
+            prop = d.FieldToProperty.TryGetValue(s.Field, out var p) ? p : s.Field;
         return ColumnSelectorFactory.BoxedSelector(d.EntityType, prop);
     }
 

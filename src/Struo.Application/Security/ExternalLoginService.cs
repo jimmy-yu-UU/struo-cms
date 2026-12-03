@@ -9,15 +9,7 @@ namespace Struo.Application.Security;
 public sealed class ExternalLoginService : IExternalLoginService
 {
     private readonly IExternalUserStore store;
-    private readonly SuperAdminGuard? superAdmins;
-
-    /// <summary>Applies no super-admin rule, so an existing super-admin account signs in through any
-    /// provider. Kept for source compatibility only.</summary>
-    [Obsolete("Applies no super-admin rule; use the constructor taking a SuperAdminGuard.")]
-    public ExternalLoginService(IExternalUserStore store)
-    {
-        this.store = store;
-    }
+    private readonly SuperAdminGuard superAdmins;
 
     public ExternalLoginService(IExternalUserStore store, SuperAdminGuard superAdmins)
     {
@@ -89,7 +81,7 @@ public sealed class ExternalLoginService : IExternalLoginService
 
         // The account was found by email alone, so a super-admin signs in through a provider only when
         // that provider says so.
-        if (!policy.AllowSuperAdminSignIn && superAdmins is not null
+        if (!policy.AllowSuperAdminSignIn
             && await superAdmins.IsActiveSuperAdminAsync(match.Id, ct))
             return ExternalLoginResult.Fail(ExternalLoginFailure.SuperAdminNotAllowed, match.Id);
 

@@ -27,7 +27,7 @@ public sealed class DbReadinessCheck : IHealthCheck
     internal const int StaleProbeTimeoutMultiple = 4;
 
     private readonly TimeProvider _clock;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private Task<bool>? _inFlight;
     private long _inFlightStartedAt;
 

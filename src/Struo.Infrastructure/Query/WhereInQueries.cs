@@ -114,9 +114,12 @@ internal sealed class WhereInQueries(
 
     // A camelCase field name maps to its CLR property; the wire name "id" is the declared primary key,
     // whatever its property is called; any other name is taken as a CLR property name.
-    private static string ClrPropertyOf(EntityDescriptor d, string property) =>
-        string.Equals(property, "id", StringComparison.OrdinalIgnoreCase) ? d.IdProperty
-        : d.FieldToProperty.TryGetValue(property, out var p) ? p : property;
+    private static string ClrPropertyOf(EntityDescriptor d, string property)
+    {
+        if (string.Equals(property, "id", StringComparison.OrdinalIgnoreCase))
+            return d.IdProperty;
+        return d.FieldToProperty.TryGetValue(property, out var p) ? p : property;
+    }
 
     internal static ValueTarget TargetOf(ISqlSugarClient db, Type entityType, string clrProperty)
     {

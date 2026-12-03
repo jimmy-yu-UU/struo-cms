@@ -112,8 +112,7 @@ internal static class FileFieldResolvers
             var map = new Dictionary<FileLoadKey, IReadOnlyDictionary<string, object?>>();
             var chunkSize = Math.Max(1, queryOptions.MaxLimit);
             // Keys of one locale and selection share a query; each shape gets its own.
-            foreach (var shape in keys.GroupBy(k => k.Shape))
-            foreach (var chunk in shape.Chunk(chunkSize))
+            foreach (var chunk in keys.GroupBy(k => k.Shape).SelectMany(shape => shape.Chunk(chunkSize)))
             {
                 var first = chunk[0];
                 var filter = new Dictionary<string, object?>

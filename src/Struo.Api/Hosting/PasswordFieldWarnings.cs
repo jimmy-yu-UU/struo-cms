@@ -18,7 +18,7 @@ internal static class PasswordFieldWarnings
                 logger.LogWarning(
                     "Field {Collection}.{Field} uses the Password interface without Hidden = true. The interface " +
                     "only changes the admin input box: the stored value is returned in clear text by the REST read " +
-                    "endpoints to every caller with read permission on {Collection}. Nothing hashes or hides it on " +
+                    "endpoints to every caller with read permission on {ReadCollection}. Nothing hashes or hides it on " +
                     "the server. Declare the field with Hidden = true, or do not keep secrets in it.",
                     collection.Name, field.Name, collection.Name);
             }
