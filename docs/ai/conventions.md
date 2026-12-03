@@ -432,7 +432,15 @@ none of them runs when the `Repeater` property carries `[SugarColumn(IsIgnore = 
 `RepeaterSubFieldNullabilityCheck` refuses a sub-field of a value type that is not `Nullable<T>`: a key
 left out of a row binds to the type's default, so `Required` can never fail and a blank row is never
 dropped by `RepeaterFieldValidator`. A sub-field no request body can set (`FieldSetterCheck.CanBeSetByRequest`,
-the rule `RequireReadOnlyRowFieldsUnbound` uses) is exempt; the first offender is reported. A
+the rule `RequireReadOnlyRowFieldsUnbound` uses) is exempt; the first offender is reported.
+`RequiredValueTypeFieldCheck` applies the same rule to a collection field with `Required = true`: a
+value type other than `Guid` that is not `Nullable<T>` is refused, because a key left out of a request
+binds the type's default and `FieldValueRules.IsMissing` is true only for null, blank text and
+`Guid.Empty`. It runs on every `[CmsField]` of a collection class (not on translation fields, which
+fail Required when the key is absent), also on a `ReadOnly` field or one with `IsIgnore`, and skips a
+property no request body can set. The nullable form makes the column nullable, and
+`[SugarColumn(IsNullable = false)]` on it is refused above, so a column that was `NOT NULL` needs a
+migration. A
 `MultiSelect` or `CheckboxGroup` property with no `[CmsOptions]`, or one that lists no value, is
 rejected by `MetadataScanner.RequireOptionsForChoice`. A `[CmsField]` on a static or non-public
 property of a collection class, a translation class, a `Repeater` child type or a base class of

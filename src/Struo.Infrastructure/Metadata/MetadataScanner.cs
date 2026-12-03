@@ -542,7 +542,11 @@ public static class MetadataScanner
             var isAudit = isAuditable && AuditFieldNames.Contains(prop.Name);
 
             if (fieldAttr is not null)
-                fields.Add((order, BuildField(prop, fieldAttr, isColumn: true)));
+            {
+                var built = BuildField(prop, fieldAttr, isColumn: true);
+                RequiredValueTypeFieldCheck.Require(type, prop, fieldAttr);
+                fields.Add((order, built));
+            }
             else if (isAudit)
                 fields.Add((order, BuildSystemField(prop)));
             // properties with neither [CmsField] nor audit convention are ignored
