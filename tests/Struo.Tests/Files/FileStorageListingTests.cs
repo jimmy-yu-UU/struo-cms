@@ -17,7 +17,7 @@ public sealed class FileStorageListingTests : IDisposable
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
-    private LocalFileStorage Local() => new(new FileStorageOptions { Local = { RootPath = _root } });
+    private LocalFileStorage Local() => new(_root);
 
     private static async Task<List<StoredBlob>> Collect(IFileStorage storage)
     {

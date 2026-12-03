@@ -34,7 +34,11 @@ public sealed class FileStorageOptions
     public S3Options S3 { get; set; } = new();
     public ImageTransformOptions ImageTransform { get; set; } = new();
 
-    public sealed class LocalOptions { public string RootPath { get; set; } = "App_Data/uploads"; }
+    public sealed class LocalOptions
+    {
+        /// <summary>Directory of the local backend. A relative path resolves against the content root, an absolute one is used as given.</summary>
+        public string RootPath { get; set; } = "App_Data/uploads";
+    }
 
     public sealed class S3Options
     {
@@ -80,11 +84,9 @@ public sealed class FileStorageOptions
         public string[] AllowedFormats { get; set; } = [];
         public int DefaultQuality { get; set; } = 82;
 
-        // Root directory for cached transformed-image variants (IImageVariantCache). Relative
-        // paths are resolved against the app's content root (IHostEnvironment.ContentRootPath) at DI
-        // registration time, never the process CWD — a relative path resolved against CWD is a known
-        // footgun for this codebase once the process is launched from a different working directory
-        // (e.g. a systemd unit or a different shell) than the project folder.
+        // Root directory for cached transformed-image variants (IImageVariantCache). A relative path
+        // resolves against the content root (IHostEnvironment.ContentRootPath) at DI registration
+        // time, never the process working directory; an absolute path is used as given.
         public string CachePath { get; set; } = "App_Data/image-cache";
 
         public static readonly int[] DefaultSizeSteps =

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
 using Microsoft.AspNetCore.DataProtection.XmlEncryption;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
@@ -59,7 +60,8 @@ public static class DataProtectionWiring
     }
 
     /// <summary>Fails startup when <c>RequireKeyProtection</c> has no certificate or a configured file cannot be loaded.</summary>
-    private sealed class KeyProtectionValidator : IValidateOptions<StruoDataProtectionOptions>
+    private sealed class KeyProtectionValidator(IHostEnvironment? environment = null)
+        : IValidateOptions<StruoDataProtectionOptions>
     {
         public ValidateOptionsResult Validate(string? name, StruoDataProtectionOptions options)
         {
@@ -79,7 +81,7 @@ public static class DataProtectionWiring
 
             try
             {
-                DataProtectionCertificates.Load(options)?.Dispose();
+                DataProtectionCertificates.Load(options, ContentRoot.Of(environment))?.Dispose();
                 return ValidateOptionsResult.Success;
             }
             catch (InvalidOperationException ex)

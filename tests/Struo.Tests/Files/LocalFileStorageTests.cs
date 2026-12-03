@@ -13,7 +13,7 @@ public sealed class LocalFileStorageTests : IDisposable
         Path.Combine(Path.GetTempPath(), "struo-files-" + Guid.NewGuid().ToString("N"));
 
     private LocalFileStorage NewStorage() =>
-        new(new FileStorageOptions { Local = new FileStorageOptions.LocalOptions { RootPath = _root } });
+        new(_root);
 
     [Fact]
     public async Task Save_then_read_round_trips_bytes()
