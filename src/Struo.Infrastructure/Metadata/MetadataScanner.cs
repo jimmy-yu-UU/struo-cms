@@ -404,7 +404,7 @@ public static class MetadataScanner
             : primaryKeyType;
 
     // The property marked [SugarColumn(IsPrimaryKey = true)] (the last when several do), else "Id".
-    private static string PrimaryKeyName(Type type) =>
+    internal static string PrimaryKeyName(Type type) =>
         KeyLookup.PrimaryKeyProperties(type).LastOrDefault()?.Name ?? KeyLookup.DefaultPrimaryKeyName;
 
     /// <summary>
