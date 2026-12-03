@@ -542,7 +542,7 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
 <template>
   <section class="collection-list">
     <template v-if="!meta">
-      <p v-if="schemaPending" class="notice" role="status">{{ t('common.loading') }}</p>
+      <output v-if="schemaPending" class="notice block">{{ t('common.loading') }}</output>
       <div v-else-if="schema.loadError" class="grid justify-items-start gap-3">
         <p class="error" role="alert">{{ schema.loadError }}</p>
         <Button type="button" variant="outline" class="schema-retry" @click="loadItems">{{ t('common.retry') }}</Button>

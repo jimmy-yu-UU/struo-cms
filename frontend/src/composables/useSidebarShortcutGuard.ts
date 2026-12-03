@@ -16,6 +16,12 @@ function isPlainFormField(target: Element): boolean {
   return target.closest(FORM_FIELD) !== null && target.closest(CONTENTEDITABLE) === null
 }
 
+function onKeydown(event: KeyboardEvent): void {
+  if (!isSidebarShortcut(event) || !isEditableTarget(event.target)) return
+  event.stopPropagation()
+  if (isPlainFormField(event.target)) event.preventDefault()
+}
+
 // The vendored SidebarProvider toggles the sidebar on Ctrl/Cmd+B from a bubble-phase keydown
 // listener on `window`. A listener on `document` sits between the target and `window` in the
 // bubble path, so it runs after the editable element's own handlers (the rich-text editor applies
@@ -24,11 +30,6 @@ function isPlainFormField(target: Element): boolean {
 // the default, which the vendored handler would have done, so a browser shortcut such as Firefox's
 // bookmarks sidebar does not open. In a contenteditable it never cancels: the editor owns the event.
 export function useSidebarShortcutGuard(): void {
-  function onKeydown(event: KeyboardEvent): void {
-    if (!isSidebarShortcut(event) || !isEditableTarget(event.target)) return
-    event.stopPropagation()
-    if (isPlainFormField(event.target)) event.preventDefault()
-  }
   onMounted(() => document.addEventListener('keydown', onKeydown))
   onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 }

@@ -79,7 +79,8 @@ async function loadTreeRows(token: number): Promise<{ rows: Record<string, unkno
   let rows: Record<string, unknown>[] = []
   let size = TREE_PAGE_SIZE
   let total = 0
-  for (let page = 0; rows.length < TREE_NODE_CAP; page++) {
+  let page = 0
+  while (rows.length < TREE_NODE_CAP) {
     const res = await itemsApi.list(props.relation.targetCollection, {
       page, rows: size, locale: langStore.defaultCode || undefined,
     })
@@ -88,6 +89,7 @@ async function loadTreeRows(token: number): Promise<{ rows: Record<string, unkno
     rows = [...rows, ...res.data]
     if (res.data.length === 0 || rows.length >= total) break
     if (page === 0) size = res.data.length
+    page++
   }
   return { rows: rows.slice(0, TREE_NODE_CAP), truncated: total > TREE_NODE_CAP && rows.length >= TREE_NODE_CAP }
 }
@@ -346,9 +348,9 @@ defineExpose({ loadOptions, ensureSelectedLabels, onChange, options, displayOpti
           <X class="size-4" />
         </Button>
       </div>
-      <p v-if="treeTruncated" class="mt-1 text-sm text-muted-foreground" role="status" data-testid="relation-tree-truncated">
+      <output v-if="treeTruncated" class="mt-1 block text-sm text-muted-foreground" data-testid="relation-tree-truncated">
         {{ t('fields.treeTruncated', { n: TREE_NODE_CAP }) }}
-      </p>
+      </output>
     </div>
 
     <div v-else-if="multiple" class="w-full max-w-[480px]">
