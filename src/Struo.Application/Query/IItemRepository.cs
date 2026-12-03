@@ -246,8 +246,8 @@ public interface IItemRepository
 
     /// <summary>
     /// Like <see cref="QueryWhereInAsync"/> but bypasses the soft-delete query filter, so an
-    /// already-trashed row of <paramref name="collection"/> is found too. Used to validate the targets of a
-    /// revert, which may name a many-to-many target trashed since the snapshot, and as the default body of
+    /// already-trashed row of <paramref name="collection"/> is found too. It validates the targets of a
+    /// revert, which may name a many-to-many target trashed since the snapshot, and is the default body of
     /// <see cref="QueryColumnWhereInWithDeletedAsync"/>.
     /// </summary>
     Task<IReadOnlyList<object>> QueryWhereInWithDeletedAsync(

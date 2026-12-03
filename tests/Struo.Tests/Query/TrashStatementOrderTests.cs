@@ -204,7 +204,7 @@ public sealed class TrashStatementOrderTests : IDisposable
     }
 
     // A row whose own Restrict key points at itself. The Restrict read runs after the soft-delete UPDATE, so
-    // the trashed row no longer counts as a live reference to itself and the trash succeeds. A purge of the
+    // the trashed row does not count as a live reference to itself, so the trash succeeds. A purge of the
     // live row is still refused, because the live row references itself; once trashed, the purge clears the
     // key of the trashed row and removes it.
     [Fact]
