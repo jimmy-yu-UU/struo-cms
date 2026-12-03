@@ -52,6 +52,7 @@ public sealed class OptionsValidationTests
             builder.Services.AddStruoData();
             builder.Services.AddStruoFiles();
             builder.Services.AddStruoOidc(builder.Configuration);
+            builder.Services.AddStruoCors(builder.Configuration);
 
             using var host = builder.Build();
             try
@@ -213,6 +214,64 @@ public sealed class OptionsValidationTests
             s[$"Oidc:Providers:acme:{field}"] = "";
         });
         text.Should().Contain("Oidc:Providers:acme").And.Contain(field);
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Oidc_enabled_provider_with_the_placeholder_client_id_fails_startup()
+    {
+        var text = await OidcFailureTextAsync(s =>
+        {
+            ValidProvider(s);
+            s["Oidc:Providers:acme:ClientId"] = "REPLACE_ME";
+        });
+        text.Should().Contain("Oidc:Providers:acme:ClientId").And.Contain("Oidc__Providers__acme__ClientId");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Oidc_enabled_provider_with_the_placeholder_tenant_fails_startup_and_a_disabled_one_starts()
+    {
+        var text = await OidcFailureTextAsync(s =>
+        {
+            ValidProvider(s);
+            s["Oidc:Providers:acme:AllowedTenantId"] = "REPLACE_TENANT_ID";
+        });
+        text.Should().Contain("Oidc:Providers:acme:AllowedTenantId").And.Contain("Oidc__Providers__acme__AllowedTenantId");
+
+        var disabled = await StartupErrorAsync(s => s["Oidc:Providers:acme:AllowedTenantId"] = "REPLACE_TENANT_ID");
+        disabled.Should().BeNull();
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task S3_backend_with_the_shipped_placeholders_fails_startup_naming_the_key()
+    {
+        var error = await StartupErrorAsync(s =>
+        {
+            s["Struo:Files:Backend"] = "s3";
+            s["Struo:Files:S3:Endpoint"] = "https://s3.example.com";
+            s["Struo:Files:S3:Bucket"] = "REPLACE_ME";
+            s["Struo:Files:S3:AccessKey"] = "key";
+            s["Struo:Files:S3:SecretKey"] = "secret";
+        });
+        var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
+        ove.Should().NotBeNull();
+        string.Join(" ", ove!.Failures).Should().Contain("Struo:Files:S3:Bucket").And.Contain("Struo__Files__S3__Bucket");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Cors_bare_wildcard_origin_fails_startup_naming_the_key()
+    {
+        var error = await StartupErrorAsync(s => s["Struo:Cors:AllowedOrigins:0"] = "*");
+        var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
+        ove.Should().NotBeNull("a bare '*' with credentials must fail at startup, not on the first request");
+        string.Join(" ", ove!.Failures).Should().Contain("Struo:Cors:AllowedOrigins:0")
+            .And.Contain("Struo__Cors__AllowedOrigins__0");
+    }
+
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Cors_explicit_origin_starts()
+    {
+        var error = await StartupErrorAsync(s => s["Struo:Cors:AllowedOrigins:0"] = "https://admin.example.com");
+        error.Should().BeNull();
     }
 
     [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]

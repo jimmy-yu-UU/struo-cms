@@ -195,8 +195,9 @@ the interface must do the same. The sole shippable `IPermissionService` implemen
 `ICurrentPermissions.Current` (`src/Struo.Application/Security/ICurrentPermissions.cs`), which only
 exposes that read-only `Current` getter; writing a new snapshot goes through the separate
 `ICurrentPermissionsWriter.Set`, and the only caller of it is `PermissionResolutionMiddleware`
-(`src/Struo.Api/Auth/PermissionResolutionMiddleware.cs`), which every request passes through except
-paths under `/health`, so the health probes never read the role store. `DataServiceCollectionExtensions.AddStruoData`
+(`src/Struo.Api/Auth/PermissionResolutionMiddleware.cs`), which every request the rate limiter
+admits passes through except paths under `/health`: a request answered `429` and the health probes
+never read the role store. `DataServiceCollectionExtensions.AddStruoData`
 resolves both interfaces from the same factory-forwarded scoped `CurrentPermissions` instance, the same
 pattern used for `IItemUseCases` below — otherwise the middleware's write and a controller's read would
 land on two different objects. A fork that substitutes its own permissions holder must replace all
@@ -681,10 +682,13 @@ settings, and fields they add to `Mutation` do not get `MutationAuthentication`.
 `RootFieldCollisionInterceptor` fails the schema build on a Query/Mutation field name contributed twice
 (HotChocolate would silently merge them), and `StruoCmsGraphQlCheck` builds the schema during the startup
 checks and rewrites HotChocolate's duplicate-type errors into the `GraphQL name collision` message. The
-depth, cost and field-repetition limits are `GraphQlOptions.MaxExecutionDepth/MaxFieldCost/MaxTypeCost/MaxFieldCycleDepth`,
+depth, cost, field-repetition and batch-size limits are `GraphQlOptions.MaxExecutionDepth/MaxFieldCost/MaxTypeCost/MaxFieldCycleDepth/MaxBatchSize`,
 read at registration time by `GraphQlServiceCollectionExtensions.ResolveLimits`, which throws on a value
 outside its range. The field-repetition rule replaces the HotChocolate default (the default is removed first;
-a second rule would sit next to the default 3). See
+a second rule would sit next to the default 3). Variable batching (an array under `variables`) is enabled:
+HotChocolate sums the field and type cost over the variable sets, and `MaxBatchSize` (default 50, applied to
+`GraphQLServerOptions.MaxBatchSize` in `MapStruoGraphQl`) bounds the sets per request; an array of operations
+is not enabled. See
 `docs/guide/en/14-graphql.md`.
 
 ### The frontend field-type registry

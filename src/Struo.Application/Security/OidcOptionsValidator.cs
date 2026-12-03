@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using Struo.Application.Configuration;
 
 namespace Struo.Application.Security;
 
@@ -26,16 +27,23 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
     private static void ValidateEnabled(string id, OidcProviderOptions p, List<string> failures)
     {
         var key = $"Oidc:Providers:{id}";
-        var missing = new[]
-            {
-                (Key: "DisplayName", Value: p.DisplayName), (Key: "Authority", Value: p.Authority),
-                (Key: "ClientId", Value: p.ClientId), (Key: "ClientSecret", Value: p.ClientSecret)
-            }
-            .Where(f => string.IsNullOrWhiteSpace(f.Value))
-            .Select(f => f.Key)
-            .ToList();
+        var required = new[]
+        {
+            (Key: "DisplayName", Value: p.DisplayName), (Key: "Authority", Value: p.Authority),
+            (Key: "ClientId", Value: p.ClientId), (Key: "ClientSecret", Value: p.ClientSecret)
+        };
+        var missing = required.Where(f => string.IsNullOrWhiteSpace(f.Value)).Select(f => f.Key).ToList();
         if (missing.Count > 0)
             failures.Add($"{key} is enabled and requires {string.Join(", ", missing)}");
+
+        // A non-blank AllowedTenantId counts as a tenant pin, so a placeholder there passes every other
+        // check and then rejects each sign-in.
+        var placeholderChecked = required.Append((Key: "AllowedTenantId", Value: p.AllowedTenantId));
+        foreach (var field in placeholderChecked.Where(f => ConfigurationPlaceholders.ContainsPlaceholder(f.Value)))
+            failures.Add($"{key}:{field.Key} is still a shipped placeholder " +
+                         $"({ConfigurationPlaceholders.Value} or {ConfigurationPlaceholders.TenantId}); " +
+                         $"set a real value, for example with the environment variable " +
+                         ConfigurationPlaceholders.EnvironmentVariable($"{key}:{field.Key}"));
 
         if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))
             failures.Add($"{key}:CallbackPath must start with '/'");

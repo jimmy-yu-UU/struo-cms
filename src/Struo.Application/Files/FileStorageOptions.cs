@@ -1,3 +1,5 @@
+using Struo.Application.Configuration;
+
 namespace Struo.Application.Files;
 
 public sealed class FileStorageOptions
@@ -56,6 +58,58 @@ public sealed class FileStorageOptions
         /// S3-compatible service that rejects chunked uploads. Independent of
         /// <see cref="ChecksumMode"/>, which only governs checksums.</summary>
         public bool UseChunkEncoding { get; set; } = true;
+
+        /// <summary>The longest lifetime S3 accepts for a presigned URL (SigV4), in seconds.</summary>
+        public const int MaxPresignTtlSeconds = 604_800;
+
+        internal void Validate()
+        {
+            var fields = new[]
+            {
+                (Name: nameof(Endpoint), Value: Endpoint), (Name: nameof(Bucket), Value: Bucket),
+                (Name: nameof(AccessKey), Value: AccessKey), (Name: nameof(SecretKey), Value: SecretKey)
+            };
+            foreach (var (name, value) in fields)
+            {
+                var key = $"{SectionPrefix}:{name}";
+                if (string.IsNullOrWhiteSpace(value))
+                    throw new InvalidOperationException(
+                        $"{key} is required when Backend=s3; set it, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable(key)}.");
+                if (ConfigurationPlaceholders.IsPlaceholder(value))
+                    throw new InvalidOperationException(
+                        $"{key} is still the shipped placeholder {ConfigurationPlaceholders.Value}; set a real value, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable(key)}.");
+            }
+            ValidateEndpoint();
+            ValidatePresignTtl();
+        }
+
+        // The client takes the value as written and picks http or https from its first characters, so
+        // surrounding whitespace is refused rather than trimmed. A message never echoes the value, which
+        // may carry credentials.
+        private void ValidateEndpoint()
+        {
+            var key = $"{SectionPrefix}:{nameof(Endpoint)}";
+            var env = ConfigurationPlaceholders.EnvironmentVariable(key);
+            var value = Endpoint!;
+            if (value != value.Trim())
+                throw new InvalidOperationException(
+                    $"{key} has leading or trailing whitespace; remove it, for example in the environment variable {env}.");
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException(
+                    $"{key} must be an absolute http or https URI such as https://s3.example.com; set it, for example with the environment variable {env}.");
+            if (endpoint.UserInfo.Length > 0)
+                throw new InvalidOperationException(
+                    $"{key} must not carry a user name or password (set it with the environment variable {env} without them); the credentials belong in {SectionPrefix}:{nameof(AccessKey)} and {SectionPrefix}:{nameof(SecretKey)}.");
+        }
+
+        internal void ValidatePresignTtl()
+        {
+            if (PresignTtlSeconds is < 1 or > MaxPresignTtlSeconds)
+                throw new InvalidOperationException(
+                    $"{SectionPrefix}:{nameof(PresignTtlSeconds)} ({PresignTtlSeconds}) must be between 1 and {MaxPresignTtlSeconds} seconds; set it, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{SectionPrefix}:{nameof(PresignTtlSeconds)}")}.");
+        }
+
+        private const string SectionPrefix = SectionName + ":S3";
 
         public const string ChecksumWhenRequired = "WhenRequired";
         public const string ChecksumWhenSupported = "WhenSupported";
@@ -189,16 +243,14 @@ public sealed class FileStorageOptions
                     throw new InvalidOperationException("Struo:Files:Local:RootPath is required when Backend=local.");
                 break;
             case "s3":
-                if (string.IsNullOrWhiteSpace(S3.Endpoint) || string.IsNullOrWhiteSpace(S3.Bucket)
-                    || string.IsNullOrWhiteSpace(S3.AccessKey) || string.IsNullOrWhiteSpace(S3.SecretKey))
-                    throw new InvalidOperationException(
-                        "Struo:Files:S3 Endpoint, Bucket, AccessKey and SecretKey are required when Backend=s3.");
+                S3.Validate();
                 if (S3.ChecksumMode is not (S3Options.ChecksumWhenRequired or S3Options.ChecksumWhenSupported))
                     throw new InvalidOperationException(
                         $"Unknown Struo:Files:S3:ChecksumMode '{S3.ChecksumMode}' (expected '{S3Options.ChecksumWhenRequired}' or '{S3Options.ChecksumWhenSupported}').");
                 break;
             case "custom":
-                // The fork registers its own IFileStorage; nothing here to check.
+                // The fork registers its own IFileStorage; only the presign lifetime it may use is checked.
+                S3.ValidatePresignTtl();
                 break;
             default:
                 throw new InvalidOperationException($"Unknown Struo:Files:Backend '{Backend}' (expected 'local', 's3' or 'custom').");

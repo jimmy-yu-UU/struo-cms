@@ -18,7 +18,7 @@ public static class InterfaceTypeExpectations
     public sealed class Custom
     {
         [CmsField(Label = "Name", Interface = FieldInterface.Text)] public string Name { get; set; } = "";
-        [CmsField(Label = "Weight", Interface = FieldInterface.Number)] public int Weight { get; set; }
+        [CmsField(Label = "Weight", Interface = FieldInterface.Number)] public int? Weight { get; set; }
     }
 
     public static readonly (string Id, Type Type)[] Types =
