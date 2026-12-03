@@ -19,6 +19,7 @@ public class FileLoadKeyTests
     private static LogicalFilter Group(params FilterNode[] children) => new(LogicalOperator.And, children);
 
     private static readonly string[] ListAB = ["a", "b"];
+    private static readonly string[] OtherListAB = ["a", "b"];
     private static readonly string[] ListAC = ["a", "c"];
 
     private static ComparisonFilter Name(object value) => new("name", QueryOperator.Eq, value);
@@ -37,7 +38,7 @@ public class FileLoadKeyTests
     public void Filter_values_that_are_lists_are_compared_by_content()
     {
         Key("en", Name(ListAB)).Should().NotBe(Key("en", Name(ListAC)));
-        Key("en", Name(ListAB)).Should().Be(Key("en", Name(ListAB)));
+        Key("en", Name(ListAB)).Should().Be(Key("en", Name(OtherListAB)));
     }
 
     [Fact]
