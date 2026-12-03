@@ -408,3 +408,22 @@ describe('ItemForm translatable fields', () => {
     expect(vmLocale(w)).toBe('zh-TW')
   })
 })
+
+describe('ItemForm required asterisk', () => {
+  const reqMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    field('name', { required: true, sort: 1 }),
+    field('code', { required: true, readOnly: true, sort: 2 }),
+    field('ref', { required: true, interface: 'uuid', sort: 3 }),
+    field('note', { required: true, interface: 'hidden', sort: 4 }),
+  ] }
+  const asterisk = (w: ReturnType<typeof mountForm>, key: string) =>
+    w.findAll('.field').find((f) => f.attributes('data-field-key') === key)!.find('label .text-destructive').exists()
+
+  it('marks an editable required field and none the user cannot edit', () => {
+    const w = mountForm({ meta: reqMeta, model: { shared: {}, translations: {}, relations: {} }, locales: [], errors: {} })
+    expect(asterisk(w, 'name')).toBe(true)
+    expect(asterisk(w, 'code')).toBe(false)
+    expect(asterisk(w, 'ref')).toBe(false)
+    expect(asterisk(w, 'note')).toBe(false)
+  })
+})
