@@ -11,7 +11,8 @@ namespace Struo.Infrastructure.Health;
 /// <see cref="DatabaseOptions.ReadinessTimeoutSeconds"/>. The read is a real round trip, so a pooled
 /// connection whose server is gone fails it. The probe is synchronous, so it runs on a pool thread and is
 /// raced against the timeout; the command timeout is the same value. Concurrent checks share one running
-/// probe, each applying its own timeout and cancellation. A probe that outlives the timeout finishes in
+/// probe, each applying its own timeout and cancellation, until the probe is older than
+/// <see cref="StaleProbeTimeoutMultiple"/> timeouts and the next check starts a fresh one. A probe that outlives the timeout finishes in
 /// the background and its result is discarded. One instance serves every check, so it is registered as a
 /// singleton.
 /// </summary>
@@ -21,8 +22,14 @@ public sealed class DbReadinessCheck : IHealthCheck
     private readonly Func<bool>? _probe;
     private readonly int _timeoutSeconds;
     private readonly Action<Task<bool>>? _onProbeStarted;
+    /// <summary>A probe still running after this many readiness timeouts is abandoned: the next check starts
+    /// its own instead of joining it.</summary>
+    internal const int StaleProbeTimeoutMultiple = 4;
+
+    private readonly TimeProvider _clock;
     private readonly object _gate = new();
     private Task<bool>? _inFlight;
+    private long _inFlightStartedAt;
 
     public DbReadinessCheck(ISqlSugarClient db, IOptions<DatabaseOptions> options)
         : this(db, options, null)
@@ -32,8 +39,9 @@ public sealed class DbReadinessCheck : IHealthCheck
     // onProbeStarted receives the probe task after its fault observer is attached, so a test can watch it.
     internal DbReadinessCheck(
         ISqlSugarClient db, IOptions<DatabaseOptions> options, Func<bool>? probe,
-        Action<Task<bool>>? onProbeStarted = null)
+        Action<Task<bool>>? onProbeStarted = null, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _onProbeStarted = onProbeStarted;
         _timeoutSeconds = options.Value.ReadinessTimeoutSeconds;
         _db = db;
@@ -60,12 +68,14 @@ public sealed class DbReadinessCheck : IHealthCheck
 
     // Callers that arrive while a probe is running wait on that probe instead of starting their own, so a
     // database that hangs costs one pool thread, not one per request. A completed probe, faulted or not,
-    // is never handed to a later caller.
+    // is never handed to a later caller, and a probe older than StaleProbeTimeoutMultiple readiness
+    // timeouts is abandoned (its fault observer stays attached) while the next caller starts a fresh
+    // one, so a probe stuck in a driver cannot hold readiness down after the database recovers.
     private Task<bool> StartOrJoinProbe()
     {
         lock (_gate)
         {
-            if (_inFlight is { IsCompleted: false }) return _inFlight;
+            if (_inFlight is { IsCompleted: false } && !IsStale(_inFlightStartedAt)) return _inFlight;
 
             var probeTask = Task.Run(_probe ?? CreateDatabaseProbe(), CancellationToken.None);
             // Reading Exception marks a late failure of an abandoned probe as observed.
@@ -73,9 +83,13 @@ public sealed class DbReadinessCheck : IHealthCheck
                 static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             _onProbeStarted?.Invoke(probeTask);
             _inFlight = probeTask;
+            _inFlightStartedAt = _clock.GetTimestamp();
             return probeTask;
         }
     }
+
+    private bool IsStale(long startedAt) =>
+        _clock.GetElapsedTime(startedAt) >= TimeSpan.FromSeconds((double)_timeoutSeconds * StaleProbeTimeoutMultiple);
 
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context, CancellationToken cancellationToken = default)
