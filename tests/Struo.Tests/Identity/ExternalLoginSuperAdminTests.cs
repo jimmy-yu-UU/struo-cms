@@ -18,32 +18,8 @@ public class ExternalLoginSuperAdminTests
         public Task<Guid> CreateExternalUserAsync(string email, string? name, CancellationToken ct = default) => Task.FromResult(CreatedId);
     }
 
-    private sealed class StubPermissions : IPermissionService
-    {
-        public bool CanRead(string collection) => false;
-        public bool CanWrite(string collection) => false;
-        public bool CanDelete(string collection) => false;
-        public IReadOnlyCollection<string> ReadableFields(string collection, IEnumerable<string> allFieldNames) => [];
-    }
-
-    private sealed class StubDirectory(params Guid[] activeSuperAdmins) : ISuperAdminDirectory
-    {
-        public Task<IReadOnlySet<Guid>> ActiveSuperAdminUserIdsAsync(CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlySet<Guid>>(activeSuperAdmins.ToHashSet());
-        public Task<IReadOnlySet<Guid>> SuperAdminUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default) =>
-            throw new NotSupportedException();
-        public Task<IReadOnlySet<string>> SuperAdminEmailsAsync(IReadOnlyCollection<string> emails, CancellationToken ct = default) =>
-            throw new NotSupportedException();
-        public Task<IReadOnlySet<Guid>> SuperAdminRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken ct = default) =>
-            throw new NotSupportedException();
-        public Task<IReadOnlySet<Guid>> PublicRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken ct = default) =>
-            throw new NotSupportedException();
-        public bool IsPublicRoleName(string? name) => throw new NotSupportedException();
-        public Task LockSuperAdminRolesAsync(CancellationToken ct = default) => throw new NotSupportedException();
-    }
-
     private static ExternalLoginService WithSuperAdmin(ExternalUserMatch existing) =>
-        new(new Store(existing), new SuperAdminGuard(new StubPermissions(), new StubDirectory(existing.Id)));
+        new(new Store(existing), SuperAdminDoubles.Guard(existing.Id));
 
     [Fact]
     public async Task An_existing_super_admin_is_refused_by_default()
@@ -74,7 +50,7 @@ public class ExternalLoginSuperAdminTests
     {
         var existing = new ExternalUserMatch(Guid.CreateVersion7(), IsActive: true, Email: "alice@corp.com");
         var sut = new ExternalLoginService(
-            new Store(existing), new SuperAdminGuard(new StubPermissions(), new StubDirectory()));
+            new Store(existing), SuperAdminDoubles.Guard());
 
         (await sut.ResolveOrProvisionAsync(Id(), Policy())).Succeeded.Should().BeTrue();
         (await sut.ResolveOrProvisionAsync(Id(), Policy() with { AllowSuperAdminSignIn = true })).Succeeded.Should().BeTrue();
@@ -84,11 +60,19 @@ public class ExternalLoginSuperAdminTests
     public async Task A_provisioned_account_never_asks_the_super_admin_directory()
     {
         var store = new Store(match: null);
-        var sut = new ExternalLoginService(store, new SuperAdminGuard(new StubPermissions(), new StubDirectory()));
+        var sut = new ExternalLoginService(store, SuperAdminDoubles.Guard());
 
         var r = await sut.ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
 
         r.Succeeded.Should().BeTrue();
         r.Provisioned.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_constructor_rejects_a_missing_guard()
+    {
+        var act = () => new ExternalLoginService(new Store(null), null!);
+
+        act.Should().Throw<ArgumentNullException>();
     }
 }

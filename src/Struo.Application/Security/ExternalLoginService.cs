@@ -11,16 +11,18 @@ public sealed class ExternalLoginService : IExternalLoginService
     private readonly IExternalUserStore store;
     private readonly SuperAdminGuard? superAdmins;
 
-    /// <summary>A service without a <see cref="SuperAdminGuard"/> cannot tell super-admins apart and applies
-    /// no super-admin rule; the registered service always has one.</summary>
-    public ExternalLoginService(IExternalUserStore store) : this(store, null)
-    {
-    }
-
-    public ExternalLoginService(IExternalUserStore store, SuperAdminGuard? superAdmins)
+    /// <summary>Applies no super-admin rule, so an existing super-admin account signs in through any
+    /// provider. Kept for source compatibility only.</summary>
+    [Obsolete("Applies no super-admin rule; use the constructor taking a SuperAdminGuard.")]
+    public ExternalLoginService(IExternalUserStore store)
     {
         this.store = store;
-        this.superAdmins = superAdmins;
+    }
+
+    public ExternalLoginService(IExternalUserStore store, SuperAdminGuard superAdmins)
+    {
+        this.store = store;
+        this.superAdmins = superAdmins ?? throw new ArgumentNullException(nameof(superAdmins));
     }
 
     public async Task<ExternalLoginResult> ResolveOrProvisionAsync(
