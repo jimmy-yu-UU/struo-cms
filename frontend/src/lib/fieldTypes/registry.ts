@@ -21,6 +21,7 @@ import FilesField from '../../components/fields/FilesField.vue'
 import RepeaterField from '../../components/fields/RepeaterField.vue'
 import { i18n } from '../../i18n'
 import { formatDateTime } from '../formatDateTime'
+import { formatDateValue, formatTimeValue } from '../dateFields'
 import { toDisplayString } from '../toDisplayString'
 import { isBlankMarkup } from '../blankMarkup'
 import { isEmpty } from './types'
@@ -34,6 +35,8 @@ const asDate: ListColumn = {
     return s === '—' ? toDisplayString(v) : s
   },
 }
+const asCalendarDay: ListColumn = { format: (v) => formatDateValue(v) ?? toDisplayString(v) }
+const asClockTime: ListColumn = { format: (v) => formatTimeValue(v) ?? toDisplayString(v) }
 const asOption: ListColumn = {
   format: (v, f) => { const o = f.options?.find((x) => x.value === String(v)); return o ? o.label : String(v) },
 }
@@ -218,8 +221,8 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   rating: def({ component: NumberField, serialize: emptyToNull, listColumn: asString }),
   boolean: def({ component: BooleanField, serialize: emptyToNull, listColumn: asYesNo }),
   checkbox: def({ component: BooleanField, serialize: emptyToNull, listColumn: asYesNo }),
-  date: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asDate }),
-  time: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asDate }),
+  date: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asCalendarDay }),
+  time: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asClockTime }),
   dateTime: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asDate }),
   select: def({ component: SelectField, listColumn: asOption }),
   radio: def({ component: RadioField, listColumn: asOption }),
