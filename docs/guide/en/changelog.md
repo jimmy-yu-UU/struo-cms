@@ -1,5 +1,123 @@
 # Changelog
 
+## 0.40.0
+
+::: danger Breaking
+- An existing local account in a super-admin role does not sign in through an external (OIDC)
+  provider by default; the sign-in is refused. A super-admin who signs in only through SSO and has
+  no password is locked out after the upgrade: set
+  `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before upgrading, or give the account a
+  password first.
+- An address taken from the `preferred_username` claim (when there is no `email` claim) never
+  counts as a verified email. A provider with `RequireEmailVerified` set to `true` no longer maps
+  such a sign-in to an existing local account.
+- These settings used to start the host and now stop it at startup, with a message naming the key
+  ([Chapter 4](04-configuration.md)):
+  - A `REPLACE_ME` placeholder from the shipped settings left in place.
+  - A `Struo:Cors:AllowedOrigins` entry that is not an explicit origin: the wildcard `*`, a path,
+    an empty or zero-padded port, or the scheme's default port written out
+    (`https://example.com:443`). Write it the way the browser sends `Origin`.
+  - An S3 `Endpoint` that is not an absolute `http`/`https` URL, has surrounding whitespace, or
+    carries credentials; a `PresignTtlSeconds` out of range.
+  - A `Struo:Files:AllowedContentTypes` entry that can never match an upload: one with parameters
+    (`text/plain; charset=utf-8`), with surrounding whitespace, or a media range (`image/*`). Write
+    the bare media type.
+  - A blank or placeholder `AllowedTenantId`, or a blank entry in `AllowedEmailDomains`, on an
+    enabled OIDC provider.
+  - A storage, image cache, log or certificate path written drive-relative (`C:uploads`).
+- Relative storage, image cache, log and certificate paths resolve against the content root, not
+  the process working directory. A deployment that starts the host from another directory makes
+  these paths absolute, or moves the existing files under the content root.
+- A `[CmsField]` property of a Repeater sub-type declared as a non-nullable value type (`int`,
+  `bool`, `DateTime`, `Guid`, …) stops the host at startup with a message naming the property.
+  Make it nullable (`int?`); a Repeater is stored as JSON, so no migration is needed
+  ([Chapter 5](05-collections.md)).
+- A create that does not send the key of a `Required` field of a non-nullable value type answers
+  `400`. It used to store the type's default (`0`, `false`). Server-filled and read-only fields are
+  not checked. Send the key from the client ([Chapter 5](05-collections.md)).
+- A filter, sort or aggregate on a many-to-one foreign key needs read permission on the target
+  collection, and answers `403` without it. Only the permission on the collection holding the key
+  was checked. Grant the roles that need such queries read on the target
+  ([Chapter 17](17-roles-and-permissions.md)).
+- A `permission` row written through the item API must name a known collection, or the write
+  answers `400`; the name is stored in the collection's declared casing.
+- An upload whose `Content-Type` cannot be parsed answers `400`; the stored type is the bare media
+  type. A download whose stored type is not a valid media type is sent as
+  `application/octet-stream` ([Chapter 15](15-files-and-media.md)).
+- The number of variable sets one GraphQL request carries is bounded by `GraphQl:MaxBatchSize`
+  (default 50). A larger request is refused; a fork that needs larger batches raises the key
+  ([Chapter 14](14-graphql.md)).
+- The admin's `Date` interface stores the calendar day (`YYYY-MM-DDT00:00:00Z`) and the `Time`
+  interface the clock time (`1970-01-01THH:mm:00Z`), both independent of the editor's time zone.
+  The stored value used to depend on the editor's time zone. Existing values are not rewritten; a
+  fork that uses these interfaces decides whether its stored data needs correcting.
+- The Docker build context excludes `appsettings.Production.json` and SQLite database files. A
+  deployment that baked production settings into the image through that file uses environment
+  variables or a mounted settings file; the bootstrap admin password comes from
+  `Auth__BootstrapAdmin__Password` or a secret manager ([Chapter 20](20-deployment.md)).
+- The new migration `AddFileStorageKeyIndex` creates an index on the `storagekey` column of
+  `files`. On a large table writes can be blocked while the index builds; upgrade off-peak
+  ([Chapter 21](21-schema-and-upgrades.md)).
+- Every command of a migration runs under `Database:MigrationCommandTimeoutSeconds` (default 300
+  seconds, `0` for no limit), which takes precedence over a command timeout written in the
+  connection string. Raise the key for a migration that needs longer.
+- The built-in log file starts a new file when `Struo:Logging:FileSizeLimitBytes` (default 1 GiB)
+  is reached and keeps only `Struo:Logging:RetainedFileCountLimit` files (default 31). Raise the
+  key to keep more.
+- The `ExternalLoginService` constructor without the super-admin guard is marked `[Obsolete]`. A
+  fork that builds the service itself uses the new constructor.
+:::
+
+### Added
+
+- `Oidc:Providers:{id}:AllowSuperAdminSignIn`, `GraphQl:MaxBatchSize`,
+  `Database:MigrationCommandTimeoutSeconds`, `Struo:Logging:FileSizeLimitBytes` and
+  `Struo:Logging:RetainedFileCountLimit` ([Chapter 4](04-configuration.md)).
+- Startup warnings: an enabled OIDC provider that neither requires a verified email nor restricts
+  the tenant or domain; in Production, a `Redis:ConnectionString` that reaches a non-local server
+  without TLS or is written as a URI; a `Password`-interface field that is not `Hidden`.
+- The admin's `Password` interface renders a masked input.
+- The admin shows a not-found page for an unknown address.
+
+### Changed
+
+- The rate limiter runs ahead of permission resolution.
+- Concurrent `/health/ready` checks share one database probe; a probe stuck for more than four
+  timeouts is abandoned and the next check starts a fresh one.
+- A trash runs its soft-delete `UPDATE` before reading `Restrict` references. A purge reads only
+  the columns it needs and sends `IN` lists in chunks of 900.
+- A nested one-to-many list sorts by a translatable field; expansion, sorting and link checks use
+  the collection's declared primary key.
+- The admin's tree relation picker loads every page (up to 1,000 rows), can clear its value, and
+  resolves the labels of selected items in one batched lookup.
+
+### Fixed
+
+- An update of a soft-deletable collection without a version column does not write a row that is
+  already in the trash; it answers not found. On MariaDB with `innodb_snapshot_isolation` on, the
+  same race answers a retryable `409`.
+- Two simultaneous first external sign-ins no longer fail because one of them lost the account
+  create; the loser signs in as the account the winner created.
+- A language write locks the language rows inside its transaction before the language invariants
+  are checked.
+- A file-typed GraphQL field loads the file at the query locale and with its nested selection.
+- Replacing the brand logo file refreshes the cached public config.
+- Creating a user with an email or name over its declared length answers `400`.
+- A storage key and an extension do not accept a trailing line break. An upload declared as
+  `image/avif` whose contents are not AVIF is refused.
+- The admin's media library reads folder permissions under the server's collection name
+  `mediaFolder`; a user without read on folders sees a flat file list.
+- The admin form's required check skips fields the user cannot edit and checks required and
+  maximum length on every Repeater row. A Repeater row does not send keys whose value is null.
+- Admin: an item that fails to load shows the error with a retry, not a blank form; a schema load
+  failure is no longer shown as a missing collection; a chunk-load failure does not reload when
+  `sessionStorage` is unavailable; a sign-in whose session cookie was not kept shows a message;
+  the API base URL is normalised once and the brand logo loads through it.
+- Admin: Ctrl/Cmd+B inside an input or the rich-text editor does not toggle the sidebar.
+- Admin accessibility: breadcrumbs are links with real addresses; a folder card opens from a named
+  button; the upload file input takes keyboard focus; the revision drawer has a description and
+  marks the selected revision; password and file URL labels no longer wrap the button beside them.
+
 ## 0.39.0 — 2026-12-02
 
 ### Changed

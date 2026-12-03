@@ -1,5 +1,102 @@
 # 版本紀錄
 
+## 0.40.0
+
+::: danger 破壞性變更
+- 已經存在、而且屬於超級管理員角色的本機帳號，預設不能透過外部提供者（OIDC）登入，登入會被拒絕。
+  只靠 SSO 登入、沒有設定密碼的超級管理員升級後會進不來：升級前先設定
+  `Oidc__Providers__<id>__AllowSuperAdminSignIn=true`，或先替這個帳號設好密碼。
+- 從 `preferred_username` claim 取得的位址（沒有 `email` claim 時）一律不算已驗證的 email。
+  `RequireEmailVerified` 為 `true` 的提供者不再讓這種登入對應到既有的本機帳號。
+- 下列設定原本能啟動主機，現在讓主機在啟動時失敗，訊息點名設定鍵（[第 4 章](04-configuration.md)）：
+  - 出貨設定裡的 `REPLACE_ME` 佔位值沒有換掉。
+  - `Struo:Cors:AllowedOrigins` 的項目不是明確的來源：萬用字元 `*`、帶路徑、連接埠是空的、
+    補零的，或寫出該協定的預設連接埠（`https://example.com:443`）。改成瀏覽器送出的 `Origin` 的
+    寫法。
+  - S3 的 `Endpoint` 不是 `http`/`https` 的絕對網址、前後有空白，或帶帳號密碼；`PresignTtlSeconds`
+    超出範圍。
+  - `Struo:Files:AllowedContentTypes` 的項目永遠對不到任何上傳：帶參數（`text/plain; charset=utf-8`）、
+    前後有空白，或是媒體範圍（`image/*`）。改成不帶參數的媒體類型。
+  - 啟用的 OIDC 提供者的 `AllowedTenantId` 是空白或佔位值，或 `AllowedEmailDomains` 裡有空白的項目。
+  - 儲存、圖片快取、紀錄檔、憑證的路徑寫成磁碟機相對路徑（`C:uploads`）。
+- 儲存、圖片快取、紀錄檔、憑證的相對路徑以內容根目錄（content root）為基準解析，不再以行程的
+  工作目錄為基準。從別的目錄啟動主機的部署，把這些路徑改成絕對路徑，或把既有的檔案搬到內容根目錄
+  底下。
+- Repeater 子型別的 `[CmsField]` 屬性宣告成不可為 null 的值型別（`int`、`bool`、`DateTime`、
+  `Guid`⋯⋯），主機在啟動時失敗，訊息點名那個屬性。改成可為 null 的型別（`int?`）；Repeater 存成
+  JSON，不需要 migration（[第 5 章](05-collections.md)）。
+- 建立項目時，`Required` 而且是不可為 null 的值型別的欄位，請求沒有送這個鍵就回 `400`。原本存下
+  型別的預設值（`0`、`false`）。由伺服器填的欄位與唯讀欄位不檢查。用戶端補上這個鍵
+  （[第 5 章](05-collections.md)）。
+- 篩選、排序或彙總用到多對一的外鍵欄位時，呼叫者需要目標集合的讀取權限，否則回 `403`。原本只看
+  外鍵所在集合的權限。替需要這種查詢的角色補上目標集合的讀取權限
+  （[第 17 章](17-roles-and-permissions.md)）。
+- 透過項目 API 寫入 `permission` 列時，`collection` 必須是已知的集合，否則回 `400`；名稱存成集合
+  宣告的大小寫。
+- 上傳的 `Content-Type` 解析不了時回 `400`；存下來的是不帶參數的媒體類型。下載時，存下來的類型
+  不是合法的媒體類型就以 `application/octet-stream` 送出（[第 15 章](15-files-and-media.md)）。
+- 一個 GraphQL 請求能帶的變數組數受 `GraphQl:MaxBatchSize` 限制（預設 50）。超過的請求被拒絕；
+  需要更大批次的 fork 調高這個鍵（[第 14 章](14-graphql.md)）。
+- 後台的 `Date` 介面存的是日曆上的那一天（`YYYY-MM-DDT00:00:00Z`），`Time` 介面存的是時鐘時間
+  （`1970-01-01THH:mm:00Z`），都跟編輯者的時區無關。原本存的值會隨編輯者的時區而不同。既有的值
+  不會被改寫；用這兩個介面的 fork 要自己判斷舊資料是否需要校正。
+- Docker 建置內容排除 `appsettings.Production.json` 與 SQLite 資料庫檔。把正式環境設定放在這個檔案
+  再建進映像的部署，改用環境變數或掛載的設定檔；啟動管理員的密碼用
+  `Auth__BootstrapAdmin__Password` 或秘密管理服務提供（[第 20 章](20-deployment.md)）。
+- 新增的 migration `AddFileStorageKeyIndex` 在 `files` 的 `storagekey` 欄位上建索引。資料表很大時，
+  建索引期間寫入可能被擋住；安排在離峰時間升級（[第 21 章](21-schema-and-upgrades.md)）。
+- migration 的每一道命令受 `Database:MigrationCommandTimeoutSeconds` 限制（預設 300 秒，`0` 表示
+  不限），而且優先於連線字串裡寫的命令逾時。需要跑更久的 migration，調高這個鍵。
+- 內建的紀錄檔在 `Struo:Logging:FileSizeLimitBytes`（預設 1 GiB）滿了之後換新檔，並只保留
+  `Struo:Logging:RetainedFileCountLimit` 個檔案（預設 31）。需要保留更多的部署調高這個鍵。
+- `ExternalLoginService` 不帶超級管理員防護的建構式標上 `[Obsolete]`。自己建立這個服務的 fork 改用
+  新的建構式。
+:::
+
+### 新增
+
+- `Oidc:Providers:{id}:AllowSuperAdminSignIn`、`GraphQl:MaxBatchSize`、
+  `Database:MigrationCommandTimeoutSeconds`、`Struo:Logging:FileSizeLimitBytes`、
+  `Struo:Logging:RetainedFileCountLimit`（[第 4 章](04-configuration.md)）。
+- 啟動時的警告：啟用的 OIDC 提供者不要求已驗證的 email、也沒有限制租戶或網域；Production 下
+  `Redis:ConnectionString` 連到非本機的伺服器卻沒有 TLS，或寫成 URI 形式；`Password` 介面的欄位沒有
+  標 `Hidden`。
+- 後台的 `Password` 介面顯示遮罩的輸入框。
+- 後台對不存在的網址顯示「找不到頁面」。
+
+### 變更
+
+- 速率限制在權限解析之前執行。
+- `/health/ready` 的並行檢查共用同一次資料庫探測；卡住超過四倍逾時的探測會被放棄，下一次檢查重新
+  開始。
+- 移到垃圾桶時先執行軟刪除的 `UPDATE`，再讀 `Restrict` 的參照。purge 只讀需要的欄位，`IN` 清單以
+  900 個為一批。
+- 巢狀的一對多清單可以用可翻譯欄位排序；展開、排序與連結檢查都用集合宣告的主鍵。
+- 後台的樹狀關聯選擇器會載入每一頁（上限 1,000 列），可以清除已選的值，已選項目的標籤以一次批次
+  查詢取得。
+
+### 修正
+
+- 沒有版本欄位的軟刪除集合，更新不會寫到已經在垃圾桶裡的列；這種更新回「找不到」。在開啟
+  `innodb_snapshot_isolation` 的 MariaDB 上，同一種競爭回可重試的 `409`。
+- 兩個同時的首次外部登入不會因為其中一個建立帳號失敗而回錯誤；輸掉的那一個以贏的那一個建立的
+  帳號登入。
+- 並行的語言寫入在交易內先鎖住語言列，再檢查語言的不變條件。
+- 檔案型別的 GraphQL 欄位以查詢的語系載入檔案，並帶出巢狀選取的欄位。
+- 換掉品牌 Logo 的檔案之後，公開設定的快取會更新。
+- 建立使用者時，email 或名稱超過宣告的長度回 `400`。
+- 儲存鍵與副檔名不接受結尾的換行。內容不是 AVIF 卻宣稱是 `image/avif` 的上傳被拒絕。
+- 後台的媒體庫用伺服器的集合名稱 `mediaFolder` 讀資料夾權限；沒有資料夾讀取權限的人看到的是不分
+  資料夾的檔案清單。
+- 後台表單的必填檢查略過使用者不能編輯的欄位，並檢查 Repeater 每一列的必填與長度上限。Repeater
+  的列不送值為 null 的鍵。
+- 後台：項目載入失敗時顯示錯誤與重試，不顯示空白表單；schema 載入失敗不再顯示成「找不到集合」；
+  chunk 載入失敗在 `sessionStorage` 不能用時不會重新整理；登入後 session cookie 沒有被保留時顯示
+  訊息；API 的基底網址只正規化一次，品牌 Logo 也經過它載入。
+- 後台：在輸入框或富文字編輯器裡按 Ctrl/Cmd+B 不會開合側邊欄。
+- 後台的無障礙：麵包屑是帶真正網址的連結；資料夾卡片以一個有名稱的按鈕開啟；上傳的檔案輸入框
+  可以用鍵盤聚焦；版本歷史抽屜有說明，並標出選中的版本；密碼與檔案網址的標籤不再包住旁邊的按鈕。
+
 ## 0.39.0 — 2026-12-02
 
 ### 變更
