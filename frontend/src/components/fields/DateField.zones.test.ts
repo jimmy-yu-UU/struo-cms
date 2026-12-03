@@ -15,8 +15,8 @@ const field = (iface: string, name = 'f'): FieldMeta => ({
   readOnly: false, hidden: false, translatable: false, sort: 0, isSystem: false, interface: iface,
 } as FieldMeta)
 
-// Santiago springs forward at 24:00 on 2026-09-06, so that day has no local midnight; Kiritimati
-// (UTC+14) and Pago_Pago (UTC-11) are the extreme offsets.
+// Santiago springs forward at 24:00 on the first Sunday of September 2026, so the day the tests pick
+// there has no local midnight; Kiritimati (UTC+14) and Pago_Pago (UTC-11) are the extreme offsets.
 const ZONES = [
   { tz: 'Asia/Taipei', offset: -480 },
   { tz: 'America/New_York', offset: 300 },
