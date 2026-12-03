@@ -153,6 +153,7 @@ public sealed class ShippedConfigurationBindingTests
         bound.ConnectionString.Should().Be(shipped.GetProperty("ConnectionString").GetString());
         bound.MigrateOnStartup.Should().Be(shipped.GetProperty("MigrateOnStartup").GetBoolean());
         bound.TablePrefix.Should().Be(shipped.GetProperty("TablePrefix").GetString());
+        bound.MigrationCommandTimeoutSeconds.Should().Be(shipped.GetProperty("MigrationCommandTimeoutSeconds").GetInt32());
     }
 
     [Fact]
@@ -340,6 +341,11 @@ public sealed class ShippedConfigurationBindingTests
             .TryValidateObject(bound, new System.ComponentModel.DataAnnotations.ValidationContext(bound), null, validateAllProperties: true)
             .Should().BeTrue();
     }
+
+    /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
+    [Fact]
+    public void Shipped_appsettings_database_keys_match_DatabaseOptions() =>
+        AssertShippedKeysMatchProperties<DatabaseOptions>(DatabaseOptions.SectionName);
 
     private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName)
     {

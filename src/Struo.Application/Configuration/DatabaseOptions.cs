@@ -28,6 +28,14 @@ public sealed class DatabaseOptions
     public int MigrationLockTimeoutSeconds { get; set; } = 60;
 
     /// <summary>
+    /// Seconds a single statement of a migration may run before the provider cancels it; applies to the
+    /// <c>migrate</c> command and to <c>MigrateOnStartup</c>, never to request commands. <c>0</c> means
+    /// no timeout. Range 0-86400.
+    /// </summary>
+    [Range(0, 86400, ErrorMessage = "Database:MigrationCommandTimeoutSeconds must be between 0 and 86400.")]
+    public int MigrationCommandTimeoutSeconds { get; set; } = 300;
+
+    /// <summary>
     /// Seconds <c>/health/ready</c> waits for the database probe before reporting it unhealthy. Range 1-60.
     /// </summary>
     [Range(1, 60)]
@@ -35,8 +43,9 @@ public sealed class DatabaseOptions
 
     /// <summary>
     /// Seconds a database command may run before the provider cancels it. Applied to every client
-    /// the application builds for requests; the readiness probe and the migrations keep their own
-    /// timeouts. The default equals SqlSugar's own command timeout. Range 1-86400.
+    /// the application builds for requests; the readiness probe keeps its own timeout and the
+    /// migrations use <see cref="MigrationCommandTimeoutSeconds"/>. The default equals SqlSugar's own
+    /// command timeout. Range 1-86400.
     /// </summary>
     [Range(1, 86400, ErrorMessage = "Database:CommandTimeoutSeconds must be between 1 and 86400.")]
     public int CommandTimeoutSeconds { get; set; } = 300;
