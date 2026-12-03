@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -156,6 +156,7 @@ defineExpose({ load, select, onRevert, revisions, selected, detail, listLoading,
     <SheetContent side="right" class="w-[46rem] max-w-[100vw] sm:max-w-[100vw]" @close-auto-focus="onCloseAutoFocus">
       <SheetHeader class="px-6">
         <SheetTitle>{{ t('revisions.title') }}</SheetTitle>
+        <SheetDescription class="sr-only">{{ t('revisions.description') }}</SheetDescription>
       </SheetHeader>
       <div class="rev-layout">
         <aside class="rev-list">
@@ -184,6 +185,7 @@ defineExpose({ load, select, onRevert, revisions, selected, detail, listLoading,
                 type="button"
                 class="rev-item rounded-md"
                 :class="{ 'rev-item--active': isActiveRev(rev), 'bg-primary/10': isActiveRev(rev) }"
+                :aria-current="isActiveRev(rev) ? 'true' : undefined"
                 @click="select(rev)"
               >
                 <span class="rev-item__num">#{{ rev.revisionNumber }}</span>

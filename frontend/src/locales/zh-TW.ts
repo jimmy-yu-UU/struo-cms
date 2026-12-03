@@ -314,6 +314,7 @@ export default {
   },
   revisions: {
     title: '修訂紀錄',
+    description: '瀏覽此項目的歷史版本，並可還原到其中一個。',
     open: '歷史紀錄',
     loading: '載入中…',
     loadError: '無法載入修訂紀錄',

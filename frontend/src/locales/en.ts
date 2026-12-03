@@ -314,6 +314,7 @@ export default {
   },
   revisions: {
     title: 'Revision history',
+    description: 'Browse earlier versions of this item and revert to one.',
     open: 'History',
     loading: 'Loading…',
     loadError: 'Failed to load revisions',
