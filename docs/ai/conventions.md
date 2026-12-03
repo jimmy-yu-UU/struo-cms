@@ -748,7 +748,11 @@ none is ever surfaced client-side.
   structural constraints for `MultiSelect`/`CheckboxGroup`/`Tags`/`KeyValue`/`Files`/`Repeater`
   fields, in that fixed phase order, then the `Email`/`Url`/`Select`/`Radio` format rules
   (`FieldFormatRules`, shared with translation values and `Repeater` sub-fields). `Required` is
-  enforced for non-translatable fields at this layer.
+  enforced for non-translatable fields at this layer: a null, blank or empty-`Guid` value is missing,
+  and on a create a field of a non-nullable value type (`int`, `bool`, `DateTime`, ...) is also
+  missing when the body did not send its key and the value is still the type's default after the
+  write interceptors ran. A `ReadOnly` or system field is exempt from that check, so one at its default is
+  stored as it is. An update keeps the stored value of an omitted key.
 - **Configuration**: bound with the `IOptions` pattern and validated with `ValidateOnStart` —
   `Database`, `Struo:Files`, `Oidc`, `Query` and the `RateLimiting:*` options all fail fast at
   startup (before the app accepts a single request) rather than surfacing as a confusing
