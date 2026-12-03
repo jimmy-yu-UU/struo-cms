@@ -215,6 +215,43 @@ describe('repeater blank rows with rich text sub-fields', () => {
     const rt = { name: 'faqs', interface: 'repeater',
       fields: [{ name: 'question', interface: 'text' }, { name: 'answer', interface: 'richText' }] } as never
     const rows = [{ question: 'keep', answer: '<p></p>' }, { question: ' ', answer: '<p><br></p>' }]
-    expect(registry.repeater.serialize(rows, rt)).toEqual([{ question: 'keep', answer: '<p></p>' }])
+    expect(registry.repeater.serialize(rows, rt)).toEqual([{ question: 'keep' }])
+  })
+})
+
+describe('repeater rows run each sub-field serializer', () => {
+  const typed = { name: 'items', interface: 'repeater', fields: [
+    { name: 'title', interface: 'text' },
+    { name: 'active', interface: 'boolean' },
+    { name: 'qty', interface: 'number' },
+    { name: 'due', interface: 'date' },
+    { name: 'cover', interface: 'image' },
+    { name: 'tags', interface: 'multiSelect' },
+  ] } as never
+
+  it('omits the key of an untouched bool, number, date and file sub-field', () => {
+    const rows = [{ title: 'a', active: '', qty: '', due: '', cover: null, tags: [] }]
+    const out = registry.repeater.serialize(rows, typed) as Record<string, unknown>[]
+    expect(out).toEqual([{ title: 'a', tags: [] }])
+    expect(Object.keys(out[0])).not.toContain('active')
+  })
+  it('keeps filled typed values, including false and 0', () => {
+    const rows = [{ title: 'a', active: false, qty: 0, due: '2026-01-02', cover: 'f1', tags: ['x', 'x'] }]
+    expect(registry.repeater.serialize(rows, typed)).toEqual(
+      [{ title: 'a', active: false, qty: 0, due: '2026-01-02', cover: 'f1', tags: ['x'] }])
+  })
+  it('does not mutate the rows it is given', () => {
+    const rows = [{ title: 'a', active: '', qty: '', due: '', cover: null, tags: [] }]
+    const before = JSON.stringify(rows)
+    registry.repeater.serialize(rows, typed)
+    expect(JSON.stringify(rows)).toBe(before)
+  })
+  it('serializes a nested repeater the same way', () => {
+    const outer = { name: 'o', interface: 'repeater', fields: [
+      { name: 'label', interface: 'text' },
+      { name: 'inner', interface: 'repeater', fields: [{ name: 'n', interface: 'text' }, { name: 'ok', interface: 'boolean' }] },
+    ] } as never
+    const rows = [{ label: 'x', inner: [{ n: 'k', ok: '' }] }]
+    expect(registry.repeater.serialize(rows, outer)).toEqual([{ label: 'x', inner: [{ n: 'k' }] }])
   })
 })

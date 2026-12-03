@@ -164,6 +164,16 @@ function isBlankRow(row: unknown, subFields: FieldMeta[]): boolean {
   return subFields.every((f) => isEmpty(r[f.name], f))
 }
 
+// Each sub-field goes through its own serializer; a key whose serialized value is null or absent is left
+// out of the row, so an untouched bool, number, date or file sub-field is not sent as '' or null.
+function serializeRow(row: unknown, subFields: FieldMeta[]): Record<string, unknown> {
+  const r = row as Record<string, unknown>
+  const entries = subFields
+    .map((sub) => [sub.name, getFieldType(sub.interface).serialize(r[sub.name], sub)] as const)
+    .filter(([, value]) => value !== null && value !== undefined)
+  return Object.fromEntries(entries)
+}
+
 const repeaterDef: FieldTypeDef = {
   component: RepeaterField,
   defaultValue: () => [],
@@ -171,7 +181,7 @@ const repeaterDef: FieldTypeDef = {
   serialize: (v, f) => {
     if (!Array.isArray(v)) return []
     const subs = f.fields ?? []
-    return v.filter((row) => !isBlankRow(row, subs))
+    return v.filter((row) => !isBlankRow(row, subs)).map((row) => serializeRow(row, subs))
   },
   listColumn: asItemCount,
 }
