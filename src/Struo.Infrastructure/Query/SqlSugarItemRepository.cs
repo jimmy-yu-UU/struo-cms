@@ -71,8 +71,8 @@ public sealed class SqlSugarItemRepository(
     private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, CancellationToken, Task<object>>> CreateDispatcher =
         new(typeof(SqlSugarItemRepository), nameof(CreateGenericAsync), [typeof(object), typeof(CancellationToken)]);
 
-    private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, CancellationToken, Task>> UpdateDispatcher =
-        new(typeof(SqlSugarItemRepository), nameof(UpdateGenericAsync), [typeof(object), typeof(CancellationToken)]);
+    private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, string, CancellationToken, Task>> UpdateDispatcher =
+        new(typeof(SqlSugarItemRepository), nameof(UpdateGenericAsync), [typeof(object), typeof(string), typeof(CancellationToken)]);
 
     private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, CancellationToken, Task>> DeleteDispatcher =
         new(typeof(SqlSugarItemRepository), nameof(DeleteGenericAsync), [typeof(object), typeof(CancellationToken)]);
@@ -182,11 +182,11 @@ public sealed class SqlSugarItemRepository(
         var clone = CloneEntity(entity, d.EntityType);
         d.EntityType.GetProperty(d.IdProperty)!.SetValue(clone, RepositoryHelpers.ConvertId(id, d));
 
-        await UpdateDispatcher.For(d.EntityType)(this, clone, ct);
+        await UpdateDispatcher.For(d.EntityType)(this, clone, d.IdProperty, ct);
         return await GetByIdAsync(collection, id, ct: ct);
     }
 
-    private async Task UpdateGenericAsync<T>(object entity, CancellationToken ct) where T : class, new()
+    private async Task UpdateGenericAsync<T>(object entity, string idProperty, CancellationToken ct) where T : class, new()
     {
         // Optimistic concurrency: for auditable collection entities, bump the version and update
         // WHERE id = ? AND version = expected. If a concurrent writer already advanced the version, zero
@@ -207,7 +207,18 @@ public sealed class SqlSugarItemRepository(
             return;
         }
 
-        await db.Updateable((T)entity).ExecuteCommandAsync(ct);
+        // No version to guard on (last write wins). A soft-deletable row is still written only while it is
+        // live: SqlSugar's Updateable ignores the global soft-delete filter, so without this condition an
+        // update that raced a trash would write the trashed row. Zero affected rows then leaves the row as
+        // it is, and the caller's re-read of the live row answers not found.
+        var updateable = db.Updateable((T)entity);
+        if (entity is Struo.Domain.Auditing.ISoftDeletable)
+        {
+            var id = typeof(T).GetProperty(idProperty)!.GetValue(entity)!;
+            updateable = updateable.Where(TypedPredicates.EqualAndNullState<T>(
+                idProperty, id, nameof(Struo.Domain.Auditing.ISoftDeletable.DeletedAt), mustBeNull: true));
+        }
+        await updateable.ExecuteCommandAsync(ct);
     }
 
     public async Task<bool> DeleteAsync(string collection, string id, CancellationToken ct = default)
