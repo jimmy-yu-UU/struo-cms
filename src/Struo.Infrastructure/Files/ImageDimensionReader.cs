@@ -314,17 +314,17 @@ public sealed class ImageDimensionReader(ILogger<ImageDimensionReader>? log = nu
         return true;
     }
 
-    // AVIF (ISO BMFF): an "ftyp" box with an avif brand (FileSignatureValidator.IsAvif), then "ispe" property boxes whose payload is
-    // 4 bytes version/flags followed by width and height as big-endian uint32.
+    // AVIF (ISO BMFF): an "ftyp" box with an avif brand (FileSignatureValidator.IsAvif), then "ispe"
+    // property boxes whose payload is 4 bytes version/flags followed by width and height as
+    // big-endian uint32.
     private static (int, int)? Avif(byte[] head, Stream s)
     {
         if (!FileSignatureValidator.IsAvif(head)) return null;
-        var b = head;
 
         // Property boxes can sit anywhere in the file, so the whole stream is scanned; a decoy ispe
         // early must not hide the real one.
         s.Position = 0;
-        b = ReadHeader(s, int.MaxValue);
+        var b = ReadHeader(s, int.MaxValue);
         if (HasDerivedImage(b)) return null;
         (int, int)? largest = null;
         long largestArea = -1;
