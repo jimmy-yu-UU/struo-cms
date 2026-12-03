@@ -70,4 +70,31 @@ public class OidcPlaceholderValidationTests
     [Fact]
     public void A_disabled_provider_may_keep_the_placeholder_tenant() =>
         Failures(Options(p => p.AllowedTenantId = "REPLACE_TENANT_ID", enabled: false)).Should().BeEmpty();
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("	")]
+    public void An_enabled_provider_rejects_a_whitespace_only_tenant_pin(string tenant) =>
+        Failures(Options(p => p.AllowedTenantId = tenant)).Should().ContainSingle(f =>
+            f.Contains("Oidc:Providers:acme:AllowedTenantId") && f.Contains("Oidc__Providers__acme__AllowedTenantId"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void An_enabled_provider_rejects_an_empty_or_blank_domain_entry_naming_its_index(string entry) =>
+        Failures(Options(p => p.AllowedEmailDomains = ["corp.example", entry])).Should().ContainSingle(f =>
+            f.Contains("Oidc:Providers:acme:AllowedEmailDomains:1")
+            && f.Contains("Oidc__Providers__acme__AllowedEmailDomains__1"));
+
+    [Fact]
+    public void An_enabled_provider_accepts_real_domains_and_none() =>
+        Failures(Options(p => p.AllowedEmailDomains = ["corp.example", "other.example"])).Should().BeEmpty();
+
+    [Fact]
+    public void A_disabled_provider_may_keep_blank_pins() =>
+        Failures(Options(p =>
+        {
+            p.AllowedTenantId = " ";
+            p.AllowedEmailDomains = [" "];
+        }, enabled: false)).Should().BeEmpty();
 }

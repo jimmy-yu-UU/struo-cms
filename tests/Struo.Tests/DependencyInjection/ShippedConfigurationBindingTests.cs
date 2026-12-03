@@ -250,6 +250,8 @@ public sealed class ShippedConfigurationBindingTests
             provider.ClientId.Should().Be(file.GetProperty("ClientId").GetString());
             provider.Prompt.Should().Be(file.GetProperty("Prompt").GetString());
             provider.RequireEmailVerified.Should().Be(file.GetProperty("RequireEmailVerified").GetBoolean());
+            provider.AllowSuperAdminSignIn.Should().BeFalse("no shipped provider lets a super-admin sign in");
+            file.GetProperty("AllowSuperAdminSignIn").GetBoolean().Should().BeFalse();
             provider.AllowedEmailDomains.Should().Equal(StringArray(file.GetProperty("AllowedEmailDomains")));
             provider.Scopes.Should().Equal(StringArray(file.GetProperty("Scopes")));
             provider.ClientSecret.Should().BeNullOrEmpty("the shipped file never carries a client secret");

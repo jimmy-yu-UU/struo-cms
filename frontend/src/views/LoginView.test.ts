@@ -245,6 +245,7 @@ describe('LoginView', () => {
     ['external_login_DomainNotAllowed', '此電子郵件網域不在允許的範圍內。'],
     ['external_login_TenantNotAllowed', '此組織租用戶不在允許的範圍內。'],
     ['external_login_Inactive', '此帳號已停用，請聯絡管理者。'],
+    ['external_login_SuperAdminNotAllowed', '此帳號未開放外部登入，請改用密碼登入或聯絡管理者。'],
   ])('shows the localized message for ?error=%s', async (code, message) => {
     route.query = { error: code }
     const wrapper = mountLogin()

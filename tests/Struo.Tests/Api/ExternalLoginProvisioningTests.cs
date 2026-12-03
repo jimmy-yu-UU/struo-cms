@@ -87,4 +87,48 @@ public class ExternalLoginProvisioningTests(ApiFactory factory)
         r.Succeeded.Should().BeFalse();
         r.Failure.Should().Be(ExternalLoginFailure.Inactive);
     }
+
+    private async Task<Guid> SeedSuperAdminAsync(string email)
+    {
+        var userId = Guid.CreateVersion7();
+        var roleId = Guid.CreateVersion7();
+        await QueryDbAsync(async db =>
+        {
+            await db.Insertable(new Role { Id = roleId, Name = $"sa-{Guid.NewGuid():N}", IsSuperAdmin = true }).ExecuteCommandAsync();
+            await db.Insertable(new User { Id = userId, Email = email, Password = "", IsActive = true }).ExecuteCommandAsync();
+            return await db.Insertable(new UserRole { Id = Guid.CreateVersion7(), UserId = userId, RoleId = roleId }).ExecuteCommandAsync();
+        });
+        return userId;
+    }
+
+    [Fact]
+    public async Task An_existing_super_admin_is_refused_unless_the_policy_allows_it()
+    {
+        var email = $"root-{Guid.NewGuid():N}@corp.com";
+        var userId = await SeedSuperAdminAsync(email);
+        var identity = new ExternalIdentity("iss", null, email, null, "Root");
+
+        var refused = await ResolveAsync(identity, Open);
+        var allowed = await ResolveAsync(identity, Open with { AllowSuperAdminSignIn = true });
+
+        refused.Succeeded.Should().BeFalse();
+        refused.Failure.Should().Be(ExternalLoginFailure.SuperAdminNotAllowed);
+        refused.UserId.Should().Be(userId);
+        allowed.Succeeded.Should().BeTrue();
+        allowed.UserId.Should().Be(userId);
+    }
+
+    [Fact]
+    public async Task A_provisioned_account_belongs_to_no_role_even_when_a_super_admin_exists()
+    {
+        await SeedSuperAdminAsync($"other-root-{Guid.NewGuid():N}@corp.com");
+        var email = $"fresh-{Guid.NewGuid():N}@corp.com";
+
+        var r = await ResolveAsync(new ExternalIdentity("iss", null, email, null, "Fresh"), Open);
+
+        r.Succeeded.Should().BeTrue();
+        r.Provisioned.Should().BeTrue();
+        var roles = await QueryDbAsync(db => db.Queryable<UserRole>().Where(ur => ur.UserId == r.UserId!.Value).CountAsync());
+        roles.Should().Be(0);
+    }
 }

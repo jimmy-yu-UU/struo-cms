@@ -182,6 +182,7 @@ export default {
     ssoEmailNotVerified: '外部帳號的電子郵件尚未驗證，無法登入。',
     ssoDomainNotAllowed: '此電子郵件網域不在允許的範圍內。',
     ssoTenantNotAllowed: '此組織租用戶不在允許的範圍內。',
+    ssoSuperAdminNotAllowed: '此帳號未開放外部登入，請改用密碼登入或聯絡管理者。',
     sessionExpired: '登入已逾時，請重新登入。',
   },
   dashboard: {

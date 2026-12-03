@@ -6,8 +6,25 @@ namespace Struo.Application.Security;
 /// opt-in hardening. The store matches an email under the database collation; a match whose own address is a
 /// different spelling after normalizing is refused (<see cref="EmailAddress.IsSameAccount"/>).
 /// </summary>
-public sealed class ExternalLoginService(IExternalUserStore store) : IExternalLoginService
+public sealed class ExternalLoginService : IExternalLoginService
 {
+    private readonly IExternalUserStore store;
+    private readonly SuperAdminGuard? superAdmins;
+
+    /// <summary>Applies no super-admin rule, so an existing super-admin account signs in through any
+    /// provider. Kept for source compatibility only.</summary>
+    [Obsolete("Applies no super-admin rule; use the constructor taking a SuperAdminGuard.")]
+    public ExternalLoginService(IExternalUserStore store)
+    {
+        this.store = store;
+    }
+
+    public ExternalLoginService(IExternalUserStore store, SuperAdminGuard superAdmins)
+    {
+        this.store = store;
+        this.superAdmins = superAdmins ?? throw new ArgumentNullException(nameof(superAdmins));
+    }
+
     public async Task<ExternalLoginResult> ResolveOrProvisionAsync(
         ExternalIdentity identity, ExternalLoginPolicy policy, CancellationToken ct = default)
     {
@@ -27,7 +44,7 @@ public sealed class ExternalLoginService(IExternalUserStore store) : IExternalLo
 
         var match = await store.FindByEmailAsync(email, ct);
         if (match is not null)
-            return ResolveExistingAccount(match, email);
+            return await ResolveExistingAccountAsync(match, email, policy, ct);
 
         var newId = await store.TryCreateExternalUserAsync(email, identity.Name, ct);
         if (newId is { } created)
@@ -37,7 +54,7 @@ public sealed class ExternalLoginService(IExternalUserStore store) : IExternalLo
         // the same rules as for any existing account.
         match = await store.FindByEmailAsync(email, ct);
         if (match is not null)
-            return ResolveExistingAccount(match, email);
+            return await ResolveExistingAccountAsync(match, email, policy, ct);
 
         // That user is gone again: create once more. A second lost race with nobody to find is a failure
         // the sign-in endpoint reports as a generic external-login failure.
@@ -46,7 +63,7 @@ public sealed class ExternalLoginService(IExternalUserStore store) : IExternalLo
         match = await store.FindByEmailAsync(email, ct)
             ?? throw new InvalidOperationException(
                 "Creating the external user reported a duplicate twice, but no user matches the address.");
-        return ResolveExistingAccount(match, email);
+        return await ResolveExistingAccountAsync(match, email, policy, ct);
     }
 
     private static bool IsDomainAllowed(ExternalLoginPolicy policy, string email)
@@ -59,15 +76,23 @@ public sealed class ExternalLoginService(IExternalUserStore store) : IExternalLo
         return policy.AllowedEmailDomains.Any(d => string.Equals(d, domain, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static ExternalLoginResult ResolveExistingAccount(ExternalUserMatch match, string email)
+    private async Task<ExternalLoginResult> ResolveExistingAccountAsync(
+        ExternalUserMatch match, string email, ExternalLoginPolicy policy, CancellationToken ct)
     {
         // The database matched this address under its collation, but the account's own address is a
         // different spelling: linking would attach the identity to an account the provider did not
         // name, and provisioning would collide with it. The login is refused instead.
         if (!EmailAddress.IsSameAccount(match.Email, email))
             return ExternalLoginResult.Fail(ExternalLoginFailure.AccountMismatch);
-        return match.IsActive
-            ? ExternalLoginResult.Ok(match.Id, provisioned: false)
-            : ExternalLoginResult.Fail(ExternalLoginFailure.Inactive);
+        if (!match.IsActive)
+            return ExternalLoginResult.Fail(ExternalLoginFailure.Inactive);
+
+        // The account was found by email alone, so a super-admin signs in through a provider only when
+        // that provider says so.
+        if (!policy.AllowSuperAdminSignIn && superAdmins is not null
+            && await superAdmins.IsActiveSuperAdminAsync(match.Id, ct))
+            return ExternalLoginResult.Fail(ExternalLoginFailure.SuperAdminNotAllowed, match.Id);
+
+        return ExternalLoginResult.Ok(match.Id, provisioned: false);
     }
 }
