@@ -162,10 +162,10 @@ internal static class FileFieldResolvers
         {
             if (deep is null) { writer.WriteNullValue(); return; }
             writer.WriteStartArray();
-            foreach (var (name, relation) in deep.Relations.OrderBy(r => r.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var (name, relation) in deep.Relations.OrderBy(r => r.Key, StringComparer.Ordinal))
             {
                 writer.WriteStartArray();
-                writer.WriteStringValue(name.ToLowerInvariant());
+                writer.WriteStringValue(name);
                 WriteStrings(writer, relation.Fields);
                 WriteNumber(writer, relation.Limit);
                 WriteNumber(writer, relation.Offset);
@@ -226,6 +226,16 @@ internal static class FileFieldResolvers
             writer.WriteEndArray();
         }
 
+        private static string RoundTrip(object value) => value switch
+        {
+            DateTime dateTime => dateTime.ToString("O", CultureInfo.InvariantCulture),
+            DateTimeOffset offset => offset.ToString("O", CultureInfo.InvariantCulture),
+            double number => number.ToString("R", CultureInfo.InvariantCulture),
+            float number => number.ToString("R", CultureInfo.InvariantCulture),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => value.ToString() ?? "",
+        };
+
         // A value is a scalar, a list of values or a dictionary; a scalar is written with its type so 1 and "1" differ.
         private static void WriteValue(Utf8JsonWriter writer, object? value)
         {
@@ -252,7 +262,11 @@ internal static class FileFieldResolvers
                     writer.WriteEndArray();
                     break;
                 default:
-                    writer.WriteStringValue($"{value.GetType().FullName}:{Convert.ToString(value, CultureInfo.InvariantCulture)}");
+                    // Any other value is a pair of its runtime type and its round-trip text, so it cannot equal a string.
+                    writer.WriteStartArray();
+                    writer.WriteStringValue(value.GetType().FullName);
+                    writer.WriteStringValue(RoundTrip(value));
+                    writer.WriteEndArray();
                     break;
             }
         }

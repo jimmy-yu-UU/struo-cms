@@ -53,4 +53,28 @@ public class FileLoadKeyTests
         Key("en", null, "x").Should().NotBe(Key("enx", null, ""));
         Key("a", null, "b").Should().NotBe(Key("ab", null, ""));
     }
+
+    [Fact]
+    public void Date_times_that_differ_in_fractional_seconds_get_different_keys()
+    {
+        var instant = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        Key("en", Name(instant.AddMilliseconds(1))).Should().NotBe(Key("en", Name(instant.AddMilliseconds(2))));
+        Key("en", Name(new DateTimeOffset(instant).AddTicks(1))).Should().NotBe(Key("en", Name(new DateTimeOffset(instant).AddTicks(2))));
+        Key("en", Name(instant)).Should().Be(Key("en", Name(instant)));
+    }
+
+    [Fact]
+    public void Relation_names_that_differ_only_in_case_get_different_keys()
+    {
+        Key("en", null, "folder").Should().NotBe(Key("en", null, "Folder"));
+    }
+
+    [Fact]
+    public void A_text_that_looks_like_a_typed_value_does_not_collide_with_the_value()
+    {
+        Key("en", Name("System.Int32:1")).Should().NotBe(Key("en", Name(1)));
+        Key("en", Name("1")).Should().NotBe(Key("en", Name(1)));
+        Key("en", Name(1)).Should().NotBe(Key("en", Name(1L)));
+    }
 }

@@ -22,8 +22,8 @@ internal sealed class BrandLogoCacheListener(IMemoryCache cache) : IItemChangeLi
             && Guid.TryParse(c.Id, out var id) && id == logo);
         if (touched)
         {
-            cache.Remove(ConfigController.CacheKey);
             cache.Remove(ConfigController.LogoFileCacheKey);
+            cache.Remove(ConfigController.CacheKey);
         }
         return Task.CompletedTask;
     }
