@@ -90,6 +90,19 @@ describe('ChangePasswordDialog', () => {
     }
   })
 
+  it('keeps each password toggle out of its label and names it itself', async () => {
+    const w = mountDialog('self-id')
+    await flushPromises()
+    for (const id of ['cpd-current', 'cpd-new', 'cpd-confirm']) {
+      const label = w.get(`label[for="${id}"]`)
+      expect(label.findAll('button, input')).toHaveLength(0)
+      const input = w.get(`input#${id}`)
+      const toggle = input.element.parentElement!.querySelector('button')!
+      expect(toggle.getAttribute('aria-label')).toBe(en.login.showPassword)
+      expect(toggle.closest('label')).toBeNull()
+    }
+  })
+
   it('asks for the current password when a super-admin opens their own row (isSelf never consults isSuperAdmin)', async () => {
     const auth = useAuthStore()
     auth.user = { id: 'self-id', isSuperAdmin: true, permissions: {} }

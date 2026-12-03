@@ -292,6 +292,7 @@ export default {
     folderName: '資料夾名稱',
     folderNameDescription: '輸入這個資料夾的名稱。',
     folderConfirm: '確定',
+    folderOpen: '開啟資料夾「{name}」',
     folderRename: '重新命名資料夾',
     folderDelete: '刪除資料夾',
     folderDeleteConfirm: '確定刪除資料夾「{name}」？檔案不會被刪除——非空資料夾無法刪除。',
@@ -321,6 +322,7 @@ export default {
   },
   revisions: {
     title: '修訂紀錄',
+    description: '瀏覽此項目的歷史版本。',
     open: '歷史紀錄',
     loading: '載入中…',
     loadError: '無法載入修訂紀錄',
