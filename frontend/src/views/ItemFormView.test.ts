@@ -1612,6 +1612,21 @@ describe('ItemFormView', () => {
       expect(readBox(w).attributes('data-state')).toBe('checked')
     })
 
+    it('deleting a role with an unsaved permission matrix leaves nothing to confirm on leave', async () => {
+      seedRole()
+      vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: 'r1', name: 'ops', isSuperAdmin: false, version: 1 })
+      vi.spyOn(itemsApi, 'remove').mockResolvedValue(undefined)
+      const w = mountView()
+      await flushPromises()
+      await readBox(w).trigger('click')
+      expect(w.findComponent(PermissionMatrix).vm.dirty).toBe(true)
+      await (w.vm as any).onDelete()
+      await flushPromises()
+      confirmRequire.mockClear()
+      expect(await (w.vm as any).guardLeave()).toBe(true)
+      expect(confirmRequire).not.toHaveBeenCalled()
+    })
+
     it('a revert that makes the role a super-admin role drops the grants it held', async () => {
       seedRole()
       vi.spyOn(itemsApi, 'get')

@@ -105,7 +105,7 @@ const matrix = ref<InstanceType<typeof PermissionMatrix> | null>(null)
 // against yet) — onSubmit's create path flushes the buffer once the role exists.
 const showMatrix = computed(() => name.value === ROLE_COLLECTION && auth.canRead(ROLE_COLLECTION))
 function rolePanelsDirty(): boolean {
-  return matrix.value?.dirty ?? false
+  return !deleted.value && (matrix.value?.dirty ?? false)
 }
 const isExistingUser = computed(() => !isCreate.value && name.value === USER_COLLECTION)
 // The saved account or role is a super-admin one, or the public role, and the caller is not a super-admin.
@@ -179,8 +179,10 @@ function onDraft(key: string, draft: FieldDraft | null): void {
     errors.value = rest
   }
 }
+// The item was deleted on the server: no unsaved edit of it is left to lose.
+const deleted = ref(false)
 function hasUnsavedEdits(): boolean {
-  return isDirty(baseline.value, model) || hasDrafts(drafts.value)
+  return !deleted.value && (isDirty(baseline.value, model) || hasDrafts(drafts.value))
 }
 const serverError = ref('')
 const itemForm = ref<InstanceType<typeof ItemForm> | null>(null)
@@ -253,6 +255,7 @@ function setModel(next: FormModel): void {
 async function init(): Promise<void> {
   recoveryGuard.next()
   loading.value = true
+  deleted.value = false
   serverError.value = ''
   notFound.value = false
   loadRejected.value = null
@@ -633,7 +636,7 @@ async function deleteAfterConfirm(): Promise<void> {
     await itemsApi.remove(name.value, id.value!)
     // Editing the Language collection changes which locale tabs every other form shows.
     if (name.value === LANGUAGE_COLLECTION) await langStore.reload()
-    captureBaseline() // item is gone: nothing to lose, so leaving must not prompt
+    deleted.value = true
     void router.push({ name: 'collection-list', params: { name: name.value } })
   } catch (e) {
     serverError.value = writeFailureMessage(e, t, 'common.deleteFailed')
