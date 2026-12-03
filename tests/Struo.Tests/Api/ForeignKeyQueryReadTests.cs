@@ -9,6 +9,7 @@ namespace Struo.Tests.Api;
 
 // A many-to-one foreign key used in a filter, sort or aggregate needs the same read grant on the relation's
 // target that a facet over it needs, over REST and over GraphQL.
+[Collection("ApiIntegration")]
 public class ForeignKeyQueryReadTests(NoPublicReadFixture fixture) : IClassFixture<NoPublicReadFixture>
 {
     private readonly NoPublicReadApiFactory factory = fixture.Factory;

@@ -53,6 +53,7 @@ public sealed class SettingsController(
         // Evict the /api/config cache immediately so this save is reflected right away
         // rather than waiting out ConfigController's 30s TTL.
         cache.Remove(ConfigController.CacheKey);
+        cache.Remove(ConfigController.LogoFileCacheKey);
 
         var logoUrl = body.LogoFileId is { } id ? $"/api/files/{id}/content" : branding.Value.LogoUrl;
         return Ok(new { brandName = name, brandLogoUrl = logoUrl });

@@ -42,7 +42,9 @@ public class ConfigLogoCacheEvictionTests(ApiFactory factory)
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ISqlSugarClient>();
         await db.Deleteable<SiteSettings>().Where(s => s.Id == SiteSettings.SingletonId).ExecuteCommandAsync();
-        scope.ServiceProvider.GetRequiredService<IMemoryCache>().Remove(ConfigController.CacheKey);
+        var cache = scope.ServiceProvider.GetRequiredService<IMemoryCache>();
+        cache.Remove(ConfigController.CacheKey);
+        cache.Remove(ConfigController.LogoFileCacheKey);
     }
 
     private async Task<string?> LogoUrlAsync()
@@ -100,6 +102,28 @@ public class ConfigLogoCacheEvictionTests(ApiFactory factory)
 
         before.Should().Be($"/api/files/{logo}/content");
         after.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Saving_the_branding_drops_the_cached_logo_file_id_with_the_config()
+    {
+        var logo = await SeedFileAsync();
+        await SetLogoAsync(logo);
+        try
+        {
+            await LogoUrlAsync();
+            using var scope = factory.Services.CreateScope();
+            var cache = scope.ServiceProvider.GetRequiredService<IMemoryCache>();
+            cache.TryGetValue(ConfigController.LogoFileCacheKey, out _).Should().BeTrue();
+
+            var response = await (await factory.CreateAuthenticatedClientAsync())
+                .PutAsJsonAsync("/api/settings/branding", new { brandName = "Evict Brand", logoFileId = (Guid?)null });
+            response.EnsureSuccessStatusCode();
+
+            cache.TryGetValue(ConfigController.CacheKey, out _).Should().BeFalse();
+            cache.TryGetValue(ConfigController.LogoFileCacheKey, out _).Should().BeFalse();
+        }
+        finally { await ClearAsync(); }
     }
 
     [Fact]
