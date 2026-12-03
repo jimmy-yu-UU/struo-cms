@@ -457,7 +457,9 @@ public sealed class ItemService(
             // (the UPDATE then affects no row). A violation throws and rolls the whole transaction
             // back, UPDATE included. Under READ COMMITTED a plain SELECT takes no lock, so a referencing
             // row committed by another transaction between the check and the commit is still possible;
-            // closing that would need FK constraints or locking (accepted app-only stance).
+            // closing that would need FK constraints or locking (accepted app-only stance). The InnoDB
+            // reasoning holds while no consistent read runs in the transaction before the UPDATE; the
+            // pre-write hooks that run there belong to collections that are not soft-deletable.
             var actor = currentUser.GetCurrentUserId();
 
             // Trash bumps the item's Version (repository, AuditableEntity only) AND — for a

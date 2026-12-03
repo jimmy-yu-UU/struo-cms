@@ -6,6 +6,9 @@ using AwesomeAssertions;
 using SqlSugar;
 using Struo.Application.Configuration;
 using Struo.Application.Query;
+using Struo.Domain.Auditing;
+using Struo.Domain.Metadata.Enums;
+using Struo.Domain.Metadata.Attributes;
 using Struo.Domain.Query;
 using Struo.Infrastructure.Localization;
 using Struo.Infrastructure.Metadata;
@@ -67,12 +70,13 @@ public sealed class TrashStatementOrderTests : IDisposable
             db.CodeFirst.InitTables<CascadeNode>();
             db.CodeFirst.InitTables<CascadeNodeTranslation>();
             db.CodeFirst.InitTables<TrashedNodeRef>();
+            db.CodeFirst.InitTables<SelfRestrictNode>();
             db.CodeFirst.InitTables<Language>();
             db.CodeFirst.InitTables<Revision>();
             LanguageSeeder.SeedAsync(db, TestLocalization.Default).GetAwaiter().GetResult();
         }
 
-        var types = new[] { typeof(FxCategory), typeof(FxArticle), typeof(FxTag), typeof(Struo.Infrastructure.Files.File), typeof(Struo.Infrastructure.Files.MediaFolder), typeof(RestrictRef), typeof(CascadeNode), typeof(TrashedNodeRef) };
+        var types = new[] { typeof(FxCategory), typeof(FxArticle), typeof(FxTag), typeof(Struo.Infrastructure.Files.File), typeof(Struo.Infrastructure.Files.MediaFolder), typeof(RestrictRef), typeof(CascadeNode), typeof(TrashedNodeRef), typeof(SelfRestrictNode) };
         var collections = MetadataScanner.ScanTypes(types);
         var provider = new CachedMetadataProvider(collections);
         var registry = new EntityRegistry(MetadataScanner.ScanDescriptors(types));
@@ -86,6 +90,7 @@ public sealed class TrashStatementOrderTests : IDisposable
             ["restrictRef"] = typeof(RestrictRef),
             ["cascadeNode"] = typeof(CascadeNode),
             ["trashedNodeRef"] = typeof(TrashedNodeRef),
+            ["selfRestrictNode"] = typeof(SelfRestrictNode),
         };
         var graph = new RelationshipGraph(collections, collectionTypes);
         var repo = RecordingRepository.Wrap(
@@ -198,6 +203,26 @@ public sealed class TrashStatementOrderTests : IDisposable
             .Equal((3L, "delete"), (2L, "update"), (1L, "create"));
     }
 
+    // A row whose own Restrict key points at itself. The Restrict read runs after the soft-delete UPDATE, so
+    // the trashed row no longer counts as a live reference to itself and the trash succeeds. A purge of the
+    // live row is still refused, because the live row references itself; once trashed, the purge clears the
+    // key of the trashed row and removes it.
+    [Fact]
+    public async Task A_row_whose_restrict_key_points_at_itself_can_be_trashed_and_then_purged()
+    {
+        var id = Guid.CreateVersion7();
+        await NewClient().Insertable(new SelfRestrictNode { Id = id, Name = "Loop", ParentId = id })
+            .ExecuteCommandAsync();
+
+        var purgeLive = () => _service.DeleteAsync("selfRestrictNode", id.ToString(), purge: true);
+        await purgeLive.Should().ThrowAsync<RelationConflictException>();
+        (await _service.DeleteAsync("selfRestrictNode", id.ToString())).Should().BeTrue();
+        (await _service.DeleteAsync("selfRestrictNode", id.ToString(), purge: true)).Should().BeTrue();
+
+        (await NewClient().Queryable<SelfRestrictNode>().ClearFilter<ISoftDeletable>().Where(n => n.Id == id).CountAsync())
+            .Should().Be(0);
+    }
+
     private sealed class HoldUpdate(TaskCompletionSource held, TaskCompletionSource release) : IItemWriteInterceptor
     {
         public bool AppliesTo(string collection) =>
@@ -254,4 +279,26 @@ public sealed class TrashStatementOrderTests : IDisposable
             }
         }
     }
+}
+
+/// <summary>Soft-deletable row with a nullable Restrict key to its own collection.</summary>
+[SugarTable("test_self_restrict_nodes")]
+[CmsCollection("SelfRestrictNode")]
+internal sealed class SelfRestrictNode : AuditableEntity, ISoftDeletable
+{
+    [SugarColumn(IsPrimaryKey = true)] public override Guid Id { get; set; }
+
+    public DateTime? DeletedAt { get; set; }
+    public Guid? DeletedBy { get; set; }
+
+    [CmsField(Label = "Name", Interface = FieldInterface.Text, Required = true)]
+    public string Name { get; set; } = "";
+
+    [SugarColumn(IsNullable = true)]
+    public Guid? ParentId { get; set; }
+
+    [Navigate(NavigateType.OneToOne, nameof(ParentId))]
+    [CmsRelation(Interface = RelationInterface.Dropdown, OnDelete = OnDelete.Restrict)]
+    [SugarColumn(IsIgnore = true)]
+    public SelfRestrictNode? Parent { get; set; }
 }
