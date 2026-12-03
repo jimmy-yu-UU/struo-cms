@@ -95,6 +95,8 @@ public class NestedTranslatableSortTests(ApiFactory factory)
     public async Task Several_parents_order_each_group_as_the_single_parent_window_does(string locale, bool descending)
     {
         if (locale == "zh-TW" && TestBackend.Current == TestBackendKind.PostgreSQL) return; // PostgreSQL places NULL keys last when ascending
+        // The zh-TW titles tie on NULL, and SQL Server breaks an id tie in its own order: docs/ai/decisions/guid-ordering-per-backend.md.
+        if (locale == "zh-TW" && TestBackend.Current == TestBackendKind.SqlServer) return;
 
         var c = await factory.CreateAuthenticatedClientAsync();
         var first = await SeedFamilyAsync(c, "ns-c", FirstTitles);
