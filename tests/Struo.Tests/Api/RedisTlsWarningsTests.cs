@@ -20,6 +20,10 @@ public sealed class RedisTlsWarningsTests
     [InlineData("[::1]:6379")]
     [InlineData("localhost:6379,127.0.0.1:6380")]
     [InlineData("localhost")]
+    [InlineData("localhost.:6379")]
+    [InlineData("LocalHost.:6379")]
+    [InlineData("[::ffff:127.0.0.1]:6379")]
+    [InlineData("::ffff:127.0.0.1")]
     public void A_loopback_endpoint_without_TLS_is_not_flagged(string connection) =>
         RedisTlsWarnings.SendsPlaintextOffHost(connection).Should().BeFalse();
 
@@ -42,10 +46,34 @@ public sealed class RedisTlsWarningsTests
         RedisTlsWarnings.SendsPlaintextOffHost(connection).Should().BeFalse();
 
     // ConfigurationOptions.Parse reads a URL as a host name and turns TLS on only through ssl=true, so a
-    // rediss:// string is no TLS configuration for the Redis consumers either.
+    // URI-style string is no TLS configuration for the Redis consumers and is not read as a host either.
+    [Theory]
+    [InlineData("rediss://redis.internal:6380")]
+    [InlineData("redis://localhost:6379")]
+    [InlineData("rediss://localhost:6380,password=x")]
+    public void A_URI_style_string_is_not_a_plaintext_finding_but_a_malformed_one(string connection)
+    {
+        RedisTlsWarnings.SendsPlaintextOffHost(connection).Should().BeFalse();
+        RedisTlsWarnings.IsUriStyle(connection).Should().BeTrue();
+    }
+
     [Fact]
-    public void A_rediss_url_is_not_read_as_TLS() =>
-        RedisTlsWarnings.SendsPlaintextOffHost("rediss://redis.internal:6380").Should().BeTrue();
+    public void A_URI_style_string_in_Production_logs_one_distinct_warning_with_the_correct_form_and_no_secret()
+    {
+        var messages = Run("Production", "rediss://secret-host.internal:6380,password=hunter2");
+
+        var message = messages.Should().ContainSingle().Subject;
+        message.Should().Contain("Redis:ConnectionString").And.Contain("host:port,ssl=true")
+            .And.Contain("URI").And.NotContain("without TLS");
+        message.Should().NotContain("secret-host").And.NotContain("hunter2");
+    }
+
+    [Theory]
+    [InlineData("redis.internal:6379")]
+    [InlineData("localhost:6379")]
+    [InlineData("redis.internal:6380,ssl=true")]
+    public void A_host_and_port_string_is_not_URI_style(string connection) =>
+        RedisTlsWarnings.IsUriStyle(connection).Should().BeFalse();
 
     [Theory]
     [InlineData("")]

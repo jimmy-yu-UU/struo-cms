@@ -15,33 +15,54 @@ public static class RedisTlsWarnings
     {
         if (!env.IsProduction()) return;
         var redis = config.GetValue<string>("Redis:ConnectionString");
-        if (string.IsNullOrWhiteSpace(redis) || !SendsPlaintextOffHost(redis)) return;
+        if (string.IsNullOrWhiteSpace(redis)) return;
 
+        if (IsUriStyle(redis))
+        {
+            logger.LogWarning(
+                "Redis:ConnectionString is written as a URI (redis:// or rediss://), which the Redis client does " +
+                "not understand: it reads the whole text as a host name. Write it as host:port,ssl=true for TLS " +
+                "(host:port without ssl=true for plaintext), for example redis.example.com:6380,ssl=true.");
+            return;
+        }
+
+        if (!SendsPlaintextOffHost(redis)) return;
         logger.LogWarning(
             "Redis:ConnectionString reaches a Redis server that is not on this host without TLS: session " +
             "tickets, the login throttle and the data-protection key ring cross the network unencrypted. " +
             "Add ssl=true (and a server certificate Redis is configured for), or keep Redis on this host.");
     }
 
-    internal static bool SendsPlaintextOffHost(string connectionString)
+    // The client parses a URI-style string as a DNS host literally named "scheme://host".
+    internal static bool IsUriStyle(string connectionString) =>
+        TryParse(connectionString)?.EndPoints.OfType<DnsEndPoint>()
+            .Any(endpoint => endpoint.Host.Contains("://", StringComparison.Ordinal)) == true;
+
+    internal static bool SendsPlaintextOffHost(string connectionString) =>
+        TryParse(connectionString) is { Ssl: false } options
+        && !IsUriStyle(connectionString)
+        && options.EndPoints.Any(endpoint => !IsLocal(endpoint));
+
+    private static ConfigurationOptions? TryParse(string connectionString)
     {
-        ConfigurationOptions options;
         try
         {
-            options = ConfigurationOptions.Parse(connectionString);
+            return ConfigurationOptions.Parse(connectionString);
         }
         catch (ArgumentException)
         {
-            return false;
+            return null;
         }
-        return !options.Ssl && options.EndPoints.Any(endpoint => !IsLocal(endpoint));
     }
 
     private static bool IsLocal(EndPoint endpoint) => endpoint switch
     {
-        IPEndPoint ip => IPAddress.IsLoopback(ip.Address),
-        DnsEndPoint dns => string.Equals(dns.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(dns.Host, out var address) && IPAddress.IsLoopback(address)),
+        IPEndPoint ip => IsLoopback(ip.Address),
+        DnsEndPoint dns => string.Equals(dns.Host.TrimEnd('.'), "localhost", StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(dns.Host, out var address) && IsLoopback(address)),
         _ => true,
     };
+
+    private static bool IsLoopback(IPAddress address) =>
+        IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 }
