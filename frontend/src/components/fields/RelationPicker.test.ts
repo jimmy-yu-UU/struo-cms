@@ -837,6 +837,11 @@ describe('RelationPicker tree mode loads every page', () => {
     expect(hint.text()).toBe(en.fields.treeTruncated.replace('{n}', String(TREE_NODE_CAP)))
   })
 
+  it('words the cap hint without an action the tree cannot offer', () => {
+    expect(en.fields.treeTruncated).toBe('Only the first {n} items are shown; the rest cannot be chosen here.')
+    expect(zhTW.fields.treeTruncated).toBe('僅顯示前 {n} 筆項目，無法選擇其餘項目。')
+  })
+
   it('shows the cap hint in zh-TW', async () => {
     setupStores()
     vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => (
