@@ -32,10 +32,9 @@ const currentError = ref('')
 const newError = ref('')
 const submitting = ref(false)
 
-// Reset every field and error whenever the dialog opens, so a previous attempt's state never leaks
-// into the next one.
-watch(() => props.open, (open) => {
-  if (!open) return
+// Reset every field and error whenever the dialog opens or closes, so typed passwords do not outlive
+// the dialog and a previous attempt's state never leaks into the next one.
+watch(() => props.open, () => {
   currentPassword.value = ''
   newPassword.value = ''
   confirmPassword.value = ''

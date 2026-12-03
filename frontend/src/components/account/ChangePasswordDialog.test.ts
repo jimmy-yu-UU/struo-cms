@@ -364,4 +364,14 @@ describe('ChangePasswordDialog under zh-TW', () => {
     expect(toastAdd).toHaveBeenLastCalledWith(expect.objectContaining({ summary: en.password.changedSelf }))
     expect(en.password.changed).not.toBe(en.password.changedSelf)
   })
+
+  it('clears the typed passwords as soon as the dialog closes', async () => {
+    const w = mountDialog('u2')
+    const inputs = w.findAll('input')
+    for (let i = 0; i < inputs.length; i++) await inputs[i].setValue('secret-value-123')
+    const vm = w.vm as unknown as { currentPassword: string; newPassword: string; confirmPassword: string }
+    expect(vm.newPassword).toBe('secret-value-123')
+    await w.setProps({ open: false })
+    expect([vm.currentPassword, vm.newPassword, vm.confirmPassword]).toEqual(['', '', ''])
+  })
 })
