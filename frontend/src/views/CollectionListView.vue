@@ -382,11 +382,20 @@ const tableColumns = computed<DataTableColumn<Row>[]>(() => {
 // Latest-wins guard: a slow earlier load must not clobber a newer one's state.
 const listLoad = createLatestWins()
 
+// Set when a load bailed because the schema failed to load: a later successful schema load, made
+// anywhere (the sidebar's Retry), runs the load again.
+let awaitingSchema = false
+watch(() => schema.loaded, (loaded) => {
+  if (loaded && awaitingSchema) void loadItems()
+})
+
 async function loadItems(): Promise<void> {
   const token = listLoad.next()
+  awaitingSchema = false
   await schema.load() // dedup via store's `loaded` flag; retries on hard refresh/deep link where the
   // parent's schema.load() hasn't resolved yet when this view's onMounted(loadItems) fires
   if (!meta.value || !canRead.value) {
+    awaitingSchema = !schema.loaded
     // A bail still bumped the token above, so if a prior in-flight load turned the
     // spinner on, this call has orphaned it — its finally now sees a stale token and
     // will skip loading=false. Clear it here when we are the current load.

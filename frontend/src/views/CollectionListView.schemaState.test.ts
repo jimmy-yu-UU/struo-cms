@@ -4,6 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import CollectionListView from './CollectionListView.vue'
+import { useSchemaStore } from '../stores/schemaStore'
 import { useAuthStore } from '../stores/authStore'
 import { useLanguageStore } from '../stores/languageStore'
 import { itemsApi } from '../api/itemsApi'
@@ -74,5 +75,36 @@ describe('CollectionListView schema states', () => {
     await flushPromises()
     expect(w.text()).toContain('Collection not found')
     mockRoute.params.name = 'article'
+  })
+
+  it('loads its rows once when the schema is loaded elsewhere (the sidebar retry) after the view bailed', async () => {
+    vi.mocked(schemaApi.getAll).mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([article])
+    vi.mocked(itemsApi.list).mockResolvedValue({ data: [{ id: '1', status: 'x' }], total: 1 })
+    const w = mountView()
+    await flushPromises()
+    expect(w.text()).toContain('boom')
+    expect(itemsApi.list).not.toHaveBeenCalled()
+    await useSchemaStore().load()
+    await flushPromises()
+    expect(itemsApi.list).toHaveBeenCalledTimes(1)
+    expect(w.text()).toContain('Article')
+    expect(w.text()).not.toContain('boom')
+  })
+
+  it('loads its rows exactly once on a normal mount and once after its own retry', async () => {
+    vi.mocked(schemaApi.getAll).mockResolvedValue([article])
+    mountView()
+    await flushPromises()
+    expect(itemsApi.list).toHaveBeenCalledTimes(1)
+
+    vi.mocked(itemsApi.list).mockClear()
+    setActivePinia(createPinia())
+    useAuthStore().user = { id: 'u1', isSuperAdmin: true, permissions: {} }
+    vi.mocked(schemaApi.getAll).mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([article])
+    const w = mountView()
+    await flushPromises()
+    await w.find('button.schema-retry').trigger('click')
+    await flushPromises()
+    expect(itemsApi.list).toHaveBeenCalledTimes(1)
   })
 })

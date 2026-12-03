@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationRaw } from 'vue-router'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -252,7 +252,15 @@ function setModel(next: FormModel): void {
   captureBaseline()
 }
 
+// Set when init bailed because the schema failed to load: a later successful schema load, made
+// anywhere (the sidebar's Retry), runs init again.
+let awaitingSchema = false
+watch(() => schema.loaded, (loaded) => {
+  if (loaded && awaitingSchema) void init()
+})
+
 async function init(): Promise<void> {
+  awaitingSchema = false
   recoveryGuard.next()
   loading.value = true
   deleted.value = false
@@ -267,7 +275,7 @@ async function init(): Promise<void> {
   latestFromServer = null
   await Promise.all([schema.load(), langStore.load()])
   const itemId = id.value
-  if (!meta.value) { loading.value = false; return }
+  if (!meta.value) { awaitingSchema = !schema.loaded; loading.value = false; return }
   if (itemId === undefined) setModel(blankItemForm(meta.value, langStore.languages, resolveCollection))
   else await loadItem(meta.value, itemId)
   loading.value = false
