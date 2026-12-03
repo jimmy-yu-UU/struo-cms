@@ -47,21 +47,33 @@ public class DbReadinessCheckTests
     }
 
     [Fact]
-    public async Task Reports_unhealthy_within_the_timeout_when_the_probe_blocks()
+    public async Task Reports_unhealthy_by_its_timeout_while_the_probe_is_still_blocked()
     {
         using var release = new ManualResetEventSlim();
+        Task<bool>? probeTask = null;
         var check = new DbReadinessCheck(
             null!, Options.Create(new DatabaseOptions { ReadinessTimeoutSeconds = 1 }),
-            () => { release.Wait(); return true; });
+            () => { release.Wait(); return true; },
+            task => probeTask = task);
 
-        var watch = Stopwatch.StartNew();
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
-        watch.Stop();
-        release.Set();
+        try
+        {
+            var watch = Stopwatch.StartNew();
+            var result = await check.CheckHealthAsync(new HealthCheckContext());
+            watch.Stop();
 
-        result.Status.Should().Be(HealthStatus.Unhealthy);
-        result.Description.Should().Be("Database did not answer within the 1-second timeout.");
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+            probeTask.Should().NotBeNull();
+            probeTask!.IsCompleted.Should().BeFalse("the check must answer without waiting for the probe");
+            result.Status.Should().Be(HealthStatus.Unhealthy);
+            result.Description.Should().Be("Database did not answer within the 1-second timeout.");
+            result.Exception.Should().BeNull("a timeout is not a probe failure");
+            // A loose guard only: a check that waited for the probe would block until the finally below.
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            release.Set();
+        }
     }
 
     [Fact]
