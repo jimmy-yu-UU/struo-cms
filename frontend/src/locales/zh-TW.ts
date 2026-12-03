@@ -438,6 +438,7 @@ export default {
     done: '完成',
     loadOptionsFailed: '載入選項失敗',
     loadForbidden: '無權讀取此關聯',
+    treeTruncated: '僅顯示前 {n} 筆項目，無法選擇其餘項目。',
     noOptions: '沒有選項',
     selectedCount: '已選 {n} 項',
     removeOption: '移除 {label}',
