@@ -45,12 +45,16 @@ public sealed class RedisTlsWarningsTests
     public void A_remote_endpoint_with_TLS_is_not_flagged(string connection) =>
         RedisTlsWarnings.SendsPlaintextOffHost(connection).Should().BeFalse();
 
-    // ConfigurationOptions.Parse reads a URL as a host name and turns TLS on only through ssl=true, so a
-    // URI-style string is no TLS configuration for the Redis consumers and is not read as a host either.
+    // The client reads a URI as a host named "scheme://host" or, with one colon, drops it as an unparsable
+    // endpoint, and turns TLS on only through ssl=true: such a string cannot be used at all.
     [Theory]
     [InlineData("rediss://redis.internal:6380")]
+    [InlineData("rediss://redis.internal")]
+    [InlineData("redis://host")]
+    [InlineData("REDISS://h:6380")]
     [InlineData("redis://localhost:6379")]
     [InlineData("rediss://localhost:6380,password=x")]
+    [InlineData("host:6379, rediss://other:6380")]
     public void A_URI_style_string_is_not_a_plaintext_finding_but_a_malformed_one(string connection)
     {
         RedisTlsWarnings.SendsPlaintextOffHost(connection).Should().BeFalse();
@@ -72,6 +76,8 @@ public sealed class RedisTlsWarningsTests
     [InlineData("redis.internal:6379")]
     [InlineData("localhost:6379")]
     [InlineData("redis.internal:6380,ssl=true")]
+    [InlineData("host:6379,password=a://b")]
+    [InlineData("host:6379,password=redis://b")]
     public void A_host_and_port_string_is_not_URI_style(string connection) =>
         RedisTlsWarnings.IsUriStyle(connection).Should().BeFalse();
 
@@ -102,6 +108,13 @@ public sealed class RedisTlsWarningsTests
         message.Should().Contain("Redis:ConnectionString").And.Contain("ssl=true");
         message.Should().NotContain("secret-host").And.NotContain("hunter2");
     }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void A_URI_style_string_is_warned_about_in_every_environment(string environment) =>
+        Run(environment, "rediss://redis.internal").Should().ContainSingle().Which.Should().Contain("host:port,ssl=true");
 
     [Theory]
     [InlineData("Development")]
