@@ -22,8 +22,7 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
         string collection, string property, IReadOnlyList<object> values, CancellationToken ct = default)
     {
         var d = RepositoryHelpers.Descriptor(registry, collection);
-        // Map camelCase field name -> CLR property name (fall back to the raw name, e.g. "id").
-        var clrProperty = d.FieldToProperty.TryGetValue(property, out var p) ? p : property;
+        var clrProperty = ClrPropertyOf(d, property);
         return QueryEntityWhereInAsync(d.EntityType, clrProperty, values, ct: ct);
     }
 
@@ -50,9 +49,14 @@ internal sealed class WhereInQueries(ISqlSugarClient db, IEntityRegistry registr
         ISqlSugarClient db, IEntityRegistry registry, string collection, string property)
     {
         var d = RepositoryHelpers.Descriptor(registry, collection);
-        var clrProperty = d.FieldToProperty.TryGetValue(property, out var p) ? p : property;
-        return (d, TargetOf(db, d.EntityType, clrProperty));
+        return (d, TargetOf(db, d.EntityType, ClrPropertyOf(d, property)));
     }
+
+    // A camelCase field name maps to its CLR property; the wire name "id" is the declared primary key,
+    // whatever its property is called; any other name is taken as a CLR property name.
+    private static string ClrPropertyOf(EntityDescriptor d, string property) =>
+        string.Equals(property, "id", StringComparison.OrdinalIgnoreCase) ? d.IdProperty
+        : d.FieldToProperty.TryGetValue(property, out var p) ? p : property;
 
     internal static ValueTarget TargetOf(ISqlSugarClient db, Type entityType, string clrProperty)
     {

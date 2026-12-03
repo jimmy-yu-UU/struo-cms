@@ -16,7 +16,7 @@ using Xunit;
 namespace Struo.Tests.Query;
 
 [SugarTable("test_pk_owners")]
-[CmsCollection("PkOwner")]
+[CmsCollection("PkOwner", Revisions = true)]
 internal sealed class PkOwner
 {
     [SugarColumn(IsPrimaryKey = true)] public Guid OwnerKey { get; set; }
