@@ -152,9 +152,10 @@ public sealed class FilesController(
         return File(stream, contentType, fileDownloadName: row.FileName);
     }
 
-    // A stored type that File() cannot parse would throw; such a row is served as an opaque download.
+    // A stored type is served as its bare media type (parameters dropped, so no non-ASCII or control
+    // character reaches a header); a value that is not a media type is served as an opaque download.
     private static string ServableContentType(string stored) =>
-        Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(stored, out _) ? stored : "application/octet-stream";
+        DeclaredContentType.TryNormalize(stored, out var bare) ? bare : "application/octet-stream";
 
     // Outcome of the gated transform: either a response to return as is, or the transformed image.
     private readonly record struct GatedTransform(IActionResult? Response, ImageTransformResult? Transformed);

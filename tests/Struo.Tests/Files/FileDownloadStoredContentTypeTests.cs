@@ -55,6 +55,25 @@ public class FileDownloadStoredContentTypeTests(ApiFactory factory)
 
         var resp = await client.GetAsync($"/api/files/{id}/content");
 
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
         resp.Content.Headers.ContentType!.MediaType.Should().Be("text/plain");
+    }
+
+    // The test host does not enforce Kestrel's ASCII-only header rule, so the served Content-Type
+    // value is asserted: it is the bare media type, with no parameter.
+    [Theory]
+    [InlineData("text/plain; x=\"\u00e9\"", "text/plain")]
+    [InlineData("a/b; x=\"\u0001\"", "a/b")]
+    [InlineData("Text/Plain; charset=utf-8", "text/plain")]
+    [InlineData("image/*", "application/octet-stream")]
+    public async Task A_stored_content_type_with_parameters_is_served_as_its_bare_media_type(string stored, string expected)
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var id = await UploadWithStoredTypeAsync(client, stored);
+
+        var resp = await client.GetAsync($"/api/files/{id}/content");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        resp.Content.Headers.ContentType!.ToString().Should().Be(expected);
     }
 }
