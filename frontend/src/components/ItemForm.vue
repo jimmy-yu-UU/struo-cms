@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, useId, nextTick } from 'vue'
+import { ref, computed, useId, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -48,7 +48,11 @@ function optionHintFor(relation: string): ((raw: Record<string, unknown>) => str
   return hint ? (raw) => hint(relation, raw) : undefined
 }
 const defaultCode = computed(() => props.locales.find((l) => l.isDefault)?.code ?? props.locales[0]?.code ?? '')
-const activeLocale = ref(props.locales[0]?.code ?? '')
+const activeLocale = ref(defaultCode.value)
+// A locale list that arrives or changes after mount leaves the user's tab alone while it still exists, else lands on the default.
+watch(() => props.locales, (list) => {
+  if (!list.some((l) => l.code === activeLocale.value)) activeLocale.value = defaultCode.value
+})
 // Dots only carry information when there is more than one locale AND translatable fields exist.
 const showDots = computed(() => fields.value.translatable.length > 0 && props.locales.length > 1)
 function localeFilled(code: string): boolean {
@@ -220,6 +224,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
               :aria-describedby="describedByAttr(translationErrorKey(loc.code, f.name, defaultCode))"
               @update:draft="(d) => emit('draft', translationErrorKey(loc.code, f.name, defaultCode), d)"
             />
+            <FieldDescription v-if="f.helpText">{{ f.helpText }}</FieldDescription>
             <FieldError
               v-if="fieldError(loc.code, f.name)"
               :id="errorId(translationErrorKey(loc.code, f.name, defaultCode))"

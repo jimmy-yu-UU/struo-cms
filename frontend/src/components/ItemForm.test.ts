@@ -374,3 +374,37 @@ describe('ItemForm per-locale errors', () => {
     })
   })
 })
+
+describe('ItemForm translatable fields', () => {
+  const vmLocale = (w: ReturnType<typeof mountForm>) => (w.vm as unknown as { activeLocale: string }).activeLocale
+  const helpMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    field('status', { sort: 1, helpText: 'Shared help.' }),
+    field('title', { translatable: true, sort: 2, helpText: 'Title help.' }),
+    field('summary', { translatable: true, sort: 3 }),
+  ] }
+
+  it('shows the help text of a translatable field under its input, and none for a field without one', () => {
+    const w = mountForm({ meta: helpMeta, model, locales, errors: {} })
+    const fields = w.findAll('.field')
+    const title = fields.find((f) => f.attributes('data-field-key') === 'title')!
+    const summary = fields.find((f) => f.attributes('data-field-key') === 'summary')!
+    expect(title.get('[data-slot="field-description"]').text()).toBe('Title help.')
+    expect(summary.find('[data-slot="field-description"]').exists()).toBe(false)
+  })
+  it('starts on the default locale when it is not the first in the list', () => {
+    const reordered: LanguageInfo[] = [locales[1], locales[0]]
+    const w = mountForm({ meta, model, locales: reordered, errors: {} })
+    expect(vmLocale(w)).toBe('en')
+  })
+  it('moves to the default locale when the locale list arrives after the form mounted', async () => {
+    const w = mountForm({ meta, model, locales: [], errors: {} })
+    await w.setProps({ locales: [locales[1], locales[0]] })
+    expect(vmLocale(w)).toBe('en')
+  })
+  it('keeps the locale the user chose when the list is replaced by one that still holds it', async () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    ;(w.vm as unknown as { activeLocale: string }).activeLocale = 'zh-TW'
+    await w.setProps({ locales: [...locales] })
+    expect(vmLocale(w)).toBe('zh-TW')
+  })
+})
