@@ -33,7 +33,7 @@ public class NestedTranslatableSortTests(ApiFactory factory)
 
     private sealed record Family(string CategoryId, IReadOnlyList<(string Id, string En, string? Zh)> Articles);
 
-    private async Task<Family> SeedFamilyAsync(HttpClient c, string label, params (string En, string? Zh)[] titles)
+    private static async Task<Family> SeedFamilyAsync(HttpClient c, string label, params (string En, string? Zh)[] titles)
     {
         var category = await Post(c, "fxCategory", new { name = $"{label}-{Guid.NewGuid():N}" });
         var articles = new List<(string, string, string?)>();

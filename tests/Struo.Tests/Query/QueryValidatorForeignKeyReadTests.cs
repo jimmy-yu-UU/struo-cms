@@ -74,16 +74,21 @@ public sealed class QueryValidatorForeignKeyReadTests
             Aggregate = new AggregateSpec(new Dictionary<AggregateOp, IReadOnlyList<string>> { [AggregateOp.Count] = [field] }),
         };
 
-    public static TheoryData<string, Func<string, QueryModel>> Shapes => new()
+    private static QueryModel Build(string shape, string field) => shape switch
     {
-        { "filter", Filtered }, { "sort", Sorted }, { "aggregate", Aggregated },
+        "filter" => Filtered(field),
+        "sort" => Sorted(field),
+        "aggregate" => Aggregated(field),
+        _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
     };
+
+    public static TheoryData<string> Shapes => new() { "filter", "sort", "aggregate" };
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public void An_undeclared_key_needs_read_on_its_target(string shape, Func<string, QueryModel> build)
+    public void An_undeclared_key_needs_read_on_its_target(string shape)
     {
-        var act = () => Validate(build("bossId"), OnlyOwner);
+        var act = () => Validate(Build(shape, "bossId"), OnlyOwner);
 
         act.Should().Throw<PermissionDeniedException>($"the {shape} reaches the target's ids")
             .WithMessage("Read not permitted on 'partner'.");
@@ -91,27 +96,27 @@ public sealed class QueryValidatorForeignKeyReadTests
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public void An_undeclared_key_is_allowed_with_read_on_its_target(string shape, Func<string, QueryModel> build)
+    public void An_undeclared_key_is_allowed_with_read_on_its_target(string shape)
     {
-        var act = () => Validate(build("bossId"), OwnerAndPartner);
+        var act = () => Validate(Build(shape, "bossId"), OwnerAndPartner);
 
         act.Should().NotThrow($"the {shape} is permitted");
     }
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public void A_declared_key_is_allowed_because_a_read_returns_it(string shape, Func<string, QueryModel> build)
+    public void A_declared_key_is_allowed_because_a_read_returns_it(string shape)
     {
-        var act = () => Validate(build("declaredKey"), OnlyOwner);
+        var act = () => Validate(Build(shape, "declaredKey"), OnlyOwner);
 
         act.Should().NotThrow($"the {shape} reveals nothing a read does not");
     }
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public void A_key_to_the_collection_itself_is_allowed(string shape, Func<string, QueryModel> build)
+    public void A_key_to_the_collection_itself_is_allowed(string shape)
     {
-        var act = () => Validate(build("parentId"), OnlyOwner);
+        var act = () => Validate(Build(shape, "parentId"), OnlyOwner);
 
         act.Should().NotThrow($"the {shape} targets the collection the caller reads");
     }

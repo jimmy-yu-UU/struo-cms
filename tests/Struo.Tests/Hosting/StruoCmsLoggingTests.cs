@@ -57,6 +57,9 @@ public sealed partial class StruoCmsLoggingTests : IDisposable
         return captured.ToString();
     }
 
+    [GeneratedRegex(@"^struo-\d{8}_001\.log$")]
+    private static partial Regex RolledFile();
+
     [GeneratedRegex(@"^\[\d{2}:\d{2}:\d{2} INF\] .*hello-text.* <s:", RegexOptions.Multiline)]
     private static partial Regex TextLine();
 
@@ -216,7 +219,7 @@ public sealed partial class StruoCmsLoggingTests : IDisposable
 
         var files = Directory.GetFiles(logs);
         files.Should().HaveCountGreaterThan(1, "a file that reached the size limit rolls instead of ending the day's log");
-        files.Select(Path.GetFileName).Should().Contain(n => Regex.IsMatch(n!, @"^struo-\d{8}_001\.log$"));
+        files.Select(Path.GetFileName).Should().Contain(n => RolledFile().IsMatch(n!));
     }
 
     [Fact]
