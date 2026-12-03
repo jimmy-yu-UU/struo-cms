@@ -51,10 +51,19 @@ public sealed class OidcUnrestrictedSignInWarningsTests
     public void An_email_domain_pin_logs_nothing() =>
         Run(("a", Provider(domains: ["corp.example"]))).Entries.Should().BeEmpty();
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void No_tenant_and_no_domains_is_no_pin(string? tenant) =>
+        Run(("a", Provider(tenant: tenant, domains: []))).Entries.Should().ContainSingle();
+
+    // Whatever is non-empty is a pin at runtime (the validator rejects blank values at startup), so the
+    // warning agrees with the sign-in checks.
     [Fact]
-    public void Blank_pins_do_not_count()
+    public void A_non_empty_value_counts_as_a_pin_as_it_does_at_sign_in()
     {
-        Run(("a", Provider(tenant: " ", domains: [" "]))).Entries.Should().ContainSingle();
+        Run(("a", Provider(tenant: " "))).Entries.Should().BeEmpty();
+        Run(("b", Provider(domains: [" "]))).Entries.Should().BeEmpty();
     }
 
     [Fact]

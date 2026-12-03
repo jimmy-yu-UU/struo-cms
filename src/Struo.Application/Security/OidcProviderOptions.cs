@@ -99,9 +99,10 @@ public sealed class OidcProviderOptions
         && !HasAllowedEmailDomain();
 
     /// <summary>True when sign-in requires no verified email and no tenant or email domain is pinned, so an
-    /// identity with a matching address is accepted whatever tenant or domain it comes from.</summary>
+    /// identity with a matching address is accepted whatever tenant or domain it comes from. A pin is
+    /// what the sign-in checks take as one: a non-empty tenant id, a listed domain.</summary>
     public bool AcceptsUnverifiedUnrestrictedIdentities() =>
-        !RequireEmailVerified && string.IsNullOrWhiteSpace(AllowedTenantId) && !HasAllowedEmailDomain();
+        !RequireEmailVerified && string.IsNullOrEmpty(AllowedTenantId) && AllowedEmailDomains.Length == 0;
 
     private bool HasAllowedEmailDomain() => AllowedEmailDomains.Any(d => !string.IsNullOrWhiteSpace(d));
 
