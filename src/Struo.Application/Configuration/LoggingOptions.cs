@@ -45,8 +45,8 @@ public sealed class LoggingOptions
 
     /// <summary>
     /// How many log files the sink keeps, the current one and the size-rolled ones of a day included; older
-    /// files are deleted when a new file starts. Range 2-3650, so a second process appending to the shared
-    /// sink never has its file deleted by the first. Default 31.
+    /// files are deleted when a new file starts. Range 2-3650: the file another process is still appending to
+    /// is not deleted by the next roll. Default 31.
     /// </summary>
     [Range(2, 3650,
         ErrorMessage = "Struo:Logging:RetainedFileCountLimit (env Struo__Logging__RetainedFileCountLimit) must be between 2 and 3650.")]

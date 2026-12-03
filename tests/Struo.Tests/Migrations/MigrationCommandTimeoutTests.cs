@@ -44,11 +44,9 @@ public sealed class MigrationCommandTimeoutTests
         ResolvedOptions(HostOptions(0)).Timeout.Should().Be(TimeSpan.Zero);
 
     [Fact]
-    public void A_negative_timeout_built_in_code_is_refused_with_a_clear_message()
+    public void A_negative_timeout_built_in_code_is_refused_when_the_options_are_built()
     {
-        var host = new MigrationHost(HostOptions(-1), NullLoggerFactory.Instance);
-
-        var act = () => host.BuildRunner(preview: true, NullLoggerFactory.Instance);
+        var act = () => HostOptions(-1);
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*CommandTimeoutSeconds must be 0 or greater*0 means no timeout*");

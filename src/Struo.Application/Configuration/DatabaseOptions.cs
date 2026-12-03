@@ -28,9 +28,10 @@ public sealed class DatabaseOptions
     public int MigrationLockTimeoutSeconds { get; set; } = 60;
 
     /// <summary>
-    /// Seconds a statement of a migration may run before the provider cancels it. Applies to every statement
-    /// a migration runs, in the <c>migrate</c> command and with <c>MigrateOnStartup</c>, never to request
-    /// commands, and takes precedence over a command timeout written in the connection string.
+    /// Seconds a statement of a migration may run before the provider cancels it. Applies to every command
+    /// FluentMigrator's processor issues, in the <c>migrate</c> command and with <c>MigrateOnStartup</c>, never to
+    /// request commands, and takes precedence over a command timeout written in the connection string.
+    /// A migration that opens its own commands through <c>Execute.WithConnection</c> sets its own timeout.
     /// <c>0</c> means no limit. Range 0-86400.
     /// </summary>
     [Range(0, 86400,

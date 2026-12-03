@@ -1,3 +1,5 @@
+using Struo.Application.Configuration;
+
 namespace Struo.Application.Files;
 
 public sealed class FileStorageOptions
@@ -134,6 +136,9 @@ public sealed class FileStorageOptions
         {
             if (MaxWidth < 1)
                 throw new InvalidOperationException("Struo:Files:ImageTransform:MaxWidth must be at least 1.");
+            if (ContentRootPaths.IsDriveRelative(CachePath))
+                throw new InvalidOperationException(
+                    ContentRootPaths.DriveRelativeMessage("Struo:Files:ImageTransform:CachePath", CachePath));
             if (MaxHeight < 1)
                 throw new InvalidOperationException("Struo:Files:ImageTransform:MaxHeight must be at least 1.");
             if (DefaultQuality is < 1 or > 100)
@@ -169,6 +174,9 @@ public sealed class FileStorageOptions
             case "local":
                 if (string.IsNullOrWhiteSpace(Local.RootPath))
                     throw new InvalidOperationException("Struo:Files:Local:RootPath is required when Backend=local.");
+                if (ContentRootPaths.IsDriveRelative(Local.RootPath))
+                    throw new InvalidOperationException(
+                        ContentRootPaths.DriveRelativeMessage("Struo:Files:Local:RootPath", Local.RootPath));
                 break;
             case "s3":
                 if (string.IsNullOrWhiteSpace(S3.Endpoint) || string.IsNullOrWhiteSpace(S3.Bucket)

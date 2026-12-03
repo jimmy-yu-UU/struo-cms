@@ -63,6 +63,8 @@ internal sealed class DataProtectionCertificates : IDisposable
 
     private static X509Certificate2 LoadFile(string key, string configuredPath, string? password, string contentRootPath)
     {
+        if (ContentRootPaths.IsDriveRelative(configuredPath))
+            throw new InvalidOperationException(ContentRootPaths.DriveRelativeMessage(key, configuredPath));
         var path = ContentRootPaths.Resolve(configuredPath, contentRootPath);
         if (!File.Exists(path))
             throw new InvalidOperationException($"{key} '{path}' does not exist.");

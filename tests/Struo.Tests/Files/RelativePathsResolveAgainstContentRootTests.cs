@@ -4,11 +4,13 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Struo.Api.Auth;
 using Struo.Api.Hosting;
 using Struo.Application.Configuration;
 using Struo.Application.Files;
 using Struo.Infrastructure.DependencyInjection;
+using Struo.Tests.Support;
 using Xunit;
 
 namespace Struo.Tests.Files;
@@ -67,6 +69,42 @@ public sealed class RelativePathsResolveAgainstContentRootTests : IDisposable
         storage.Describe().Should().Be($"local, root {_elsewhere}");
         await storage.SaveAsync("c.txt", new MemoryStream([1]), "text/plain");
         File.Exists(Path.Combine(_elsewhere, "c.txt")).Should().BeTrue();
+    }
+
+    private async Task<OptionsValidationException> StartupFailureAsync(Dictionary<string, string?> settings)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = _contentRoot });
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddStruoFiles();
+        using var host = builder.Build();
+
+        var act = () => host.StartAsync();
+
+        return (await act.Should().ThrowAsync<OptionsValidationException>()).Which;
+    }
+
+    [WindowsOnlyFact("drive-relative and root-relative paths exist on Windows only")]
+    public async Task A_drive_relative_storage_root_fails_options_validation_naming_the_key_and_env_var()
+    {
+        var failure = await StartupFailureAsync(new()
+        {
+            ["Struo:Files:Backend"] = "local", ["Struo:Files:Local:RootPath"] = "C:uploads",
+        });
+
+        failure.Message.Should().Contain("Struo:Files:Local:RootPath").And.Contain("Struo__Files__Local__RootPath");
+    }
+
+    [WindowsOnlyFact("drive-relative and root-relative paths exist on Windows only")]
+    public async Task A_drive_relative_cache_path_fails_options_validation_naming_the_key_and_env_var()
+    {
+        var failure = await StartupFailureAsync(new()
+        {
+            ["Struo:Files:Backend"] = "local", ["Struo:Files:Local:RootPath"] = Path.Combine(_contentRoot, "u"),
+            ["Struo:Files:ImageTransform:CachePath"] = "C:cache",
+        });
+
+        failure.Message.Should().Contain("Struo:Files:ImageTransform:CachePath")
+            .And.Contain("Struo__Files__ImageTransform__CachePath");
     }
 
     [Fact]
