@@ -158,7 +158,7 @@ const asItemCount: ListColumn = {
   format: (v) => (Array.isArray(v) ? i18n.global.t('fields.itemCount', v.length) : toDisplayString(v)),
 }
 
-function isBlankRow(row: unknown, subFields: FieldMeta[]): boolean {
+export function isBlankRow(row: unknown, subFields: FieldMeta[]): boolean {
   if (!row || typeof row !== 'object') return true
   const r = row as Record<string, unknown>
   return subFields.every((f) => isEmpty(r[f.name], f))
@@ -166,7 +166,7 @@ function isBlankRow(row: unknown, subFields: FieldMeta[]): boolean {
 
 // Each sub-field goes through its own serializer; a key whose serialized value is null or absent is left
 // out of the row, so an untouched bool, number, date or file sub-field is not sent as '' or null.
-function serializeRow(row: unknown, subFields: FieldMeta[]): Record<string, unknown> {
+export function serializeRow(row: unknown, subFields: FieldMeta[]): Record<string, unknown> {
   const r = row as Record<string, unknown>
   const entries = subFields
     .map((sub) => [sub.name, getFieldType(sub.interface).serialize(r[sub.name], sub)] as const)
@@ -186,6 +186,9 @@ const repeaterDef: FieldTypeDef = {
   listColumn: asItemCount,
 }
 
+// The all-zero Guid is no file; the server drops it as well.
+const EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
+
 const filesDef: FieldTypeDef = {
   component: FilesField,
   defaultValue: () => [],
@@ -196,7 +199,7 @@ const filesDef: FieldTypeDef = {
     const out: string[] = []
     for (const x of v) {
       const s = String(x)
-      if (s.trim() === '' || seen.has(s)) continue
+      if (s.trim() === '' || s === EMPTY_GUID || seen.has(s)) continue
       seen.add(s)
       out.push(s)
     }
@@ -244,6 +247,13 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   files: filesDef,
   hidden: readonlyDef,
   uuid: uuidDef,
+}
+
+// A field the form renders with an input the user can change: not read-only, not a layout divider, and not one of the
+// interfaces shown as plain text (hidden, uuid).
+export function isEditableField(f: FieldMeta): boolean {
+  const component = getFieldType(f.interface).component
+  return !f.readOnly && component !== ReadonlyField && component !== DividerField
 }
 
 export function getFieldType(iface: string): FieldTypeDef {

@@ -1,7 +1,7 @@
 import type { CollectionMeta, FieldMeta, RelationMeta } from '../types/schema'
 import type { FormModel, RelationLink } from '../types/itemForm'
 import { isEmpty } from './fieldTypes/types'
-import { getFieldType } from './fieldTypes/registry'
+import { getFieldType, isBlankRow, isEditableField, serializeRow } from './fieldTypes/registry'
 import { splitFields } from './splitFields'
 import { localeIsSent, translationErrorKey } from './translationErrors'
 import { isRelationLinks, visiblePayloadFields, type ResolveCollection } from './junctionLinks'
@@ -61,10 +61,22 @@ function isMissing(v: unknown, f: FieldMeta): boolean {
   return COLLECTION_INTERFACES.has(f.interface) ? collectionIsEmpty(v, f) : isEmpty(v, f)
 }
 
-// A field the user cannot edit (read-only, or a layout divider) is never required or length-checked:
-// the server fills a read-only value and ignores what a client sends for it.
-function isEditable(f: FieldMeta): boolean {
-  return !f.readOnly && f.interface !== 'divider'
+// The first row of a repeater that the server would refuse, in the order it checks: per sub-field, required and then
+// maximum length. A row the server drops as blank is skipped, and rows are numbered as the user sees them.
+function firstRowError(f: FieldMeta, value: unknown, t: Translate): string | null {
+  if (f.interface !== 'repeater' || !Array.isArray(value)) return null
+  const subs = f.fields ?? []
+  for (const [i, row] of value.entries()) {
+    if (isBlankRow(row, subs)) continue
+    const sent = serializeRow(row, subs)
+    for (const sub of subs) {
+      const v = sent[sub.name]
+      const params = { relation: f.label, label: sub.label, max: sub.maxLength ?? '', row: i + 1 }
+      if (sub.required && (v === undefined || isEmpty(v, sub))) return t('validation.rowRequired', params)
+      if (tooLong(sub, v)) return t('validation.rowMaxLength', params)
+    }
+  }
+  return null
 }
 
 // Shared per-field precedence (required first, then maxLength), used for both the shared and the
@@ -76,8 +88,10 @@ function validateFields(
   t: Translate,
   keyOf: (name: string) => string = (name) => name,
 ): void {
-  for (const f of fields.filter(isEditable)) {
+  for (const f of fields.filter(isEditableField)) {
+    const rowError = firstRowError(f, values[f.name], t)
     if (f.required && isMissing(values[f.name], f)) errors[keyOf(f.name)] = t('validation.required', { label: f.label })
+    else if (rowError) errors[keyOf(f.name)] = rowError
     else if (tooLong(f, values[f.name])) {
       errors[keyOf(f.name)] = t('validation.maxLength', { label: f.label, max: f.maxLength ?? '' })
     }
