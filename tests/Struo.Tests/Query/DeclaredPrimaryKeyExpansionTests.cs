@@ -1,9 +1,11 @@
+using System.Text.Json;
 using AwesomeAssertions;
 using SqlSugar;
 using Struo.Application.Configuration;
 using Struo.Application.Query;
 using Struo.Domain.Metadata.Attributes;
 using Struo.Domain.Metadata.Enums;
+using Struo.Domain.Metadata.Models;
 using Struo.Domain.Query;
 using Struo.Infrastructure.Metadata;
 using Struo.Infrastructure.Persistence;
@@ -76,6 +78,8 @@ public sealed class DeclaredPrimaryKeyExpansionTests : IDisposable
     private readonly ISqlSugarClient _db;
     private readonly SqlSugarItemRepository _repo;
     private readonly RelationExpander _expander;
+    private readonly LinkExistenceCheck _links;
+    private readonly CollectionMetadata _childMeta;
 
     public DeclaredPrimaryKeyExpansionTests()
     {
@@ -93,6 +97,8 @@ public sealed class DeclaredPrimaryKeyExpansionTests : IDisposable
         var options = new StruoQueryOptions();
         _repo = new SqlSugarItemRepository(_db, registry, graph, provider, options);
         _expander = new RelationExpander(_repo, graph, options);
+        _links = new LinkExistenceCheck(_repo, registry, graph);
+        _childMeta = provider.GetCollection("pkChild")!;
     }
 
     public void Dispose() => _file.Dispose();
@@ -180,5 +186,58 @@ public sealed class DeclaredPrimaryKeyExpansionTests : IDisposable
         childrenOfA.Should().HaveCount(2);
         childrenOfA.Select(c => NameOf(c["owner"])).Should().OnlyContain(n => n == "A");
         NameOf(((IEnumerable<IReadOnlyDictionary<string, object?>>)result[s.OwnerB]["children"]!).Single()["owner"]).Should().Be("B");
+    }
+
+    private async Task<List<string?>> ChildNamesSortedByIdAsync(Seed s, Guid[] owners, bool descending, int? limit)
+    {
+        var parents = await _repo.QueryWhereInAsync("pkOwner", "ownerKey", [.. owners.Cast<object>()]);
+        var spec = new DeepRelationSpec(null, limit) { Sort = [new SortField("id", descending)] };
+        var result = await _expander.ExpandAsync("pkOwner", parents, Deep(("children", spec)), Accessors("OwnerKey"));
+        return NamesInOrder(result[s.OwnerA]["children"]);
+    }
+
+    private static List<string?> NamesInOrder(object? list) =>
+        ((IEnumerable<IReadOnlyDictionary<string, object?>>)list!).Select(d => (string?)d["name"]).ToList();
+
+    [Theory]
+    [InlineData(false)] // the database windows one parent
+    [InlineData(true)]  // the rows of several parents are windowed in memory
+    public async Task A_nested_sort_by_id_orders_by_the_declared_key(bool severalParents)
+    {
+        var s = await SeedAsync();
+        Guid[] owners = severalParents ? [s.OwnerA, s.OwnerB] : [s.OwnerA];
+        int? limit = severalParents ? null : 10;
+
+        var ascending = await ChildNamesSortedByIdAsync(s, owners, false, limit);
+        var descending = await ChildNamesSortedByIdAsync(s, owners, true, limit);
+
+        ascending.Should().HaveCount(2);
+        descending.Should().Equal(Enumerable.Reverse(ascending));
+    }
+
+    [Fact]
+    public async Task A_top_level_sort_by_id_orders_by_the_declared_key()
+    {
+        await SeedAsync();
+        QueryModel Sorted(bool descending) => new(null, null, [new SortField("id", descending)], 100, 0, null);
+
+        var ascending = await _repo.QueryAsync("pkOwner", Sorted(false), [], "en");
+        var descending = await _repo.QueryAsync("pkOwner", Sorted(true), [], "en");
+
+        ascending.Rows.Should().HaveCountGreaterThan(1);
+        descending.Rows.Select(r => ((PkOwner)r).OwnerKey).Should().Equal(ascending.Rows.Select(r => ((PkOwner)r).OwnerKey).Reverse());
+    }
+
+    [Fact]
+    public async Task A_link_to_a_collection_with_a_declared_key_is_checked_for_existence()
+    {
+        var s = await SeedAsync();
+        var body = JsonDocument.Parse("{}").RootElement;
+        PendingLink Link(Guid id) => new("ownerRef", "pkOwner", [id], false);
+
+        await _links.EnsureAsync(_childMeta, body, [Link(s.OwnerA)], null, default);
+        var missing = () => _links.EnsureAsync(_childMeta, body, [Link(Guid.NewGuid())], null, default);
+
+        await missing.Should().ThrowAsync<QueryException>().WithMessage("*does not exist in 'pkOwner'*");
     }
 }

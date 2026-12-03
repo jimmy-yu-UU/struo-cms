@@ -114,7 +114,7 @@ public sealed class RelationExpander(
                         var pid = parentId(p);
                         var rows = new List<IReadOnlyDictionary<string, object?>>();
                         if (grouped.TryGetValue(pid, out var lst))
-                            foreach (var ch in windowed ? lst : ApplyListArgs(lst, spec, sortRead, ch => readProp(ch, childId)))
+                            foreach (var ch in windowed ? lst : ApplyListArgs(lst, spec, sortRead, ch => readProp(ch, childId), tieBreakOnId: true))
                             {
                                 var d = (Dictionary<string, object?>)projectTarget(rel.TargetCollection, ch, spec.Fields);
                                 rows.Add(d);
@@ -137,11 +137,11 @@ public sealed class RelationExpander(
             if (spec.Deep is not null && expanded.Count > 0)
             {
                 var distinct = expanded.Select(e => e.Entity).Distinct().ToList();
+                var targetIdProperty = graph.IdProperty(rel.TargetCollection);
                 var sub = await ExpandAsync(
                     rel.TargetCollection, distinct, spec.Deep,
-                    accessors with { ParentId = e => readProp(e, graph.IdProperty(rel.TargetCollection))! },
+                    accessors with { ParentId = e => readProp(e, targetIdProperty)! },
                     locale, canReadJunction, ct);
-                var targetIdProperty = graph.IdProperty(rel.TargetCollection);
                 foreach (var (entity, dict) in expanded)
                     if (sub.TryGetValue(readProp(entity, targetIdProperty)!, out var subMap))
                         foreach (var (k, v) in subMap) dict[k] = v;
@@ -251,7 +251,7 @@ public sealed class RelationExpander(
                 .Select(jt => (jt.Junction, Target: targets[jt.TargetId]))
                 .ToList();
             foreach (var pair in ApplyListArgs(
-                         linkedPairs, spec, (jt, field) => sortRead(jt.Target, field), jt => ctx.ReadProp(jt.Target, targetIdProperty)))
+                         linkedPairs, spec, (jt, field) => sortRead(jt.Target, field), jt => ctx.ReadProp(jt.Target, targetIdProperty), tieBreakOnId: false))
             {
                 var d = (Dictionary<string, object?>)ctx.ProjectTarget(rel.TargetCollection, pair.Target, spec.Fields);
                 if (includeJunction)
@@ -285,7 +285,8 @@ public sealed class RelationExpander(
     /// Instance method: reads <c>options.MaxLimit</c> off the injected <see cref="StruoQueryOptions"/>.
     /// </summary>
     private IEnumerable<T> ApplyListArgs<T>(
-        List<T> entities, DeepRelationSpec spec, Func<T, string, object?> readField, Func<T, object?> readId)
+        List<T> entities, DeepRelationSpec spec, Func<T, string, object?> readField, Func<T, object?> readId,
+        bool tieBreakOnId)
     {
         IEnumerable<T> seq = entities;
 
@@ -293,9 +294,10 @@ public sealed class RelationExpander(
         {
             IOrderedEnumerable<T>? ordered = null;
             foreach (var s in sorts)
-                ordered = ApplySortKey(seq, ordered, s, e => readField(e, s.Field));
-            // Rows tied on every key keep one order, ascending by id, as the SQL window's tie-break does.
-            if (!sorts.Any(s => string.Equals(s.Field, "id", StringComparison.OrdinalIgnoreCase)))
+                ordered = ApplySortKey(seq, ordered, s, IsIdField(s.Field) ? readId : e => readField(e, s.Field));
+            // A one-to-many list breaks ties ascending by id, as the SQL window does; a many-to-many list
+            // keeps the junction order the editor arranged.
+            if (tieBreakOnId && !sorts.Any(s => IsIdField(s.Field)))
                 ordered = ordered!.ThenBy(readId, RelationSortComparer.Instance);
             seq = ordered!;
         }
@@ -305,6 +307,9 @@ public sealed class RelationExpander(
         if (spec.Limit is > 0) seq = seq.Take(Math.Min(spec.Limit.Value, options.MaxLimit));
         return seq;
     }
+
+    // The wire name of the primary key; the entity property it reads is the declared one.
+    private static bool IsIdField(string field) => string.Equals(field, "id", StringComparison.OrdinalIgnoreCase);
 
     // The reader of the sort keys for one relation's candidate rows: a translatable key reads the sidecar
     // value at the query locale (null when the row has no translation there), loaded for all candidates

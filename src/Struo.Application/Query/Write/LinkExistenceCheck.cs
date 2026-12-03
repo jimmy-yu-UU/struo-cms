@@ -70,8 +70,8 @@ internal sealed class LinkExistenceCheck(
 
     private async Task<HashSet<string>> ExistingIdsAsync(string target, List<object> ids, CancellationToken ct)
     {
-        var rows = await repository.QueryWhereInAsync(target, "id", ids, ct);
         var d = registry.Get(target)!;
+        var rows = await repository.QueryWhereInAsync(target, d.IdProperty, ids, ct);
         // The database matched the sent ids by its own collation, which for a string key may ignore case.
         var comparer = d.Properties.GetValueOrDefault(d.IdProperty)?.PropertyType == typeof(string)
             ? StringComparer.OrdinalIgnoreCase

@@ -141,7 +141,7 @@ public class NestedTranslatableSortTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task The_sort_reads_the_translations_in_one_batch_and_attaches_each_row_once()
+    public async Task The_sorts_translation_read_is_one_query_for_all_candidates_and_attachment_is_one_call()
     {
         var c = await factory.CreateAuthenticatedClientAsync();
         var first = await SeedFamilyAsync(c, "ns-i", FirstTitles);

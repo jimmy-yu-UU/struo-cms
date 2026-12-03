@@ -359,8 +359,12 @@ references SqlSugar internals. Implementation: `RelationExpander`
 declared key, not a property called `Id`), at every nesting level. A to-many list with several parents is
 windowed per parent in memory; a sort on a translatable field of the target reads the sidecar value at the
 query locale, loaded for all fetched rows in one `LoadTranslationsAsync` call before windowing, with nulls
-first when ascending and an ascending-id tie-break. Without a query locale a translatable sort is a 400
-(`TranslatableSortGuard`) on both the one-parent SQL window and the in-memory path.
+first when ascending. A one-to-many list breaks ties ascending by id in .NET; a many-to-many list keeps
+its junction order. The one-parent SQL window breaks ties in the database's own id order, which equals
+the .NET order on PostgreSQL, MySQL, MariaDB and SQLite and differs on SQL Server
+(`docs/ai/decisions/guid-ordering-per-backend.md`). A sort on the wire field `id` reads the declared key
+on both paths. Without a query locale a translatable sort is a 400 (`TranslatableSortGuard`) on both the
+one-parent SQL window and the in-memory path.
 
 ### `FilterTranslator` (not a DI seam)
 
