@@ -135,26 +135,49 @@ function selectedIds(): string[] {
   return singleSelected.value != null ? [singleSelected.value] : []
 }
 
-// One `id _in` request per LABEL_BATCH_SIZE missing ids. An id the lookup does not return, or a lookup that fails
-// (deleted / inaccessible rows), is labelled with the id itself.
-async function lookupLabels(ids: string[]): Promise<Option[]> {
-  try {
+// The rows with these ids. When the server clamps the page size below what was asked for, the rest follows from the
+// next offset at the size the server returned.
+async function fetchRowsById(ids: string[]): Promise<Record<string, unknown>[]> {
+  let rows: Record<string, unknown>[] = []
+  let size = ids.length
+  for (let page = 0; ; page++) {
     const res = await itemsApi.list(props.relation.targetCollection, {
-      page: 0, rows: ids.length, filter: { id: { op: '_in', value: ids.join(',') } },
+      page, rows: size, filter: { id: { op: '_in', value: ids.join(',') } },
       locale: langStore.defaultCode || undefined,
     })
-    const found = res.data.map(toOption)
-    const foundIds = new Set(found.map((o) => o.id))
-    return [...found, ...ids.filter((id) => !foundIds.has(id)).map((id) => ({ id, label: id, raw: {} }))]
-  } catch {
-    return ids.map((id) => ({ id, label: id, raw: {} }))
+    rows = [...rows, ...res.data]
+    if (res.data.length === 0 || rows.length >= res.total) return rows
+    if (page === 0) size = res.data.length
   }
 }
 
+// A row the server does not return is labelled with its id (deleted / inaccessible). A rejected `_in` list (400) is
+// split in half until it is accepted; any other failure yields no label, so the ids are looked up again later.
+async function lookupLabels(ids: string[]): Promise<Option[]> {
+  try {
+    const found = (await fetchRowsById(ids)).map(toOption)
+    const foundIds = new Set(found.map((o) => o.id))
+    return [...found, ...ids.filter((id) => !foundIds.has(id)).map((id) => ({ id, label: id, raw: {} }))]
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 400 && ids.length > 1)) return []
+    const half = Math.ceil(ids.length / 2)
+    const halves = await Promise.all([lookupLabels(ids.slice(0, half)), lookupLabels(ids.slice(half))])
+    return halves.flat()
+  }
+}
+
+// Ids whose lookup is in flight, so a value that arrives while the options load is not looked up twice.
+const pendingLookups = new Set<string>()
+
 async function ensureSelectedLabels(): Promise<void> {
-  const missing = [...new Set(selectedIds())].filter((id) => !labelById.value[id])
-  const batches = await Promise.all(chunk(missing, LABEL_BATCH_SIZE).map(lookupLabels))
-  rememberOptions(batches.flat())
+  const missing = [...new Set(selectedIds())].filter((id) => !labelById.value[id] && !pendingLookups.has(id))
+  missing.forEach((id) => pendingLookups.add(id))
+  try {
+    const batches = await Promise.all(chunk(missing, LABEL_BATCH_SIZE).map(lookupLabels))
+    rememberOptions(batches.flat())
+  } finally {
+    missing.forEach((id) => pendingLookups.delete(id))
+  }
 }
 
 // Select/Combobox render labels from their options list only, so a preselected id that is not on

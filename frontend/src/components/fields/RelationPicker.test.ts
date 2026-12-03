@@ -995,3 +995,100 @@ describe('RelationPicker selected labels', () => {
     expect(nodes.find((n) => n.key === 'c9')?.label).toBe('Archived')
   })
 })
+
+describe('RelationPicker label lookup against server limits', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+  })
+
+  const idsOf = (n: number) => Array.from({ length: n }, (_, i) => `i${i}`)
+  const labelCalls = (list: { mock: { calls: unknown[][] } }) =>
+    (list.mock.calls as [string, { page: number; rows: number; filter?: { id: { value: string } } }][])
+      .filter(([, o]) => o.filter?.id)
+  const chipTexts = (w: ReturnType<typeof mount>) => w.findAll('[data-testid="relation-chip"]').map((c) => c.text())
+
+  // Answers an `id _in` request from every id it is given, clamping the page to `maxLimit` and refusing more
+  // than `maxIn` values with a 400, as the server does.
+  function serverWith(opts: { maxLimit?: number; maxIn?: number; unknown?: string[] }) {
+    return vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) return { data: [], total: 0 }
+      if (opts.maxIn !== undefined && ids.length > opts.maxIn) throw new ApiError(400, 'Too many values', 'BAD_USER_INPUT')
+      const known = ids.filter((id) => !opts.unknown?.includes(id))
+      const size = Math.min(o.rows, opts.maxLimit ?? o.rows)
+      return { data: known.slice(o.page * size, (o.page + 1) * size).map((id) => ({ id, name: id.toUpperCase() })), total: known.length }
+    })
+  }
+
+  it('continues from the next offset when the server clamps the page size', async () => {
+    setupStores()
+    const ids = idsOf(80)
+    const list = serverWith({ maxLimit: 50 })
+    const w = mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(labelCalls(list).map(([, o]) => [o.page, o.rows])).toEqual([[0, 80], [1, 50]])
+    expect(chipTexts(w)).toEqual(ids.map((id) => id.toUpperCase()))
+  })
+
+  it('halves an oversized _in list until the server accepts it', async () => {
+    setupStores()
+    const ids = idsOf(100)
+    const list = serverWith({ maxIn: 30 })
+    const w = mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(Math.max(...labelCalls(list).map(([, o]) => o.filter!.id.value.split(',').length))).toBe(100)
+    expect(labelCalls(list).filter(([, o]) => o.filter!.id.value.split(',').length <= 30).length).toBeGreaterThan(0)
+    expect(chipTexts(w)).toEqual(ids.map((id) => id.toUpperCase()))
+  })
+
+  it('still labels a row the server does not have with its id', async () => {
+    setupStores()
+    serverWith({ maxIn: 1, unknown: ['i1'] })
+    const w = mountPicker({ multiple: true, modelValue: ['i0', 'i1', 'i2'] }, live)
+    await flushPromises()
+    expect(chipTexts(w)).toEqual(['I0', 'i1', 'I2'])
+  })
+
+  it('retries the lookup of an id whose lookup failed on the next selection change', async () => {
+    setupStores()
+    let failing = true
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) return { data: [], total: 0 }
+      if (failing) throw new Error('offline')
+      return { data: ids.map((id) => ({ id, name: id.toUpperCase() })), total: ids.length }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ['a'] }, live)
+    await flushPromises()
+    expect(chipTexts(w)).toEqual(['a'])
+    failing = false
+    await w.setProps({ modelValue: ['a', 'b'] })
+    await flushPromises()
+    expect(labelCalls(list).at(-1)![1].filter!.id.value).toBe('a,b')
+    expect(chipTexts(w)).toEqual(['A', 'B'])
+  })
+
+  it('looks an id up once when the value arrives while the options are still loading', async () => {
+    setupStores()
+    let release: () => void = () => {}
+    let releaseLookup: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const lookupGate = new Promise<void>((resolve) => { releaseLookup = resolve })
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) { await gate; return { data: [], total: 0 } }
+      await lookupGate
+      return { data: ids.map((id) => ({ id, name: id.toUpperCase() })), total: ids.length }
+    })
+    const w = mountPicker({ multiple: true, modelValue: [] }, live)
+    await w.setProps({ modelValue: ['x'] })
+    await flushPromises()
+    release()
+    await flushPromises()
+    releaseLookup()
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    expect(chipTexts(w)).toEqual(['X'])
+  })
+})
