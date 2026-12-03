@@ -2,6 +2,7 @@ import { defineAsyncComponent, type Component } from 'vue'
 import type { FieldMeta, TagItem } from '../../types/schema'
 import type { FieldInterface, FieldTypeDef } from './types'
 import TextField from '../../components/fields/TextField.vue'
+import PasswordField from '../../components/fields/PasswordField.vue'
 import TextareaField from '../../components/fields/TextareaField.vue'
 import NumberField from '../../components/fields/NumberField.vue'
 import BooleanField from '../../components/fields/BooleanField.vue'
@@ -202,7 +203,7 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   url: def({ component: TextField, listColumn: asString }),
   color: def({ component: TextField, listColumn: asString }),
   phone: def({ component: TextField, listColumn: asString }),
-  password: def({ component: TextField }),
+  password: def({ component: PasswordField }),
   textarea: def({ component: TextareaField, listColumn: asString }),
   markdown: def({ component: TextareaField }),
   code: def({ component: TextareaField }),
