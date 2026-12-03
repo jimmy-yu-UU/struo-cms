@@ -14,4 +14,13 @@ public sealed class FxFaqItem
     [CmsField(Label = "Category", Interface = FieldInterface.Select)]
     [CmsOptions("general:General", "billing:Billing")]
     public string? Category { get; set; }
+
+    [CmsField(Label = "Featured", Interface = FieldInterface.Boolean)]
+    public bool? Featured { get; set; }
+
+    [CmsField(Label = "Weight", Interface = FieldInterface.Number)]
+    public int? Weight { get; set; }
+
+    [CmsField(Label = "Review Date", Interface = FieldInterface.Date)]
+    public DateTime? ReviewedOn { get; set; }
 }

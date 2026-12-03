@@ -374,3 +374,73 @@ describe('ItemForm per-locale errors', () => {
     })
   })
 })
+
+describe('ItemForm translatable fields', () => {
+  const vmLocale = (w: ReturnType<typeof mountForm>) => (w.vm as unknown as { activeLocale: string }).activeLocale
+  const helpMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    field('status', { sort: 1, helpText: 'Shared help.' }),
+    field('title', { translatable: true, sort: 2, helpText: 'Title help.' }),
+    field('summary', { translatable: true, sort: 3 }),
+  ] }
+
+  it('shows the help text of a translatable field under its input, and none for a field without one', () => {
+    const w = mountForm({ meta: helpMeta, model, locales, errors: {} })
+    const fields = w.findAll('.field')
+    const title = fields.find((f) => f.attributes('data-field-key') === 'title')!
+    const summary = fields.find((f) => f.attributes('data-field-key') === 'summary')!
+    expect(title.get('[data-slot="field-description"]').text()).toBe('Title help.')
+    expect(summary.find('[data-slot="field-description"]').exists()).toBe(false)
+  })
+  it('starts on the default locale when it is not the first in the list', () => {
+    const reordered: LanguageInfo[] = [locales[1], locales[0]]
+    const w = mountForm({ meta, model, locales: reordered, errors: {} })
+    expect(vmLocale(w)).toBe('en')
+  })
+  it('moves to the default locale when the locale list arrives after the form mounted', async () => {
+    const w = mountForm({ meta, model, locales: [], errors: {} })
+    await w.setProps({ locales: [locales[1], locales[0]] })
+    expect(vmLocale(w)).toBe('en')
+  })
+  it('keeps the locale the user chose when the list is replaced by one that still holds it', async () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    ;(w.vm as unknown as { activeLocale: string }).activeLocale = 'zh-TW'
+    await w.setProps({ locales: [...locales] })
+    expect(vmLocale(w)).toBe('zh-TW')
+  })
+})
+
+describe('ItemForm required asterisk', () => {
+  const reqMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    field('name', { required: true, sort: 1 }),
+    field('code', { required: true, readOnly: true, sort: 2 }),
+    field('ref', { required: true, interface: 'uuid', sort: 3 }),
+    field('note', { required: true, interface: 'hidden', sort: 4 }),
+  ] }
+  const asterisk = (w: ReturnType<typeof mountForm>, key: string) =>
+    w.findAll('.field').find((f) => f.attributes('data-field-key') === key)!.find('label .text-destructive').exists()
+
+  it('marks an editable required field and none the user cannot edit', () => {
+    const w = mountForm({ meta: reqMeta, model: { shared: {}, translations: {}, relations: {} }, locales: [], errors: {} })
+    expect(asterisk(w, 'name')).toBe(true)
+    expect(asterisk(w, 'code')).toBe(false)
+    expect(asterisk(w, 'ref')).toBe(false)
+    expect(asterisk(w, 'note')).toBe(false)
+  })
+})
+
+describe('ItemForm required asterisk on a file field the caller cannot read', () => {
+  const fileMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    field('name', { required: true, sort: 1 }),
+    field('hero', { required: true, interface: 'image', sort: 2 }),
+  ] }
+  const asterisk = (w: ReturnType<typeof mountForm>, key: string) =>
+    w.findAll('.field').find((f) => f.attributes('data-field-key') === key)!.find('label .text-destructive').exists()
+  const props = { meta: fileMeta, model: { shared: {}, translations: {}, relations: {} }, locales: [], errors: {} }
+
+  it('marks the file field only while the caller can read files', () => {
+    expect(asterisk(mountForm({ ...props, canReadCollection: () => true }), 'hero')).toBe(true)
+    const denied = mountForm({ ...props, canReadCollection: (c: string) => c !== 'file' })
+    expect(asterisk(denied, 'hero')).toBe(false)
+    expect(asterisk(denied, 'name')).toBe(true)
+  })
+})

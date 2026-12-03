@@ -4,6 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import RelationPicker from './RelationPicker.vue'
+import { TREE_PAGE_SIZE, TREE_NODE_CAP, LABEL_BATCH_SIZE } from '../../lib/relationLoad'
 import { itemsApi } from '../../api/itemsApi'
 import { ApiError } from '../../api/apiClient'
 import { useSchemaStore } from '../../stores/schemaStore'
@@ -113,11 +114,11 @@ describe('RelationPicker', () => {
 
   it('merges a preselected-but-absent id into displayOptions using labelById', async () => {
     setupStores()
-    vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
-    vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: 'c9', name: 'Archived' })
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => (
+      o.filter ? { data: [{ id: 'c9', name: 'Archived' }], total: 1 } : { data: [], total: 0 }))
     const w = mount(RelationPicker, { props: { relation, modelValue: 'c9' }, global: { plugins: [i18n], stubs } })
     await flushPromises() // mount: loadOptions (empty) + ensureSelectedLabels settle
-    expect(itemsApi.get).toHaveBeenCalledWith('category', 'c9', expect.anything())
+    expect(list).toHaveBeenCalledWith('category', expect.objectContaining({ filter: { id: { op: '_in', value: 'c9' } } }))
     const disp = (w.vm as any).displayOptions
     expect(disp).toHaveLength(1)
     expect(disp[0]).toEqual({ id: 'c9', label: 'Archived', raw: { id: 'c9', name: 'Archived' } })
@@ -767,25 +768,361 @@ describe('RelationPicker single mode model values', () => {
 
   it('treats an object model value as nothing selected', async () => {
     setupStores()
-    vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
-    const get = vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: 'x', name: 'X' })
+    const list = vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
     const w = mount(RelationPicker, { props: { relation, modelValue: { id: 1 } }, global: { plugins: [i18n], stubs } })
     await flushPromises()
-    expect(get).not.toHaveBeenCalled()
+    expect(list.mock.calls.filter(([, o]) => o.filter)).toEqual([])
     expect((w.vm as any).displayOptions).toEqual([])
   })
 
   it('selects a numeric model value by its text, including 0', async () => {
     setupStores()
-    vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
-    const get = vi.spyOn(itemsApi, 'get').mockImplementation(async (_c, id) => ({ id, name: `Row ${id}` }))
+    const get = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => (
+      o.filter ? { data: o.filter.id.value.split(',').map((id) => ({ id, name: `Row ${id}` })), total: 1 } : { data: [], total: 0 }))
     const five = mount(RelationPicker, { props: { relation, modelValue: 5 }, global: { plugins: [i18n], stubs } })
     await flushPromises()
-    expect(get).toHaveBeenCalledWith('category', '5', expect.anything())
+    expect(get).toHaveBeenCalledWith('category', expect.objectContaining({ filter: { id: { op: '_in', value: '5' } } }))
     expect((five.vm as any).displayOptions.map((o: { id: string }) => o.id)).toEqual(['5'])
     get.mockClear()
     mount(RelationPicker, { props: { relation, modelValue: 0 }, global: { plugins: [i18n], stubs } })
     await flushPromises()
-    expect(get).toHaveBeenCalledWith('category', '0', expect.anything())
+    expect(get).toHaveBeenCalledWith('category', expect.objectContaining({ filter: { id: { op: '_in', value: '0' } } }))
+  })
+})
+
+describe('RelationPicker tree mode loads every page', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+  })
+
+  const rowsOf = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `n${from + i}`, name: `Node ${from + i}` }))
+
+  it('pages through the list until every row is loaded', async () => {
+    setupStores()
+    const all = rowsOf(0, 230)
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => (
+      { data: all.slice(o.page * o.rows, (o.page + 1) * o.rows), total: all.length }))
+    const w = mountPicker({ tree: true, modelValue: null }, live)
+    await flushPromises()
+    expect(list.mock.calls.map(([, o]) => [o.page, o.rows])).toEqual([[0, TREE_PAGE_SIZE], [1, TREE_PAGE_SIZE], [2, TREE_PAGE_SIZE]])
+    expect((w.vm as any).options).toHaveLength(230)
+    expect(w.find('[data-testid="relation-tree-truncated"]').exists()).toBe(false)
+  })
+
+  it('follows the page size the server actually returned', async () => {
+    setupStores()
+    const all = rowsOf(0, 120)
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const size = Math.min(o.rows, 50)
+      return { data: all.slice(o.page * size, (o.page + 1) * size), total: all.length }
+    })
+    const w = mountPicker({ tree: true, modelValue: null }, live)
+    await flushPromises()
+    expect(list.mock.calls.map(([, o]) => [o.page, o.rows])).toEqual([[0, TREE_PAGE_SIZE], [1, 50], [2, 50]])
+    expect((w.vm as any).options.map((o: { id: string }) => o.id)).toEqual(all.map((r) => r.id))
+  })
+
+  it('stops at the node cap and shows the translated hint', async () => {
+    setupStores()
+    const total = TREE_NODE_CAP + 500
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => (
+      { data: rowsOf(o.page * o.rows, o.rows), total }))
+    const w = mountPicker({ tree: true, modelValue: null }, live)
+    await flushPromises()
+    expect(list).toHaveBeenCalledTimes(TREE_NODE_CAP / TREE_PAGE_SIZE)
+    expect((w.vm as any).options).toHaveLength(TREE_NODE_CAP)
+    const hint = w.get('[data-testid="relation-tree-truncated"]')
+    expect(hint.text()).toBe(en.fields.treeTruncated.replace('{n}', String(TREE_NODE_CAP)))
+  })
+
+  it('words the cap hint without an action the tree cannot offer', () => {
+    expect(en.fields.treeTruncated).toBe('Only the first {n} items are shown; the rest cannot be chosen here.')
+    expect(zhTW.fields.treeTruncated).toBe('僅顯示前 {n} 筆項目，無法選擇其餘項目。')
+  })
+
+  it('shows the cap hint in zh-TW', async () => {
+    setupStores()
+    vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => (
+      { data: rowsOf(o.page * o.rows, o.rows), total: TREE_NODE_CAP + 1 }))
+    const w = mountPicker({ tree: true, modelValue: null }, liveZh)
+    await flushPromises()
+    expect(w.get('[data-testid="relation-tree-truncated"]').text())
+      .toBe(zhTW.fields.treeTruncated.replace('{n}', String(TREE_NODE_CAP)))
+  })
+
+  it('reports a failure on a later page instead of showing a partial tree silently', async () => {
+    setupStores()
+    vi.spyOn(itemsApi, 'list')
+      .mockResolvedValueOnce({ data: rowsOf(0, 100), total: 300 })
+      .mockRejectedValueOnce(new Error('boom'))
+    const w = mountPicker({ tree: true, modelValue: null }, live)
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toBe(en.fields.loadOptionsFailed)
+  })
+
+  it('leaves the dropdown mode on a single searchable page of 25', async () => {
+    setupStores()
+    const list = vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: rowsOf(0, 25), total: 80 })
+    mountPicker({ modelValue: null }, live)
+    await flushPromises()
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledWith('category', expect.objectContaining({ page: 0, rows: 25 }))
+  })
+})
+
+describe('RelationPicker tree mode clear control', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+  })
+
+  it('offers a clear button only while a value is selected, and it emits null', async () => {
+    setupStores()
+    vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
+    const none = mountPicker({ tree: true, modelValue: null }, live)
+    await flushPromises()
+    expect(none.find('[data-testid="relation-clear"]').exists()).toBe(false)
+    const some = mountPicker({ tree: true, modelValue: 'n1' }, live)
+    await flushPromises()
+    const clear = some.get('[data-testid="relation-clear"]')
+    expect(clear.attributes('type')).toBe('button')
+    expect(clear.attributes('aria-label')).toBe(en.fields.clear)
+    await clear.trigger('click')
+    expect(some.emitted('update:modelValue')?.[0]).toEqual([null])
+  })
+
+  it('names the clear button in zh-TW', async () => {
+    setupStores()
+    vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
+    const w = mountPicker({ tree: true, modelValue: 'n1' }, liveZh)
+    await flushPromises()
+    expect(w.get('[data-testid="relation-clear"]').attributes('aria-label')).toBe(zhTW.fields.clear)
+  })
+
+  it('genuinely disables the clear button when the picker is disabled', async () => {
+    setupStores()
+    vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [], total: 0 })
+    const w = mountPicker({ tree: true, modelValue: 'n1', disabled: true }, live)
+    await flushPromises()
+    expect(w.get('[data-testid="relation-clear"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="relation-clear"]').trigger('click')
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+  })
+})
+
+describe('RelationPicker selected labels', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+  })
+
+  // A list mock that answers an `id _in` lookup from `known` and every other request with no rows.
+  function labelLookup(known: Record<string, string>) {
+    return vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) return { data: [], total: 0 }
+      return { data: ids.filter((id) => id in known).reverse().map((id) => ({ id, name: known[id] })), total: ids.length }
+    })
+  }
+  const labelCalls = (list: ReturnType<typeof labelLookup>) => list.mock.calls.filter(([, o]) => o.filter?.id)
+
+  it('resolves every selected label in one _in request and never fetches a row by id', async () => {
+    setupStores()
+    const list = labelLookup({ a: 'Alpha', b: 'Beta', c: 'Gamma' })
+    const get = vi.spyOn(itemsApi, 'get')
+    const w = mountPicker({ multiple: true, modelValue: ['a', 'b', 'c'] }, live)
+    await flushPromises()
+    expect(get).not.toHaveBeenCalled()
+    const calls = labelCalls(list)
+    expect(calls).toHaveLength(1)
+    expect(calls[0][1]).toEqual(expect.objectContaining({ page: 0, rows: 3, filter: { id: { op: '_in', value: 'a,b,c' } } }))
+    expect(w.findAll('[data-testid="relation-chip"]').map((c) => c.text())).toEqual(['Alpha', 'Beta', 'Gamma'])
+  })
+
+  it('splits more ids than one lookup holds into several requests', async () => {
+    setupStores()
+    const ids = Array.from({ length: LABEL_BATCH_SIZE + 20 }, (_, i) => `i${i}`)
+    const list = labelLookup(Object.fromEntries(ids.map((id) => [id, id.toUpperCase()])))
+    mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(labelCalls(list).map(([, o]) => o.rows)).toEqual([LABEL_BATCH_SIZE, 20])
+  })
+
+  it('shows the id for a selected row the lookup did not return', async () => {
+    setupStores()
+    labelLookup({ a: 'Alpha' })
+    const w = mountPicker({ multiple: true, modelValue: ['a', 'gone'] }, live)
+    await flushPromises()
+    expect(w.findAll('[data-testid="relation-chip"]').map((c) => c.text())).toEqual(['Alpha', 'gone'])
+  })
+
+  it('shows the ids when the lookup fails', async () => {
+    setupStores()
+    vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      if (o.filter?.id) throw new Error('boom')
+      return { data: [], total: 0 }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ['a', 'b'] }, live)
+    await flushPromises()
+    expect(w.findAll('[data-testid="relation-chip"]').map((c) => c.text())).toEqual(['a', 'b'])
+  })
+
+  it('does not look up a label it already has', async () => {
+    setupStores()
+    const list = vi.spyOn(itemsApi, 'list').mockResolvedValue({ data: [{ id: 'a', name: 'Alpha' }], total: 1 })
+    mountPicker({ multiple: true, modelValue: ['a'] }, live)
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(0)
+  })
+
+  it('looks up the label of a value that arrives after the picker mounted', async () => {
+    setupStores()
+    const list = labelLookup({ c9: 'Archived' })
+    const w = mountPicker({ modelValue: null }, live)
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(0)
+    await w.setProps({ modelValue: 'c9' })
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    expect(w.get('[data-slot="combobox-trigger"]').text()).toContain('Archived')
+  })
+
+  it('labels the selected node of a tree relation that arrives after the picker mounted', async () => {
+    setupStores()
+    labelLookup({ c9: 'Archived' })
+    const w = mountPicker({ tree: true, modelValue: null }, live)
+    await flushPromises()
+    await w.setProps({ modelValue: 'c9' })
+    await flushPromises()
+    const nodes = w.findComponent({ name: 'TreeSelect' }).props('nodes') as { key: string; label: string }[]
+    expect(nodes.find((n) => n.key === 'c9')?.label).toBe('Archived')
+  })
+})
+
+describe('RelationPicker label lookup against server limits', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+  })
+
+  const idsOf = (n: number) => Array.from({ length: n }, (_, i) => `i${i}`)
+  const labelCalls = (list: { mock: { calls: unknown[][] } }) =>
+    (list.mock.calls as [string, { page: number; rows: number; filter?: { id: { value: string } } }][])
+      .filter(([, o]) => o.filter?.id)
+  const chipTexts = (w: ReturnType<typeof mount>) => w.findAll('[data-testid="relation-chip"]').map((c) => c.text())
+
+  // Answers an `id _in` request from every id it is given, clamping the page to `maxLimit` and refusing more
+  // than `maxIn` values with a 400, as the server does.
+  function serverWith(opts: { maxLimit?: number; maxIn?: number; unknown?: string[] }) {
+    return vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) return { data: [], total: 0 }
+      if (opts.maxIn !== undefined && ids.length > opts.maxIn) throw new ApiError(400, `Too many values in _in/_nin filters (max ${opts.maxIn}, Query:MaxInValues).`, 'BAD_USER_INPUT')
+      const known = ids.filter((id) => !opts.unknown?.includes(id))
+      const size = Math.min(o.rows, opts.maxLimit ?? o.rows)
+      return { data: known.slice(o.page * size, (o.page + 1) * size).map((id) => ({ id, name: id.toUpperCase() })), total: known.length }
+    })
+  }
+
+  it('continues from the next offset when the server clamps the page size', async () => {
+    setupStores()
+    const ids = idsOf(80)
+    const list = serverWith({ maxLimit: 50 })
+    const w = mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(labelCalls(list).map(([, o]) => [o.page, o.rows])).toEqual([[0, 80], [1, 50]])
+    expect(chipTexts(w)).toEqual(ids.map((id) => id.toUpperCase()))
+  })
+
+  it('re-batches an oversized _in list at the maximum the server names', async () => {
+    setupStores()
+    const ids = idsOf(100)
+    const list = serverWith({ maxIn: 30 })
+    const w = mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(labelCalls(list).map(([, o]) => o.filter!.id.value.split(',').length)).toEqual([100, 30, 30, 30, 10])
+    expect(chipTexts(w)).toEqual(ids.map((id) => id.toUpperCase()))
+  })
+
+  it('halves the list when the size-limit error does not name a maximum', async () => {
+    setupStores()
+    const ids = idsOf(4)
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const sent = o.filter?.id?.value.split(',')
+      if (!sent) return { data: [], total: 0 }
+      if (sent.length > 2) throw new ApiError(400, 'Too many values in _in/_nin filters (Query:MaxInValues).', 'BAD_USER_INPUT')
+      return { data: sent.map((id) => ({ id, name: id.toUpperCase() })), total: sent.length }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ids }, live)
+    await flushPromises()
+    expect(labelCalls(list).map(([, o]) => o.filter!.id.value.split(',').length)).toEqual([4, 2, 2])
+    expect(chipTexts(w)).toEqual(['I0', 'I1', 'I2', 'I3'])
+  })
+
+  it('sends a lookup refused for another reason once, and not again for an unrelated selection change', async () => {
+    setupStores()
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      if (o.filter?.id) throw new ApiError(400, 'Locale not supported.', 'BAD_USER_INPUT')
+      return { data: [{ id: 'c', name: 'C' }], total: 1 }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ['a', 'b'] }, live)
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    await w.setProps({ modelValue: ['a', 'b', 'c'] })
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    expect(chipTexts(w)).toEqual(['a', 'b', 'C'])
+  })
+
+  it('still labels a row the server does not have with its id', async () => {
+    setupStores()
+    serverWith({ maxIn: 1, unknown: ['i1'] })
+    const w = mountPicker({ multiple: true, modelValue: ['i0', 'i1', 'i2'] }, live)
+    await flushPromises()
+    expect(chipTexts(w)).toEqual(['I0', 'i1', 'I2'])
+  })
+
+  it('retries the lookup of an id whose lookup failed on the next selection change', async () => {
+    setupStores()
+    let failing = true
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) return { data: [], total: 0 }
+      if (failing) throw new Error('offline')
+      return { data: ids.map((id) => ({ id, name: id.toUpperCase() })), total: ids.length }
+    })
+    const w = mountPicker({ multiple: true, modelValue: ['a'] }, live)
+    await flushPromises()
+    expect(chipTexts(w)).toEqual(['a'])
+    failing = false
+    await w.setProps({ modelValue: ['a', 'b'] })
+    await flushPromises()
+    expect(labelCalls(list).at(-1)![1].filter!.id.value).toBe('a,b')
+    expect(chipTexts(w)).toEqual(['A', 'B'])
+  })
+
+  it('looks an id up once when the value arrives while the options are still loading', async () => {
+    setupStores()
+    let release: () => void = () => {}
+    let releaseLookup: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const lookupGate = new Promise<void>((resolve) => { releaseLookup = resolve })
+    const list = vi.spyOn(itemsApi, 'list').mockImplementation(async (_c, o) => {
+      const ids = o.filter?.id?.value.split(',')
+      if (!ids) { await gate; return { data: [], total: 0 } }
+      await lookupGate
+      return { data: ids.map((id) => ({ id, name: id.toUpperCase() })), total: ids.length }
+    })
+    const w = mountPicker({ multiple: true, modelValue: [] }, live)
+    await w.setProps({ modelValue: ['x'] })
+    await flushPromises()
+    release()
+    await flushPromises()
+    releaseLookup()
+    await flushPromises()
+    expect(labelCalls(list)).toHaveLength(1)
+    expect(chipTexts(w)).toEqual(['X'])
   })
 })

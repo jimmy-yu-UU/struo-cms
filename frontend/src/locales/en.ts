@@ -447,6 +447,7 @@ export default {
     done: 'Done',
     loadOptionsFailed: 'Failed to load options.',
     loadForbidden: "You don't have permission to read this relation.",
+    treeTruncated: 'Only the first {n} items are shown; the rest cannot be chosen here.',
     noOptions: 'No options',
     selectedCount: '{n} selected',
     removeOption: 'Remove {label}',
