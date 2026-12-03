@@ -509,8 +509,18 @@ async function onPurge(row: Row): Promise<void> {
   }
 }
 
+// Rows whose restore request is still running: a repeated click on the same row sends nothing.
+const restoring = new Set<string>()
+
 async function onRestore(row: Row): Promise<void> {
-  await runAction(async () => { await itemsApi.restore(name.value, rowId(row)) })
+  const id = rowId(row)
+  if (restoring.has(id)) return
+  restoring.add(id)
+  try {
+    await runAction(async () => { await itemsApi.restore(name.value, id) })
+  } finally {
+    restoring.delete(id)
+  }
 }
 
 onMounted(loadItems)

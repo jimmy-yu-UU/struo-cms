@@ -50,6 +50,8 @@ function isActiveRev(rev: RevisionInfo): boolean {
 }
 
 const detailLoad = createLatestWins()
+// Latest-wins for the list: a load that a newer one replaced changes nothing when it settles.
+const listLoad = createLatestWins()
 
 function nodeLabel(rev: RevisionInfo): string {
   return revisionOperationLabel(rev.operation, rev.sourceRevisionNumber, t)
@@ -59,6 +61,7 @@ function whenLabel(iso: string): string {
 }
 
 async function load(): Promise<void> {
+  const token = listLoad.next()
   listLoading.value = true
   listError.value = ''
   selected.value = null
@@ -67,11 +70,12 @@ async function load(): Promise<void> {
   detailError.value = ''
   detailLoading.value = false
   try {
-    revisions.value = await itemsApi.listRevisions(props.collection, props.itemId)
+    const res = await itemsApi.listRevisions(props.collection, props.itemId)
+    if (listLoad.isCurrent(token)) revisions.value = res
   } catch {
-    listError.value = t('revisions.loadError')
+    if (listLoad.isCurrent(token)) listError.value = t('revisions.loadError')
   } finally {
-    listLoading.value = false
+    if (listLoad.isCurrent(token)) listLoading.value = false
   }
 }
 

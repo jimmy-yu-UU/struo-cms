@@ -411,4 +411,34 @@ describe('RevisionHistoryDrawer', () => {
     await flushPromises()
     expect(w.findAll('.rev-item__op')[0].text()).toBe('Reverted')
   })
+
+  it('keeps the newest list when an older load settles last', async () => {
+    let resolveOld!: (v: unknown[]) => void
+    let resolveNew!: (v: unknown[]) => void
+    vi.spyOn(itemsApi, 'listRevisions')
+      .mockImplementationOnce(() => new Promise((r) => { resolveOld = r as never }))
+      .mockImplementationOnce(() => new Promise((r) => { resolveNew = r as never }))
+    const w = mountDrawer()
+    const vm = w.vm as unknown as { load: () => Promise<void>; revisions: unknown[]; listLoading: boolean }
+    const second = vm.load()
+    resolveNew([rows[0]])
+    await second
+    resolveOld(rows)
+    await flushPromises()
+    expect(vm.revisions).toEqual([rows[0]])
+    expect(vm.listLoading).toBe(false)
+  })
+
+  it('does not let an older failed load overwrite the newest list with an error', async () => {
+    let rejectOld!: (e: Error) => void
+    vi.spyOn(itemsApi, 'listRevisions')
+      .mockImplementationOnce(() => new Promise((_, rej) => { rejectOld = rej }))
+      .mockResolvedValueOnce([rows[0]] as never)
+    const w = mountDrawer()
+    const vm = w.vm as unknown as { load: () => Promise<void>; listError: string }
+    await vm.load()
+    rejectOld(new Error('late'))
+    await flushPromises()
+    expect(vm.listError).toBe('')
+  })
 })
