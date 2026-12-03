@@ -1,6 +1,7 @@
 import type { CollectionMeta, FieldMeta, RelationMeta } from '../types/schema'
 import type { FormModel, RelationLink } from '../types/itemForm'
 import { isEmpty } from './fieldTypes/types'
+import { getFieldType } from './fieldTypes/registry'
 import { splitFields } from './splitFields'
 import { localeIsSent, translationErrorKey } from './translationErrors'
 import { isRelationLinks, visiblePayloadFields, type ResolveCollection } from './junctionLinks'
@@ -42,6 +43,30 @@ function firstLinkError(
   return null
 }
 
+// Interfaces whose backend validator enforces Required as a non-empty collection after cleaning
+// (OptionMultiValue, Tags, Files, KeyValue and Repeater field validators). A json field is not among
+// them: it accepts an empty array or object.
+const COLLECTION_INTERFACES: ReadonlySet<string> = new Set([
+  'multiSelect', 'checkboxGroup', 'tags', 'files', 'keyValue', 'repeater',
+])
+
+// The collection as it is sent has no element left: blank elements are cleaned away by the field's serializer.
+function collectionIsEmpty(v: unknown, f: FieldMeta): boolean {
+  const sent = getFieldType(f.interface).serialize(v, f)
+  if (Array.isArray(sent)) return sent.length === 0
+  return sent === null || typeof sent !== 'object' || Object.keys(sent).length === 0
+}
+
+function isMissing(v: unknown, f: FieldMeta): boolean {
+  return COLLECTION_INTERFACES.has(f.interface) ? collectionIsEmpty(v, f) : isEmpty(v, f)
+}
+
+// A field the user cannot edit (read-only, or a layout divider) is never required or length-checked:
+// the server fills a read-only value and ignores what a client sends for it.
+function isEditable(f: FieldMeta): boolean {
+  return !f.readOnly && f.interface !== 'divider'
+}
+
 // Shared per-field precedence (required first, then maxLength), used for both the shared and the
 // translatable field loops in validateItem.
 function validateFields(
@@ -51,8 +76,8 @@ function validateFields(
   t: Translate,
   keyOf: (name: string) => string = (name) => name,
 ): void {
-  for (const f of fields) {
-    if (f.required && isEmpty(values[f.name], f)) errors[keyOf(f.name)] = t('validation.required', { label: f.label })
+  for (const f of fields.filter(isEditable)) {
+    if (f.required && isMissing(values[f.name], f)) errors[keyOf(f.name)] = t('validation.required', { label: f.label })
     else if (tooLong(f, values[f.name])) {
       errors[keyOf(f.name)] = t('validation.maxLength', { label: f.label, max: f.maxLength ?? '' })
     }

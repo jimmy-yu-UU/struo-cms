@@ -146,14 +146,77 @@ describe('validateItem blank values', () => {
 })
 
 describe('validateItem required collection fields', () => {
-  it('accepts an empty array and an empty object as a supplied value', () => {
+  const required = (iface: string, value: unknown, extra: Partial<FieldMeta> = {}): Record<string, string> => {
     const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
-      field('tags', { interface: 'multiSelect', required: true }),
-      field('props', { interface: 'keyValue', required: true }),
-      field('faqs', { interface: 'repeater', required: true, fields: [field('q')] }),
+      field('f', { interface: iface as FieldMeta['interface'], required: true, ...extra }),
     ] }
-    const model: FormModel = { shared: { tags: [], props: {}, faqs: [] }, translations: {}, relations: {} }
+    return validateItem(m, { shared: { f: value }, translations: {}, relations: {} }, 'en')
+  }
+
+  it.each([
+    ['tags', []],
+    ['tags', [{ value: '  ' }]],
+    ['multiSelect', []],
+    ['multiSelect', ['', ' ']],
+    ['checkboxGroup', []],
+    ['files', []],
+    ['files', ['']],
+    ['keyValue', {}],
+    ['keyValue', { ' ': 'x' }],
+    ['repeater', []],
+    ['repeater', [{ q: '' }, { q: '  ' }]],
+  ])('requires a non-empty %s collection: %j fails', (iface, value) => {
+    expect(required(iface, value, { fields: [field('q')] }).f).toMatch(/required/i)
+  })
+
+  it.each([
+    ['tags', [{ value: 'a' }]],
+    ['multiSelect', ['a']],
+    ['checkboxGroup', ['a']],
+    ['files', ['id-1']],
+    ['keyValue', { k: '' }],
+    ['repeater', [{ q: 'x' }]],
+  ])('accepts a filled %s collection', (iface, value) => {
+    expect(required(iface, value, { fields: [field('q')] })).toEqual({})
+  })
+
+  it.each([[[]], [{}]])('accepts %j for a required json field', (value) => {
+    expect(required('json', value)).toEqual({})
+  })
+
+  it('still requires a json field that holds nothing', () => {
+    expect(required('json', null).f).toMatch(/required/i)
+  })
+})
+
+describe('validateItem fields the user cannot edit', () => {
+  it('does not require a ReadOnly required field, shared or translatable', () => {
+    const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+      field('code', { required: true, readOnly: true }),
+      field('slug', { required: true, readOnly: true, translatable: true }),
+    ] }
+    const model: FormModel = { shared: { code: '' }, translations: { en: { slug: '' } }, relations: {} }
     expect(validateItem(m, model, 'en')).toEqual({})
+  })
+  it('does not check the length of a ReadOnly field', () => {
+    const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+      field('code', { readOnly: true, maxLength: 2 }),
+    ] }
+    expect(validateItem(m, { shared: { code: 'abc' }, translations: {}, relations: {} }, 'en')).toEqual({})
+  })
+  it('does not require a divider', () => {
+    const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+      field('sep', { interface: 'divider', required: true }),
+    ] }
+    expect(validateItem(m, { shared: { sep: '' }, translations: {}, relations: {} }, 'en')).toEqual({})
+  })
+  it('still requires an editable field next to a ReadOnly one', () => {
+    const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
+      field('code', { required: true, readOnly: true }),
+      field('name', { required: true }),
+    ] }
+    const errs = validateItem(m, { shared: { code: '', name: '' }, translations: {}, relations: {} }, 'en')
+    expect(Object.keys(errs)).toEqual(['name'])
   })
 })
 
