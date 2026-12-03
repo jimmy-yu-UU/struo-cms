@@ -26,7 +26,7 @@ app.use(pinia)
 app.use(i18n)
 
 useThemeStore(pinia).apply()
-// Before boot: the connection-error screen can be the first thing shown, in the saved language.
+// Ahead of bootSession: the connection-error screen can be the first thing shown, in the saved language.
 useUiLocaleStore(pinia).init()
 
 const auth = useAuthStore(pinia)
