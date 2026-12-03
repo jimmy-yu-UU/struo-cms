@@ -23,8 +23,20 @@ public sealed record ChangePasswordRequest(string NewPassword, string? CurrentPa
 public sealed class UsersController(
     IUserAccountStore accounts, IPasswordHasher hasher, IUserCredentialStore store,
     ICurrentPermissions permissions, ICurrentUserAccessor currentUser,
-    IOptions<PasswordPolicyOptions> passwordPolicy, SuperAdminGuard superAdmins) : ControllerBase
+    IOptions<PasswordPolicyOptions> passwordPolicy, SuperAdminGuard superAdmins,
+    IMetadataProvider metadata) : ControllerBase
 {
+    // The user collection's declared maximum length for a string field, the limit the items API enforces.
+    private int? MaxLengthOf(string field) =>
+        metadata.GetCollection(UserCollection.Name)?.Fields
+            .FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.OrdinalIgnoreCase))?.MaxLength;
+
+    private ObjectResult? CheckLength(string field, string? value) =>
+        MaxLengthOf(field) is { } max && value is not null && value.Length > max
+            ? ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput,
+                $"Field '{field}' exceeds maximum length {max}.")
+            : null;
+
     private ObjectResult? RequireWrite() =>
         permissions.Current.CanWrite(UserCollection.Name)
             ? null
@@ -49,6 +61,8 @@ public sealed class UsersController(
         if (!FieldFormatRules.IsEmail(email))
             return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput,
                 $"Field 'email' {FieldFormatRules.EmailPhrase}.");
+        if (CheckLength("email", email) is { } emailTooLong) return emailTooLong;
+        if (CheckLength("name", body.Name) is { } nameTooLong) return nameTooLong;
         if (await store.FindByEmailAsync(email, ct) is not null)
             return ApiResults.Fail(StatusCodes.Status409Conflict, ErrorCodes.Conflict, "Email already in use.");
 

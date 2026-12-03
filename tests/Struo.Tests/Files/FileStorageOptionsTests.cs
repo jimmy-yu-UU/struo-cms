@@ -106,4 +106,41 @@ public class FileStorageOptionsTests
     public void The_ceiling_leaves_room_for_the_multipart_headroom_without_overflow() =>
         (long.MaxValue - FileStorageOptions.MaxUploadBytesCeiling)
             .Should().BeGreaterThanOrEqualTo(FileStorageOptions.UploadFramingHeadroomBytes);
+
+    [Theory]
+    [InlineData("image/png")]
+    [InlineData("IMAGE/PNG")]
+    [InlineData("Application/Vnd.Ms-Excel")]
+    public void Allowed_content_types_that_are_bare_media_types_pass_in_any_casing(string entry) =>
+        new FileStorageOptions { AllowedContentTypes = [entry, "text/plain"] }
+            .Invoking(x => x.Validate()).Should().NotThrow();
+
+    [Fact]
+    public void An_allowed_content_type_with_parameters_fails_naming_the_key_the_entry_and_the_form_to_use() =>
+        new FileStorageOptions { AllowedContentTypes = ["image/png", "Text/Plain; charset=utf-8"] }
+            .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
+            .WithMessage("Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>) "
+                + "entry 'Text/Plain; charset=utf-8' can never match an upload, because uploaded content types are "
+                + "compared as bare media types and this entry has parameters. Use 'text/plain'.");
+
+    [Theory]
+    [InlineData("image/*")]
+    [InlineData("*/*")]
+    [InlineData("png")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("image/png, image/gif")]
+    public void An_allowed_content_type_that_is_not_a_media_type_fails_naming_the_key_and_the_entry(string entry) =>
+        new FileStorageOptions { AllowedContentTypes = [entry] }
+            .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
+            .WithMessage($"Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>) "
+                + $"entry '{entry}' is not a media type such as 'image/png'; wildcards and lists are not supported.");
+
+    [Fact]
+    public void An_allowed_content_type_with_surrounding_blanks_fails_with_the_trimmed_form() =>
+        new FileStorageOptions { AllowedContentTypes = [" image/png "] }
+            .Invoking(x => x.Validate()).Should().Throw<InvalidOperationException>()
+            .WithMessage("Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>) "
+                + "entry ' image/png ' can never match an upload, because uploaded content types are "
+                + "compared as bare media types and this entry has surrounding blanks. Use 'image/png'.");
 }

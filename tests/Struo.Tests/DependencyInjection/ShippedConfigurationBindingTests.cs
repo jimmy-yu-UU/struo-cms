@@ -156,6 +156,16 @@ public sealed class ShippedConfigurationBindingTests
     }
 
     [Fact]
+    public void Shipped_allowed_content_types_pass_the_options_validation()
+    {
+        var bound = BindThroughProductionRegistration<FileStorageOptions>(
+            ShippedConfiguration(), (services, _) => services.AddStruoFiles());
+
+        bound.AllowedContentTypes.Should().NotBeEmpty();
+        bound.Invoking(x => x.Validate()).Should().NotThrow();
+    }
+
+    [Fact]
     public void Shipped_appsettings_Files_section_binds_through_the_production_registration()
     {
         var configuration = ShippedConfiguration();
