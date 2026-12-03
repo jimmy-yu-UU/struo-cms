@@ -39,13 +39,13 @@
     "tailwind-merge": "^3.7.1",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.46",
-    "vue-i18n": "^11.4.23",
+    "vue-i18n": "^11.4.24",
     "vue-router": "^5.4.0",
     "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vitest/coverage-v8": "^5.0.5",
     "@vue/test-utils": "^2.5.1",
