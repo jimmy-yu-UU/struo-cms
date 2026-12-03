@@ -32,6 +32,11 @@ public class CorsOriginsValidatorTests
     [InlineData("https://admin.example.com:443")]
     [InlineData("http://admin.example.com:80")]
     [InlineData("HTTPS://Admin.Example.com:443")]
+    [InlineData("https://admin.example.com:0443")]
+    [InlineData("https://admin.example.com:")]
+    [InlineData("https://admin.example.com:08080")]
+    [InlineData("http://admin.example.com:080")]
+    [InlineData("https://[::1]:443")]
     [InlineData("")]
     [InlineData("  ")]
     public void An_entry_that_is_not_an_absolute_origin_is_rejected(string origin) =>
@@ -46,6 +51,7 @@ public class CorsOriginsValidatorTests
     [InlineData("http://[::1]:5173")]
     [InlineData("HTTPS://Admin.Example.com")]
     [InlineData("https://admin.example.com:80")]
+    [InlineData("https://[::1]:8443")]
     [InlineData("http://admin.example.com:443")]
     public void An_absolute_origin_is_accepted(string origin) =>
         Failures(origin).Should().BeEmpty();
@@ -57,7 +63,8 @@ public class CorsOriginsValidatorTests
     [Fact]
     public void A_default_port_is_rejected_with_the_instruction_to_drop_it() =>
         Failures("https://admin.example.com:443").Should().ContainSingle(f =>
-            f.Contains("default port") && f.Contains("drop") && f.Contains("Struo:Cors:AllowedOrigins:0"));
+            f.Contains("default port") && f.Contains("omit") && f.Contains("Struo:Cors:AllowedOrigins:0")
+            && !f.Contains("match nothing"));
 
     [Fact]
     public void A_failure_never_echoes_the_entry_which_may_carry_credentials() =>

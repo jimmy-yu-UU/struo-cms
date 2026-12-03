@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using Struo.Application.Configuration;
 
@@ -14,7 +15,7 @@ public sealed class StruoCorsOptions
 /// <summary>Fails startup for a <c>Struo:Cors:AllowedOrigins</c> entry that is not an explicit origin:
 /// <c>http://</c> or <c>https://</c>, a host and an optional port. The policy allows credentials, so a
 /// bare <c>*</c> would make the first request throw; a wildcard subdomain, a path, a query, a user name
-/// or an explicit default port matches no browser origin. A message names the key, never the value.</summary>
+/// or a port written other than as the plain digits of a non-default port matches no browser origin. A message names the key, never the value.</summary>
 public sealed class CorsOriginsValidator : IValidateOptions<StruoCorsOptions>
 {
     private static readonly char[] NotInAnOrigin = ['/', '?', '#', '@', '\\'];
@@ -54,13 +55,28 @@ public sealed class CorsOriginsValidator : IValidateOptions<StruoCorsOptions>
             && !authority.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
             && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
             && uri.Host.Length > 0;
-        if (isOrigin && Uri.TryCreate(origin, UriKind.Absolute, out var parsed)
-            && parsed.IsDefaultPort && authority.EndsWith(":" + parsed.Port, StringComparison.Ordinal))
-            return $"carries the default port {parsed.Port} of its scheme, which a browser never sends in an " +
-                   "Origin header, so it would match nothing; drop the port";
+        if (isOrigin && Uri.TryCreate(origin, UriKind.Absolute, out var parsed) && PortProblem(authority, parsed) is { } portProblem)
+            return portProblem;
         return isOrigin
             ? null
             : "must be an origin: http:// or https://, a host and an optional port, with no path, query, " +
               "fragment or user name, such as https://admin.example.com";
+    }
+
+    // A browser omits the default port from an Origin header and writes any other port as plain digits, so
+    // the configured text must do the same: the port text is whatever follows the last ':' after any ']'.
+    private static string? PortProblem(string authority, Uri parsed)
+    {
+        var colon = authority.LastIndexOf(':');
+        if (colon < 0 || colon < authority.LastIndexOf(']')) return null;
+
+        var portText = authority[(colon + 1)..];
+        if (portText != parsed.Port.ToString(CultureInfo.InvariantCulture) || portText.Length == 0)
+            return "has a port that is empty or not written as plain digits (no leading zeros); " +
+                   "write it as a number such as https://admin.example.com:8443";
+        return parsed.IsDefaultPort
+            ? $"carries the default port {parsed.Port} of its scheme; a browser omits the default port from an " +
+              "Origin header, so omit it here as well"
+            : null;
     }
 }
