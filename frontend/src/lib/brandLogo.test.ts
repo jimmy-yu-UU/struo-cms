@@ -40,12 +40,18 @@ describe('brandLogoSrc', () => {
   it.each(['https://api.example.com/api', 'https://api.example.com/api/'])(
     'goes through the API origin for base %s',
     async (base) => {
-      const { brandLogoSrc, brandLogoFileId } = await load(base)
+      const { brandLogoSrc } = await load(base)
       expect(brandLogoSrc(SERVED)).toBe(`https://api.example.com/api/files/${ID}/content`)
       expect(brandLogoSrc(`${SERVED}?v=2`)).toBe(`https://api.example.com/api/files/${ID}/content?v=2`)
-      expect(brandLogoFileId(brandLogoSrc(SERVED))).toBe(ID)
     },
   )
+
+  it('leaves a foreign absolute URL that contains the managed path untouched, and yields no id for it', async () => {
+    const { brandLogoSrc, brandLogoFileId } = await load('https://api.example.com/api')
+    const foreign = `https://cdn.other.example/api/files/${ID}/content`
+    expect(brandLogoSrc(foreign)).toBe(foreign)
+    expect(brandLogoFileId(foreign)).toBeNull()
+  })
 
   it('leaves a foreign URL and null untouched', async () => {
     const { brandLogoSrc } = await load('https://api.example.com/api')

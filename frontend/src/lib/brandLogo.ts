@@ -1,7 +1,8 @@
 import { filesApi } from '../api/filesApi'
 
-// The server reports the brand logo as an API-relative path; the optional query is kept.
-const SERVED_LOGO = /\/api\/files\/([^/?#]+)\/content(\?.*)?$/
+// The server reports a managed brand logo as the relative path /api/files/{id}/content (the optional
+// query is kept); any other URL, including an absolute one, is not a managed file.
+const SERVED_LOGO = /^\/api\/files\/([^/?#]+)\/content(\?.*)?$/
 
 /** The file id behind a logo URL, or null when the URL is not a managed file. */
 export function brandLogoFileId(url: string | null): string | null {
