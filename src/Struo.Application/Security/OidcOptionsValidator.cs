@@ -39,11 +39,11 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
         // A non-blank AllowedTenantId counts as a tenant pin, so a placeholder there passes every other
         // check and then rejects each sign-in.
         var placeholderChecked = required.Append((Key: "AllowedTenantId", Value: p.AllowedTenantId));
-        foreach (var field in placeholderChecked.Where(f => ConfigurationPlaceholders.ContainsPlaceholder(f.Value)))
-            failures.Add($"{key}:{field.Key} is still a shipped placeholder " +
+        foreach (var fieldKey in placeholderChecked.Where(f => ConfigurationPlaceholders.ContainsPlaceholder(f.Value)).Select(f => f.Key))
+            failures.Add($"{key}:{fieldKey} is still a shipped placeholder " +
                          $"({ConfigurationPlaceholders.Value} or {ConfigurationPlaceholders.TenantId}); " +
                          $"set a real value, for example with the environment variable " +
-                         ConfigurationPlaceholders.EnvironmentVariable($"{key}:{field.Key}"));
+                         ConfigurationPlaceholders.EnvironmentVariable($"{key}:{fieldKey}"));
 
         // The sign-in checks treat any non-empty tenant id and any listed domain as a pin, so a blank one
         // would refuse every sign-in.
