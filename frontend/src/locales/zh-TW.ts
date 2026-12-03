@@ -10,6 +10,7 @@ export default {
     logout: '登出',
     close: '關閉',
     requestFailed: '請求失敗（{status}）',
+    unexpectedResponse: '伺服器回傳的內容不是有效的 JSON，可能是 API 前方的代理或閘道器在回應。',
     yes: '是',
     no: '否',
     loadFailed: '載入失敗。',
@@ -166,6 +167,7 @@ export default {
     password: '密碼',
     submit: '登入',
     submitting: '登入中…',
+    sessionNotKept: '登入成功，但後續請求沒有帶上工作階段，因此無法繼續。可能原因：瀏覽器未接受工作階段 Cookie（例如頁面以 HTTP 而非 HTTPS 開啟，卻使用 Secure Cookie；或跨網站時受 SameSite 限制），或多個 API 執行個體沒有共用同一組資料保護金鑰。',
     signedInNotOpened: '已登入，但無法開啟頁面。請重新整理頁面。',
     or: '或',
     ssoProvider: '使用 {name} 登入',
@@ -185,6 +187,11 @@ export default {
   dashboard: {
     title: '儀表板',
     comingSoon: '此儀表板尚未設定。',
+  },
+  notFound: {
+    title: '找不到頁面',
+    body: '此網址沒有對應的頁面。',
+    back: '回到儀表板',
   },
   collectionList: {
     count: '共 {n} 筆',

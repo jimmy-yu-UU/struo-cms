@@ -10,6 +10,7 @@ export default {
     logout: 'Log out',
     close: 'Close',
     requestFailed: 'Request failed ({status})',
+    unexpectedResponse: 'The server sent a response that is not valid JSON. A proxy or gateway in front of the API may be answering instead.',
     yes: 'Yes',
     no: 'No',
     loadFailed: 'Failed to load.',
@@ -166,6 +167,7 @@ export default {
     password: 'Password',
     submit: 'Sign in',
     submitting: 'Signing in…',
+    sessionNotKept: 'You were signed in, but the session was not kept on the next request, so the page cannot continue. Likely causes: the browser did not accept the session cookie (for example a Secure cookie while the page is opened over plain HTTP, or a cross-site SameSite restriction), or several API instances do not share one data-protection key ring.',
     signedInNotOpened: 'You are signed in, but the page could not be opened. Reload the page.',
     or: 'or',
     ssoProvider: 'Sign in with {name}',
@@ -185,6 +187,11 @@ export default {
   dashboard: {
     title: 'Dashboard',
     comingSoon: 'This dashboard is not configured yet.',
+  },
+  notFound: {
+    title: 'Page not found',
+    body: 'This address does not match any page.',
+    back: 'Back to dashboard',
   },
   collectionList: {
     count: '{n} items',

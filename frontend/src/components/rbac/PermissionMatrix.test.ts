@@ -60,6 +60,25 @@ describe('PermissionMatrix follows the role state', () => {
     return { promise, resolve }
   }
 
+  it('is clean again after a box is ticked and unticked, with and without a loaded grant', async () => {
+    const dirty = (w: ReturnType<typeof mountMatrix>) => (w.vm as unknown as { dirty: boolean }).dirty
+    vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([])
+    const empty = mountMatrix()
+    await flushPromises()
+    await checkbox(empty).trigger('click')
+    expect(dirty(empty)).toBe(true)
+    await checkbox(empty).trigger('click')
+    expect(dirty(empty)).toBe(false)
+
+    vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([entry('article', true)])
+    const granted = mountMatrix()
+    await flushPromises()
+    await checkbox(granted).trigger('click')
+    expect(dirty(granted)).toBe(true)
+    await checkbox(granted).trigger('click')
+    expect(dirty(granted)).toBe(false)
+  })
+
   it('loads the server grants when the role stops being a super-admin role', async () => {
     vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([entry('article', true)])
     const w = mountMatrix({ isSuperAdminRole: true })

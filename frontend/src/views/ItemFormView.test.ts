@@ -392,14 +392,14 @@ describe('ItemFormView', () => {
     })
   })
 
-  it.each([403, 500])('keeps the server sentence on the edit form for a %i load error', async (status) => {
+  it.each([403, 500])('shows the server sentence with a retry, not the form, for a %i load error', async (status) => {
     routeParams = { name: 'article', id: '5' }
     setupStores()
     vi.spyOn(itemsApi, 'get').mockRejectedValue(new ApiError(status, 'Nope', 'X'))
     const w = mountView()
     await w.vm.init()
     expect((w.vm as any).notFound).toBe(false)
-    expect((w.vm as any).serverError).toBe('Nope')
+    expect((w.vm as any).itemLoadError).toBe('Nope')
   })
 
   it('offers a way back to the list from the item-not-found state', async () => {
@@ -459,14 +459,14 @@ describe('ItemFormView', () => {
     expect(w.text()).toContain("You don't have permission to create items here")
   })
 
-  it('shows serverError (not notFound) on a non-404 load error', async () => {
+  it('shows the load error (not notFound) on a non-404 load error', async () => {
     routeParams = { name: 'article', id: '5' }
     setupStores()
     vi.spyOn(itemsApi, 'get').mockRejectedValue(new ApiError(500, 'Boom', 'INTERNAL_SERVER_ERROR'))
     const w = mountView()
     await w.vm.init()
     expect((w.vm as any).notFound).toBe(false)
-    expect((w.vm as any).serverError).toBe('Boom')
+    expect((w.vm as any).itemLoadError).toBe('Boom')
   })
 
   it('carries the loaded version through to the update payload (version-chain fix)', async () => {
@@ -1610,6 +1610,21 @@ describe('ItemFormView', () => {
       await flushPromises()
       expect(rbacApi.getRolePermissions).toHaveBeenCalledTimes(1)
       expect(readBox(w).attributes('data-state')).toBe('checked')
+    })
+
+    it('deleting a role with an unsaved permission matrix leaves nothing to confirm on leave', async () => {
+      seedRole()
+      vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: 'r1', name: 'ops', isSuperAdmin: false, version: 1 })
+      vi.spyOn(itemsApi, 'remove').mockResolvedValue(undefined)
+      const w = mountView()
+      await flushPromises()
+      await readBox(w).trigger('click')
+      expect(w.findComponent(PermissionMatrix).vm.dirty).toBe(true)
+      await (w.vm as any).onDelete()
+      await flushPromises()
+      confirmRequire.mockClear()
+      expect(await (w.vm as any).guardLeave()).toBe(true)
+      expect(confirmRequire).not.toHaveBeenCalled()
     })
 
     it('a revert that makes the role a super-admin role drops the grants it held', async () => {
@@ -3001,7 +3016,7 @@ describe('ItemFormView banner focus', () => {
     const w = mountReal()
     await w.vm.init()
     await flushPromises()
-    expect((w.vm as any).serverError).toBe('Boom')
+    expect((w.vm as any).itemLoadError).toBe('Boom')
     expect(document.activeElement).toBe(outside)
     w.unmount()
   })
