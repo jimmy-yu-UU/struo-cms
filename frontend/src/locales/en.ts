@@ -167,6 +167,7 @@ export default {
     password: 'Password',
     submit: 'Sign in',
     submitting: 'Signing in…',
+    sessionNotStored: 'You were signed in, but the browser did not accept the session cookie, so the next request had no session. Typical causes: the API sets a Secure cookie and the page is served over plain HTTP, or the page and the API are on different sites and the cookie is SameSite-restricted.',
     signedInNotOpened: 'You are signed in, but the page could not be opened. Reload the page.',
     or: 'or',
     ssoProvider: 'Sign in with {name}',

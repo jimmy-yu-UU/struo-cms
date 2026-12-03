@@ -167,6 +167,7 @@ export default {
     password: '密碼',
     submit: '登入',
     submitting: '登入中…',
+    sessionNotStored: '登入成功，但瀏覽器沒有接受工作階段 Cookie，因此下一個請求不帶工作階段。常見原因：API 設定了 Secure Cookie 而頁面以純 HTTP 提供，或頁面與 API 位於不同網站且 Cookie 受 SameSite 限制。',
     signedInNotOpened: '已登入，但無法開啟頁面。請重新整理頁面。',
     or: '或',
     ssoProvider: '使用 {name} 登入',
