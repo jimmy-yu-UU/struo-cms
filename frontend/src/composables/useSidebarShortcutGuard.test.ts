@@ -63,17 +63,32 @@ describe('useSidebarShortcutGuard', () => {
     w.unmount()
   })
 
-  it('lets the editable element and its ancestors up to the document see the event, and leaves it uncancelled', () => {
+  it.each(['in', 'ta', 'sel'])('stops the event and cancels its default for the form field #%s', (id) => {
+    const w = mountShell()
+    const onWindow = vi.fn()
+    window.addEventListener('keydown', onWindow)
+    const event = press(document.getElementById(id)!)
+    window.removeEventListener('keydown', onWindow)
+    expect(onWindow).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(true)
+    w.unmount()
+  })
+
+  it.each(['ce', 'inner'])('stops the event for #%s but leaves its default to the editor', (id) => {
     const w = mountShell()
     const onElement = vi.fn()
     const onDocument = vi.fn()
+    const onWindow = vi.fn()
     const ce = document.getElementById('ce')!
     ce.addEventListener('keydown', onElement)
     document.addEventListener('keydown', onDocument)
-    const event = press(ce)
+    window.addEventListener('keydown', onWindow)
+    const event = press(document.getElementById(id)!)
     document.removeEventListener('keydown', onDocument)
+    window.removeEventListener('keydown', onWindow)
     expect(onElement).toHaveBeenCalledTimes(1)
     expect(onDocument).toHaveBeenCalledTimes(1)
+    expect(onWindow).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)
     w.unmount()
   })
