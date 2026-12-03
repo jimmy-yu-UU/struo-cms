@@ -93,6 +93,11 @@ public sealed class OidcProviderOptions
         && string.Equals(uri.Host.TrimEnd('.'), GoogleAuthorityHost, StringComparison.OrdinalIgnoreCase)
         && !HasAllowedEmailDomain();
 
+    /// <summary>True when sign-in requires no verified email and no tenant or email domain is pinned, so an
+    /// identity with a matching address is accepted whatever tenant or domain it comes from.</summary>
+    public bool AcceptsUnverifiedUnrestrictedIdentities() =>
+        !RequireEmailVerified && string.IsNullOrWhiteSpace(AllowedTenantId) && !HasAllowedEmailDomain();
+
     private bool HasAllowedEmailDomain() => AllowedEmailDomains.Any(d => !string.IsNullOrWhiteSpace(d));
 
     public ExternalLoginPolicy ToPolicy() =>
