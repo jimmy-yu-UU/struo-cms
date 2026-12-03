@@ -10,6 +10,7 @@ export default {
     logout: '登出',
     close: '關閉',
     requestFailed: '請求失敗（{status}）',
+    unexpectedResponse: '伺服器回傳的內容不是有效的 JSON，可能是 API 前方的代理或閘道器在回應。',
     yes: '是',
     no: '否',
     loadFailed: '載入失敗。',

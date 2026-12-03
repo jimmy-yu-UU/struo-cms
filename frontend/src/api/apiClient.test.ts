@@ -347,3 +347,16 @@ describe('ApiClient', () => {
     })
   })
 })
+
+describe('ApiClient 2xx body that is not JSON', () => {
+  beforeEach(() => vi.restoreAllMocks())
+
+  it('throws an ApiError that names an unexpected response, not a SyntaxError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      status: 200, ok: true, headers: { get: () => null }, text: async () => '<html>proxy</html>',
+    } as unknown as Response))
+    const err = await new ApiClient('/api').get('/x').catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 200, message: i18n.global.t('common.unexpectedResponse') })
+  })
+})
