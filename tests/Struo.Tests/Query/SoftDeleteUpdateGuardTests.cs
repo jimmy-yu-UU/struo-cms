@@ -79,6 +79,64 @@ public sealed class SoftDeleteUpdateGuardTests : IDisposable
             .Should().Contain("deletedat", "the UPDATE only matches a live row");
     }
 
+    // The row is trashed after the update's first read. The guarded UPDATE then affects no row and the
+    // update answers null at once: a second read could still return the live row from an older snapshot
+    // (InnoDB REPEATABLE READ), which would let the caller go on writing for a trashed item.
+    [Fact]
+    public async Task An_update_whose_guarded_write_changes_no_row_answers_null_without_reading_again()
+    {
+        var id = Guid.CreateVersion7();
+        await _db.Insertable(new CascadeNode { Id = id, Name = "original" }).ExecuteCommandAsync();
+        var statements = new List<string>();
+        var trashed = false;
+        // The row is trashed through a second connection just before the update's UPDATE runs.
+        _db.Aop.OnLogExecuting = (sql, _) =>
+        {
+            statements.Add(sql);
+            if (trashed || !sql.TrimStart().StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase)) return;
+            trashed = true;
+            _other.Updateable<CascadeNode>().SetColumns(n => new CascadeNode { DeletedAt = DateTime.UtcNow })
+                .Where(n => n.Id == id).ExecuteCommand();
+        };
+
+        var result = await _repo.UpdateAsync("cascadeNode", id.ToString(), new CascadeNode { Id = id, Name = "changed" });
+
+        trashed.Should().BeTrue();
+        result.Should().BeNull();
+        statements.Last().TrimStart().Should().StartWith("UPDATE", "no read follows the guarded UPDATE");
+        (await StoredNameAsync(id)).Should().Be("original");
+    }
+
+    // The real interleaving: the update's transaction has read the row when a trash commits. Needs two
+    // concurrent connections, which a single-writer SQLite rules out; on InnoDB the transaction's snapshot
+    // still shows the live row after the trash.
+    [LiveOnlyFact("two concurrent connections; the stale snapshot is InnoDB's")]
+    public async Task An_update_that_meets_a_trash_committed_after_its_first_read_answers_null()
+    {
+        var id = Guid.CreateVersion7();
+        await _db.Insertable(new CascadeNode { Id = id, Name = "original" }).ExecuteCommandAsync();
+        var held = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        var paused = false;
+        _db.Aop.OnLogExecuted = (sql, _) =>
+        {
+            if (paused || !sql.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)) return;
+            paused = true;
+            held.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+        };
+
+        var update = Task.Run(() => _repo.InTransactionAsync(() =>
+            _repo.UpdateAsync("cascadeNode", id.ToString(), new CascadeNode { Id = id, Name = "changed" })));
+        held.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue();
+        await _other.Updateable<CascadeNode>().SetColumns(n => new CascadeNode { DeletedAt = DateTime.UtcNow })
+            .Where(n => n.Id == id).ExecuteCommandAsync();
+        release.Set();
+
+        (await update.WaitAsync(TimeSpan.FromSeconds(30))).Should().BeNull();
+        (await StoredNameAsync(id)).Should().Be("original");
+    }
+
     [Fact]
     public async Task An_update_of_a_live_row_still_writes_it_with_last_write_wins()
     {
