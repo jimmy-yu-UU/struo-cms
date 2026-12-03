@@ -115,8 +115,8 @@ public sealed class SoftDeleteUpdateGuardTests : IDisposable
     {
         var id = Guid.CreateVersion7();
         await _db.Insertable(new CascadeNode { Id = id, Name = "original" }).ExecuteCommandAsync();
-        var held = new ManualResetEventSlim();
-        var release = new ManualResetEventSlim();
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
         var paused = false;
         _db.Aop.OnLogExecuted = (sql, _) =>
         {
@@ -135,6 +135,19 @@ public sealed class SoftDeleteUpdateGuardTests : IDisposable
 
         (await update.WaitAsync(TimeSpan.FromSeconds(30))).Should().BeNull();
         (await StoredNameAsync(id)).Should().Be("original");
+    }
+
+    [Fact]
+    public async Task An_update_that_changes_no_value_still_finds_its_row()
+    {
+        var id = Guid.CreateVersion7();
+        await _db.Insertable(new CascadeNode { Id = id, Name = "same" }).ExecuteCommandAsync();
+
+        // The guard reads zero affected rows as not found, so the provider must count a matched row even when no value changes.
+        var result = await _repo.UpdateAsync("cascadeNode", id.ToString(), new CascadeNode { Id = id, Name = "same" });
+
+        result.Should().NotBeNull();
+        (await StoredNameAsync(id)).Should().Be("same");
     }
 
     [Fact]

@@ -258,7 +258,10 @@ implement those seven explicitly. A purge throws when it reaches a missing one:
 `SetForeignKeyNullAsync` for a SetNull relation, `DeleteByPropertyAsync` for many-to-many
 junction rows and translation rows, and `CountTrashedWhereInAsync` for every `OnDelete.Restrict`
 relation that points at the row (`SetForeignKeyNullForTrashedAsync` and `IsForeignKeyNullable` once
-trashed rows reference it). `QueryWhereInWithDeletedAsync` is also what a revert uses to validate a
+trashed rows reference it). `UpdateAsync` of a soft-deletable collection that is not an `AuditableEntity` guards
+its UPDATE with `DeletedAt IS NULL` and reads zero affected rows as not found, so the MySQL/MariaDB
+connection must keep the connector default of reporting matched rows (`UseAffectedRows=false`): an update
+that changes no value must still count its row. `QueryWhereInWithDeletedAsync` is also what a revert uses to validate a
 many-to-many target trashed since the snapshot. `QueryColumnWhereInAsync` and
 `QueryColumnWhereInWithDeletedAsync` (the id-only reads of SetNull, Cascade and inbound many-to-many
 handling) are not on that list: their default bodies read whole rows through `QueryEntityWhereInAsync` /

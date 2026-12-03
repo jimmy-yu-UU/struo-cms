@@ -60,11 +60,12 @@ internal sealed class WhereInQueries(
     }
 
     // Reads `values` in chunks of at most chunkSize and concatenates the rows. A non-null cap bounds the
-    // rows of the whole call: each chunk is asked for what is left of it, and reading stops once it is met.
-    // A list that fits one chunk is passed on as it is. A longer one is de-duplicated first, and when the
-    // rows are entities (`rowKey` names their primary key) a row already returned by an earlier chunk is
-    // dropped: on a case-insensitive collation two values that differ only by case match one row from two
-    // chunks.
+    // rows of the whole call, and reading stops once it is met. A list that fits one chunk is passed on as
+    // it is. A longer one is de-duplicated first, and when `rowKey` is given a row whose key an earlier
+    // chunk already returned is dropped: on a case-insensitive collation two values that differ only by
+    // case match one row from two chunks. With a `rowKey` every chunk is asked for the full cap, since some
+    // of what it returns may be dropped, and the result is trimmed to the cap; without one a chunk is asked
+    // only for what is left of the cap.
     internal async Task<IReadOnlyList<object>> ChunkedAsync(
         IReadOnlyList<object> values, int? maxRows,
         Func<IReadOnlyList<object>, int?, Task<IReadOnlyList<object>>> fetch,
@@ -76,11 +77,12 @@ internal sealed class WhereInQueries(
         var seen = new HashSet<object>();
         foreach (var chunk in values.Distinct().Chunk(chunkSize))
         {
-            int? remaining = maxRows is { } cap ? cap - rows.Count : null;
-            if (remaining <= 0) break;
-            var fetched = await fetch(chunk, remaining);
+            if (maxRows is { } cap && rows.Count >= cap) break;
+            int? ask = rowKey is null && maxRows is { } limit ? limit - rows.Count : maxRows;
+            var fetched = await fetch(chunk, ask);
             rows.AddRange(rowKey is null ? fetched : fetched.Where(row => seen.Add(rowKey(row))));
         }
+        if (maxRows is { } max && rows.Count > max) rows.RemoveRange(max, rows.Count - max);
         return rows;
     }
 
@@ -94,7 +96,7 @@ internal sealed class WhereInQueries(
         {
             0 => null,
             1 => row => keys[0].GetValue(row)!,
-            _ => row => string.Join('', keys.Select(k => k.GetValue(row))),
+            _ => row => string.Join('\u001F', keys.Select(k => k.GetValue(row))),
         };
     }
 
@@ -152,7 +154,10 @@ internal sealed class WhereInQueries(
     }
 
     // A typed COUNT over the trashed rows only; no entity is loaded. A collection without soft delete has
-    // no trashed rows.
+    // no trashed rows. A list longer than one chunk is counted chunk by chunk and the counts are added, so
+    // the count is exact when the list fits one chunk or the collation tells every listed value apart; on
+    // a case-insensitive collation, values that differ only by case and fall in different chunks count
+    // their row once per chunk.
     public async Task<int> CountTrashedWhereInAsync(
         string collection, string property, IReadOnlyList<object> values, CancellationToken ct = default)
     {
@@ -205,7 +210,8 @@ internal sealed class WhereInQueries(
     }
 
     // The values of one column of the rows whose filter column is in `values`; one column is selected and
-    // no entity is loaded.
+    // no entity is loaded. A list longer than one chunk returns each value once (typed equality), so a row
+    // matched from two chunks does not repeat its value.
     public async Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
         Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
         DeletedFilter deleted, CancellationToken ct)
@@ -217,7 +223,7 @@ internal sealed class WhereInQueries(
         {
             var conditionals = new List<IConditionalModel> { InCondition(target, chunk) };
             return ColumnDispatcher.For(entityType, selectType)(this, conditionals, deleted, selectProperty, ct);
-        });
+        }, value => value);
     }
 
     private async Task<IReadOnlyList<object>> ColumnGenericAsync<T, TValue>(

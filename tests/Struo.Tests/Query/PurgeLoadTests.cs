@@ -180,6 +180,35 @@ public sealed class PurgeLoadTests : IDisposable
         rows.Should().Equal(shared, other);
     }
 
+    // The second chunk returns rows the first already returned and, behind them, enough new ones. A chunk
+    // asked only for what is left of the cap would return duplicates alone and leave the result short.
+    [Fact]
+    public async Task Duplicates_from_a_later_chunk_do_not_leave_the_capped_result_short()
+    {
+        var rows = Enumerable.Range(1, 4).Select(i => new FxTag { Id = Guid.NewGuid(), Name = $"t{i}" }).ToArray();
+        object[] values = ["a", "b", "A", "c"];
+
+        var result = await NewQueries(2).ChunkedAsync(
+            values, 3,
+            (chunk, take) => Task.FromResult<IReadOnlyList<object>>(
+                (chunk[0] is "a" ? new[] { rows[0], rows[1] } : rows).Take(take!.Value).Cast<object>().ToList()),
+            row => ((FxTag)row).Id);
+
+        result.Should().Equal(rows[0], rows[1], rows[2]);
+    }
+
+    [Fact]
+    public async Task A_value_returned_from_two_chunks_of_a_column_read_is_returned_once()
+    {
+        var id = Guid.NewGuid();
+        object[] values = ["a", "A", "b"];
+
+        var result = await NewQueries(1).ChunkedAsync(
+            values, null, (_, _) => Task.FromResult<IReadOnlyList<object>>([id]), value => value);
+
+        result.Should().Equal(id);
+    }
+
     [Fact]
     public async Task Chunked_trashed_counts_add_up()
     {

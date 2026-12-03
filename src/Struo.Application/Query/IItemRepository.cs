@@ -120,9 +120,12 @@ public interface IItemRepository
         CancellationToken ct = default) =>
         ProjectColumn(await QueryWhereInWithDeletedAsync(collection, property, values, ct), selectProperty);
 
-    // The non-null values of one property of each row.
+    // The non-null values of one property of each row; a property the row type lacks is an error, not an
+    // empty result that would make a purge skip rows.
     private static IReadOnlyList<object> ProjectColumn(IReadOnlyList<object> rows, string property) =>
-        rows.Select(row => row.GetType().GetProperty(property)?.GetValue(row))
+        rows.Select(row =>
+                (row.GetType().GetProperty(property) ?? throw new InvalidOperationException(
+                    $"'{row.GetType().Name}' has no property '{property}'.")).GetValue(row))
             .Where(value => value is not null).Select(value => value!).ToList();
 
     /// <summary>

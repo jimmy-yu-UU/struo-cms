@@ -51,6 +51,20 @@ public sealed class LegacyRepositoryPurgeTests
     }
 
     [Fact]
+    public async Task A_column_read_of_a_property_the_rows_lack_is_an_error_not_an_empty_result()
+    {
+        using var h = PurgeIntegrityHarness.Create();
+        var tagId = Guid.Parse(await h.CreateTagAsync("T"));
+        await h.CreateArticleAsync(tags: [tagId]);
+        IItemRepository legacy = new LegacyRepository(h.Repository);
+
+        var act = () => legacy.QueryColumnWhereInAsync(
+            typeof(FxArticleTag), nameof(FxArticleTag.TagId), [tagId], "NoSuchProperty");
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*FxArticleTag*NoSuchProperty*");
+    }
+
+    [Fact]
     public async Task Purging_a_tag_through_a_legacy_repository_notifies_the_linked_article_and_removes_the_links()
     {
         var (h, listener) = Create();
