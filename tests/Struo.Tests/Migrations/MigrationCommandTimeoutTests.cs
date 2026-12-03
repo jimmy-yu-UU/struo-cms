@@ -44,13 +44,24 @@ public sealed class MigrationCommandTimeoutTests
         ResolvedOptions(HostOptions(0)).Timeout.Should().Be(TimeSpan.Zero);
 
     [Fact]
+    public void A_negative_timeout_built_in_code_is_refused_with_a_clear_message()
+    {
+        var host = new MigrationHost(HostOptions(-1), NullLoggerFactory.Instance);
+
+        var act = () => host.BuildRunner(preview: true, NullLoggerFactory.Instance);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*CommandTimeoutSeconds must be 0 or greater*0 means no timeout*");
+    }
+
+    [Fact]
     public void Without_a_configured_value_the_runner_uses_the_option_default_of_300_seconds() =>
         ResolvedOptions(HostOptions(null)).Timeout.Should().Be(TimeSpan.FromSeconds(300));
 
     [Fact]
     public void The_host_options_built_from_configuration_carry_the_database_option()
     {
-        var services = new ServiceCollection()
+        using var services = new ServiceCollection()
             .AddSingleton(Options.Create(new DatabaseOptions
             {
                 DbType = StruoDbType.Sqlite, ConnectionString = "Data Source=:memory:", MigrationCommandTimeoutSeconds = 77,

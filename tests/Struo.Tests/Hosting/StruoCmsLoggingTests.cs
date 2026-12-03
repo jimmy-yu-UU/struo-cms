@@ -235,19 +235,20 @@ public sealed partial class StruoCmsLoggingTests : IDisposable
     [Theory]
     [InlineData("FileSizeLimitBytes", "1048575")]
     [InlineData("FileSizeLimitBytes", "10737418241")]
-    [InlineData("RetainedFileCountLimit", "0")]
+    [InlineData("RetainedFileCountLimit", "1")]
     [InlineData("RetainedFileCountLimit", "3651")]
-    public void A_rolling_key_out_of_range_fails_startup_naming_the_key(string key, string value)
+    public void A_rolling_key_out_of_range_fails_startup_naming_the_key_and_its_env_var(string key, string value)
     {
         var act = () => LogOnce(Config(($"Struo:Logging:{key}", value)), Path.Combine(_root, "logs"), "x");
 
-        act.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain($"Struo:Logging:{key}");
+        act.Should().Throw<InvalidOperationException>().Which.Message
+            .Should().Contain($"Struo:Logging:{key}").And.Contain($"Struo__Logging__{key}");
     }
 
     [Theory]
     [InlineData("FileSizeLimitBytes", "1048576")]
     [InlineData("FileSizeLimitBytes", "10737418240")]
-    [InlineData("RetainedFileCountLimit", "1")]
+    [InlineData("RetainedFileCountLimit", "2")]
     [InlineData("RetainedFileCountLimit", "3650")]
     public void A_rolling_key_at_its_range_bounds_is_accepted(string key, string value)
     {
@@ -258,11 +259,11 @@ public sealed partial class StruoCmsLoggingTests : IDisposable
     }
 
     [Fact]
-    public void The_rolling_defaults_are_100_MiB_and_31_files()
+    public void The_rolling_defaults_are_1_GiB_and_31_files()
     {
         var options = new Struo.Application.Configuration.LoggingOptions();
 
-        options.FileSizeLimitBytes.Should().Be(100L * 1024 * 1024);
+        options.FileSizeLimitBytes.Should().Be(1024L * 1024 * 1024);
         options.RetainedFileCountLimit.Should().Be(31);
     }
 

@@ -37,15 +37,18 @@ public sealed class LoggingOptions
 
     /// <summary>
     /// Size in bytes at which the file sink starts a new file within the same day (<c>struo-20260101_001.log</c>
-    /// and so on). Range 1048576 (1 MiB) to 10737418240 (10 GiB). Default 104857600 (100 MiB).
+    /// and so on). Range 1048576 (1 MiB) to 10737418240 (10 GiB). Default 1073741824 (1 GiB).
     /// </summary>
-    [Range(1048576L, 10737418240L, ErrorMessage = "Struo:Logging:FileSizeLimitBytes must be between 1048576 and 10737418240.")]
-    public long FileSizeLimitBytes { get; set; } = 104857600L;
+    [Range(1048576L, 10737418240L,
+        ErrorMessage = "Struo:Logging:FileSizeLimitBytes (env Struo__Logging__FileSizeLimitBytes) must be between 1048576 and 10737418240.")]
+    public long FileSizeLimitBytes { get; set; } = 1073741824L;
 
     /// <summary>
     /// How many log files the sink keeps, the current one and the size-rolled ones of a day included; older
-    /// files are deleted when a new file starts. Range 1-3650. Default 31.
+    /// files are deleted when a new file starts. Range 2-3650, so a second process appending to the shared
+    /// sink never has its file deleted by the first. Default 31.
     /// </summary>
-    [Range(1, 3650, ErrorMessage = "Struo:Logging:RetainedFileCountLimit must be between 1 and 3650.")]
+    [Range(2, 3650,
+        ErrorMessage = "Struo:Logging:RetainedFileCountLimit (env Struo__Logging__RetainedFileCountLimit) must be between 2 and 3650.")]
     public int RetainedFileCountLimit { get; set; } = 31;
 }

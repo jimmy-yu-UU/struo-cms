@@ -335,7 +335,7 @@ public sealed class ShippedConfigurationBindingTests
     {
         var bound = ShippedConfiguration().GetSection(LoggingOptions.SectionName).Get<LoggingOptions>()!;
 
-        bound.FileSizeLimitBytes.Should().Be(104857600L);
+        bound.FileSizeLimitBytes.Should().Be(1073741824L);
         bound.RetainedFileCountLimit.Should().Be(31);
         System.ComponentModel.DataAnnotations.Validator
             .TryValidateObject(bound, new System.ComponentModel.DataAnnotations.ValidationContext(bound), null, validateAllProperties: true)

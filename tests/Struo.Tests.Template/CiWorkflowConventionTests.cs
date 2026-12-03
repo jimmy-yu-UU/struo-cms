@@ -21,6 +21,10 @@ public sealed partial class CiWorkflowConventionTests
     [GeneratedRegex(@"^    timeout-minutes:\s*\d+\s*$")]
     private static partial Regex JobTimeout();
 
+    // A job that calls a reusable workflow carries `uses:` at job level, and GitHub rejects timeout-minutes there.
+    [GeneratedRegex(@"^    uses:\s*\S+")]
+    private static partial Regex JobLevelUses();
+
     [GeneratedRegex(@"dotnet\s+tool\s+install\s+(--global|-g)\b|\bpnpm\s+dlx\b")]
     private static partial Regex UnpinnedToolInstall();
 
@@ -70,6 +74,66 @@ public sealed partial class CiWorkflowConventionTests
         }
     }
 
+    // Every line of a run script that holds an expression, comment lines included: GitHub expands
+    // ${{ }} before the shell sees the script, so a value holding a newline escapes a shell comment.
+    private static List<string> InterpolatedRunLines(string file, string[] lines) =>
+        [.. RunScriptLines(lines)
+            .Where(x => x.text.Contains("${{", StringComparison.Ordinal))
+            .Select(x => $"{file}:{x.number}: {x.text.Trim()}")];
+
+    private static List<string> JobsWithoutTimeout(string[] lines)
+    {
+        var start = Array.FindIndex(lines, l => l.TrimEnd() == "jobs:");
+        var jobs = new List<(string name, bool satisfied)>();
+        foreach (var line in lines.Skip(start + 1))
+        {
+            var header = JobHeader().Match(line);
+            if (header.Success) jobs.Add((header.Groups[1].Value, false));
+            else if (jobs.Count > 0 && (JobTimeout().IsMatch(line) || JobLevelUses().IsMatch(line)))
+                jobs[^1] = (jobs[^1].name, true);
+        }
+
+        return [.. jobs.Where(j => !j.satisfied).Select(j => j.name)];
+    }
+
+    [Fact]
+    public void A_commented_line_inside_a_run_block_is_checked_for_expressions()
+    {
+        string[] yaml =
+        [
+            "    steps:",
+            "      - run: |",
+            "          # ${{ github.head_ref }}",
+            "          echo ok",
+            "      # ${{ github.head_ref }} (a YAML comment outside the script)",
+            "      - run: echo \"$X\"",
+            "        env:",
+            "          X: ${{ github.head_ref }}",
+        ];
+
+        InterpolatedRunLines("sample.yml", yaml).Should().Equal("sample.yml:3: # ${{ github.head_ref }}");
+    }
+
+    [Fact]
+    public void A_job_calling_a_reusable_workflow_needs_no_timeout_but_a_job_with_steps_does()
+    {
+        string[] yaml =
+        [
+            "jobs:",
+            "  reuse:",
+            "    uses: ./.github/workflows/other.yml",
+            "  plain:",
+            "    runs-on: ubuntu-latest",
+            "    steps:",
+            "      - run: echo hi",
+            "  bounded:",
+            "    runs-on: ubuntu-latest",
+            "    timeout-minutes: 5",
+        ];
+
+        JobsWithoutTimeout(yaml).Should().Equal("plain");
+    }
+
     [Fact]
     public void Every_workflow_file_is_covered()
     {
@@ -80,12 +144,7 @@ public sealed partial class CiWorkflowConventionTests
     [MemberData(nameof(WorkflowFiles))]
     public void No_run_script_interpolates_an_expression(string file)
     {
-        var offenders = RunScriptLines(WorkflowLines(file))
-            .Where(x => !x.text.TrimStart().StartsWith('#') && x.text.Contains("${{", StringComparison.Ordinal))
-            .Select(x => $"{file}:{x.number}: {x.text.Trim()}")
-            .ToList();
-
-        offenders.Should().BeEmpty(
+        InterpolatedRunLines(file, WorkflowLines(file)).Should().BeEmpty(
             "an expression expanded inside a script is shell syntax the event data can write; pass it through env: and read \"$VAR\"");
     }
 
@@ -97,16 +156,7 @@ public sealed partial class CiWorkflowConventionTests
         var start = Array.FindIndex(lines, l => l.TrimEnd() == "jobs:");
         start.Should().BeGreaterThanOrEqualTo(0, $"{file} has a jobs: section");
 
-        var jobs = new List<(string name, bool hasTimeout)>();
-        foreach (var line in lines.Skip(start + 1))
-        {
-            var header = JobHeader().Match(line);
-            if (header.Success) jobs.Add((header.Groups[1].Value, false));
-            else if (jobs.Count > 0 && JobTimeout().IsMatch(line)) jobs[^1] = (jobs[^1].name, true);
-        }
-
-        jobs.Should().NotBeEmpty();
-        jobs.Where(j => !j.hasTimeout).Select(j => j.name).Should().BeEmpty(
+        JobsWithoutTimeout(lines).Should().BeEmpty(
             "every job needs a job-level timeout-minutes so a hung step cannot hold a runner for six hours");
     }
 

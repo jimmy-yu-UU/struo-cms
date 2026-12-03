@@ -288,6 +288,9 @@ public sealed class MigrationHost(MigrationHostOptions options, ILoggerFactory l
 
     internal ServiceProvider BuildRunner(bool preview, ILoggerFactory logging)
     {
+        if (options.CommandTimeoutSeconds < 0)
+            throw new InvalidOperationException(
+                $"MigrationHostOptions.CommandTimeoutSeconds must be 0 or greater (0 means no timeout), but is {options.CommandTimeoutSeconds}.");
         var services = new ServiceCollection()
             .AddFluentMigratorCore()
             .ConfigureRunner(rb =>

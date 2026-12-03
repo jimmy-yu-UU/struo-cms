@@ -28,11 +28,13 @@ public sealed class DatabaseOptions
     public int MigrationLockTimeoutSeconds { get; set; } = 60;
 
     /// <summary>
-    /// Seconds a single statement of a migration may run before the provider cancels it; applies to the
-    /// <c>migrate</c> command and to <c>MigrateOnStartup</c>, never to request commands. <c>0</c> means
-    /// no timeout. Range 0-86400.
+    /// Seconds a statement of a migration may run before the provider cancels it. Applies to every statement
+    /// a migration runs, in the <c>migrate</c> command and with <c>MigrateOnStartup</c>, never to request
+    /// commands, and takes precedence over a command timeout written in the connection string.
+    /// <c>0</c> means no limit. Range 0-86400.
     /// </summary>
-    [Range(0, 86400, ErrorMessage = "Database:MigrationCommandTimeoutSeconds must be between 0 and 86400.")]
+    [Range(0, 86400,
+        ErrorMessage = "Database:MigrationCommandTimeoutSeconds (env Database__MigrationCommandTimeoutSeconds) must be between 0 and 86400.")]
     public int MigrationCommandTimeoutSeconds { get; set; } = 300;
 
     /// <summary>

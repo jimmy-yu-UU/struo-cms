@@ -143,6 +143,14 @@ public sealed class OptionsValidationTests
         error.Should().BeNull();
     }
 
+    [SqliteOnlyFact("options validation; the SQLite temp file only satisfies the required connection string")]
+    public async Task Migration_command_timeout_failure_names_the_env_var()
+    {
+        var error = await StartupErrorAsync(s => s["Database:MigrationCommandTimeoutSeconds"] = "-1");
+        var ove = ExceptionChainSearch.FindInner<OptionsValidationException>(error);
+        string.Join(" ", ove!.Failures).Should().Contain("Database__MigrationCommandTimeoutSeconds");
+    }
+
     // A valid enabled provider; `mutate` breaks one key. Providers are keyed by id under Oidc:Providers.
     private static void ValidProvider(Dictionary<string, string?> s, string id = "acme")
     {
