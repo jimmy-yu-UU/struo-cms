@@ -22,6 +22,9 @@ public class GraphQlLimitOptionsTests
     [InlineData("MaxFieldCycleDepth", "0")]
     [InlineData("MaxFieldCycleDepth", "-1")]
     [InlineData("MaxFieldCycleDepth", "65536")]
+    [InlineData("MaxBatchSize", "0")]
+    [InlineData("MaxBatchSize", "-1")]
+    [InlineData("MaxBatchSize", "1025")]
     [InlineData("MaxFieldCost", "NaN")]
     [InlineData("MaxTypeCost", "NaN")]
     public async Task A_limit_outside_its_range_fails_startup_naming_the_key(string key, string value)

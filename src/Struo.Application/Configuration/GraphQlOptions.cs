@@ -2,7 +2,7 @@
 namespace Struo.Application.Configuration;
 
 /// <summary>
-/// GraphQL settings under <c>GraphQl:*</c>. The depth, cost and field-repetition limits are read from
+/// GraphQL settings under <c>GraphQl:*</c>. The depth, cost, field-repetition and batch-size limits are read from
 /// configuration once, while services are registered (the HotChocolate rules take plain values), and a value
 /// outside its range fails startup. Code that configures this options type, for example
 /// <c>services.Configure&lt;GraphQlOptions&gt;(...)</c>, has no effect on them: set them in configuration.
@@ -46,4 +46,13 @@ public sealed class GraphQlOptions
 
     /// <summary>How many times one field (a type and a field name) may appear along one path of an operation. Must be between 1 and 65535.</summary>
     public int MaxFieldCycleDepth { get; set; } = 3;
+
+    /// <summary>The longest variable batch one request may carry: how many variable sets a single operation may be run with. Must be between 1 and 1024, the HotChocolate ceiling.</summary>
+    public int MaxBatchSize { get; set; } = DefaultMaxBatchSize;
+
+    /// <summary>The shipped value of <see cref="MaxBatchSize"/>.</summary>
+    public const int DefaultMaxBatchSize = 50;
+
+    /// <summary>The largest accepted <see cref="MaxBatchSize"/>.</summary>
+    public const int MaxBatchSizeCeiling = 1024;
 }
