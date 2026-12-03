@@ -20,12 +20,12 @@ public static class StorageKey
     public static bool IsStorageKey(string key) => KeyShape.IsMatch(key);
 
     private static readonly Regex ExtensionShape = new(
-        @"^\.[A-Za-z0-9]{1,16}$",
+        @"^\.[A-Za-z0-9]{1,16}\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex KeyShape = new(
-        @"^\d{4}/\d{2}/[0-9a-f]{32}(\.[^/]*)?$",
+        @"^\d{4}/\d{2}/[0-9a-f]{32}(\.[^/\r\n]*)?\z",
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(100));
 }
