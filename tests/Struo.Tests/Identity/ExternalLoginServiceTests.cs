@@ -123,4 +123,70 @@ public class ExternalLoginServiceTests
         r.Succeeded.Should().BeTrue();
         r.Provisioned.Should().BeFalse();
     }
+
+    // The first lookup misses, the create loses the race to another request, and the second lookup finds
+    // the row that request created.
+    private sealed class LostRaceStore(ExternalUserMatch winner) : IExternalUserStore
+    {
+        private int _lookups;
+        public int Lookups => _lookups;
+        public Task<ExternalUserMatch?> FindByEmailAsync(string email, CancellationToken ct = default) =>
+            Task.FromResult(Interlocked.Increment(ref _lookups) == 1 ? null : winner);
+        public Task<Guid> CreateExternalUserAsync(string email, string? name, CancellationToken ct = default) =>
+            throw new InvalidOperationException("The service must create through TryCreateExternalUserAsync.");
+        public Task<Guid?> TryCreateExternalUserAsync(string email, string? name, CancellationToken ct = default) =>
+            Task.FromResult<Guid?>(null);
+    }
+
+    [Fact]
+    public async Task A_lost_create_race_signs_in_as_the_user_the_other_request_created()
+    {
+        var winner = new ExternalUserMatch(Guid.CreateVersion7(), IsActive: true, Email: "new@corp.com");
+        var store = new LostRaceStore(winner);
+        var sut = new ExternalLoginService(store);
+
+        var r = await sut.ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
+
+        r.Succeeded.Should().BeTrue();
+        r.Provisioned.Should().BeFalse();
+        r.UserId.Should().Be(winner.Id);
+        store.Lookups.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_lost_create_race_applies_the_existing_user_rules_to_the_winner()
+    {
+        var inactive = await new ExternalLoginService(
+            new LostRaceStore(new ExternalUserMatch(Guid.CreateVersion7(), IsActive: false, Email: "new@corp.com")))
+            .ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
+        var mismatch = await new ExternalLoginService(
+            new LostRaceStore(new ExternalUserMatch(Guid.CreateVersion7(), IsActive: true, Email: "néw@corp.com")))
+            .ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
+
+        inactive.Failure.Should().Be(ExternalLoginFailure.Inactive);
+        mismatch.Failure.Should().Be(ExternalLoginFailure.AccountMismatch);
+    }
+
+    [Fact]
+    public async Task A_lost_create_race_with_no_row_to_find_fails_instead_of_looping()
+    {
+        var store = new NoWinnerStore();
+        var sut = new ExternalLoginService(store);
+
+        var act = () => sut.ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        store.Lookups.Should().Be(2);
+    }
+
+    private sealed class NoWinnerStore : IExternalUserStore
+    {
+        public int Lookups { get; private set; }
+        public Task<ExternalUserMatch?> FindByEmailAsync(string email, CancellationToken ct = default)
+        { Lookups++; return Task.FromResult<ExternalUserMatch?>(null); }
+        public Task<Guid> CreateExternalUserAsync(string email, string? name, CancellationToken ct = default) =>
+            throw new InvalidOperationException("unused");
+        public Task<Guid?> TryCreateExternalUserAsync(string email, string? name, CancellationToken ct = default) =>
+            Task.FromResult<Guid?>(null);
+    }
 }
