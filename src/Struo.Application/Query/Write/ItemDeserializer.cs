@@ -268,8 +268,8 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
     // never merely by omitting it. A property whose column is NOT NULL and whose value is null then
     // fails with the same message.
     // A create passes the keys its body sent (sentKeys): a Required non-nullable value-type field the body did not
-    // send, and that is still the type's default here, is missing. A key naming a server-owned field never counts
-    // as sent, because the binder strips it. An update passes null: an omitted key keeps the stored value.
+    // send, and that is still the type's default here, is missing. Server-owned fields are exempt: a body cannot
+    // send them. An update passes null: an omitted key keeps the stored value.
     internal static void EnforceRequiredFields(
         CollectionMetadata meta, EntityDescriptor d, object entity, IReadOnlySet<string>? sentKeys = null)
     {
@@ -279,8 +279,8 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
             var pi = d.FieldToProperty.TryGetValue(fieldName, out var prop) ? d.Properties.GetValueOrDefault(prop) : null;
             var value = pi?.GetValue(entity);
             FieldValueRules.RequireParent(fieldName, value);
-            if (pi is not null && sentKeys is not null
-                && FieldValueRules.IsUnsentDefault(pi.PropertyType, value, sentKeys.Contains(fieldName) && !serverOwned!.Contains(fieldName)))
+            if (pi is not null && sentKeys is not null && !serverOwned!.Contains(fieldName)
+                && FieldValueRules.IsUnsentDefault(pi.PropertyType, value, sentKeys.Contains(fieldName)))
                 throw new QueryException($"Field '{fieldName}' is required.");
         }
 

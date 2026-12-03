@@ -198,20 +198,23 @@ public sealed class RequiredValueTypeCreateApiTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_ReadOnly_required_value_is_missing_while_it_is_still_the_default()
+    public async Task A_ReadOnly_required_value_at_its_default_is_stored_as_the_default()
     {
         var client = await factory.CreateAuthenticatedClientAsync();
 
-        await AssertRefusedAsync(await client.PostAsync(Stamps, Json("{\"name\":\"s\"}")), "Field 'serial' is required.");
+        var created = await CreatedAsync(await client.PostAsync(Stamps, Json("{\"name\":\"s\"}")));
+
+        created.GetProperty("serial").GetInt32().Should().Be(0);
     }
 
     [Fact]
-    public async Task A_supplied_value_for_a_ReadOnly_required_field_does_not_count()
+    public async Task A_supplied_value_for_a_ReadOnly_required_field_is_ignored()
     {
         var client = await factory.CreateAuthenticatedClientAsync();
 
-        await AssertRefusedAsync(
-            await client.PostAsync(Stamps, Json("{\"name\":\"s\",\"serial\":5}")), "Field 'serial' is required.");
+        var created = await CreatedAsync(await client.PostAsync(Stamps, Json("{\"name\":\"s\",\"serial\":5}")));
+
+        created.GetProperty("serial").GetInt32().Should().Be(0);
     }
 
     [Fact]
@@ -222,6 +225,24 @@ public sealed class RequiredValueTypeCreateApiTests(ApiFactory factory)
         var created = await CreatedAsync(await client.PostAsync(Gauges, Json("{" + Full + "}")));
 
         created.GetProperty("edition").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GraphQl_create_with_a_null_value_type_variable_keeps_the_invalid_value_error()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        const string Mutation = "mutation($input: FxGaugeCreateInput!) { createFxGauge(input: $input) { id } }";
+        var input = new Dictionary<string, object?>
+        {
+            ["name"] = "g", ["weight"] = null, ["active"] = false, ["measured"] = "2026-01-02T03:04:05Z",
+            ["price"] = 0, ["token"] = "0b6c1f5e-3c0a-4d0e-9d57-0f6f7b5f2a11",
+        };
+
+        var result = await GraphQlAsync(client, Mutation, new { input });
+
+        var error = result.GetProperty("errors")[0];
+        error.GetProperty("extensions").GetProperty("code").GetString().Should().Be("BAD_USER_INPUT");
+        error.GetProperty("message").GetString().Should().Be("Field 'weight' has an invalid value.");
     }
 
     private static async Task<JsonElement> GraphQlAsync(HttpClient client, string query, object? variables = null)

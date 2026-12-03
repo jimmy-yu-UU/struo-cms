@@ -4,7 +4,7 @@ using Struo.Infrastructure.Migrations;
 namespace Struo.Tests.Fixtures.Migrations;
 
 /// <summary>Creates the gauge tables, whose Required fields are non-nullable value types.</summary>
-[Migration(202612030000, "CreateFixtureGauge")]
+[Migration(202612030100, "CreateFixtureGauge")]
 public sealed class CreateFixtureGauge : StruoMigration
 {
     private const string Gauges = "fx_gauges";

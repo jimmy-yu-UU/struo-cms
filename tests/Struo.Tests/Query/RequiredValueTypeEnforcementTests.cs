@@ -102,11 +102,11 @@ public sealed class RequiredValueTypeEnforcementTests
     }
 
     [Fact]
-    public void A_ReadOnly_field_counts_as_supplied_never()
+    public void A_ReadOnly_field_at_its_default_is_not_checked()
     {
-        var act = () => Enforce(new FxGaugeStamp { Name = "s" }, new HashSet<string>(["name", "serial"]), "fxGaugeStamp");
+        var act = () => Enforce(new FxGaugeStamp { Name = "s" }, new HashSet<string>(["name"]), "fxGaugeStamp");
 
-        act.Should().Throw<QueryException>().WithMessage("Field 'serial' is required.");
+        act.Should().NotThrow();
     }
 
     [Fact]

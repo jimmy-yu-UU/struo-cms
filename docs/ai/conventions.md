@@ -741,8 +741,8 @@ none is ever surfaced client-side.
   enforced for non-translatable fields at this layer: a null, blank or empty-`Guid` value is missing,
   and on a create a field of a non-nullable value type (`int`, `bool`, `DateTime`, ...) is also
   missing when the body did not send its key and the value is still the type's default after the
-  write interceptors ran. A `ReadOnly` field never counts as sent, so one still at its default is
-  missing. An update keeps the stored value of an omitted key.
+  write interceptors ran. A `ReadOnly` or system field is exempt from that check, so one at its default is
+  stored as it is. An update keeps the stored value of an omitted key.
 - **Configuration**: bound with the `IOptions` pattern and validated with `ValidateOnStart` —
   `Database`, `Struo:Files`, `Oidc`, `Query` and the `RateLimiting:*` options all fail fast at
   startup (before the app accepts a single request) rather than surfacing as a confusing
