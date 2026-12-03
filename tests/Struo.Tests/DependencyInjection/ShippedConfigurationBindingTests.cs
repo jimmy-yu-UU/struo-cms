@@ -324,6 +324,23 @@ public sealed class ShippedConfigurationBindingTests
     public void Shipped_appsettings_password_policy_keys_match_PasswordPolicyOptions() =>
         AssertShippedKeysMatchProperties<PasswordPolicyOptions>(PasswordPolicyOptions.SectionName);
 
+    /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
+    [Fact]
+    public void Shipped_appsettings_logging_keys_match_LoggingOptions() =>
+        AssertShippedKeysMatchProperties<LoggingOptions>(LoggingOptions.SectionName);
+
+    [Fact]
+    public void Shipped_appsettings_logging_values_bind_and_pass_their_range_rules()
+    {
+        var bound = ShippedConfiguration().GetSection(LoggingOptions.SectionName).Get<LoggingOptions>()!;
+
+        bound.FileSizeLimitBytes.Should().Be(104857600L);
+        bound.RetainedFileCountLimit.Should().Be(31);
+        System.ComponentModel.DataAnnotations.Validator
+            .TryValidateObject(bound, new System.ComponentModel.DataAnnotations.ValidationContext(bound), null, validateAllProperties: true)
+            .Should().BeTrue();
+    }
+
     private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName)
     {
         var keys = ShippedConfiguration().GetSection(sectionName).GetChildren()

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Struo.Application.Configuration;
 
 /// <summary>How the Console sink formats an event.</summary>
@@ -28,8 +30,22 @@ public sealed class LoggingOptions
     public ConsoleLogFormat ConsoleFormat { get; set; } = ConsoleLogFormat.Text;
 
     /// <summary>
-    /// Whether the rolling file sink (<c>logs/struo-.log</c>, one file per day, shared between processes)
+    /// Whether the rolling file sink (<c>logs/struo-.log</c>, one file per day plus one per size limit reached, shared between processes)
     /// is added. Default <c>true</c>.
     /// </summary>
     public bool FileEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Size in bytes at which the file sink starts a new file within the same day (<c>struo-20260101_001.log</c>
+    /// and so on). Range 1048576 (1 MiB) to 10737418240 (10 GiB). Default 104857600 (100 MiB).
+    /// </summary>
+    [Range(1048576L, 10737418240L, ErrorMessage = "Struo:Logging:FileSizeLimitBytes must be between 1048576 and 10737418240.")]
+    public long FileSizeLimitBytes { get; set; } = 104857600L;
+
+    /// <summary>
+    /// How many log files the sink keeps, the current one and the size-rolled ones of a day included; older
+    /// files are deleted when a new file starts. Range 1-3650. Default 31.
+    /// </summary>
+    [Range(1, 3650, ErrorMessage = "Struo:Logging:RetainedFileCountLimit must be between 1 and 3650.")]
+    public int RetainedFileCountLimit { get; set; } = 31;
 }

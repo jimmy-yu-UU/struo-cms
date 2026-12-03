@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Serilog;
 using Serilog.Formatting.Compact;
@@ -39,6 +40,8 @@ internal static class StruoCmsLogging
             throw new InvalidOperationException(
                 $"{LoggingOptions.SectionName}:ConsoleFormat must be one of: {string.Join(", ", Enum.GetNames<ConsoleLogFormat>())}.");
 
+        ValidateRollingKeys(options);
+
         logger.ReadFrom.Configuration(configuration).ReadFrom.Services(services);
 
         if (options.ConsoleEnabled)
@@ -54,10 +57,20 @@ internal static class StruoCmsLogging
             logger.WriteTo.File(
                 System.IO.Path.Combine(logDirectory, FileName),
                 rollingInterval: RollingInterval.Day,
+                fileSizeLimitBytes: options.FileSizeLimitBytes,
+                rollOnFileSizeLimit: true,
+                retainedFileCountLimit: options.RetainedFileCountLimit,
                 shared: true,
                 outputTemplate: FileOutputTemplate);
         }
 
         return logger;
+    }
+
+    private static void ValidateRollingKeys(LoggingOptions options)
+    {
+        var results = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(options, new ValidationContext(options), results, validateAllProperties: true))
+            throw new InvalidOperationException(string.Join(" ", results.Select(r => r.ErrorMessage)));
     }
 }
