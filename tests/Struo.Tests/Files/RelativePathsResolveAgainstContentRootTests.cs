@@ -34,7 +34,7 @@ public sealed class RelativePathsResolveAgainstContentRootTests : IDisposable
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
     }
 
-    private IFileStorage StorageFor(string rootPath)
+    private IHost HostFor(string rootPath)
     {
         Directory.GetCurrentDirectory().Should().NotBe(_contentRoot);
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = _contentRoot });
@@ -44,13 +44,14 @@ public sealed class RelativePathsResolveAgainstContentRootTests : IDisposable
             ["Struo:Files:Local:RootPath"] = rootPath,
         });
         builder.Services.AddStruoFiles();
-        return builder.Build().Services.GetRequiredService<IFileStorage>();
+        return builder.Build();
     }
 
     [Fact]
     public async Task A_relative_storage_root_resolves_under_the_content_root()
     {
-        var storage = StorageFor(Path.Combine("data", "uploads"));
+        using var host = HostFor(Path.Combine("data", "uploads"));
+        var storage = host.Services.GetRequiredService<IFileStorage>();
 
         storage.Describe().Should().Be($"local, root {Path.Combine(_contentRoot, "data", "uploads")}");
         await storage.SaveAsync("a/b.txt", new MemoryStream([1]), "text/plain");
@@ -60,7 +61,8 @@ public sealed class RelativePathsResolveAgainstContentRootTests : IDisposable
     [Fact]
     public async Task An_absolute_storage_root_is_used_as_given()
     {
-        var storage = StorageFor(_elsewhere);
+        using var host = HostFor(_elsewhere);
+        var storage = host.Services.GetRequiredService<IFileStorage>();
 
         storage.Describe().Should().Be($"local, root {_elsewhere}");
         await storage.SaveAsync("c.txt", new MemoryStream([1]), "text/plain");

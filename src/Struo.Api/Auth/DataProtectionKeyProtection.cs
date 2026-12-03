@@ -19,9 +19,9 @@ internal sealed class DataProtectionKeyProtection : IDisposable
     private readonly ServiceProvider? _decryptionServices;
 
     public DataProtectionKeyProtection(
-        IOptions<StruoDataProtectionOptions> options, ILoggerFactory loggerFactory, IHostEnvironment? environment = null)
+        IOptions<StruoDataProtectionOptions> options, ILoggerFactory loggerFactory, IHostEnvironment environment)
     {
-        _certificates = DataProtectionCertificates.Load(options.Value, ContentRoot.Of(environment));
+        _certificates = DataProtectionCertificates.Load(options.Value, environment.ContentRootPath);
         if (_certificates is null) return;
 
         Encryptor = new CertificateKeyEncryptor(

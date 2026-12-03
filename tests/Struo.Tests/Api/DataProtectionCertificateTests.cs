@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Options;
 using Struo.Api.Auth;
 using Struo.Application.Configuration;
@@ -43,6 +44,7 @@ public sealed class DataProtectionCertificateTests : IDisposable
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ContentRootPath = _dir })
             .AddStruoDataProtection();
         services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(KeyDir));
         return services.BuildServiceProvider();
@@ -91,6 +93,32 @@ public sealed class DataProtectionCertificateTests : IDisposable
         KeyRingXml().Should().Contain("encryptedSecret").And.NotContain("<masterKey");
         using var restarted = Build(Certificate(pfx));
         Unprotect(restarted, payload).Should().Equal(1, 2, 3, 4);
+    }
+
+    [Fact]
+    public void A_relative_certificate_path_resolves_against_the_content_root_of_the_host()
+    {
+        NewPfx("relative");
+        Directory.GetCurrentDirectory().Should().NotBe(_dir);
+
+        using (var sp = Build(Certificate("relative.pfx"))) Protect(sp);
+
+        KeyRingXml().Should().Contain("encryptedSecret").And.NotContain("<masterKey");
+    }
+
+    [Fact]
+    public void A_relative_previous_certificate_path_resolves_against_the_content_root_of_the_host()
+    {
+        var current = NewPfx("current");
+        NewPfx("older");
+
+        var act = () =>
+        {
+            using var sp = Build(Certificate(current, "older.pfx"));
+            Protect(sp);
+        };
+
+        act.Should().NotThrow();
     }
 
     [Fact]
@@ -176,6 +204,7 @@ public sealed class DataProtectionCertificateTests : IDisposable
         var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         using var provider = new ServiceCollection()
             .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ContentRootPath = Path.GetTempPath() })
             .AddStruoDataProtection()
             .BuildServiceProvider();
         var act = () => provider.GetRequiredService<IOptions<StruoDataProtectionOptions>>().Value;
@@ -227,6 +256,7 @@ public sealed class DataProtectionCertificateTests : IDisposable
         var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         using var provider = new ServiceCollection()
             .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ContentRootPath = Path.GetTempPath() })
             .AddStruoDataProtection()
             .BuildServiceProvider();
 

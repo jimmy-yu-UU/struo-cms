@@ -60,7 +60,7 @@ public static class DataProtectionWiring
     }
 
     /// <summary>Fails startup when <c>RequireKeyProtection</c> has no certificate or a configured file cannot be loaded.</summary>
-    private sealed class KeyProtectionValidator(IHostEnvironment? environment = null)
+    private sealed class KeyProtectionValidator(IHostEnvironment environment)
         : IValidateOptions<StruoDataProtectionOptions>
     {
         public ValidateOptionsResult Validate(string? name, StruoDataProtectionOptions options)
@@ -81,7 +81,7 @@ public static class DataProtectionWiring
 
             try
             {
-                DataProtectionCertificates.Load(options, ContentRoot.Of(environment))?.Dispose();
+                DataProtectionCertificates.Load(options, environment.ContentRootPath)?.Dispose();
                 return ValidateOptionsResult.Success;
             }
             catch (InvalidOperationException ex)
