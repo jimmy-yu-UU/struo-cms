@@ -11,12 +11,13 @@ export type CurrentUser = {
   permissions: Record<string, CollectionPermission>
 }
 
-// The login request succeeded but the browser did not keep the session cookie, so the next request
-// carries no session: typically a Secure cookie over plain HTTP, or a cross-site SameSite cookie.
-export class SessionNotStoredError extends Error {
+// The login request succeeded but the next request carried no session. Likely causes: the browser did
+// not accept the session cookie (a Secure cookie over plain HTTP, a cross-site SameSite cookie), or
+// several API instances do not share one data-protection key ring.
+export class SessionNotKeptError extends Error {
   constructor() {
-    super(i18n.global.t('login.sessionNotStored'))
-    this.name = 'SessionNotStoredError'
+    super(i18n.global.t('login.sessionNotKept'))
+    this.name = 'SessionNotKeptError'
   }
 }
 
@@ -53,7 +54,7 @@ export const useAuthStore = defineStore('auth', {
         this.connectionError = false
         throw new Error(i18n.global.t('errors.serverUnreachable'))
       }
-      if (!this.user) throw new SessionNotStoredError()
+      if (!this.user) throw new SessionNotKeptError()
       this.sessionExpired = false
     },
     // Always ends signed out locally. A 401 means there was no server session left to end, which is

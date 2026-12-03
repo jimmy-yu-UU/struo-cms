@@ -6,7 +6,7 @@ import { storeToRefs } from 'pinia'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import PasswordInput from '@/components/form/PasswordInput.vue'
-import { useAuthStore, SessionNotStoredError } from '../stores/authStore'
+import { useAuthStore, SessionNotKeptError } from '../stores/authStore'
 import { useAppConfigStore } from '../stores/appConfigStore'
 import { apiClient, ApiError } from '../api/apiClient'
 import { fixedSentenceFor } from '../api/errorCodeMessage'
@@ -80,7 +80,7 @@ async function showError(message: string): Promise<void> {
 // indistinguishable (the account-enumeration surface), so they share one message here by design;
 // a future maintainer should not "improve" this by splitting them back apart.
 function loginErrorMessage(e: unknown): string {
-  if (e instanceof SessionNotStoredError) return t('login.sessionNotStored')
+  if (e instanceof SessionNotKeptError) return t('login.sessionNotKept')
   if (!(e instanceof ApiError)) return t('login.failed')
   switch (e.code) {
     case 'UNAUTHORIZED': return t('login.invalidCredentials')

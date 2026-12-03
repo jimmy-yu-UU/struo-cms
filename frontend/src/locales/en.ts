@@ -167,7 +167,7 @@ export default {
     password: 'Password',
     submit: 'Sign in',
     submitting: 'Signing in…',
-    sessionNotStored: 'You were signed in, but the browser did not accept the session cookie, so the next request had no session. Typical causes: the API sets a Secure cookie and the page is served over plain HTTP, or the page and the API are on different sites and the cookie is SameSite-restricted.',
+    sessionNotKept: 'You were signed in, but the session was not kept on the next request, so the page cannot continue. Likely causes: the browser did not accept the session cookie (for example a Secure cookie while the page is opened over plain HTTP, or a cross-site SameSite restriction), or several API instances do not share one data-protection key ring.',
     signedInNotOpened: 'You are signed in, but the page could not be opened. Reload the page.',
     or: 'or',
     ssoProvider: 'Sign in with {name}',
@@ -190,7 +190,7 @@ export default {
   },
   notFound: {
     title: 'Page not found',
-    body: 'This address does not match any page of the admin.',
+    body: 'This address does not match any admin page.',
     back: 'Back to dashboard',
   },
   collectionList: {

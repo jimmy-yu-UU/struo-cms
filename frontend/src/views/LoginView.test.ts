@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import LoginView from './LoginView.vue'
-import { useAuthStore, SessionNotStoredError } from '../stores/authStore'
+import { useAuthStore, SessionNotKeptError } from '../stores/authStore'
 import { useAppConfigStore } from '../stores/appConfigStore'
 import { i18n } from '../i18n'
 import { ApiError } from '../api/apiClient'
@@ -55,15 +55,15 @@ describe('LoginView', () => {
     expect(push).toHaveBeenCalledWith({ name: 'dashboard' })
   })
 
-  it('names the rejected session cookie and leaves the form usable', async () => {
+  it('names the lost session and leaves the form usable', async () => {
     const store = useAuthStore()
-    vi.spyOn(store, 'login').mockRejectedValue(new SessionNotStoredError())
+    vi.spyOn(store, 'login').mockRejectedValue(new SessionNotKeptError())
     const wrapper = mountLogin()
     await wrapper.find('input[type="email"]').setValue('a@b.com')
     await wrapper.find('input[type="password"]').setValue('pw')
     await wrapper.find('form').trigger('submit.prevent')
     await new Promise((r) => setTimeout(r, 0))
-    expect(wrapper.find('[role="alert"]').text()).toBe(i18n.global.t('login.sessionNotStored'))
+    expect(wrapper.find('[role="alert"]').text()).toBe(i18n.global.t('login.sessionNotKept'))
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined()
     expect(push).not.toHaveBeenCalled()
   })

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import BrandMark from './BrandMark.vue'
@@ -6,6 +6,10 @@ import { useAppConfigStore } from '../../stores/appConfigStore'
 
 describe('BrandMark', () => {
   beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
 
   it('renders the letter mark when no logo is configured', () => {
     const store = useAppConfigStore()
@@ -38,7 +42,5 @@ describe('BrandMark', () => {
     store.brandLogoUrl = '/api/files/abc-1/content'
     const wrapper = mount(Mark)
     expect(wrapper.find('img').attributes('src')).toBe('https://api.example.com/api/files/abc-1/content')
-    vi.unstubAllEnvs()
-    vi.resetModules()
   })
 })
