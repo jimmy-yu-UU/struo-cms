@@ -168,14 +168,15 @@ public class ExternalLoginServiceTests
     }
 
     [Fact]
-    public async Task A_lost_create_race_with_no_row_to_find_fails_instead_of_looping()
+    public async Task A_lost_create_race_whose_winner_is_gone_is_refused_as_an_unavailable_account()
     {
         var store = new NoWinnerStore();
         var sut = new ExternalLoginService(store);
 
-        var act = () => sut.ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
+        var r = await sut.ResolveOrProvisionAsync(Id(email: "new@corp.com"), Policy());
 
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        r.Succeeded.Should().BeFalse();
+        r.Failure.Should().Be(ExternalLoginFailure.Inactive);
         store.Lookups.Should().Be(2);
     }
 
