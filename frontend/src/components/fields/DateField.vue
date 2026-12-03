@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import DatePicker from '@/components/form/DatePicker.vue'
 import { Input } from '@/components/ui/input'
 import {
-  dayToLocalDate, localDateToDay, parseDateValue, parseTimeValue, serializeDateValue, serializeTimeValue,
+  dayToLocalDate, localDateToDay, parseDateValue, parseInstant, parseTimeValue, serializeDateValue, serializeTimeValue,
 } from '../../lib/dateFields'
 import type { FieldMeta } from '../../types/schema'
 
@@ -16,7 +16,7 @@ defineOptions({ inheritAttrs: false })
 const emit = defineEmits<{ (e: 'update:modelValue', v: unknown): void }>()
 const { t } = useI18n()
 
-const interfaceName = computed(() => props.field.interface)
+const dateOnly = computed(() => props.field.interface === 'date')
 const timeOnly = computed(() => props.field.interface === 'time')
 const isDateTime = computed(() => props.field.interface === 'dateTime')
 const withTime = computed(() => isDateTime.value || timeOnly.value)
@@ -38,16 +38,11 @@ const timeAriaLabel = computed(() =>
 // always the wire string (lib/dateFields.ts), so an untouched value is sent back exactly as loaded.
 const current = computed<Date | null>(() => {
   const v = props.modelValue
-  if (interfaceName.value === 'date') {
+  if (dateOnly.value) {
     const day = parseDateValue(v)
     return day ? dayToLocalDate(day) : null
   }
-  if (v instanceof Date) return v
-  if (typeof v === 'string' && v !== '') {
-    const d = new Date(v)
-    return Number.isNaN(d.getTime()) ? null : d
-  }
-  return null
+  return parseInstant(v)
 })
 
 // <input type="time"> speaks "HH:mm"; a null value must render as an empty string, not "null".
@@ -63,7 +58,7 @@ function atMidnight(d: Date): Date {
 }
 
 function onDate(v: Date | null): void {
-  if (interfaceName.value === 'date') {
+  if (dateOnly.value) {
     emit('update:modelValue', v ? serializeDateValue(localDateToDay(v)) : null)
     return
   }

@@ -1,20 +1,24 @@
-import { readTimeZone, setTimeZone } from './zoneForTest'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   dayToLocalDate, formatDateValue, formatTimeValue, localDateToDay,
-  parseDateValue, parseTimeValue, serializeDateValue, serializeTimeValue,
+  parseDateValue, parseInstant, parseTimeValue, serializeDateValue, serializeTimeValue,
 } from './dateFields'
 
-const ZONES = [{ tz: 'Asia/Taipei' }, { tz: 'America/New_York' }] as const
-const originalTz = readTimeZone()
-afterAll(() => setTimeZone(originalTz))
+const ZONES = [
+  { tz: 'Asia/Taipei', offset: -480 },
+  { tz: 'America/New_York', offset: 300 },
+  { tz: 'America/Santiago', offset: 180 },
+  { tz: 'Pacific/Kiritimati', offset: -840 },
+  { tz: 'Pacific/Pago_Pago', offset: 660 },
+  { tz: 'Asia/Kolkata', offset: -330 },
+] as const
+afterAll(() => vi.unstubAllEnvs())
 
-describe.each(ZONES)('date and time fields in $tz', ({ tz }) => {
+describe.each(ZONES)('date and time fields in $tz', ({ tz, offset }) => {
   beforeEach(() => {
-    setTimeZone(tz)
+    vi.stubEnv('TZ', tz)
     // Proves the zone took effect; without it every assertion below would run in the host zone.
-    const expected = tz === 'Asia/Taipei' ? -480 : 300
-    expect(new Date(2026, 0, 15).getTimezoneOffset()).toBe(expected)
+    expect(new Date(2026, 0, 15).getTimezoneOffset()).toBe(offset)
   })
 
   it('serializes a picked day to UTC midnight', () => {
@@ -49,10 +53,38 @@ describe.each(ZONES)('date and time fields in $tz', ({ tz }) => {
   })
 
   it('round-trips through the picker date on a DST day', () => {
-    for (const iso of ['2026-03-08T00:00:00Z', '2026-11-01T00:00:00Z', '2026-07-04T00:00:00Z']) {
+    for (const iso of ['2026-03-08T00:00:00Z', '2026-09-06T00:00:00Z', '2026-11-01T00:00:00Z', '2026-07-04T00:00:00Z']) {
       const picked = dayToLocalDate(parseDateValue(iso)!)
       expect(serializeDateValue(localDateToDay(picked))).toBe(iso)
     }
+  })
+
+  it('round-trips a year below 100 exactly', () => {
+    const iso = '0050-03-01T00:00:00Z'
+    expect(parseDateValue(iso)).toEqual({ year: 50, month: 3, day: 1 })
+    const picked = dayToLocalDate(parseDateValue(iso)!)
+    expect(picked.getFullYear()).toBe(50)
+    expect(serializeDateValue(localDateToDay(picked))).toBe(iso)
+  })
+
+  it('serializes a year below 1000 padded to four digits', () => {
+    expect(serializeDateValue({ year: 999, month: 12, day: 31 })).toBe('0999-12-31T00:00:00Z')
+  })
+
+  it('refuses to serialize a day that does not exist', () => {
+    for (const day of [
+      { year: 2026, month: 13, day: 1 }, { year: 2026, month: 0, day: 1 }, { year: 2026, month: 2, day: 30 },
+      { year: 2027, month: 2, day: 29 }, { year: 10000, month: 1, day: 1 }, { year: -1, month: 1, day: 1 },
+      { year: 2026.5, month: 1, day: 1 },
+    ]) expect(serializeDateValue(day), JSON.stringify(day)).toBeNull()
+    expect(serializeDateValue({ year: 2028, month: 2, day: 29 })).toBe('2028-02-29T00:00:00Z')
+  })
+
+  it('refuses a malformed or out-of-range time', () => {
+    for (const raw of ['25:99', '24:00', '09:60', '09:00junk', 'x09:00', '9:00', ' 09:00', '09:00:61', '']) {
+      expect(serializeTimeValue(raw), raw).toBeNull()
+    }
+    expect(serializeTimeValue('09:00:30')).toBe('1970-01-01T09:00:00Z')
   })
 
   it('reads a legacy local-midnight value as its UTC day', () => {
@@ -63,10 +95,24 @@ describe.each(ZONES)('date and time fields in $tz', ({ tz }) => {
     expect(parseTimeValue('2026-08-11T14:30:00')).toBe('14:30')
   })
 
+  it('has no local midnight on the Santiago spring-forward day, and still keeps the day', () => {
+    const picked = dayToLocalDate({ year: 2026, month: 9, day: 6 })
+    expect(localDateToDay(picked)).toEqual({ year: 2026, month: 9, day: 6 })
+  })
+
   it('returns null for empty or unparseable values', () => {
     for (const v of [null, undefined, '', 'nope', 42]) {
       expect(parseDateValue(v)).toBeNull()
       expect(parseTimeValue(v)).toBeNull()
     }
+  })
+})
+
+describe('parseInstant', () => {
+  it('reads a string without a zone as UTC and a string with an offset as that instant', () => {
+    expect(parseInstant('2026-08-11T14:30:00')?.toISOString()).toBe('2026-08-11T14:30:00.000Z')
+    expect(parseInstant('2026-08-11T14:30:00+08:00')?.toISOString()).toBe('2026-08-11T06:30:00.000Z')
+    expect(parseInstant('nope')).toBeNull()
+    expect(parseInstant('')).toBeNull()
   })
 })
