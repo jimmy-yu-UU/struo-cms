@@ -96,8 +96,11 @@ function onToggleSelect(kind: 'file' | 'folder', id: string): void {
   selection.value = toggleSelection(selection.value, kind, id)
 }
 
-const canManageFolders = computed(() => auth.canWrite('mediafolder'))
-const canDeleteFolders = computed(() => auth.canDelete('mediafolder'))
+// The folder filter on files needs read on the folder collection (the server refuses the foreign key
+// otherwise), so a user without it gets a flat list and no folder UI.
+const canReadFolders = computed(() => auth.canRead('mediafolder'))
+const canManageFolders = computed(() => canReadFolders.value && auth.canWrite('mediafolder'))
+const canDeleteFolders = computed(() => canReadFolders.value && auth.canDelete('mediafolder'))
 const searchActive = computed(() => search.value.trim().length > 0)
 // The trash is a flat recycle bin across all folders (mirrors CollectionListView's trash mode
 // which also drops per-collection scoping) -- folder cards/breadcrumbs don't apply there.
@@ -133,7 +136,7 @@ async function load(): Promise<void> {
       sort: mediaSort(sort.value),
       search: search.value || undefined,
       filter: { ...mediaTypeFilter(type.value),
-                ...(searchActive.value || mode.value === 'trash' ? undefined : mediaFolderFilter(currentFolderId.value)) },
+                ...(!canReadFolders.value || searchActive.value || mode.value === 'trash' ? undefined : mediaFolderFilter(currentFolderId.value)) },
       locale: langStore.defaultCode || undefined,
       ...(mode.value === 'trash' ? { deleted: 'only' } : undefined),
     })
@@ -250,6 +253,7 @@ async function onPurge(id: string): Promise<void> {
 }
 
 async function loadFolders(): Promise<void> {
+  if (!canReadFolders.value) { folders.value = []; return }
   try {
     const res = await itemsApi.list('mediafolder', { page: 0, rows: 500, sort: 'name', deep: ['parent'] })
     folders.value = toFolderRows(res.data)

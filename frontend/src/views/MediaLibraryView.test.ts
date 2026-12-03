@@ -60,7 +60,14 @@ const stubs = {
 
 function seedUser(perms: Partial<Record<'read' | 'write' | 'delete', boolean>>, collection = 'file'): void {
   const auth = useAuthStore()
-  auth.user = { id: 'u1', isSuperAdmin: false, permissions: { [collection]: { read: true, write: false, delete: false, ...perms } } } as CurrentUser
+  // The folder collection is readable unless the test seeds it itself: the library filters files by folder only for a user who can read folders.
+  auth.user = {
+    id: 'u1', isSuperAdmin: false,
+    permissions: {
+      mediafolder: { read: true, write: false, delete: false },
+      [collection]: { read: true, write: false, delete: false, ...perms },
+    },
+  } as CurrentUser
 }
 
 function mountView() {
@@ -87,6 +94,10 @@ describe('MediaLibraryView', () => {
     confirmRequire.mockReset(); confirmRequire.mockResolvedValue(true)
     toastAdd.mockReset()
     vi.spyOn(itemsApi, 'update').mockResolvedValue({})
+    // Folders are readable by default; a test that seeds its own user overrides this.
+    useAuthStore().user = {
+      id: 'u0', isSuperAdmin: false, permissions: { mediafolder: { read: true, write: false, delete: false } },
+    } as CurrentUser
   })
 
   it('renders the vendored controls', async () => {
@@ -717,6 +728,32 @@ describe('MediaLibraryView', () => {
     await (w.vm as unknown as { onPurge: (id: string) => Promise<void> }).onPurge('f1')
     await flushPromises()
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'nope' }))
+  })
+
+  it('lists files flat, with no folder filter and no folder request, when the user cannot read folders', async () => {
+    const list = makeListMock([{ data: rows, total: 1 }], [{ id: 'a', name: 'A', parentId: null }])
+    useAuthStore().user = {
+      id: 'u1', isSuperAdmin: false, permissions: { file: { read: true, write: true, delete: false } },
+    } as CurrentUser
+    const w = mountView()
+    await flushPromises()
+    const fileCall = list.mock.calls.find((c) => c[0] === 'file')!
+    expect(fileCall[1]).toEqual(expect.objectContaining({ filter: {} }))
+    expect(list.mock.calls.some((c) => c[0] === 'mediafolder')).toBe(false)
+    expect(toastAdd).not.toHaveBeenCalled()
+    expect(w.findAll('.folder-card')).toHaveLength(0)
+    expect(w.findAllComponents({ name: 'Button' }).some((b) => b.text().includes('New folder'))).toBe(false)
+    expect(w.findComponent(MediaGrid).props('files')).toHaveLength(1)
+  })
+
+  it('keeps the root folder filter for a user who can read folders', async () => {
+    const list = makeListMock([{ data: rows, total: 1 }])
+    seedUser({})
+    mountView()
+    await flushPromises()
+    expect(list.mock.calls.find((c) => c[0] === 'file')![1]).toEqual(expect.objectContaining({
+      filter: { folderId: { op: '_null', value: 'true' } },
+    }))
   })
 
   it('shows root-level folders on initial load and scopes the file filter to the root', async () => {
