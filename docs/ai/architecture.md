@@ -195,8 +195,9 @@ the interface must do the same. The sole shippable `IPermissionService` implemen
 `ICurrentPermissions.Current` (`src/Struo.Application/Security/ICurrentPermissions.cs`), which only
 exposes that read-only `Current` getter; writing a new snapshot goes through the separate
 `ICurrentPermissionsWriter.Set`, and the only caller of it is `PermissionResolutionMiddleware`
-(`src/Struo.Api/Auth/PermissionResolutionMiddleware.cs`), which every request passes through except
-paths under `/health`, so the health probes never read the role store. `DataServiceCollectionExtensions.AddStruoData`
+(`src/Struo.Api/Auth/PermissionResolutionMiddleware.cs`), which every request the rate limiter
+admits passes through except paths under `/health`: a request answered `429` and the health probes
+never read the role store. `DataServiceCollectionExtensions.AddStruoData`
 resolves both interfaces from the same factory-forwarded scoped `CurrentPermissions` instance, the same
 pattern used for `IItemUseCases` below — otherwise the middleware's write and a controller's read would
 land on two different objects. A fork that substitutes its own permissions holder must replace all
