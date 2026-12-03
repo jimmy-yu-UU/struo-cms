@@ -89,7 +89,7 @@ describe('MediaFolderCards', () => {
 
     it('nests no interactive element inside another interactive element', () => {
       const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
-      const all = Array.from(w.element.querySelectorAll(INTERACTIVE))
+      const all = Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>(INTERACTIVE))
       expect(all.length).toBeGreaterThan(0)
       for (const el of all) {
         expect(el.parentElement?.closest(INTERACTIVE)).toBeNull()
