@@ -117,6 +117,8 @@ internal static class StruoCmsServiceRegistration
         // /api/config is anonymous. Responses are cached with a short TTL (ConfigController) and
         // evicted immediately on a branding save (SettingsController).
         services.AddMemoryCache();
+        // A change to the logo file evicts the cached config on this instance, after the write commits.
+        services.AddScoped<Struo.Application.Changes.IItemChangeListener, Struo.Api.Controllers.BrandLogoCacheListener>();
         services.AddHealthChecks()
             .AddCheck<DbReadinessCheck>("database", tags: ["ready"])
             .AddCheck<Struo.Infrastructure.Health.CacheReadinessCheck>("cache", tags: ["ready"]);
