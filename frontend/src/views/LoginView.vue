@@ -103,6 +103,7 @@ const SSO_ERROR_KEYS: Record<string, string> = {
   external_login_EmailNotVerified: 'login.ssoEmailNotVerified',
   external_login_DomainNotAllowed: 'login.ssoDomainNotAllowed',
   external_login_TenantNotAllowed: 'login.ssoTenantNotAllowed',
+  external_login_SuperAdminNotAllowed: 'login.ssoSuperAdminNotAllowed',
   external_login_Inactive: 'login.accountInactive',
 }
 

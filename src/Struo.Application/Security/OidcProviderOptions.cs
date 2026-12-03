@@ -45,6 +45,11 @@ public sealed class OidcProviderOptions
     public string? AllowedTenantId { get; set; }
     public string[] AllowedEmailDomains { get; set; } = [];
 
+    /// <summary>Whether an existing local account in a super-admin role may sign in through this provider.
+    /// Off by default: the account is matched by email, so anyone who controls that address at the provider
+    /// would otherwise become a super-admin.</summary>
+    public bool AllowSuperAdminSignIn { get; set; }
+
     /// <summary>The configured <see cref="CallbackPath"/>, or <c>/signin-oidc-{id}</c> when blank.</summary>
     public string EffectiveCallbackPath(string id) =>
         string.IsNullOrWhiteSpace(CallbackPath) ? $"/signin-oidc-{id}" : CallbackPath;
@@ -101,7 +106,10 @@ public sealed class OidcProviderOptions
     private bool HasAllowedEmailDomain() => AllowedEmailDomains.Any(d => !string.IsNullOrWhiteSpace(d));
 
     public ExternalLoginPolicy ToPolicy() =>
-        new(RequireEmailVerified, AllowedTenantId, AllowedEmailDomains);
+        new(RequireEmailVerified, AllowedTenantId, AllowedEmailDomains)
+        {
+            AllowSuperAdminSignIn = AllowSuperAdminSignIn
+        };
 
     /// <summary>Applies defaults that cannot live in a property initializer without
     /// ConfigurationBinder appending to them. Must run after binding and before the value is

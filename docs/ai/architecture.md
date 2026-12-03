@@ -502,6 +502,10 @@ identity god-interface, split by *consumer* rather than by table:
   documents itself as bypassing permission gating on purpose: the query that resolves the gate must
   never itself be gated.
 - **`IExternalUserStore`** → `SqlSugarExternalUserStore`. OIDC just-in-time provisioning by email.
+  `ExternalLoginService` matches the local account by email on every sign-in and refuses an existing
+  account in a super-admin role (asked of `SuperAdminGuard`) with `ExternalLoginFailure.SuperAdminNotAllowed`
+  unless the provider sets `AllowSuperAdminSignIn`; a provisioned account has no role. An address taken from
+  the `preferred_username` claim (no `email` claim) is never treated as verified.
 - **`ISuperAdminDirectory`** → `SqlSugarSuperAdminDirectory`. Who counts as a super-admin, read straight
   from the tables like `IRolePermissionStore`: which of a set of users, emails or roles belong to a
   super-admin role (`Role.IsSuperAdmin`), and which active accounts do. Every method answers for a whole

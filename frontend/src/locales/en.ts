@@ -182,6 +182,7 @@ export default {
     ssoEmailNotVerified: "The external account's email is not verified, so it cannot sign in.",
     ssoDomainNotAllowed: 'This email domain is not allowed.',
     ssoTenantNotAllowed: 'This organization tenant is not allowed.',
+    ssoSuperAdminNotAllowed: 'External sign-in is not enabled for this account. Use the password sign-in or contact an administrator.',
     sessionExpired: 'Your session has expired. Please sign in again.',
   },
   dashboard: {
