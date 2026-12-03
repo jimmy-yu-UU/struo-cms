@@ -67,6 +67,12 @@ describe.each(ZONES)('date and time fields in $tz', ({ tz, offset }) => {
     expect(serializeDateValue(localDateToDay(picked))).toBe(iso)
   })
 
+  it('accepts years 1 to 9999 only, as a .NET DateTime does', () => {
+    expect(serializeDateValue({ year: 0, month: 1, day: 1 })).toBeNull()
+    expect(serializeDateValue({ year: 1, month: 1, day: 1 })).toBe('0001-01-01T00:00:00Z')
+    expect(serializeDateValue({ year: 9999, month: 12, day: 31 })).toBe('9999-12-31T00:00:00Z')
+  })
+
   it('serializes a year below 1000 padded to four digits', () => {
     expect(serializeDateValue({ year: 999, month: 12, day: 31 })).toBe('0999-12-31T00:00:00Z')
   })
@@ -112,6 +118,10 @@ describe('parseInstant', () => {
   it('reads a string without a zone as UTC and a string with an offset as that instant', () => {
     expect(parseInstant('2026-08-11T14:30:00')?.toISOString()).toBe('2026-08-11T14:30:00.000Z')
     expect(parseInstant('2026-08-11T14:30:00+08:00')?.toISOString()).toBe('2026-08-11T06:30:00.000Z')
+    expect(parseInstant('2026-05-10')?.toISOString()).toBe('2026-05-10T00:00:00.000Z')
+    expect(parseInstant('2026-05-10T09:00:00')?.toISOString()).toBe('2026-05-10T09:00:00.000Z')
+    expect(parseInstant('2026-05-10 09:00:00')?.toISOString()).toBe('2026-05-10T09:00:00.000Z')
+    expect(parseInstant('2026-05-10T09:00:00Z')?.toISOString()).toBe('2026-05-10T09:00:00.000Z')
     expect(parseInstant('nope')).toBeNull()
     expect(parseInstant('')).toBeNull()
   })

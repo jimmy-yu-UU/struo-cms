@@ -14,12 +14,15 @@ export interface CalendarDay {
 const ZONE_SUFFIX = /(?:Z|[+-]\d{2}:?\d{2})$/i
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
 
+// A date-time without a zone designator is read as UTC; a date-only string is already UTC.
+const needsUtcSuffix = (text: string): boolean => /[T ]/.test(text) && !ZONE_SUFFIX.test(text)
+
 /** A wire value as an instant: a `Date` is used as is; a string without a zone is read as UTC. */
 export function parseInstant(wire: unknown): Date | null {
   if (wire instanceof Date) return Number.isNaN(wire.getTime()) ? null : wire
   if (typeof wire !== 'string' || wire.trim() === '') return null
   const text = wire.trim()
-  const d = new Date(ZONE_SUFFIX.test(text) ? text : `${text}Z`)
+  const d = new Date(needsUtcSuffix(text) ? `${text.replace(' ', 'T')}Z` : text)
   return Number.isNaN(d.getTime()) ? null : d
 }
 
@@ -29,13 +32,13 @@ export function parseDateValue(wire: unknown): CalendarDay | null {
 }
 
 function isRealDay({ year, month, day }: CalendarDay): boolean {
-  if (![year, month, day].every(Number.isInteger) || year < 0 || year > 9999) return false
+  if (![year, month, day].every(Number.isInteger) || year < 1 || year > 9999) return false
   const probe = new Date(0)
   probe.setUTCFullYear(year, month - 1, day)
   return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
 }
 
-/** Null when the day does not exist (month 13, 30 February, a year outside 0-9999). */
+/** Null when the day does not exist (month 13, 30 February, a year outside 1-9999). */
 export function serializeDateValue(day: CalendarDay): string | null {
   return isRealDay(day) ? `${pad(day.year, 4)}-${pad(day.month)}-${pad(day.day)}T00:00:00Z` : null
 }
@@ -63,8 +66,8 @@ export function formatTimeValue(wire: unknown): string | null {
 }
 
 /**
- * The picker works in the editor's local calendar; this is local noon of the same day. Noon exists
- * on every day (a zone may skip local midnight), and `setFullYear` keeps years 0-99 exact.
+ * The picker works in the editor's local calendar; this is local noon of the same day, which lies
+ * outside the hour a daylight-saving change skips. `setFullYear` keeps years below 100 exact.
  */
 export function dayToLocalDate(day: CalendarDay): Date {
   const d = new Date(2000, 0, 1, 12)
