@@ -7,10 +7,11 @@ using Xunit;
 namespace Struo.Tests.Template;
 
 /// <summary>
-/// Guards <c>.github/workflows/ci.yml</c>: every job bounds its run time, and no step installs a
-/// tool or action at an unpinned version. Tools come from <c>.config/dotnet-tools.json</c> (restored with
-/// <c>dotnet tool restore</c>) and from the frontend lockfile, so a new upstream release never
-/// reaches CI unreviewed.
+/// Guards every file under <c>.github/workflows/</c>: every job bounds its run time, no step installs a
+/// tool or action at an unpinned version, and no <c>run:</c> script interpolates a <c>${{ }}</c> expression
+/// (a value reaches a script through <c>env:</c>). Tools come from <c>.config/dotnet-tools.json</c>
+/// (restored with <c>dotnet tool restore</c>) and from the frontend lockfile, so a new upstream release
+/// never reaches CI unreviewed. The Docker job's Trivy gate is checked on <c>ci.yml</c>, where that job lives.
 /// </summary>
 public sealed partial class CiWorkflowConventionTests
 {
@@ -32,15 +33,69 @@ public sealed partial class CiWorkflowConventionTests
     private static bool IsLocalOrDocker(string reference) =>
         reference.StartsWith("./", StringComparison.Ordinal) || reference.StartsWith("docker://", StringComparison.Ordinal);
 
-    private static string[] WorkflowLines() =>
-        File.ReadAllLines(Path.Combine(RepoRoot.Find(), ".github", "workflows", "ci.yml"));
+    [GeneratedRegex(@"^(\s*)(?:-\s+)?run:\s*(.*?)\s*$")]
+    private static partial Regex RunLine();
+
+    private static string WorkflowDirectory() => Path.Combine(RepoRoot.Find(), ".github", "workflows");
+
+    private static string[] WorkflowFileNames() =>
+        [.. Directory.GetFiles(WorkflowDirectory(), "*.y*ml").Select(p => Path.GetFileName(p)).Order(StringComparer.Ordinal)];
+
+    public static TheoryData<string> WorkflowFiles() => [.. WorkflowFileNames()];
+
+    private static string[] WorkflowLines(string file = "ci.yml") =>
+        File.ReadAllLines(Path.Combine(WorkflowDirectory(), file));
+
+    // The lines of every `run:` script: the inline value, or the block scalar that follows `run: |` / `run: >-`.
+    private static IEnumerable<(string text, int number)> RunScriptLines(string[] lines)
+    {
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var match = RunLine().Match(lines[i]);
+            if (!match.Success) continue;
+            var keyIndent = lines[i].Length - lines[i].TrimStart().Length + (lines[i].TrimStart().StartsWith('-') ? 2 : 0);
+            var inline = match.Groups[2].Value;
+            if (inline.Length > 0 && inline[0] != '|' && inline[0] != '>')
+            {
+                yield return (lines[i], i + 1);
+                continue;
+            }
+
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                var indent = lines[j].Length - lines[j].TrimStart().Length;
+                if (lines[j].Trim().Length > 0 && indent <= keyIndent) break;
+                yield return (lines[j], j + 1);
+            }
+        }
+    }
 
     [Fact]
-    public void Every_job_sets_timeout_minutes()
+    public void Every_workflow_file_is_covered()
     {
-        var lines = WorkflowLines();
+        WorkflowFileNames().Should().Contain(["ci.yml", "dependabot-auto-merge.yml"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void No_run_script_interpolates_an_expression(string file)
+    {
+        var offenders = RunScriptLines(WorkflowLines(file))
+            .Where(x => !x.text.TrimStart().StartsWith('#') && x.text.Contains("${{", StringComparison.Ordinal))
+            .Select(x => $"{file}:{x.number}: {x.text.Trim()}")
+            .ToList();
+
+        offenders.Should().BeEmpty(
+            "an expression expanded inside a script is shell syntax the event data can write; pass it through env: and read \"$VAR\"");
+    }
+
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void Every_job_sets_timeout_minutes(string file)
+    {
+        var lines = WorkflowLines(file);
         var start = Array.FindIndex(lines, l => l.TrimEnd() == "jobs:");
-        start.Should().BeGreaterThanOrEqualTo(0, "ci.yml has a jobs: section");
+        start.Should().BeGreaterThanOrEqualTo(0, $"{file} has a jobs: section");
 
         var jobs = new List<(string name, bool hasTimeout)>();
         foreach (var line in lines.Skip(start + 1))
@@ -55,13 +110,14 @@ public sealed partial class CiWorkflowConventionTests
             "every job needs a job-level timeout-minutes so a hung step cannot hold a runner for six hours");
     }
 
-    [Fact]
-    public void No_step_installs_an_unpinned_tool()
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void No_step_installs_an_unpinned_tool(string file)
     {
-        var offenders = WorkflowLines()
+        var offenders = WorkflowLines(file)
             .Select((line, i) => (line, number: i + 1))
             .Where(x => !x.line.TrimStart().StartsWith('#') && UnpinnedToolInstall().IsMatch(x.line))
-            .Select(x => $"ci.yml:{x.number}: {x.line.Trim()}")
+            .Select(x => $"{file}:{x.number}: {x.line.Trim()}")
             .ToList();
 
         offenders.Should().BeEmpty(
@@ -94,13 +150,14 @@ public sealed partial class CiWorkflowConventionTests
             "a gating Trivy scan must fail the job on fixable HIGH/CRITICAL findings, ignoring ones with no upstream fix");
     }
 
-    [Fact]
-    public void Every_action_is_pinned_to_a_full_commit_sha()
+    [Theory]
+    [MemberData(nameof(WorkflowFiles))]
+    public void Every_action_is_pinned_to_a_full_commit_sha(string file)
     {
-        var offenders = WorkflowLines()
+        var offenders = WorkflowLines(file)
             .Select((line, i) => (match: UsesLine().Match(line), number: i + 1))
             .Where(x => x.match.Success && !IsLocalOrDocker(x.match.Groups[1].Value) && !FullShaPin().IsMatch(x.match.Groups[1].Value))
-            .Select(x => $"ci.yml:{x.number}: {x.match.Groups[1].Value}")
+            .Select(x => $"{file}:{x.number}: {x.match.Groups[1].Value}")
             .ToList();
 
         offenders.Should().BeEmpty(
