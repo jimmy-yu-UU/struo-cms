@@ -190,7 +190,7 @@ export default {
   },
   notFound: {
     title: 'Page not found',
-    body: 'This address does not match any admin page.',
+    body: 'This address does not match any page.',
     back: 'Back to dashboard',
   },
   collectionList: {

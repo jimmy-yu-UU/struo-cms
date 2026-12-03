@@ -3,6 +3,10 @@
 // component and bootSession replaced, and the locale active at the moment bootSession is called is recorded.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { UI_LOCALE_STORAGE_KEY } from '../src/theme/resolveInitialUiLocale'
+import { CATALOG_LOCALES } from '../src/locales'
+import { DEFAULT_UI_LOCALE } from '../src/i18n/uiLocaleConfig'
+
+const SAVED_LOCALE = CATALOG_LOCALES.find((c) => c !== DEFAULT_UI_LOCALE)!
 
 const { seen } = vi.hoisted(() => ({ seen: { locale: null as string | null, calls: 0 } }))
 
@@ -24,7 +28,7 @@ describe('main.ts boot order', () => {
     seen.locale = null
     seen.calls = 0
     document.body.innerHTML = '<div id="app"></div>'
-    localStorage.setItem(UI_LOCALE_STORAGE_KEY, 'zh-TW')
+    localStorage.setItem(UI_LOCALE_STORAGE_KEY, SAVED_LOCALE)
     vi.resetModules()
   })
 
@@ -33,6 +37,7 @@ describe('main.ts boot order', () => {
   it('has applied the saved UI locale when bootSession runs', async () => {
     await import('../src/main')
     expect(seen.calls).toBe(1)
-    expect(seen.locale).toBe('zh-TW')
+    expect(SAVED_LOCALE).toBeDefined()
+    expect(seen.locale).toBe(SAVED_LOCALE)
   })
 })

@@ -167,7 +167,7 @@ export default {
     password: '密碼',
     submit: '登入',
     submitting: '登入中…',
-    sessionNotKept: '登入成功，但後續請求沒有帶上工作階段，因此無法繼續。可能原因：瀏覽器未接受工作階段 Cookie（例如頁面透過 HTTP（非 HTTPS）開啟卻使用 Secure Cookie，或跨網站時受 SameSite 限制），或多個 API 執行個體沒有共用同一份資料保護金鑰。',
+    sessionNotKept: '登入成功，但後續請求沒有帶上工作階段，因此無法繼續。可能原因：瀏覽器未接受工作階段 Cookie（例如頁面以 HTTP 而非 HTTPS 開啟，卻使用 Secure Cookie；或跨網站時受 SameSite 限制），或多個 API 執行個體沒有共用同一組資料保護金鑰。',
     signedInNotOpened: '已登入，但無法開啟頁面。請重新整理頁面。',
     or: '或',
     ssoProvider: '使用 {name} 登入',
