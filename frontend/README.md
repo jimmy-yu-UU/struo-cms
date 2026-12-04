@@ -61,6 +61,8 @@ configuration is needed.
 
 **In the template repository this is a temporary, uncommitted install — delete the copied files as soon
 as you're done**: `src/Struo.Api/Content/Blog/` and the `CreateBlogSchema` file in
-`src/Struo.Api/Migrations/`, and confirm `git status` shows no stray file before moving on. A fork keeps
+`src/Struo.Api/Migrations/`, and confirm `git status` shows no stray file before moving on. Deleting the
+files does not undo `migrate`: the tables the sample migration created stay in the database and its
+version row becomes orphaned, so use a throwaway database or drop the tables. A fork keeps
 them if it wants the sample. The sample is optional starter content, not shipped capability — see the
 core/sample boundary in `AGENTS.md`.

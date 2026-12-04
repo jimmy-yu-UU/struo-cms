@@ -863,8 +863,10 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
   `TemplateInvariantsTests`, `CiWorkflowConventionTests`, `DockerIgnoreConventionTests`,
   `HealthcheckConventionTests`); `tests/Struo.Tests.Template/TemplateInvariantsTests.cs` guards
   template-shape invariants (no `templates/*` reference from `Struo.Api`, empty shipped
-  `ContentAssemblies`) rather than exercising `AddStruoMetadata` at runtime. A fork may delete that
-  project.
+  `ContentAssemblies`, nothing tracked in the host's `Content/` and `Migrations/`) rather than exercising
+  `AddStruoMetadata` at runtime. A fork may delete that project.
+  `tests/Struo.Tests.SampleTemplate` compiles generated copies of the blog sample's templates and runs the
+  sample's migration and schema check on the selected backend; a fork may delete it too.
 - **Frontend unit** (`pnpm test`, Vitest, `jsdom` environment): `*.test.ts` files sit next to the
   source file they cover (e.g. `frontend/src/lib/buildItemPayload.ts` /
   `frontend/src/lib/buildItemPayload.test.ts`).

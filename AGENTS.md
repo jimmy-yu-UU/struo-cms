@@ -18,8 +18,16 @@ actual project.
 `MediaFolder`, `User`, `Role`, `Permission`, `UserRole`, `Revision`, `SiteSettings`, `UserSession`. Of
 these, seven carry `[CmsCollection]` (are themselves collections): `Language`, `File`, `MediaFolder`,
 `User`, `Role`, `Permission`, `UserRole` — `FileTranslation`, `Revision`, `SiteSettings`, and
-`UserSession` are framework tables but not collections. If you're unsure whether something is core, it's core only if it lives in
-`src/Struo.*` — with a few named exceptions that are core despite living elsewhere, `frontend/` among
+`UserSession` are framework tables but not collections.
+
+Inside `src/Struo.Api`, `Program.cs` and the `Content/` and `Migrations/` directories are owned by the
+fork. The template ships nothing in `Content/` or `Migrations/`
+(`TemplateInvariantsTests.The_tracked_tree_holds_nothing_under_the_forks_content_and_migrations_directories`
+reads the git index), and a fork puts its collections and their migrations there, or in a separate content
+class library listed in `Struo:ContentAssemblies`. Everything else under `src/Struo.*` is core.
+
+If you're unsure whether something is core, it's core only if it lives in `src/Struo.*` outside those
+three paths — with a few named exceptions that are core despite living elsewhere, `frontend/` among
 them. `schema/` is core too, despite living outside that path: it holds the
 committed snapshots of these seven collections' wire metadata, of the declared interface enums and of
 the core GraphQL schema (`schema/README.md`), and a fork keeps
@@ -27,7 +35,8 @@ it alongside `src/Struo.*`.
 
 The blog sample (Article/Tag/Category/…) is optional **starter content** — it shows how to define
 collections using the same primitives a fork would use. It is not shipped capability: it exists as
-uncompiled template files in `templates/samples/blog/`, which belong to no project, and `./struo
+uncompiled template files in `templates/samples/blog/`, which belong to no project (the
+`tests/Struo.Tests.SampleTemplate` test project compiles generated copies), and `./struo
 sample:install` copies them into the host project (its `Content/Blog/` and
 `Migrations/` directories) with the host's root namespace. From then on the copies are the fork's own
 source: it may keep, edit or delete them, and nothing else references them. The host has no
@@ -36,13 +45,19 @@ references the sample. `frontend/e2e/sample/` holds the specs that need it insta
 on `tests/Struo.Tests.Fixtures` instead. A separate content class library listed in
 `Struo:ContentAssemblies` stays supported for content that should not live in the host project.
 
-`sample:install [<name>]` (`blog` is the only name and the default) finds the template directory by
-walking up from the host project's content root to the nearest directory that contains
-`templates/samples`; a published build or container has none, so it fails there with one line and exit 1.
-It writes source files only and does not connect to the database. It never overwrites: when a destination
-file exists, or a collection or entity type with a sample name is already registered, it writes nothing,
-names what is in the way and exits 2. The migration gets the next free `yyyyMMddHHmm` version, as
-`make:migration` does.
+`sample:install [<name>]` (`blog` is the only name and the default) runs from a source tree. The host
+project's content root must contain a `*.csproj`, otherwise it fails with one line and exit 1 (a published
+folder or container holds none). It finds the template directory by walking up from the content root to
+the first directory that contains `templates/samples`; the walk ends at the first directory that holds
+`.git` (file or directory), a `*.slnx` or a `*.sln`, which is the last one examined, so a `templates/samples`
+outside the solution is never used. When none is found it fails with one line and exit 1. The root
+namespace is `IHostEnvironment.ApplicationName`, and a name that is not a valid namespace fails with one
+line naming it. The command writes source files only and does not connect to the database. It never
+overwrites: when a destination file exists, or the sample would add a collection name, an entity type
+name or a table name that is already registered, or a migration named `CreateBlogSchema` exists in a scanned
+assembly, it writes nothing, names what is in the way and exits 2. A failed write removes the files and the
+empty directories the command created, and names any file it cannot remove. The migration gets the next
+free `yyyyMMddHHmm` version, as `make:migration` does.
 
 ## Repo map
 
@@ -51,7 +66,7 @@ names what is in the way and exits 2. The migration gets the next free `yyyyMMdd
 | `src/Struo.Domain` | Domain types only — no project or package references at all. |
 | `src/Struo.Application` | Application-layer abstractions, use-case contracts, options, query/security contracts. |
 | `src/Struo.Infrastructure` | SqlSugar wiring, identity, files, health checks, the general-purpose `AddStruoXxx` DI registration (the host-specific ones — auth, CORS, OIDC, GraphQL — live in `src/Struo.Api`). |
-| `src/Struo.Api` | The ASP.NET Core host: controllers, GraphQL, Scalar, Serilog, the host composition (`Hosting/`: `AddStruoCms`, `UseStruoCmsAsync`) and the fork-owned `Program.cs`. |
+| `src/Struo.Api` | The ASP.NET Core host: controllers, GraphQL, Scalar, Serilog, the host composition (`Hosting/`: `AddStruoCms`, `UseStruoCmsAsync`) and the fork-owned `Program.cs`, `Content/` and `Migrations/` (empty in the template). |
 | `frontend/` | The Vue 3 admin SPA, a separate pnpm workspace, on Tailwind v4 + shadcn-vue. |
 | `templates/samples/blog` | Uncompiled template files of the optional blog sample, copied into the host by `./struo sample:install` — not shipped capability, in no project. |
 | `schema/` | Committed snapshots the schema contract gate checks both stacks against: core-collection wire shape (`core-collections.json`), the declared interface enums (`interfaces.json`) and the core GraphQL SDL (`core-graphql.graphql`) — `schema/README.md`. |
@@ -60,6 +75,7 @@ names what is in the way and exits 2. The migration gets the next free `yyyyMMdd
 | `tests/Struo.Tests.Fixtures` | Test-only content project (collections prefixed `fx`, tables `fx_*`) with two migrations; the core tests' content assembly. No host registers it. |
 | `tests/Struo.Tests.InvalidFixtures` | Test-only collections the scan rejects; no host uses it. |
 | `tests/Struo.Tests.Support` | Class library of shared test helpers (`StruoApiFactory`, `TestBackend`, `TestHostEnvironment`, `StruoTestFramework`). Fork test projects reference it. |
+| `tests/Struo.Tests.SampleTemplate` | Compiles generated copies of the `templates/samples/blog` files (placeholders filled in as `sample:install` fills them) and runs the sample's migration and schema check on the selected backend. A fork that deletes `templates/` keeps the project with one trivial test. |
 | `tests/Struo.Tests.Template` | The template's own repository guards (documentation conventions, template invariants, CI/Docker/health conventions). A fork may delete it. |
 
 ## Hard constraints
@@ -269,15 +285,16 @@ names what is in the way and exits 2. The migration gets the next free `yyyyMMdd
 
 ## Task playbooks (condensed — see `docs/ai/task-playbooks.md` for the full form)
 
-1. **Add a collection** — new entity class (outside `src/Struo.*`) inheriting `AuditableEntity`,
-   with `[CmsCollection]`/`[CmsField]`; wire its assembly into `Struo:ContentAssemblies` via
+1. **Add a collection** — new entity class inheriting `AuditableEntity`, with `[CmsCollection]`/`[CmsField]`,
+   in the host project's `Content/` directory (the host assembly is scanned with no configuration) or in a
+   separate content class library. A class library's assembly is wired into `Struo:ContentAssemblies` via
    `appsettings.Development.json`, an environment-variable override, or the fork's own
    configuration — not the shipped `appsettings.json`, which stays `[]`
    (`TemplateInvariantsTests.Shipped_appsettings_declares_no_content_assemblies` asserts it;
    changing that file on purpose means updating or removing that test as part of the same change)
-   — plus a `ProjectReference` from `Struo.Api`; grant RBAC. Create the table with a migration: in the
-   fork's content project run `make:migration <Name> --entity <Type> --output <dir> [--namespace <Ns>]`
-   (`<dir>` is the fork's own migrations directory), review the generated file, then run `migrate`.
+   — plus a `ProjectReference` from `Struo.Api`; grant RBAC. Create the table with a migration: run
+   `make:migration <Name> --entity <Type> --output <dir> [--namespace <Ns>]` (`<dir>` is the `Migrations/`
+   directory of the project that holds the entity), review the generated file, then run `migrate`.
    Gate: `dotnet build && dotnet test`.
 2. **Add a field type** — swapping an editor for an existing `FieldInterface` is frontend-only
    (`frontend/src/lib/fieldTypes/registry.ts`). A genuinely new `FieldInterface` value touches
@@ -493,10 +510,14 @@ stack; the `sample` project is not run by CI.
   entry there carries an upper bound.
 - While the project targets .NET 10, never move `Microsoft.OpenApi` to 3.x.
   `docs/ai/decisions/microsoft-openapi-stays-on-2x.md` has the evidence and when to revisit.
-- Never add a business collection to `src/Struo.*` — new content belongs in a fork's own project (or,
-  for learning/demo purposes only, the blog sample installed by `sample:install`). Nothing mechanically stops this; the cost
-  lands on every fork that pulls an upstream update, since it inherits business content mixed into what
-  is supposed to be reusable core.
+- Never add a business collection to core: anything under `src/Struo.*` except `Content/` and
+  `Migrations/` in `src/Struo.Api`, which belong to the fork. New content goes in those two directories or
+  in a separate content class library; in the template repository they stay empty
+  (`TemplateInvariantsTests.The_tracked_tree_holds_nothing_under_the_forks_content_and_migrations_directories`
+  fails on a tracked file there), and the blog sample reaches a working tree only through `sample:install`.
+  Nothing mechanically stops a business collection elsewhere in `src/Struo.*`; the cost lands on every fork
+  that pulls an upstream update, since it inherits business content mixed into what is supposed to be
+  reusable core.
 - Never reintroduce a sample reference into `Struo.Api` (no `ProjectReference` from
   `Struo.Api.csproj` into `templates/`, no default `Struo:ContentAssemblies` entry for it) — the first is
   caught by `TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates` (Hard
