@@ -11,6 +11,17 @@
   `MigrationCli.Parse` in `Program.cs`. A fork that keeps its own `Program.cs` adds the
   `StruoCmsCommands.TryRejectUnknownCommand` call from the template's, so the command is rejected
   before the host is built.
+- The blog sample is no longer a project. `samples/Struo.Sample.Blog` and
+  `samples/Struo.Sample.Blog.Tests` are removed from the repository and from `StruoCMS.slnx`; the
+  sample ships as template files in `templates/samples/blog/` that `./struo sample:install` copies
+  into the host project. A fork that uses the sample project keeps its own `samples/` directory and
+  solution entries when it merges this release (the project keeps working, with its
+  `ProjectReference` and `Struo:ContentAssemblies` entry), or moves the entity files and the
+  migration into `src/Struo.Api/Content/` and `src/Struo.Api/Migrations/` without changing the
+  migration's version, so the database sees the same migration. Do not run `sample:install` against
+  a database that already holds the sample's tables.
+- The template guards `Host_project_has_no_project_reference_into_samples` and its test-project
+  counterpart are named `…_into_templates` and check `templates/`.
 :::
 
 ### Added
@@ -22,6 +33,13 @@
   `dotnet run` options such as `--no-build`.
 - Through the wrapper, a relative `make:migration --output` resolves against the directory the
   command was run from.
+- `./struo sample:install` copies the blog sample (six entity files and one migration) into the
+  host project's `Content/Blog/` and `Migrations/` directories, in the host's namespace. The files
+  are the fork's own from then on. It overwrites nothing: an existing file, collection, entity type,
+  table name or `CreateBlogSchema` migration stops it with exit code 2.
+- In `src/Struo.Api`, the `Content/` and `Migrations/` directories belong to the fork, like
+  `Program.cs`. The template keeps them empty, so an upstream merge does not touch them. A separate
+  content class library listed in `Struo:ContentAssemblies` works as before.
 
 ### Changed
 
