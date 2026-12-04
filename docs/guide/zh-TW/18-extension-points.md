@@ -1,12 +1,23 @@
 # 18. 擴充點
 
-StruoCMS 將搜尋引擎串接、寫入後通知、項目商業規則、自訂刪除、檔案儲存、領域錯誤與 GraphQL schema 擴充皆留為明確的接口，讓 fork 在不修改核心程式碼的前提下接入自己的實作。
+StruoCMS 將搜尋引擎串接、寫入後通知、項目商業規則、自訂刪除、檔案儲存、領域錯誤與 GraphQL schema 擴充皆留為明確的擴充介面，讓 fork 在不修改核心程式碼的前提下接入自己的實作。
 
-`search=` 的語法與內建 `LIKE` 掃描見[第 10 章：查詢：過濾、排序、分頁](10-query-basics.md)；版本紀錄與軟刪除語意見[第 9 章：版本紀錄與軟刪除](09-revisions-and-trash.md)。
+`search=` 的語法與內建 `LIKE` 掃描見[第 10 章：查詢：過濾、排序、分頁](10-query-basics.md)；版本紀錄與軟刪除規則見[第 9 章：版本紀錄與軟刪除](09-revisions-and-trash.md)。
 
 ## 擴充點在架構中的位置
 
-`ISearchProvider`、`IItemChangeListener` 與 `IFileStorage` 位於[第 2 章：系統架構](02-architecture.md)「什麼可以換、什麼不能換」所述的替換層。核心預設僅提供永遠不處理搜尋的 `NullSearchProvider` 與沒有監聽者的派送器 `ItemChangeNotifier`；fork 只需實作對應介面並完成 DI 註冊，無需改動核心專案。
+本章涵蓋的擴充機制位於[第 2 章：系統架構](02-architecture.md)「什麼可以換、什麼不能換」所述的替換層。核心預設僅提供永遠不處理搜尋的 `NullSearchProvider` 與沒有監聽者的派送器 `ItemChangeNotifier`；fork 只需實作對應介面並完成 DI 註冊（或設定回呼），無需改動核心專案。
+
+| 擴充點 | 用途 | 註冊方式 |
+|---|---|---|
+| `ISearchProvider` | 接手 `search=` 查詢 | 單一覆蓋（`TryAdd`） |
+| `IItemChangeListener` | 寫入後下游通知 | 多個累加 |
+| `IItemWriteInterceptor` | 通用寫入路徑的商業規則 | 多個累加 |
+| `ICollectionDeleteHandler` | 取代特定集合的刪除流程 | 第一個符合者生效 |
+| `IFileStorage` | 自訂檔案位元組儲存後端 | 單一覆蓋（`TryAdd`；`custom` 時必填） |
+| `IXmlEncryptor` | 自訂 DataProtection 金鑰加密 | 覆蓋 `KeyManagementOptions` |
+| `StruoDomainException` | 自訂 4xx 領域錯誤回應 | 繼承類別直接拋出 |
+| `ConfigureGraphQl` | 擴充 GraphQL 查詢與變更 | `AddStruoCms` 回呼 |
 
 ## 服務註冊與覆蓋規則
 
@@ -82,10 +93,14 @@ builder.Services.AddScoped<ISearchProvider, MySearchProvider>();
   - 僅在「清單查詢」且 `search=` 非空白時呼叫一次；單筆 `GET` 與關聯展開絕不呼叫。
   - 候選集會與 `filter` 以 AND 組合，並受 `deleted=` 模式約束（垃圾桶資料列不會被候選集繞過）；結果順序由 `sort=`（或預設排序）決定，不受候選集順序影響。
   - 集合層級的讀取權限在呼叫提供者之前即已完成檢查（候選 id 無逐列授權）；清單本身、所有 facet 與彙總共用同一份候選集（見[第 11 章](11-query-advanced.md)）。
-- **註冊與生命週期**：核心以 `TryAdd` 註冊預設，fork 在 `AddStruoCms()` 前後註冊皆優先。只需置於 `Struo.Api` 參照的組件中，不需加入 `Struo:ContentAssemblies`（該清單僅掃描 `[CmsCollection]`）。此位置僅解析單一實作，建議使用 `Scoped` 或 `Transient`（除非完全無狀態，勿用 `Singleton`，避免捕獲 scoped 相依導致啟動失敗或跨請求污染）。索引同步請交由下一節的 `IItemChangeListener`。
+- **註冊位置與覆蓋**：核心以 `TryAdd` 註冊預設，fork 在 `AddStruoCms()` 前後註冊皆優先。實作類別只需放在 `Struo.Api` 參照的組件中，不需加入 `Struo:ContentAssemblies`（該清單僅掃描 `[CmsCollection]`）。
+- **生命週期建議**：此位置僅解析單一實作，建議使用 `Scoped` 或 `Transient`（除非完全無狀態，勿用 `Singleton`，避免捕獲 scoped 相依導致啟動失敗或跨請求污染）。索引同步請交由下一節的 `IItemChangeListener`。
 
 ::: warning 注意：候選 id 是信任邊界與引擎故障處理
-- **信任邊界**：候選 id 會轉換為型別化 SQL 字面值組成 `id IN (…)`（非參數化），僅支援 `Guid` 與整數主鍵（`long`、`int`、`short`），數量上限為 `Query:MaxSearchCandidates`（見[第 4 章](04-configuration.md)）。無法解析的 id、不支援的主鍵型別或超過上限皆屬提供者違反契約，一律回傳 `500` `INTERNAL_SERVER_ERROR`（非 `400`），伺服器以 Error 等級記錄詳情，對外僅回傳遮罩後的通用訊息。重複 id 會靜默去重；候選 id 不經過查詢驗證器，驗證器亦會在請求開頭主動清空任何外部混入的候選欄位。
+- **信任邊界**：
+  - **支援的主鍵與上限**：候選 id 會轉換為型別化 SQL 字面值組成 `id IN (…)`（非參數化），僅支援 `Guid` 與整數主鍵（`long`、`int`、`short`），數量上限為 `Query:MaxSearchCandidates`（見[第 4 章](04-configuration.md)）。
+  - **違約錯誤行為**：無法解析的 id、不支援的主鍵型別或超過上限皆屬提供者違反契約，一律回傳 `500` `INTERNAL_SERVER_ERROR`（非 `400`），伺服器以 Error 等級記錄詳情，對外僅回傳遮罩後的通用訊息。
+  - **去重與邊界防護**：重複 id 會靜默去重；候選 id 不經過查詢驗證器，驗證器亦會在請求開頭主動清空任何外部混入的候選欄位。
 - **搜尋引擎故障**：當底層引擎斷線、逾時或索引不存在時，應拋出 `SearchUnavailableException`——REST 回傳 `503` `SEARCH_UNAVAILABLE`（[第 12 章](12-rest-conventions.md)），GraphQL 回傳 HTTP `200` 搭配同錯誤代碼（[第 14 章](14-graphql.md)），例外訊息（可能含內部主機名）僅記於伺服器日誌，不洩漏給用戶端。若希望優雅降級，提供者也可自行捕獲例外並回傳 `NotHandled` 退回 `LIKE` 掃描。
 :::
 
@@ -116,7 +131,7 @@ public sealed class MyChangeListener(IMyIndex index) : IItemChangeListener
 }
 ```
 
-可註冊任意數量的監聽者，請使用 `Scoped`；若堅持用 singleton，建構式不可注入 scoped 相依：
+可註冊任意數量的監聽者，建議使用 `Scoped`；若改用 `Singleton`，建構式不可注入 scoped 相依：
 
 ```csharp
 builder.Services.AddScoped<IItemChangeListener, MyChangeListener>();
@@ -137,10 +152,14 @@ builder.Services.AddScoped<IItemChangeListener, MyChangeListener>();
 - **無異動不重複發送**：對已在垃圾桶的項目再丟一次垃圾桶，或對已上線的項目再復原，在 SQL 層級影響零列，不會發出通知。
 - **永久清除的連動通知**：除了清除目標與級聯子列（`Purged`），任何外鍵被設為 `null` 的存活列以及因 junction 列移除而失去關聯的存活父列，都會收到 `Updated`（例如清除一個標籤時，所有原本掛上該標籤的存活文章都會收到 `Updated`）。已在垃圾桶的子列若外鍵被設為 `null` 則略過（日後復原時會收到 `Restored`）。同一列在同一次清除中若同時被設 `null` 又遭清除，僅以 `Purged` 出現一次。
 - **協定與檔案一致性**：REST 與 GraphQL 共用同一寫入邏輯，通知完全一致；檔案上傳、丟進垃圾桶、復原與清除亦各自發出 `Created`、`Trashed`、`Restored`、`Purged`（見[第 15 章](15-files-and-media.md)）。
-- **不涵蓋的寫入**：帳號／憑證／token／密碼／登入等專屬端點與站台設定會直接寫入專屬 store，不觸發監聽者；多對多關聯變更僅通知主動修改的那一側；繞過 API 的外部 ETL 或直接寫庫亦不通知。若透過通用項目 API 寫入 `user`、`role`、`permission`、`userRole`，則照常觸發通知。
+- **不涵蓋的寫入**：
+  - 帳號／憑證／token／密碼／登入等專屬端點與站台設定會直接寫入專屬 store，不觸發監聽者（但透過通用項目 API 寫入 `user`、`role`、`permission`、`userRole` 照常觸發）。
+  - 多對多關聯變更僅通知主動修改的那一側。
+  - 繞過 API 的外部 ETL 或直接寫庫不會觸發通知。
 
-::: warning 注意：執行時機、失敗語意、成本與遞迴風險
-- **交易後同步等待**：監聽者僅在交易 commit 後執行，且派送器 `ItemChangeNotifier` 會依註冊順序逐一在獨立 `try/catch` 中**同步等待**所有監聽者完成後才送出 HTTP 回應。任一監聽者拋出例外僅記錄 Error 日誌（含型別名稱、筆數與各 Kind 統計），不中斷其他監聽者、不重試也不向外拋出。派送固定使用 `CancellationToken.None`，不因用戶端中途斷線而取消。耗時或需要耐久保證的下游作業，請在監聽者內寫入自有佇列。
+::: warning 注意：執行時機、失敗規則、成本與遞迴風險
+- **執行時機與請求延遲**：監聽者僅在交易 commit 後執行，且派送器 `ItemChangeNotifier` 會依註冊順序**同步等待**所有監聽者完成後才送出 HTTP 回應。派送固定使用 `CancellationToken.None`，不因用戶端中途斷線而取消。耗時或需要耐久保證的下游作業，請在監聽者內寫入自有佇列。
+- **錯誤隔離**：每個監聽者皆在獨立 `try/catch` 中執行；任一監聽者拋出例外僅記錄 Error 日誌（含型別名稱、筆數與各 Kind 統計），不中斷其他監聽者、不重試也不向外拋出。
 - **後續步驟仍可能失敗**：監聽者順利完成不代表請求必然成功（例如刪除 `user` 後還會執行 session 撤銷，復原後還會重讀資料列組裝回應）。
 - **執行成本**：未註冊任何監聽者時，建立、更新、丟進垃圾桶與復原皆零額外開銷；清除則一律須先查詢受影響關聯列（每個指向它的 SetNull 關聯多一次型別化讀取，每個指向它的多對多 junction 多兩次），此為清除本身的固有成本。
 - **無遞迴保護**：若監聽者內部再次透過通用路徑寫入項目（如寫入稽核紀錄），將觸發新一輪通知，設計時請自行避免無限循環。
@@ -189,7 +208,7 @@ builder.Services.AddScoped<IItemWriteInterceptor, ArticleSlugInterceptor>();
 |---|---|---|
 | `BeforeWriteAsync` | 交易之外，body 合併進實體之後 | 拒絕寫入 |
 | `InTransactionAsync` | 交易之內，列／關聯／翻譯寫畢後 | 整筆寫入回滾 |
-| `AfterCommitAsync` | commit 之後、通知監聽者之前 | 於 commit 後浮出錯誤 |
+| `AfterCommitAsync` | commit 之後、通知監聽者之前 | 交易已提交，錯誤仍會回傳呼叫端 |
 
 `InTransactionAsync` 執行於擷取版本紀錄之前。三個掛鉤皆接收 `ItemWriteContext`：
 
@@ -205,8 +224,13 @@ builder.Services.AddScoped<IItemWriteInterceptor, ArticleSlugInterceptor>();
 
 ::: details 進階細節：執行順序、驗證位置、例外對應與排除範圍
 - **執行順序**：符合條件的攔截器依註冊順序執行（核心內建排最前）。單次寫入依序跑：所有 `BeforeWriteAsync` → 交易（含所有 `InTransactionAsync`）→ 所有 `AfterCommitAsync` → `IItemChangeListener`（若走刪除處理器路徑，則由處理器先通知監聽者，再執行 `AfterCommitAsync`）。
-- **例外對應**：`BeforeWriteAsync` 或 `InTransactionAsync` 拋出 `StruoDomainException` 或 `QueryException` 會回傳對應 4xx（`ConflictException` → `409`、`PermissionDeniedException` → `401`/`403`、`QueryException` → `400`，其餘未對應例外為 `500`）。`InTransactionAsync` 拋例外會回滾交易。相對地，`AfterCommitAsync` 發生例外時資料已 commit：後續 `AfterCommitAsync` 略過，監聽者仍照常執行，最後例外仍傳回用戶端。其 `CancellationToken` 不綁定請求生命週期；請用於清快取等收尾工作並避免拋出例外。
-- **建立時的驗證順序**：權限 → `Creatable` → body 形狀 → `MaxLength` 與欄位驗證器 → `BeforeWriteAsync` → 純量 `Required` 檢查。因此掛鉤可替純量必填欄位補值（如上述 slug 範例），但列表型別必填欄位在掛鉤前即檢查而無法補值。`ReadOnly` 欄位此時為類別初始值，掛鉤可覆寫。**掛鉤寫入的值不再重跑 `MaxLength` 或欄位驗證器**，掛鉤須自行保證值合法。
+- **例外對應**：
+  - `BeforeWriteAsync` 與 `InTransactionAsync`：拋出 `StruoDomainException` 或 `QueryException` 會回傳對應 4xx（`ConflictException` → `409`、`PermissionDeniedException` → `401`/`403`、`QueryException` → `400`，其餘未對應例外為 `500`）；在 `InTransactionAsync` 拋出例外會回滾整筆交易。
+  - `AfterCommitAsync`：此時資料已 commit，拋出例外會略過後續的 `AfterCommitAsync` 掛鉤，但監聽者仍照常執行，最後例外仍傳回用戶端。其 `CancellationToken` 不綁定請求生命週期；請用於清快取等收尾工作並避免拋出例外。
+- **建立時的驗證順序**：權限 → `Creatable` → body 結構 → `MaxLength` 與欄位驗證器 → `BeforeWriteAsync` → 純量 `Required` 檢查。
+  - 掛鉤可替純量必填欄位補值（如上述 slug 範例），但列表型別必填欄位在掛鉤前即檢查而無法補值。
+  - `ReadOnly` 欄位此時為類別初始值，掛鉤可覆寫。
+  - **掛鉤寫入的值不再重跑 `MaxLength` 或欄位驗證器**，掛鉤須自行保證值合法。
 - **不觸發攔截器的情境**：專屬端點（如 `POST /api/files`、`POST /api/users`）不經過 `ItemService`；級聯清除帶走的子列亦不跑攔截器（若需回應請改用 `IItemChangeListener`）。
 :::
 
@@ -260,7 +284,7 @@ builder.Services.AddScoped<ICollectionDeleteHandler, AttachmentDeleteHandler>();
 
 ## 禁止通用建立的集合
 
-標註 `[CmsCollection(Creatable = false)]` 後，通用項目 API 在檢查請求 body 前就會對該集合的新增請求直接回傳 `400`。核心將其套用於 `file`（須走 `POST /api/files`）與 `user`（須走 `POST /api/users`）。屬性定義見[第 5 章：定義集合](05-collections.md)，`/api/schema` 的 `creatable` 欄位見[第 13 章](13-rest-endpoints.md)。
+若某集合必須走 fork 自己的專屬建立端點（而非通用項目 API），可在集合上標註 `[CmsCollection(Creatable = false)]`。標註後，通用項目 API 在檢查請求 body 前就會對該集合的新增請求直接回傳 `400`。核心將其套用於 `file`（須走 `POST /api/files`）與 `user`（須走 `POST /api/users`）。屬性定義見[第 5 章：定義集合](05-collections.md)，`/api/schema` 的 `creatable` 欄位見[第 13 章](13-rest-endpoints.md)。
 
 ## 自訂檔案儲存：`IFileStorage`
 
@@ -385,7 +409,7 @@ public sealed class BuildInfoMutation
 }
 ```
 
-自訂欄位與型別名稱不可與核心產生的 schema 衝突，否則主機啟動失敗並顯示 `GraphQL name collision`。若自訂查詢較複雜，可於設定中調高 `GraphQl:MaxExecutionDepth`、`GraphQl:MaxFieldCost`、`GraphQl:MaxTypeCost` 與 `GraphQl:MaxFieldCycleDepth`（單一路徑同欄位最大重複次數），詳見[第 14 章：GraphQL API](14-graphql.md)。
+自訂欄位與型別名稱不可與核心產生的 schema 衝突，否則主機啟動失敗並顯示 `GraphQL name collision`。若自訂查詢較複雜，可於設定中調高 `GraphQl:MaxExecutionDepth`、`GraphQl:MaxFieldCost`、`GraphQl:MaxTypeCost`、`GraphQl:MaxFieldCycleDepth`（單一路徑同欄位最大重複次數）或 `GraphQl:MaxBatchSize`（單次請求的最大變數組數），詳見[第 14 章：GraphQL API](14-graphql.md)。
 
 ## 接下來
 

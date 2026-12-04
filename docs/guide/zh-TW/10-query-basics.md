@@ -92,12 +92,14 @@ JSON body 必須為物件，且各鍵的型別與允許範圍有嚴格限制：
 | `_contains`、`_starts_with`、`_ends_with` | 支援 | 支援 | 400 |
 
 - **文字欄位**：型別為 `string` 的屬性，包含 `Json` 欄位以及標記 `[SugarColumn(IsJson = true)]` 的 `string`，皆支援 `_in`／`_nin`。
-- **結構化欄位**：指[第 6 章](06-field-types.md#介面總覽)定義的結構化型別屬性，用於多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater`）或 `Hidden` 並以 JSON 儲存。其字串運算子比對的是儲存後的 JSON 文字，不支援 `_in`／`_nin`（回傳 `400`）。
-- **其他欄位**：數字、布林、`Guid`、日期時間，以及多對一關聯的外鍵屬性（同樣套用下方型別轉換規則）。不支援字串運算子，誤用時回傳 `400`，訊息會指出欄位與運算子並列出該欄位接受的運算子。若型別不在下方轉換表中，使用 `_in`／`_nin` 亦回傳 `400`。
+- **結構化欄位**：指[第 6 章](06-field-types.md#屬性怎麼決定欄位)定義的結構化型別屬性，用於多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater`）或 `Hidden` 並以 JSON 儲存。其字串運算子比對的是儲存後的 JSON 文字，不支援 `_in`／`_nin`（回傳 `400`）。
+- **其他欄位**：數字、布林、`Guid`、日期時間，以及多對一關聯的外鍵屬性（同樣套用下方「型別轉換與日期時間」的轉換規則）。不支援字串運算子，誤用時回傳 `400`，訊息會指出欄位與運算子並列出該欄位接受的運算子。若型別不屬於可轉換清單，使用 `_in`／`_nin` 亦回傳 `400`。
 
-::: tip 提示：篩選 `DateTime` 的單一日期
-對 `DateTime` 欄位篩選某一天時，請改用範圍查詢而非 `_starts_with`：
+::: tip 提示：篩選日期與時間欄位
+對一般 `DateTime` 欄位篩選某一天時，請使用範圍查詢而非 `_starts_with`：
 `filter[createdAt][_gte]=2026-03-04&filter[createdAt][_lt]=2026-03-05`。
+
+若欄位採用 `Date` 介面（由後台存為 UTC 午夜），可直接用等值篩選該日期，例如 `filter[eventDate][_eq]=2026-05-10`；`Time` 介面欄位則以完整時間戳比對，例如 `filter[openAt][_eq]=1970-01-01T09:30:00Z`。
 :::
 
 ### 字串比對行為
@@ -143,9 +145,11 @@ HTTP_STATUS:200
 除 `_null`／`_nnull` 外，每個條件值都會先轉換為欄位對應的 CLR 型別再送進查詢（例如 `Guid` 外鍵是以 `uuid = uuid` 比對，而非字串比對）。型別轉換表涵蓋 `Guid`、`int`、`long`、`short`、`byte`、`bool`、`DateTime`、`decimal`、`double` 與 `float`；`string` 則直接以文字比對。
 
 - **格式錯誤直接攔截**：無法轉換的值（例如整數欄位收到 `abc`、超出型別範圍、浮點數收到 `NaN`、無效日期文字）會立即回傳 `400` 並指出欄位名稱，不會送至資料庫。
-- **固定格式（Invariant Culture）**：數字一律以 `.` 為小數點，不受伺服器地區設定影響（應用程式啟動時也會將預設文化特性固定為 invariant）；布林值接受 `true`、`false`、`1`、`0`。
+- **固定格式（`InvariantCulture`）**：數字一律以 `.` 為小數點，不受伺服器地區設定影響（應用程式啟動時也會將預設語系固定為 `InvariantCulture`）；布林值接受 `true`、`false`、`1`、`0`。
 - **介面與運算子獨立**：運算子只取決於底層型別而非欄位介面，因此對 `Text` 欄位使用 `_gt` 仍合法（依文字順序比較）。
-- **日期時間（UTC 時刻）**：`DateTime` 欄位上的 `_eq`、`_neq`、`_gt`、`_gte`、`_lt`、`_lte`、`_in`、`_nin` 一律將值視為精確時刻——帶有 `Z` 或時區偏移的值依其代表的時刻比對，未帶時區的值視為 UTC，結果不受資料庫伺服器或 API 主機時區影響。REST 回應中的所有 `DateTime` 皆以 `Z` 結尾的 UTC 格式回傳；寫入時例如 `2026-10-14T10:00:00+08:00`，儲存與讀回皆為 `2026-10-14T02:00:00Z`。
+- **日期時間（UTC 時刻）**：
+  - **篩選比對**：`DateTime` 欄位上的 `_eq`、`_neq`、`_gt`、`_gte`、`_lt`、`_lte`、`_in`、`_nin` 一律將值視為精確時刻——帶有 `Z` 或時區偏移的值依實際時刻比對，未帶時區的值視為 UTC，結果不受資料庫伺服器或 API 主機時區影響。
+  - **讀寫格式**：REST 回應中的所有 `DateTime` 皆以 `Z` 結尾的 UTC 格式回傳；寫入時例如 `2026-10-14T10:00:00+08:00`，儲存與讀回皆為 `2026-10-14T02:00:00Z`。
 
 ::: details 進階細節：空清單、文字 `_nin` 限制與參數撞名規則
 - **空清單與重複值**：
@@ -155,7 +159,7 @@ HTTP_STATUS:200
   - 在非文字欄位上，查詢字串清單出現空元素（如 `1,,2` 或單獨的 `,`）也會回傳 `400`。
 - **文字清單與 `_nin` 限制**：
   - 文字欄位的 `_in`／`_nin` 會將每個值獨立綁定為 SQL 參數，因此引號、反斜線、逗號、空字串以及 `null`、`[null]` 皆視為字面值精確比對。
-  - 文字欄位的 `_nin` **不可**置於 `_or` 群組中（因其展開後的不等式必須同時成立），違規時回傳 `400` 並提示移至根層或 `_and`；文字 `_in` 則可正常用於 `_or`。
+  - 文字欄位的 `_nin` **不可**置於 `_or` 群組中（因其會展開為 `col <> v1 AND col <> v2 …`，無法直接放入單層 OR 群組），違規時回傳 `400` 並提示移至根層或 `_and`；文字 `_in` 則可正常用於 `_or`。
   - 文字 `_nin` 屬於不等式比較，欄位為 `NULL` 的資料列永遠不會符合。
 - **尾端數字相近的欄位名稱**：SqlSugar 以「欄位名＋序號」命名 SQL 參數，若同一查詢中同時出現名稱僅差尾端數字的欄位（如 `address` 與 `address2`）且剛好產生相同參數名，系統會回傳 `400` 並列出兩個欄位名稱；未發生參數名衝突時則正常運作。
 :::
@@ -172,9 +176,15 @@ HTTP_STATUS:200
 
 ### 巢狀深度與數量上限
 
-- **單層巢狀上限**：`_and`／`_or` 內部的項目不可再包含另一層邏輯群組，否則回傳 `Nested logical groups are not supported; use a single level of _and/_or over field conditions.`。此限制依作用範圍各自計算——`_some`／`_none` 量詞的內層篩選視為新的起點，內部可再使用一層 `_and`／`_or`。
-- **條件總數上限（`Query:MaxFilterConditions`，預設 50）**：計算整份請求中所有葉節點比較條件（包含每個 `_and`／`_or` 分支、量詞內層篩選，且根層 `filter` 與所有巢狀 `deep` 篩選共用同一額度；GraphQL 則為單一 operation 中每個集合查詢欄位各自計算）。超限回傳 `Too many filter conditions (max 50).`。跨關聯條件本身沒有類似筆數上限，因其僅增加一層巢狀子查詢而非拉取 id 清單。
-- **清單值總數上限（`Query:MaxInValues`，預設 500）**：計算整份請求中所有 `_in`／`_nin` 的元素總數（根層 `filter` 與巢狀 `deep` 合併計算；查詢字串每一個逗號元素算一筆，JSON 陣列每個元素算一筆；GraphQL 依各集合查詢欄位分別計算）。超限回傳 `Too many values in _in/_nin filters (max 500, Query:MaxInValues).`。
+| 限制項目 | 預設上限 | 計數範圍 |
+|---|---|---|
+| 邏輯群組巢狀層數 | 1 層 | 每個作用範圍各自計算（量詞內層重新起算） |
+| 條件總數（`Query:MaxFilterConditions`） | 50 | REST：根層 + 所有 `deep` 共用；GraphQL：各查詢欄位獨立 |
+| 清單值總數（`Query:MaxInValues`） | 500 | REST：根層 + 所有 `deep` 共用；GraphQL：各查詢欄位獨立 |
+
+- **單層巢狀**：`_and`／`_or` 內部不可再巢狀另一層邏輯群組，否則回傳 `Nested logical groups are not supported; use a single level of _and/_or over field conditions.`。`_some`／`_none` 量詞的內層篩選視為新的起點，內部可再使用一層 `_and`／`_or`。
+- **條件總數**：計算所有葉節點比較條件（含 `_and`／`_or` 分支與量詞內層），超限回傳 `Too many filter conditions (max 50).`。跨關聯條件本身沒有獨立筆數上限，因其僅增加一層巢狀子查詢而非拉取 ID 清單。
+- **清單值總數**：計算所有 `_in`／`_nin` 的元素總數（查詢字串依逗號計數、JSON 陣列逐元素計數），超限回傳 `Too many values in _in/_nin filters (max 500, Query:MaxInValues).`。
 
 ::: details 進階細節：常見篩選結構錯誤訊息
 - 空的 `filter` 物件會回傳 `Empty filter object.`（省略 `filter` 鍵則合法且不加篩選）。
@@ -210,10 +220,14 @@ HTTP_STATUS:200
 
 ### JSON 與查詢字串寫法
 
-- **保留字**：`_and`、`_or`、`_some`、`_none`、`_junction` 以及去掉底線的 GraphQL 拼法皆為保留字（不分大小寫），不可用作欄位或關聯名稱，違規會在應用程式啟動時直接失敗。
 - **JSON 寫法**：量詞作為關聯鍵底下的子鍵（`{"tags":{"_some":{...}}}`），其值為以目標集合為根的完整篩選物件，可遞迴套用點號路徑、巢狀 `_some`／`_none`、`_junction.<欄位>` 與一層 `_and`／`_or`。同一關聯物件可同時包含 `_some` 與 `_none`（彼此以 AND 結合）。
-- **查詢字串寫法**：量詞作為路徑片段（`filter[tags._some.name][_eq]=howto`），相同 `(前綴, 量詞)` 組合（前綴不分大小寫）的條件會自動合併為同一個量詞。同一請求中每組 `(前綴, 量詞)` 只能出現一次；若需要多組獨立的同列條件，請改用 JSON 請求，例如：
-  `{"filter":{"tags":{"_some":{"name":{"_eq":"howto"},"_junction.note":{"_contains":"hero"}}}}}`。
+- **查詢字串寫法**：量詞作為路徑片段（`filter[tags._some.name][_eq]=howto`），相同 `(前綴, 量詞)` 組合（前綴不分大小寫）的條件會自動合併為同一個量詞。同一請求中每組 `(前綴, 量詞)` 只能出現一次；若要對同一關聯指定多組獨立的同列條件，請改用 JSON 請求搭配 `_and`：
+
+  ```json
+  {"filter":{"_and":[{"tags":{"_some":{"name":{"_eq":"howto"},"_junction.note":{"_eq":"hero"}}}},{"tags":{"_some":{"name":{"_eq":"release"}}}}]}}
+  ```
+
+- **保留字提醒**：`_and`、`_or`、`_some`、`_none`、`_junction` 以及去掉底線的 GraphQL 拼法皆為保留字（不分大小寫），不可用作欄位或關聯名稱，違規會在應用程式啟動時直接失敗（見[第 5 章](05-collections.md)）。
 
 ::: details 進階細節：量詞格式錯誤訊息
 - 量詞值必須為非空物件：`'tags._some' must be a non-empty filter object.`
@@ -261,8 +275,8 @@ HTTP_STATUS:400
 
 ### 預設排序與穩定分頁
 
-- **預設順序**：未指定 `sort=` 時，預設依 `createdAt DESC, id ASC` 排序（若集合沒有 `CreatedAt` 則為 `id ASC`）。這能避免如 PostgreSQL 堆積順序（heap order）在資料更新後發生變動，導致資料列無故跳動。
-- **平手判定（Tiebreaker）**：只要用戶端未在 `sort=` 中明確包含 `id`，系統一律會在最後自動補上 `id ASC`，確保即使排序欄位值重複，翻頁也不會出現重複或遺漏的資料列。
+- **預設順序**：未指定 `sort=` 時，預設依 `createdAt DESC, id ASC` 排序（若集合沒有 `CreatedAt` 則為 `id ASC`）。這能避免如 PostgreSQL 的資料表預設儲存順序（heap order）在資料更新後發生變動，導致資料列無故跳動。
+- **同分排序規則（Tiebreaker）**：只要用戶端未在 `sort=` 中明確包含 `id`，系統一律會在最後自動補上 `id ASC`，確保即使排序欄位值重複，翻頁也不會出現重複或遺漏的資料列。
 - **可翻譯欄位排序**：對可翻譯欄位排序會透過對應 locale 的關聯子查詢讀取翻譯 sidecar；該語系缺少翻譯列的資料，其排序值視為 `NULL`。排序鍵沿用與篩選相同的欄位白名單。
 
 ::: warning 注意：跨資料庫的 `NULL` 與 `id` 排序差異
@@ -288,7 +302,7 @@ HTTP_STATUS:400
 
 欄位能否用於篩選、排序或投影，皆取決於同一份白名單：
 
-- **允許項目**：集合自身的非隱藏 `[CmsField]`、宣告的多對一外鍵（同名欄位標註 `Hidden = true` 者除外，因此即使 `categoryId` 未掛 `[CmsField]` 仍可篩選），以及永遠合法的 `id`（即使不在欄位清單中）。
+- **允許項目**：集合自身的非隱藏 `[CmsField]`、宣告的多對一外鍵（同名欄位標註 `Hidden = true` 者除外，但用於篩選、排序或彙總時需具備目標集合的讀取權限，見下方說明），以及永遠合法的 `id`（即使不在欄位清單中）。
 - **忽略欄位**：掛有 `[SugarColumn(IsIgnore = true)]` 的 `[CmsField]` 沒有對應資料庫欄位，因此不在 `filter`、`sort`、`facets`、`aggregate`、關聯路徑葉節點與 `_junction` 白名單內（使用時一律視為未知欄位，`search` 也會略過它，GraphQL 篩選輸入型別亦不包含它），僅可透過 `fields=` 選取。
 - **`Sortable` 屬性無關白名單**：`[CmsField]` 上的 `Sortable` 僅控制管理後台清單表頭是否可點擊排序，不影響 API 的 `sort=` 白名單。
 
@@ -319,7 +333,8 @@ HTTP_STATUS:400
 ::: warning 注意：隱藏欄位防護與關聯讀取權限
 - **隱藏欄位禁止篩選**：隱藏欄位刻意排除在白名單之外。若允許篩選敏感的隱藏欄位（例如密碼雜湊），攻擊者就能透過 `meta.total` 逐字元試探欄位內容。
 - **讀取權限不會沿路徑繼承**：關聯路徑經過的**每一個集合**都必須具備讀取權限，否則整筆請求直接拒絕（已登入用戶端回傳 `FORBIDDEN`，匿名用戶端回傳 `UNAUTHORIZED`），系統絕不會悄悄略過無權存取的條件（否則會回傳不符篩選的資料，或透過 `meta.total` 洩漏目標集合資訊）。此授權檢查在解析葉欄位前執行，避免反推無權讀取集合的欄位結構。
-- **外鍵例外與公開集合設定**：多對一外鍵欄位本身屬於用戶端原本就有權讀取的資料列，且僅暴露不透明的 id，因此維持可篩選。若 `Rbac:PublicReadCollections` 中的集合需要透過公開查詢或 `deep=` 存取其他關聯集合，該目標集合也必須一併加入清單，否則會觸發授權拒絕。
+- **多對一外鍵的讀取授權**：將多對一外鍵用於篩選、排序或彙總時，呼叫者必須具備目標集合的讀取權限，否則回傳 `403 FORBIDDEN`（匿名呼叫者為 `401 UNAUTHORIZED`），訊息為 `Read not permitted on '<target>'.`——與 facet 行為一致。唯一例外是該外鍵本身同時宣告為可見（非 `Hidden`）的 `[CmsField]`；指向同一集合的自我參照關聯與具備讀取權限的呼叫者則不受影響。
+- **公開集合與跨集合查詢**：若 `Rbac:PublicReadCollections` 中的集合需要透過公開查詢或 `deep=` 存取其他關聯集合，該目標集合也必須一併加入清單，否則會觸發授權拒絕。
 :::
 
 錯誤回應的完整結構請見[第 12 章：REST API 慣例](12-rest-conventions.md)。

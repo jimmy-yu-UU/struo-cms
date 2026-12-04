@@ -56,7 +56,7 @@ public sealed class Announcement : AuditableEntity
 新宣告的集合尚未設定任何 RBAC 授權，因此一開始只有 super-admin 能存取。
 
 ::: warning 注意
-在開發環境（Development）下，若集合已經宣告但尚未建立對應的資料表，啟動時的資料庫結構檢查會回報缺表並中止啟動。
+在 `Development` 環境下，若集合已經宣告但尚未建立對應的資料表，啟動時的資料庫結構檢查會回報缺表並中止啟動。
 :::
 
 ### 主鍵、稽核欄位與命名慣例
@@ -66,7 +66,7 @@ public sealed class Announcement : AuditableEntity
 - **樂觀鎖定版本號**：`AuditableEntity` 另外提供 `Version` 屬性用於樂觀鎖定（無需標註 `[CmsField]`）。只有在集合繼承 `AuditableEntity` 時，項目回應才會帶有 `version` 欄位；像 `Language` 或 `ArticleTag` 這類集合則沒有此欄位。
 - **忽略一般屬性**：未標註 `[CmsField]` 且名稱不屬於上述四個稽核欄位的屬性，掃描器會直接略過，你可以在同一個 entity 上自由宣告內部使用的一般屬性。
 - **資料表與欄位命名**：基底資料表名稱統一採用小寫、複數、snake_case，透過 `[SugarTable]` 明確指定。`Database:TablePrefix`（見[第 4 章：設定參考](04-configuration.md)）僅套用於框架內建資料表，不會加在你自訂的集合上。欄位名稱則依 SqlSugar 規則，由 CLR 屬性名稱轉為小寫。
-- **可為 null 推斷**：可為 null 的屬性（如 `DateTime?`、`Guid?`、`int?`、`string?`）會自動對應到可為 null 的資料庫欄位。entity metadata 會記錄此狀態，`make:migration` 會據此輸出 `.Nullable()`，`migrate:check` 也會拿它比對，因此不需要額外加上 `[SugarColumn(IsNullable = true)]`。若要建立 NOT NULL 欄位，請直接宣告為不可為 null 的型別（用 `Guid` 而非 `Guid?`，用 `string` 而非 `string?`）。對 `Nullable<T>` 或 `string?` 加上 `[SugarColumn(IsNullable = false)]` 會在啟動時遭到拒絕（見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）；相對地，對不可為 null 的 `string` 加上 `[SugarColumn(IsNullable = true)]` 則可建立可為 null 的欄位。
+- **可為 null 推斷**：宣告為可為 null 的屬性（如 `DateTime?`、`Guid?`、`int?`、`string?`）會自動對應到可為 null 的資料表欄位，`make:migration` 與 `migrate:check` 都會據此處理，不需要額外加上 `[SugarColumn(IsNullable = true)]`。若要建立 `NOT NULL` 欄位，直接宣告為不可為 null 的型別即可（屬性與 `IsNullable` 衝突規則見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）。
 
 ### 屬性宣告的啟動檢查
 
@@ -94,7 +94,7 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 
 此處「可寫欄位」指未設 `Hidden = true`、未設 `ReadOnly = true`，且介面不是 `Hidden`、`Divider` 或 `Password` 的欄位：
 
-| 輸入型別 | 計入的欄位 | 計入的關聯 | 啟動錯誤前綴 |
+| 輸入型別 | 列入計算的欄位 | 列入計算的關聯 | 啟動錯誤前綴 |
 |---|---|---|---|
 | 集合建立輸入 | 不可翻譯的可寫欄位 | 可寫多對一外鍵、多對多關聯 | `Collection '<name>' has nothing GraphQL can write ...` |
 | 翻譯輸入（有翻譯 sidecar） | 可翻譯的可寫欄位 | 無 | `Collection '<name>' has a translation sidecar, ...` |
@@ -119,16 +119,18 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 
 ### 重點選項說明
 
-- **`Name`**：代表集合的唯一身分，同時用作 REST 路由片段、GraphQL 型別名稱，以及寫入權限授予、版本紀錄與其他資料表的識別值。若未明確設定，系統會採用類別名稱的 camelCase 形式，日後重新命名 C# 類別會導致既有權限與歷史紀錄失去對應。名稱必須符合 `^[a-z][A-Za-z0-9]*$`，且在所有集合（含框架內建集合）之間不可重複，否則啟動時會拋出 `MetadataException`。由 `Name` 衍生出的 GraphQL 名稱也不能與其他集合或內建名稱衝突（見[第 14 章：GraphQL](14-graphql.md)），否則同樣會中止啟動。請注意，`Name` 不會改變翻譯 sidecar 的外鍵命名慣例：sidecar 的外鍵屬性仍須命名為 `{類別名稱}Id`，重新命名類別時須一併修改。
-
-::: tip 提示
-建議在集合正式寫入資料之前，就先為每一個自訂集合明確指定 `Name`，避免未來重構類別名稱時影響既有資料關聯。
-:::
-
+- **`Name`**：
+  - 代表集合的唯一識別名稱，同時用作 REST 路由片段、GraphQL 型別名稱，以及寫入 RBAC 權限紀錄與版本紀錄的識別值。未明確設定時採用類別名稱的 camelCase 形式，日後重新命名 C# 類別會讓既有權限與歷史紀錄失去對應。
+  - 必須符合 `^[a-z][A-Za-z0-9]*$` 且在所有集合（含框架內建集合）之間唯一，衍生出的 GraphQL 名稱也不可與其他集合或內建型別衝突（見[第 14 章：GraphQL](14-graphql.md)），否則啟動時拋出 `MetadataException`。
+  - `Name` 不會改變翻譯 sidecar 的外鍵命名慣例：sidecar 的外鍵屬性仍須命名為 `{類別名稱}Id`，重新命名類別時須一併修改。
 - **`DefaultDisplayField`**：必須對應集合中的某個實際欄位（以 camelCase 名稱比對）；若找不到對應欄位，啟動時會拋出 `MetadataException`。
 - **`AdminOnly`**：設為 `true` 時，無論該集合的 RBAC 權限如何設定，所有透過通用 CRUD API 進行的寫入操作都強制要求 super-admin；讀取操作則維持一般 RBAC 規則。
-- **`Creatable`**：設為 `false` 適用於資料列由專屬流程產生的集合（例如核心的 `file` 由上傳建立；核心的 `user` 集合也設了此值）。此時 `POST /api/items/{collection}` 會在檢視 body 前直接回傳 `400 BAD_USER_INPUT`，GraphQL 的 `create` mutation 會回傳 `200` 並附帶 `BAD_USER_INPUT` 錯誤，`/api/schema` 則回報 `creatable: false` 讓管理後台隱藏「新增」按鈕。讀取、更新與刪除均不受影響。
+- **`Creatable`**：設為 `false` 適用於資料列由專屬流程產生的集合（例如核心的 `file` 由上傳流程建立，`user` 亦設為 `false`）。此時 `POST /api/items/{collection}` 會在檢視 body 前直接回傳 `400 BAD_USER_INPUT`，GraphQL 的 `create` mutation 會回傳 `200` 並附帶 `BAD_USER_INPUT` 錯誤，`/api/schema` 則回報 `creatable: false` 讓管理後台隱藏「新增」按鈕。讀取、更新與刪除均不受影響。
 - **軟刪除與版本紀錄**：兩者為各自獨立的機制——軟刪除透過讓集合實作 `ISoftDeletable` 啟用，版本紀錄則透過在 `[CmsCollection]` 設定 `Revisions = true` 啟用。
+
+::: tip 提示
+建議在集合正式寫入資料之前，就先為每一個自訂集合明確指定 `Name`，避免未來重構類別名稱時影響既有資料關聯與權限紀錄。
+:::
 
 ### 側欄圖示怎麼填
 
@@ -164,15 +166,20 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 
 ### 必填檢查與 NOT NULL 欄位
 
-`Required` 的驗證時機依操作類型而異：
+`Required` 的驗證時機依操作而異：
 
 - **建立（Create）**：必須提供該欄位且不可為空值。
-- **更新（Update）**：驗證的是**合併後的實體**而非請求 body 本身。省略該欄位會沿用資料庫既有值並通過檢查；明確傳入 `null` 或空白字串（含純空白）才會驗證失敗。
-- **不可為 null 的 `Guid` 欄位**：`Guid.Empty` 同樣視為缺漏（且此型別本身無法傳入 `null`）。
+  - **不可為 null 的值型別**（`int`、`long`、`decimal`、`double`、`float`、`bool`、`DateTime`）：建立時若省略該鍵，且寫入攔截器執行後屬性仍為型別預設值，會回傳 `400 BAD_USER_INPUT`（`Field '{name}' is required.`）。明確送出 `0`、`false` 或日期值都是合法的；屬性有非預設初始值，或由寫入攔截器填入非預設值，也能通過檢查。
+  - **不可為 null 的 `Guid`**：`Guid.Empty` 同樣視為缺漏（且此型別無法傳入 `null`）。
+- **更新（Update）**：驗證的是**合併後的實體**而非請求 body 本身。省略的鍵會沿用資料庫既有值並通過檢查（不套用上述值型別省略規則）；明確傳入 `null` 或空白字串（含純空白）才會失敗。
+- **伺服器擁有的欄位**（`ReadOnly = true` 或系統欄位）：不受上述省略預設值規則限制，維持預設值即可照常儲存；用戶端送出的值會直接被忽略。
 
-此外，即使欄位沒有設定 `Required`，只要它是可寫欄位（系統欄位與唯讀欄位除外）且對應的資料庫欄位為 NOT NULL，就無法存入 `null`：建立時傳入 `null` 或省略沒有初始值的欄位、更新時傳入 `null`，或是還原一份含有 `null` 的快照，都會回傳 `400 BAD_USER_INPUT`，並使用與 `Required` 相同的訊息：`Field '{name}' is required.`。
+即使欄位未設 `Required`，只要它是可寫欄位（系統欄位與唯讀欄位除外）且對應的資料庫欄位為 `NOT NULL`，就無法存入 `null`：
 
-資料庫欄位是否可為 null 取決於屬性宣告（見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）：型別為 `Nullable<T>`、`string?`，或標註 `[SugarColumn(IsNullable = true)]` 時為可為 null，其餘皆為 NOT NULL。與 `Required` 的差異在於，NOT NULL 非必填欄位仍允許存入純空白字串。
+- **字串或結構化欄位**：建立時傳入 `null` 或省略無初始值的欄位、更新時傳入 `null`，或還原含有 `null` 的快照，都會回傳 `400 BAD_USER_INPUT`（`Field '{name}' is required.`）。與 `Required` 的差異在於，非必填的 `NOT NULL` 字串欄位仍允許存入純空白字串。
+- **不可為 null 的值型別**：明確傳入 `null` 或 `""` 會回傳 `400 BAD_USER_INPUT`（`Field '{name}' has an invalid value.`）。
+
+資料庫欄位是否可為 null 由屬性宣告決定：`Nullable<T>`、`string?` 或 `[SugarColumn(IsNullable = true)]` 為可為 null（`make:migration` 亦依此產生 `.Nullable()`），其餘為 `NOT NULL`。對 `Nullable<T>` 或 `string?` 標註 `[SugarColumn(IsNullable = false)]` 會在啟動時被拒（其他衝突宣告見[第 6 章〈啟動時被擋的宣告〉](06-field-types.md#啟動時被擋的宣告)）。
 
 以下為未設定 `Required` 的欄位在各種請求下的行為：
 
@@ -192,10 +199,13 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 
 - **`Searchable` 限制**：
   - `Hidden = true` 的欄位不會參與搜尋，因此同時標註 `Searchable = true` 與 `Hidden = true` 會在啟動時拋出 `MetadataException`（需移除其中一項）。相對地，使用 `FieldInterface.Hidden` 介面但未設 `Hidden = true` 的欄位仍可加入搜尋白名單。
-  - 搜尋僅比對文字，因此 `Searchable = true` 只能用於 `string` 屬性，或實際儲存 JSON 文字的結構化欄位——即多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater`）上的屬性，或 `FieldInterface.Hidden` 上的結構化型別屬性（定義見[第 6 章](06-field-types.md#介面總覽)）。用於其他型別會在啟動時拋出 `MetadataException`，需移除 `Searchable` 或改為 `string`。
+  - 搜尋僅比對文字，因此 `Searchable = true` 只能用於 `string` 屬性，或實際儲存 JSON 文字的結構化欄位——即多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater`）上的屬性，或 `FieldInterface.Hidden` 上的結構化型別屬性（定義見[第 6 章](06-field-types.md#屬性怎麼決定欄位)）。用於其他型別會在啟動時拋出 `MetadataException`，需移除 `Searchable` 或改為 `string`。
   - `Repeater` 子欄位沒有獨立的資料庫欄位，也不支援搜尋，標註 `Searchable` 同樣會在啟動時被拒絕。
 - **`Sortable` 作用範圍**：`Sortable` 僅控制管理後台清單的表頭能否點擊排序；查詢語法（Query DSL）的 `sort` 參數不看此旗標，任何已知的資料庫欄位皆可排序。
-- **`[SugarColumn(IsIgnore = true)]` 屬性**：標註此屬性的 `[CmsField]` 沒有對應的資料庫欄位。它可以透過 `fields=` 選取，但不能用於篩選、排序、facet、彙總、全文搜尋，也不能作為關聯路徑的最後一段，且不會出現在 GraphQL 篩選輸入型別中。在此類屬性上設定 `Searchable = true` 或 `Sortable = true` 會在啟動時拋出 `MetadataException`（需移除該旗標或移除 `IsIgnore`）。寫入請求若包含此欄位會正常成功，但該值不會寫入資料庫；回應與後續讀取一律回傳屬性本身的計算或預設值。
+- **`[SugarColumn(IsIgnore = true)]` 屬性**：沒有對應的資料庫欄位，行為如下：
+  - **查詢與 GraphQL**：可透過 `fields=` 選取，但不能用於篩選、排序、facet、彙總、全文搜尋，也不能作為關聯路徑的最後一段，且不會出現在 GraphQL 篩選輸入型別中。
+  - **啟動檢查**：同時設定 `Searchable = true` 或 `Sortable = true` 會在啟動時拋出 `MetadataException`（需移除該旗標或移除 `IsIgnore`）。
+  - **讀寫行為**：寫入請求包含此欄位仍會成功，但值不會存入資料庫；回應與後續讀取一律回傳屬性本身的計算或預設值。
 
 ### 名稱限制
 
@@ -206,6 +216,8 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 - `some`
 - `none`
 - `junction`
+
+使用上述保留詞會在啟動時拋出 `MetadataException` 並中止啟動。
 
 此外，欄位與關聯名稱也不可命名為 `id` 或 `version`；若集合帶有翻譯 sidecar，則同時禁用 `translations`。CMS 會自動為每個項目加入這些名稱的欄位，若同一個 GraphQL 型別內出現重複名稱，啟動時會拋出 `MetadataException` 並指出衝突的兩個宣告（見[第 14 章](14-graphql.md)）。
 

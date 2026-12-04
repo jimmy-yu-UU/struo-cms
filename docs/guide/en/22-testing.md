@@ -13,7 +13,7 @@ Backend tests use xUnit across projects under `tests/` and `samples/`, executed 
 - **`tests/Struo.Tests.InvalidFixtures`**: Test-only content project declaring invalid collections that metadata scanning rejects at startup.
 - **`tests/Struo.Tests.Support`**: Shared helper class library (not a test project).
 
-SQLite is the default backend: unit tests request databases from `TestBackend.CreateUnitDatabase()`, which, with no backend switch set, provisions an isolated temporary SQLite file deleted at the end of each test. To ensure every test respects backend switching, `SqliteTestDatabaseUsageTests` rejects direct `SqliteTestDatabase` references outside `Struo.Tests.Support` and each project's top-level `Support/` folder.
+SQLite is the default backend: unit tests request databases from `TestBackend.CreateUnitDatabase()`, which, with no backend switch set, provisions an isolated temporary SQLite file deleted at the end of each test.
 
 ### The Support library
 
@@ -30,10 +30,12 @@ Every test project that hosts the API or leases pooled live databases must confi
 ::: info Test host isolation (`TestHostEnvironment.Pin` and user secrets)
 - `Pin` uses environment variables — the only override applied early enough for `AddStruoCms` — to disable Redis and the two shipped OIDC providers (`microsoft` and `google`), isolating tests from local gitignored Development settings (providers added by your fork are untouched).
 - Tests never load developer user secrets: `Pin` points `APPDATA` at a non-existent directory (inherited by child processes), and `StruoApiFactory` strips the user-secrets source during host creation. Custom hosts deriving directly from `WebApplicationFactory<Program>` should call `HostIsolation.RemoveUserSecrets` inside `ConfigureAppConfiguration`.
-- In Development, `StruoApiFactory` loads the gitignored `appsettings.Development.json` from the API project directory if present; `ForkHost` loads the copy placed in the test output directory during build.
+- In Development, `StruoApiFactory` loads the gitignored `appsettings.Development.json` from the API project directory if present; `ForkHost` (the test helper simulating a fork startup) loads the copy placed in the test output directory during build.
 :::
 
-`ApiFactory` in `tests/Struo.Tests` derives from `StruoApiFactory` and configures publicly readable collections; fork test projects follow the same pattern ([Chapter 25](25-after-forking.md)). Unit tests build tables with CodeFirst, so keep any unique group index names on fork test entities within 63 characters ([Chapter 21, "Backend differences"](21-schema-and-upgrades.md#backend-differences)).
+`ApiFactory` in `tests/Struo.Tests` derives from `StruoApiFactory` and configures publicly readable collections; fork test projects follow the same pattern ([Chapter 25](25-after-forking.md)).
+
+Unit tests build tables with CodeFirst, so keep any unique group index names on fork test entities within 63 characters ([Chapter 21, "Backend differences"](21-schema-and-upgrades.md#backend-differences)).
 
 ### Tests against live backends
 
@@ -53,7 +55,7 @@ Tests accept only connection strings whose database name contains `test` (case-i
 ::: tip PostgreSQL live test connection tips
 - Include `GSS Encryption Mode=Disable` so new connections do not stall trying GSS and trip tight timeouts (such as migration lock tests).
 - Because the test process redirects `APPDATA` to a non-existent path (see [The Support library](#the-support-library)), Npgsql on Windows cannot locate `pgpass.conf` or certificates under `%APPDATA%\postgresql\`. Supply the password inline or pass explicit `Passfile`, `SSL Certificate`, `SSL Key`, and `Root Certificate` keys in the connection string.
-- `PgTestConnectionString.DisablePooling` disables Npgsql pooling to isolate socket interruptions seen under the test host (a test-host observation, not evidence of a production issue).
+- `PgTestConnectionString.DisablePooling` disables Npgsql pooling to isolate socket interruptions observed only under the test host (not a known production issue).
 :::
 
 ### Running the full suite against a live backend
@@ -68,10 +70,10 @@ Switching moves both categories of test databases:
 
 - **API test hosts** (`ApiFactory` and the CORS host): Each creates a dedicated database and drops it when finished.
 - **Unit tests**: Lease empty databases from a per-backend pool (created lazily on first read, named `<name>_unit_<seq>_<runId>`); returning a lease drops all its tables.
+- **MySQL/MariaDB charset and strict mode**: Test databases are created with `utf8mb4`; keep MySQL's default strict `sql_mode` so length and charset defects are caught instead of silently truncated.
+- **SQLite-only tests**: Tests meaningful only on SQLite carry `[SqliteOnlyFact]` or `[SqliteOnlyTheory]` and skip on live backends with a `SQLite-only:` reason.
 
-MySQL and MariaDB test databases are created with `utf8mb4`; keep MySQL's default strict `sql_mode` so length and charset defects are caught instead of silently truncated. Tests meaningful only on SQLite carry `[SqliteOnlyFact]` or `[SqliteOnlyTheory]` and skip on live backends with a `SQLite-only:` reason.
-
-Pooled databases are dropped when the run finishes. A crashed or killed run can leave databases behind; on MySQL and MariaDB, a discarded database also survives until the connection holding it closes. After a live run, this drops the databases other runs left on the selected backend:
+Pooled databases are dropped when the run finishes. A crashed or killed run can leave databases behind; on MySQL and MariaDB, a test database whose drop failed while a connection was still open also survives until that connection closes. After a live run, this drops the databases other runs left on the selected backend:
 
 ```bash
 STRUO_TEST_BACKEND=<backend> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "FullyQualifiedName~Drop_leftover_databases_on_request"
@@ -98,6 +100,7 @@ It includes two migrations and is pinned as the content assembly for `tests/Stru
 
 Several tests guard architectural invariants rather than individual features:
 
+- **`SqliteTestDatabaseUsageTests`**: Ensures every unit test requests its database through `TestBackend.CreateUnitDatabase()` so backend switching works everywhere, rejecting direct `SqliteTestDatabase` references outside `Struo.Tests.Support` and each project's top-level `Support/` folder.
 - **`CodeCitationConventionTests`** (`tests/Struo.Tests.Template`): Ensures citations in docs and code reference constructs, never line numbers.
 - **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples`** (`tests/Struo.Tests.Template`): Guarantees `Struo.Api` has no direct project reference into `samples/`.
 - **`OptionsValidationTests`**: Runs real startup to verify invalid config (missing connection string, `Query:MaxLimit` = `0`, enabled OIDC without `ClientId`) fails immediately at startup rather than on the first request.
@@ -112,7 +115,10 @@ The test suite ships doubles for both fork extension interfaces ([Chapter 18: Ex
 
 ## Admin SPA tests
 
-Frontend tests use Vitest (configured in `frontend/vite.config.ts`: `jsdom` environment, `globals`/`restoreMocks`/`clearMocks` enabled, `setupFiles` pointing to `vitest.setup.ts`). Run all commands below from `frontend/`. Component and `lib/` `*.test.ts` files sit alongside the source files; cross-cutting guard tests live under `frontend/tests/` (and locale tests under `frontend/src/locales/`).
+Frontend tests use Vitest; run all commands below from `frontend/`:
+
+- **Configuration**: Defined in `frontend/vite.config.ts` (`jsdom` environment, `globals`/`restoreMocks`/`clearMocks` enabled, `setupFiles` pointing to `vitest.setup.ts`).
+- **File layout**: Component and `lib/` `*.test.ts` files sit alongside their source files; cross-cutting guard tests live under `frontend/tests/`, and locale tests live under `frontend/src/locales/`.
 
 Four guard tests enforce key frontend invariants:
 
@@ -192,16 +198,21 @@ Running `pnpm test` in `docs/` executes the guard scripts' own unit tests (`node
 | `sonar-backend` | Repo root | Collect coverage and upload to SonarQube Cloud |
 | `sonar-frontend` | `frontend/` | Generate LCOV coverage and upload to SonarQube Cloud |
 
-- **`backend`**: Runs `dotnet restore`, `dotnet build --no-restore --configuration Release`, and `dotnet test --no-build --configuration Release --verbosity normal`. Because no `STRUO_TEST_*` or `STRUO_TEST_BACKEND` variables are set, only SQLite runs.
-- **`frontend`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build` (`vue-tsc -b && vite build`), checking TypeScript types during the build step.
+Exact commands and steps for each job:
+
+- **`backend`**: Runs `dotnet restore`, `dotnet build --no-restore --configuration Release`, and `dotnet test --no-build --configuration Release --verbosity normal` (with no `STRUO_TEST_*` or `STRUO_TEST_BACKEND` set, so only SQLite runs).
+- **`frontend`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build` (`vue-tsc -b && vite build`, which runs TypeScript type checking during the build step).
 - **`docs`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and the four-part `pnpm build`.
-- **`docker`**: Requires no secrets (works on fork PRs and Dependabot updates).
+- **`docker`** (requires no secrets — works on fork PRs and Dependabot updates):
   - Builds and tags `struo-api:ci` and `struo-admin:ci` (distinct from the local `:local` convention in [Chapter 20](20-deployment.md)).
   - Runs `migrate` on the API image with SQLite (`Data Source=/app/App_Data/struo-ci.db` on named volume `struo-ci-data`), starts the API on that volume, and polls `/health/ready`.
   - Starts the admin SPA image and polls `/` for an `assets/index-` fragment to verify built assets serve through nginx.
   - Scans both images with Trivy, failing on any `HIGH` or `CRITICAL` vulnerability with an upstream fix (unfixed CVEs are ignored).
   - Runs `docker compose up --wait`, verifying `/health/ready` on port `8081`, `assets/index-` on port `8080`, and an anonymous `/api/config` call through nginx; prints `docker compose logs` on failure and always tears down with `docker compose down --volumes`.
-- **`e2e`**: Independent of `docker` and requires no secrets. Installs frontend dependencies and Playwright Chromium, launches `docker compose up --wait` with a random `STRUO_ADMIN_PASSWORD`, and runs `pnpm e2e` (`core` project, list + HTML reporters, traces kept on failure) with `E2E_BASE_URL` and `E2E_API` both set to `http://localhost:8080` (sharing origin and cookies through admin nginx) and `E2E_PASSWORD` set to that same password. On failure, prints `docker compose ps`/`logs` and uploads `playwright-report/` and `test-results/` artifacts (nothing uploaded on pass); always cleans up with `docker compose down --volumes`.
+- **`e2e`** (independent of `docker` and requires no secrets):
+  - Installs frontend dependencies and Playwright Chromium, then launches `docker compose up --wait` with a random `STRUO_ADMIN_PASSWORD`.
+  - Runs `pnpm e2e` (`core` project, list + HTML reporters, traces kept on failure) with `E2E_BASE_URL` and `E2E_API` both set to `http://localhost:8080` (sharing origin and cookies through admin nginx) and `E2E_PASSWORD` set to that same password.
+  - On failure, prints `docker compose ps`/`logs` and uploads `playwright-report/` and `test-results/` artifacts (nothing uploaded on pass); always cleans up with `docker compose down --volumes`.
 
 ::: details Advanced details: Trivy SARIF upload and SonarQube Cloud jobs
 - **Trivy SARIF upload**: The blocking vulnerability scan runs everywhere, while SARIF upload to the Security tab (code scanning) runs only on public-repository pushes and same-repo pull requests (private repos skip upload to avoid failing without GitHub Advanced Security; private repos with code scanning enabled can drop `github.event.repository.private` from `sarif-gate`).

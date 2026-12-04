@@ -66,7 +66,7 @@ In Development, if a collection is declared before its table exists, the startup
 - **Optimistic concurrency**: `AuditableEntity` also includes `Version` (no `[CmsField]` needed). The `version` property appears in item responses only for collections inheriting `AuditableEntity` — collections such as `Language` or `ArticleTag` do not have one.
 - **Ignored ordinary properties**: Any property without `[CmsField]` whose name is not one of the four audit fields is skipped by the scanner, so you can keep regular helper properties on the entity class.
 - **Table and column names**: Base table names follow lowercase, plural, `snake_case` conventions written explicitly in `[SugarTable]`. `Database:TablePrefix` (see [Chapter 4: Configuration Reference](04-configuration.md)) applies only to framework tables, never to your own collections. Column names follow SqlSugar's lowercase conversion of CLR property names.
-- **Nullability inference**: Nullable properties (`DateTime?`, `Guid?`, `int?`, `string?`) map automatically to nullable columns. Entity metadata records this so `make:migration` emits `.Nullable()` and `migrate:check` validates against it — adding `[SugarColumn(IsNullable = true)]` is redundant. To create a `NOT NULL` column, declare a non-nullable type (`Guid`, `string`). Adding `[SugarColumn(IsNullable = false)]` to a `Nullable<T>` or `string?` property is rejected at startup (see [Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup)). Conversely, `[SugarColumn(IsNullable = true)]` on a non-nullable `string` creates a nullable column.
+- **Nullability inference**: Nullable properties (`DateTime?`, `Guid?`, `int?`, `string?`) map automatically to nullable columns—`make:migration` and `migrate:check` both read this from metadata, so `[SugarColumn(IsNullable = true)]` is redundant. To create a `NOT NULL` column, declare a non-nullable type (`Guid`, `string`); see [Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup) for conflicting `IsNullable` declarations.
 
 ### Startup validation for property declarations
 
@@ -119,16 +119,18 @@ Here, a writable field is one without `Hidden = true` or `ReadOnly = true`, and 
 
 ### Key option behaviors
 
-- **`Name`**: Serves as the collection's persistent identity — the REST route segment, GraphQL type names, and the key stored in permission grants, revision rows, and other tables. When omitted, it defaults to the camelCased class name, meaning a later class rename would silently orphan existing permissions and history. `Name` must match `^[a-z][A-Za-z0-9]*$` and be unique across all collections (framework ones included), or startup throws `MetadataException`. Derived GraphQL names must not collide with other collections or built-in types either (see [Chapter 14: GraphQL](14-graphql.md)). Note that `Name` does not alter the translation sidecar foreign-key convention: the sidecar key property must still be named `{ClassName}Id`, so rename it alongside the class.
-
-::: tip Tip
-Set `Name` explicitly on every custom collection before they hold any data so future C# class renames do not orphan existing records or RBAC grants.
-:::
-
+- **`Name`**:
+  - Serves as the collection's persistent identity—the REST route segment, GraphQL type names, and the key stored in RBAC permission grants and revision rows. When omitted, it defaults to the camelCased class name, so a later class rename would silently orphan existing permissions and history.
+  - Must match `^[a-z][A-Za-z0-9]*$` and be unique across all collections (framework ones included), and its derived GraphQL names must not collide with other collections or built-in types ([Chapter 14: GraphQL](14-graphql.md)); any violation throws `MetadataException` at startup.
+  - Does not change the translation sidecar foreign-key convention: the sidecar key property must still be named `{ClassName}Id`, so rename it alongside the class.
 - **`DefaultDisplayField`**: Must resolve to a real field (matched against the camelCase field name); an unknown name throws `MetadataException` at startup.
 - **`AdminOnly`**: When `true`, generic CRUD writes always require a super-admin regardless of RBAC grants on the collection; reads still follow standard RBAC.
-- **`Creatable`**: Set to `false` for collections whose rows are created through dedicated pipelines (such as the core's `file`, whose rows come from an upload; the core's `user` collection sets it too). `POST /api/items/{collection}` returns `400 BAD_USER_INPUT` before reading the request body, GraphQL's `create` mutation returns `200` with a `BAD_USER_INPUT` error, and `/api/schema` reports `creatable: false` so the admin SPA hides the **New** button. Reading, updating, and deleting are unaffected.
+- **`Creatable`**: Set to `false` for collections whose rows are created through dedicated pipelines (such as the core's `file`, whose rows come from uploads, and `user`). `POST /api/items/{collection}` returns `400 BAD_USER_INPUT` before reading the request body, GraphQL's `create` mutation returns `200` with a `BAD_USER_INPUT` error, and `/api/schema` reports `creatable: false` so the admin SPA hides the **New** button. Reading, updating, and deleting are unaffected.
 - **Soft delete and revisions**: These are independent opt-ins. Enable soft delete by implementing `ISoftDeletable`, and enable revisions by setting `Revisions = true` on `[CmsCollection]`.
+
+::: tip Tip
+Set `Name` explicitly on every custom collection before it holds any data so future C# class renames do not orphan existing records or RBAC grants.
+:::
 
 ### Choosing a sidebar icon
 
@@ -164,15 +166,20 @@ Keep these details in mind when configuring fields:
 
 ### Required checks and NOT NULL columns
 
-`Required` validation behaves differently on create vs. update:
+`Required` validation depends on the operation:
 
-- **Create**: The field must always be supplied and non-empty.
-- **Update**: Validation runs against the **merged entity**, not the raw request body. Omitting the field preserves the stored value and passes; explicitly sending `null` or a blank/whitespace-only string fails.
-- **Non-nullable `Guid` fields**: `Guid.Empty` counts as missing (and such fields cannot accept `null`).
+- **Create**: The field must be supplied and non-empty.
+  - **Non-nullable value types** (`int`, `long`, `decimal`, `double`, `float`, `bool`, `DateTime`): If the request omits the key and the property still holds its type default after write interceptors run, validation fails with `400 BAD_USER_INPUT` (`Field '{name}' is required.`). Explicitly sending `0`, `false`, or a date is valid; a non-default property initializer or a write interceptor that populates a non-default value also passes.
+  - **Non-nullable `Guid`**: `Guid.Empty` counts as missing (and such fields cannot accept `null`).
+- **Update**: Validation runs against the **merged entity**, not the raw request body. Omitting a key keeps the stored value and passes (unaffected by the omitted-default rule above); explicitly sending `null` or a blank/whitespace-only string fails.
+- **Server-owned fields** (`ReadOnly = true` or system fields): Exempt from the omitted-default rule and save normally at their default or initial value; any client-sent value is ignored.
 
-Even when `Required` is `false`, a writable field backed by a `NOT NULL` column cannot store `null` (read-only and system fields are exempt). Sending `null` on create or update, omitting a field with no initial value on create, or reverting a snapshot containing `null` all return `400 BAD_USER_INPUT` with the same message as `Required`: `Field '{name}' is required.`
+Even when `Required` is `false`, a writable field backed by a `NOT NULL` column cannot store `null` (read-only and system fields are exempt):
 
-Column nullability follows the property declaration (see [Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup)): `Nullable<T>`, `string?`, or `[SugarColumn(IsNullable = true)]` yields a nullable column; all others are `NOT NULL`. Unlike `Required`, a non-required `NOT NULL` string column still stores whitespace-only strings as sent.
+- **String and structured fields**: Sending `null` on create or update, omitting a field with no initializer on create, or reverting a snapshot containing `null` returns `400 BAD_USER_INPUT` (`Field '{name}' is required.`). Unlike `Required`, a non-required `NOT NULL` string column still stores whitespace-only strings as sent.
+- **Non-nullable value types**: Explicitly sending `null` or `""` returns `400 BAD_USER_INPUT` (`Field '{name}' has an invalid value.`).
+
+Column nullability follows the property declaration: `Nullable<T>`, `string?`, or `[SugarColumn(IsNullable = true)]` yields a nullable column (which `make:migration` translates into `.Nullable()`), and all others are `NOT NULL`. Marking `Nullable<T>` or `string?` with `[SugarColumn(IsNullable = false)]` is rejected at startup (see [Chapter 6, "Declarations rejected at startup"](06-field-types.md#declarations-rejected-at-startup)).
 
 Behavior for fields without `Required`:
 
@@ -192,10 +199,13 @@ Behavior for fields without `Required`:
 
 - **`Searchable` constraints**:
   - Combining `Searchable = true` with `Hidden = true` throws `MetadataException` at startup (remove one of the two). By contrast, a field using `FieldInterface.Hidden` without `Hidden = true` can be searchable.
-  - Because search matches text, `Searchable = true` is valid only on `string` properties or structured fields stored as JSON text — namely multi-value interfaces (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`) or structured-type properties on `FieldInterface.Hidden` (defined in [Chapter 6](06-field-types.md#interface-overview)). Any other type fails startup with `MetadataException`.
+  - Because search matches text, `Searchable = true` is valid only on `string` properties or structured fields stored as JSON text — namely multi-value interfaces (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`) or structured-type properties on `FieldInterface.Hidden` (defined in [Chapter 6](06-field-types.md#how-a-property-decides-its-column)). Any other type fails startup with `MetadataException`.
   - `Repeater` sub-fields have no database column of their own and cannot be searched; marking one `Searchable` fails startup.
 - **`Sortable` scope**: Controls only whether the admin list header can be clicked to sort. The query DSL `sort` parameter ignores this flag and allows sorting on any known database column.
-- **`[SugarColumn(IsIgnore = true)]` properties**: A `[CmsField]` with `IsIgnore = true` has no database column. It can be selected via `fields=`, but cannot be filtered, sorted, faceted, aggregated, searched, or used as the final segment of a relation path, and it is omitted from GraphQL filter inputs. Setting `Searchable = true` or `Sortable = true` on such a property fails startup with `MetadataException` (remove the flag or remove `IsIgnore`). Writes carrying this field succeed without persisting the value; responses and subsequent reads return whatever the property itself produces.
+- **`[SugarColumn(IsIgnore = true)]` properties**: Has no database column, with the following behavior:
+  - **Queries and GraphQL**: Selectable via `fields=`, but cannot be filtered, sorted, faceted, aggregated, searched, or used as the terminal segment of a relation path, and omitted from GraphQL filter inputs.
+  - **Startup validation**: Setting `Searchable = true` or `Sortable = true` fails startup with `MetadataException` (remove the flag or remove `IsIgnore`).
+  - **Read and write behavior**: Writes carrying this field succeed without persisting the value; responses and subsequent reads return whatever the property itself produces.
 
 ### Name restrictions
 
@@ -252,7 +262,7 @@ A separate content project is a standard .NET class library:
 - **Entities plus migrations**: Also reference `Struo.Infrastructure`, because custom migrations derive from `StruoMigration` (the sample project follows this setup).
 
 ::: info Info
-Metadata scanning runs once at startup, so adding a new content project or collection requires a restart. A type that fails to load from any scanned assembly fails startup, with the assembly name, the number of failed types and the loader errors (see [Chapter 4](04-configuration.md#struo-contentassemblies)).
+Metadata scanning runs once at startup, so adding a new content project or collection requires a restart. If any type in a scanned assembly fails to load, startup aborts and reports the assembly name, failed type count, and loader errors (see [Chapter 4](04-configuration.md#struo-contentassemblies)).
 :::
 
 ## Creating the tables

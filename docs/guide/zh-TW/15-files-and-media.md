@@ -18,9 +18,9 @@
 建立檔案的唯一方式是透過 `POST /api/files` 上傳。
 :::
 
-`File` 的集合名稱為 `file`，歸類於 `System` 群組，並宣告了集合層級的 `Hidden = true`（決定集合在後台的顯示方式，與[第 6 章：欄位型別與編輯介面](06-field-types.md)說明的欄位層級 `Hidden` 不同）。
-
 ### 內建欄位與關聯
+
+`File` 的集合名稱為 `file`，歸類於 `System` 群組，並宣告了集合層級的 `Hidden = true`（決定集合在後台的顯示方式，與[第 6 章：欄位型別與編輯介面](06-field-types.md)說明的欄位層級 `Hidden` 不同）。
 
 | 欄位 | 介面 | 可寫 |
 |---|---|---|
@@ -90,7 +90,9 @@ HTTP_STATUS:201
 
 **2. 大小限制與緩衝**
 
-檔案大小受 `Struo:Files:MaxUploadBytes`（見[第 4 章：設定參考](04-configuration.md)）管制，並執行兩道獨立檢查：先比對請求宣告的 `Content-Length`，再由緩衝串流於實際讀取時把關（避免低報大小時檔案遭靜默截斷）。兩道檢查超限皆回傳 `413`／`PAYLOAD_TOO_LARGE`，訊息為 `File exceeds the maximum size of {n} bytes.`，`error.details` 包含 `{"field":"file","message":"…","maxBytes":n}`。緩衝串流的記憶體門檻為 64 KB，超過即溢出至暫存檔，避免多個大檔同時上傳耗盡記憶體。
+- **兩道獨立檢查**：檔案大小受 `Struo:Files:MaxUploadBytes`（見[第 4 章：設定參考](04-configuration.md)）管制——先比對請求宣告的 `Content-Length`，再由緩衝串流於實際讀取時把關，避免低報大小時檔案遭靜默截斷。
+- **超限回應**：任一道檢查超限皆回傳 `413`／`PAYLOAD_TOO_LARGE`，訊息為 `File exceeds the maximum size of {n} bytes.`，`error.details` 包含 `{"field":"file","message":"…","maxBytes":n}`。
+- **記憶體緩衝**：緩衝串流的記憶體門檻為 64 KB，超過即溢出至暫存檔，避免多個大檔同時上傳耗盡記憶體。
 
 ::: details 進階細節：整個請求 body 上限與表單讀取失敗狀態碼
 - 僅此端點對整個請求 body 套用額外上限：`Struo:Files:MaxUploadBytes` 加 64 KiB（multipart 外框）。宣告長度超限時於讀取 body 前直接拒絕；未宣告長度（chunked）則讀取至超限為止（最多緩衝至上限大小）。兩者皆回傳與上述相同的 `413`／`PAYLOAD_TOO_LARGE`、訊息與 `details`。
@@ -102,14 +104,16 @@ HTTP_STATUS:201
 
 **3. 內容類型與標頭簽章檢查**
 
-- **白名單**：先比對 `Struo:Files:AllowedContentTypes`。編譯預設值為空（不限制）；隨附的 `appsettings.json` 另行定義預設白名單（完整內容見[第 4 章](04-configuration.md)），若 fork 移除此鍵即恢復不限制。不在白名單內回傳 `400`，訊息為 `Content type '{x}' is not allowed.`。
-- **檔頭位元組比對**：通過白名單後，宣告為 PNG、JPEG（含 `image/jpg`）、GIF、WebP 或 PDF 的檔案會驗證檔頭簽章，不符則回傳 `400`、`File contents do not match the declared content type '{x}'.`。無已知簽章的類型（如 `text/plain`）直接放行。
+- **格式與正規化**：宣告的 content type 若缺漏、無法解析、為媒體範圍（如 `image/*`）或超過 255 字元，直接回傳 `400`、`The content type is missing or malformed.`。通過後會去掉參數並轉為小寫純媒體類型（例如 `image/png`），用於白名單比對、寫入資料庫與回傳。
+- **白名單**：以正規化後的純媒體類型比對 `Struo:Files:AllowedContentTypes`。編譯預設值為空（不限制）；隨附的 `appsettings.json` 另行定義預設白名單（完整內容見[第 4 章](04-configuration.md)），若 fork 移除此鍵即恢復不限制。不在白名單內回傳 `400`，訊息為 `Content type '{x}' is not allowed.`。
+- **檔頭位元組比對**：通過白名單後，宣告為 PNG、JPEG（含 `image/jpg`）、GIF、WebP、AVIF 或 PDF 的檔案會驗證檔頭簽章，不符回傳 `400`、`File contents do not match the declared content type '{x}'.`；無已知簽章的類型（如 `text/plain`）直接放行。
+  - AVIF 會檢查 `ftyp` box：接受主品牌為 `avif` 或 `avis`，或主品牌為 `mif1`／`msf1` 且相容品牌包含 `avif` 或 `avis`。
 - **點陣尺寸偵測**：僅讀取容器標頭位元組而不解碼像素，依開頭位元組辨識 PNG、GIF、WebP 與 JPEG（與宣告的 MIME 類型無關）；其他類型（含 `image/svg+xml`）寬高留空。
 
 **4. 儲存 key 與交易一致性**
 
-- 儲存 key 完全由伺服器產生，格式為 `{yyyy}/{MM}/{guid:N}{副檔名}`（取當時 UTC 年月加新 GUID），原始檔名不會出現在儲存路徑中，呼叫方也無法指定。
-- 資料庫記錄的 `size` 是緩衝串流實際讀完的位元組數，而非呼叫方宣告的 `Content-Length`；串流會完整讀畢才交給儲存後端，防止錯誤體積或截斷物件落盤。
+- 儲存 key 完全由伺服器產生，格式為 `{yyyy}/{MM}/{guid:N}{副檔名}`（取當時 UTC 年月加新 GUID），原始檔名不會出現在儲存路徑中，呼叫方也無法指定。原始檔名的副檔名只有在符合 `.` 加 1–16 個 ASCII 英數字元時才會保留，否則儲存 key 不帶副檔名。
+- 資料庫記錄的 `size` 是緩衝串流實際讀完的位元組數，而非呼叫方宣告的 `Content-Length`；串流會完整讀畢才交給儲存後端，防止錯誤體積或截斷物件寫入儲存後端。
 - 檔案列與自動建立的預設翻譯列於同一筆交易中寫入，不會出現「有檔案但缺少標題」的中間狀態。
 
 ## 儲存後端：`local`、`s3` 與 `custom`
@@ -125,20 +129,20 @@ HTTP_STATUS:201
 
 - **`local` 路徑安全**：每次解析路徑都會驗證結果是否落在 `Struo:Files:Local:RootPath` 內，試圖跳脫根目錄的 key 會在執行 I/O 前直接拋出例外。
 - **`s3` presigned 行為**：`s3` 的 presigned `GET` 會透過回應標頭覆寫強制帶上 `Content-Disposition: attachment`，即使面對 SVG 等類型，瀏覽器跟隨重新導向後仍會下載而非直接渲染。presigned 網址的 scheme 跟隨設定的端點：端點以 `http://` 開頭即使用 `http://`，否則使用 `https://`。
-- **缺檔回應**：資料列存在但底層位元組遺失時，兩個後端都會拋出相同的例外，對呼叫方回傳乾淨的 `404` 而非 `500`（`s3` 僅限 `NoSuchKey`；整個 bucket 不存在屬設定錯誤，仍為 `500`）。
+- **缺檔回應**：資料列存在但底層位元組遺失時，兩個後端都會拋出同一個框架例外，統一轉為乾淨的 `404`（而非 `500`）。在 `s3` 上僅限 `NoSuchKey`；整個 bucket 不存在屬設定錯誤，仍為 `500`。
 
-::: warning 注意：相對路徑的解析基準不同
-`Struo:Files:Local:RootPath` 的相對路徑是以**執行程序的工作目錄（working directory）**為基準解析；稍後介紹的圖片變體快取路徑 `CachePath` 則是以**應用程式的內容根目錄（content root）**為基準。若從不同目錄啟動 API，上傳檔案可能落到非預期位置。
+::: info 說明：相對路徑的解析基準
+`Struo:Files:Local:RootPath` 與圖片變體快取路徑 `Struo:Files:ImageTransform:CachePath` 的相對路徑，都以**應用程式的內容根目錄（content root）**為基準解析，不受啟動時的工作目錄影響；在 Windows 上寫成磁碟機相對路徑（例如 `C:uploads`）會在啟動驗證時直接被拒絕。
 :::
 
 ### 自訂儲存後端：`custom`
 
-將 `Struo:Files:Backend` 設為 `custom` 時，核心不會建立任何內建儲存實作，也不會驗證 Local 或 S3 的設定鍵。fork 須自行實作 `IFileStorage` 並在 `Program.cs` 的 `AddStruoCms()` 之後註冊；若設為 `custom` 卻未註冊任何 `IFileStorage`，主機啟動時會失敗並在錯誤訊息中指出該設定鍵。
+將 `Struo:Files:Backend` 設為 `custom` 時，核心不會建立任何內建儲存實作，也不會驗證 Local 或 S3 的連線設定鍵（僅仍驗證共用的 `PresignTtlSeconds`）。fork 須自行實作 `IFileStorage` 並在 `Program.cs` 的 `AddStruoCms()` 之後註冊；若設為 `custom` 卻未註冊任何 `IFileStorage`，主機啟動時會失敗並在錯誤訊息中指出該設定鍵。
 
 若維持使用 `local` 或 `s3`，fork 依然可透過註冊自己的 `IFileStorage` 覆蓋預設實作——核心預設採用 `TryAdd`，無論寫在 `AddStruoCms()` 之前或之後，fork 的註冊都會優先。
 
 - **`IFileStorage.Describe()`**：回傳 `files:sweep` 印在 `storage:` 後方的說明文字（預設為型別名稱）。建議覆寫為容器名稱或根目錄路徑，**切勿包含任何金鑰或連線字串**。最小的 Azure Blob 範例見[第 18 章：擴充點](18-extension-points.md)。
-- **Presigned URL 效期**：若自訂儲存支援回傳 presigned URL，其有效時間沿用 `Struo:Files:S3:PresignTtlSeconds`。
+- **Presigned URL 效期**：若自訂儲存支援回傳 presigned URL，其有效時間沿用 `Struo:Files:S3:PresignTtlSeconds`；該鍵在 `custom` 後端同樣會於啟動時檢查是否介於 `1`–`604800` 秒之間。
 
 ### S3 相容服務：檢查碼與分塊上傳
 
@@ -157,7 +161,7 @@ HTTP_STATUS:201
 
 - **`status == published`**：任何持有 id 的呼叫方皆可讀取，id 即唯一憑證。
 - **`status != published`**：必須同時滿足「已登入」與「具備 `file` 寫入授權」。系統不另設「讀取未發布」旗標，而是沿用集合既有的三組授權。
-- **列出媒體庫（`GET /api/items/file`）**：屬於一般集合查詢，需要 `file` 讀取授權。
+- **列出媒體庫（`GET /api/items/file`）**：屬於一般集合查詢，需要 `file` 讀取授權。若授予唯讀角色或 `public` 對 `file` 的讀取權限，`/api/items/file` 與 GraphQL 會回傳草稿檔的 metadata（檔名、標題、UUID 等），但檔案內容與 `/api/files/{id}` 對草稿檔依然回傳 `404`。
 
 以下示範同一筆草稿檔案分別由匿名用戶端與管理者讀取的回應差異：
 
@@ -180,14 +184,14 @@ HTTP_STATUS:200
 草稿權限檢查失敗時一律回傳 `404` 而非 `403`，避免洩漏草稿是否存在；已移至垃圾桶的檔案同樣受軟刪除過濾影響，兩個讀取端點皆回傳 `404`。
 
 ::: warning 注意：為何草稿門檻設為寫入授權
-`public` 角色是所有呼叫方的權限下限：一旦 `file` 開放公開讀取，`CanRead("file")` 對匿名與已登入呼叫方皆為真，無法用來區分編輯者。草稿屬於編輯狀態，因此以寫入授權作為門檻。隨附種子資料僅授予 `public` 讀取授權；若超級管理員另行授予 `public` 寫入授權，所有已登入使用者都將看得到草稿（匿名請求仍為 `404`）。
+`public` 角色是所有呼叫方的權限下限：一旦 `file` 開放公開讀取，`CanRead("file")` 對匿名與已登入呼叫方皆為真，無法用來區分編輯者。草稿屬於編輯狀態，因此以寫入授權作為門檻。若超級管理員授予 `public` 對 `file` 的寫入授權，所有已登入使用者都將看得到草稿（匿名請求仍為 `404`）。
 :::
 
 ### 下載標頭與 `PresignedRedirect`
 
-- **一般下載（無轉換）**：以附件形式送出，回應帶有包含原始檔名的 `Content-Disposition`。成功轉換的圖片則不帶 `Content-Disposition`，僅附帶轉換後的 `Content-Type`（轉換失敗退回原始檔的情況見下文）。
+- **一般下載（無轉換）**：以附件形式送出，回應帶有包含原始檔名的 `Content-Disposition`。若既有資料中存有無法正規化的 `contentType`，下載時會改以 `application/octet-stream` 送出。成功轉換的圖片則不帶 `Content-Disposition`，僅附帶轉換後的 `Content-Type`（轉換失敗退回原始檔的情況見下文）。
 - **`Struo:Files:PresignedRedirect`**：預設關閉，確保後台縮圖開箱即可顯示且底層儲存端點可維持私有。開啟且未要求圖片轉換時，下載會改以 `302` 重新導向至儲存後端的 presigned URL；在 `local` 後端此設定無效，照常由 API 串流輸出。
-- **安全標頭**：所有 API 回應皆附帶 `X-Content-Type-Options: nosniff`，搭配下載端點的附件處置形成雙層防護。但啟用 `PresignedRedirect` 後，瀏覽器跟隨 `302` 取得的是儲存服務的直接回應，標頭由儲存服務決定——presigned URL 只能覆寫 `Content-Disposition: attachment`，無法附加 `nosniff`。
+- **安全標頭**：所有 API 回應皆附帶 `X-Content-Type-Options: nosniff`，搭配下載端點的附件下載標頭（`Content-Disposition: attachment`）形成雙層防護。但啟用 `PresignedRedirect` 後，瀏覽器跟隨 `302` 取得的是儲存服務的直接回應，標頭由儲存服務決定——presigned URL 只能覆寫 `Content-Disposition: attachment`，無法附加 `nosniff`。
 
 ### 將檔案設為私有
 
@@ -200,8 +204,8 @@ PUT /api/items/file/{id}
 
 此操作需要 `file` 寫入授權，且須帶上樂觀並行控制的 `version`；傳入 `published` 與 `draft` 以外的值一律回傳 `400`。改回 `published` 後即恢復公開讀取。若希望所有新上傳檔案預設私有，請將 `Struo:Files:DefaultStatus` 設為 `draft`。
 
-::: warning 注意：品牌 Logo 與草稿檔案的影響
-品牌 Logo 必須為 `published`。站台設定頁會拒絕儲存非 `published` 的 Logo（回傳 `400`）；已儲存的 Logo 若日後被改為 `draft`，公開設定端點將不再解析該檔案並退回預設 Logo。當 `DefaultStatus` 設為 `draft` 時，從設定頁上傳的 Logo 必須先到媒體庫發布才能儲存。此外，草稿檔案對匿名頁面與唯讀媒體庫使用者皆回傳 `404`，在發布前其圖片與縮圖都會無法顯示。
+::: warning 注意：品牌 Logo 必須為已發布狀態
+站台設定頁會拒絕儲存非 `published` 的 Logo（回傳 `400`）；已儲存的 Logo 若日後被改為 `draft`，公開設定端點將不再解析該檔案並退回預設 Logo。草稿檔案對匿名頁面與唯讀媒體庫使用者皆回傳 `404`，因此當 `DefaultStatus` 設為 `draft` 時，從設定頁上傳的 Logo 必須先到媒體庫發布才能儲存。
 :::
 
 ## 媒體資料夾
@@ -211,6 +215,7 @@ PUT /api/items/file/{id}
 - **刪除保護**：資料夾內若仍有存活的檔案或子資料夾，刪除會被標準的 `OnDelete.Restrict` 擋下，回傳 `409`／`CONFLICT`，訊息為 `Cannot delete 'mediaFolder/{id}': referenced by 'file'.`。
 - **垃圾桶檔案不阻擋刪除**：若資料夾內僅剩已丟進垃圾桶的檔案，不會阻擋刪除；清除資料夾時會將這些檔案的 `folderId` 設為 `null`，日後復原會出現在媒體庫根目錄。
 - **循環保護**：將資料夾搬移至自身子孫節點底下會被循環守衛拒絕（`400`），詳見[第 8 章：關聯](08-relations.md)。
+- **後台媒體庫權限**：若登入者沒有 `mediaFolder` 的讀取權限，管理後台媒體庫會改以平面清單顯示檔案，隱藏資料夾介面與「移動到…」選單項目。具備 `mediaFolder` 權限的非超級管理員則可依其授權檢視與管理資料夾。
 
 ## 即時圖片轉換
 
@@ -254,7 +259,7 @@ HTTP_STATUS:200
 
 - **格式比對**：僅當呼叫方明確指定 `format` 時才比對 `AllowedFormats`（不分大小寫，`?format=WEBP` 亦合法）；不在清單中回傳 `400`、`Unsupported format '{x}'.`。省略 `format` 時一律輸出 WebP（`Content-Type: image/webp`），不會沿用來源格式。
 - **品質參數**：呼叫方傳入的 `quality` 會四捨五入至 10 的倍數（10–100）；省略時則直接使用設定的 `DefaultQuality` 原值。
-- **尺寸階梯（`SizeSteps`）**：為避免惡意產生大量變體，尺寸會向上對齊至最接近的階梯（預設下 `width=100` 得 128 寬，`width=65` 與 `width=128` 共用同一變體；超過最後一階取最後一階）。
+- **尺寸階梯（`SizeSteps`）**：為避免惡意產生大量變體，尺寸會向上對齊至最接近的階梯（預設下 `width=100` 會對齊至 128px 寬，`width=65` 與 `width=128` 共用同一變體；超過最後一階取最後一階）。
 - **`fit=cover` 與 `fit=inside`**：
   - `fit=cover` 必須同時提供寬與高才會裁切；寬度向上對齊至階梯，高度依請求的寬高比推算並四捨五入至 8 像素的倍數（例如 `width=300&height=200&fit=cover` 輸出 320×216）。只提供單邊時改為等比縮至框內且不放大。
   - `fit=inside` 將提供的每一邊各自對齊至階梯。
@@ -270,11 +275,14 @@ HTTP_STATUS:200
 
 ### 變體快取
 
-轉換結果會快取於本機磁碟 `Struo:Files:ImageTransform:CachePath`（鍵名見[第 4 章](04-configuration.md)），相對路徑以**應用程式內容根目錄**解析（與 `local` 儲存後端的基準不同）。
+轉換結果會快取於本機磁碟 `Struo:Files:ImageTransform:CachePath`（鍵名見[第 4 章](04-configuration.md)；相對路徑依上方 content root 規則解析）。
 
-- **快取鍵與目錄結構**：存放於 `<檔案 id>/<version 雜湊>/<SHA-256>`。快取鍵由檔案 id、樂觀並行 `version` 計數器的雜湊（非 `UpdatedAt`，任何資料列更新皆會推進），以及對齊與四捨五入後的參數（檔案 id、`version`、`width`、`height`、`format`、`fit`、`quality` 各佔一行）之小寫十六進位 SHA-256 組成。寫入某 `version` 的變體時，會一併刪除同一檔案其他 `version` 的變體。
-- **原子寫入**：先寫入同目錄下的暫存檔（`.` 開頭、`.tmp` 結尾）再搬移就位，確保並行讀取不會讀到寫到一半的檔案。讀取若在並行寫入競爭中落敗，視為未命中快取而非錯誤。暫存檔不計入快取容量；若服務行程中斷遺留暫存檔，超過 1 小時即視為過期。
-- **永久刪除連動**：透過媒體庫或項目 API 執行永久刪除（`?purge=true`）時，資料列刪除後會同步刪除該檔案的所有變體（失敗僅記一則警告，不讓刪除失敗）；丟進垃圾桶與復原不動變體。若轉換進行中檔案遭永久刪除，寫入完成後會再次確認資料列是否仍存在，不存在即刪除變體（垃圾桶中的資料列仍在，因此不受影響）。
+- **目錄結構與快取鍵**：存放於 `<檔案 id>/<version 雜湊>/<SHA-256>`。快取鍵由檔案 id、樂觀並行 `version` 計數器的雜湊（非 `UpdatedAt`，任何資料列更新皆會推進），以及對齊與四捨五入後的參數（檔案 id、`version`、`width`、`height`、`format`、`fit`、`quality` 各佔一行）之小寫十六進位 SHA-256 組成。
+- **跨版本清理**：寫入某 `version` 的變體時，會一併刪除同一檔案其他 `version` 的變體。
+- **原子寫入與過期暫存檔**：先寫入同目錄下的暫存檔（`.` 開頭、`.tmp` 結尾）再搬移就位，確保並行讀取不會讀到半成品（讀取在寫入競爭中落敗時視為未命中快取而非錯誤）。暫存檔不計入快取容量；若行程中斷遺留暫存檔，超過 1 小時即視為過期。
+- **永久刪除連動**：
+  - 透過媒體庫或項目 API 執行永久刪除（`?purge=true`）時，資料列刪除後會同步刪除該檔案的所有變體（失敗僅記一則警告，不讓刪除失敗）；丟進垃圾桶與復原不動變體。
+  - 若轉換進行中檔案遭永久刪除，寫入完成後會再次確認資料列是否仍存在，不存在即刪除變體（垃圾桶中的資料列仍在，因此不受影響）。
 - **容量上限與淘汰**：上限由 `CacheMaxBytes` 控制（預設 2 GB；設為 `0` 或負數表示不設上限、不執行容量淘汰）。每次命中都會更新最近使用時間；寫入超過上限時，從最久未讀取的變體開始淘汰，直至降至上限的 90%。若變體在另一請求讀取中途被淘汰，視為未命中並重新轉換。
 
 不同容量策略下的清理時機如下：
@@ -282,21 +290,21 @@ HTTP_STATUS:200
 | 清理項目 | 有容量上限 | 無容量上限 |
 |---|---|---|
 | 任意檔案的過期暫存檔 | 啟動時、每次容量清理 | 僅啟動時 |
-| 正在寫入之檔案的過期暫存檔 | 每次寫入 | 每次寫入 |
-| 空置逾一小時的檔案／版本目錄 | 啟動時、每次容量清理 | 僅啟動時 |
+| 正在寫入檔案的過期暫存檔 | 每次寫入 | 每次寫入 |
+| 空置超過 1 小時的檔案／版本目錄 | 啟動時、每次容量清理 | 僅啟動時 |
 | 永久刪除遺留的變體 | 超限時依 LRU 淘汰 | 永久保留，須手動清理 |
 
 ::: details 進階細節：目錄清理、重試機制與啟動整理
-- **空目錄規則**：僅清理 `<檔案 id>` 與 `<檔案 id>/<version 雜湊>` 兩種形狀且空置（最後異動）超過 1 小時的目錄，絕不刪除 `CachePath` 本身，也不會誤刪剛建好正準備寫入的目錄。寫入時無法刪除的其他 `version` 變體，會留待後續寫入、永久刪除或容量淘汰處理。
+- **空目錄規則**：僅清理 `<檔案 id>` 與 `<檔案 id>/<version 雜湊>` 兩種結構且空置（最後異動）超過 1 小時的目錄，絕不刪除 `CachePath` 本身，也不會誤刪剛建好正準備寫入的目錄。寫入時無法刪除的其他 `version` 變體，會留待後續寫入、永久刪除或容量淘汰處理。
 - **寫入重試**：初次寫入會建立缺少的目錄；若寫入中途目錄被移除，最多重試 5 次：
   - 僅 `<version 雜湊>` 目錄遺失（例如其他版本的寫入將其清空）：重建目錄再試；5 次皆失敗則視為未命中快取、記錄一則警告，回應仍正常送出轉換後的圖片。
   - 連 `<檔案 id>` 目錄都遺失（檔案被永久刪除或空目錄被清理）：不重建目錄，視為未命中快取、不記錄警告，回應仍正常送出圖片。
-- **啟動背景整理**：API 啟動時會在背景整理一次 `CachePath`，僅移除符合 `<2 位十六進位>/<64 位十六進位>`（目錄名為檔名前兩字元）或同目錄下 `.<64 位十六進位>.<32 位十六進位>.tmp` 的檔案及其變空的外層目錄，接著依上表處理過期暫存檔與空目錄。其餘形狀的檔案與目錄一概不碰，符號連結與目錄接合點（junction）也不會跟隨或刪除。
+- **啟動背景整理**：API 啟動時會在背景整理一次 `CachePath`，先清理兩字元分層目錄樣式（`<2 位十六進位>/<64 位十六進位>`，目錄名為檔名前兩字元）與同目錄下 `.<64 位十六進位>.<32 位十六進位>.tmp` 的檔案及其空外層目錄，再依上表處理過期暫存檔與空目錄。其餘樣式的檔案與目錄一概不碰，符號連結與目錄接合點（junction）也不會跟隨或刪除。
 - **命名空間保留**：名稱為標準小寫 GUID（檔案 id）的目錄歸快取專用，該檔案永久刪除時會整目錄移除，請勿在其中存放其他資料。
 :::
 
 ::: info 說明：多副本環境的快取獨立性
-變體快取一律存放於各 API 副本自己的本機磁碟（即使 `Backend` 為 `s3` 亦同），副本之間不共用。因此永久刪除或新 `version` 寫入僅清除處理該請求之副本的快取，其餘副本的舊變體會留至容量淘汰（無上限時則常駐）。整體磁碟占用上限為 `CacheMaxBytes × 副本數`，磁碟吃緊的環境請酌降上限。快取資料隨時可重建，使用臨時儲存空間即可。
+變體快取一律存放於各 API 副本自己的本機磁碟（即使 `Backend` 為 `s3` 亦同），副本之間不共用。因此永久刪除或新 `version` 寫入僅清除處理該請求的副本快取，其餘副本的舊變體會留至容量淘汰（無上限時則常駐）。整體磁碟占用上限為 `CacheMaxBytes × 副本數`，磁碟吃緊的環境請酌降上限。快取資料隨時可重建，使用臨時儲存空間即可。
 :::
 
 ## NetVips 與 LGPL
@@ -305,7 +313,7 @@ HTTP_STATUS:200
 
 libvips 以二進位檔形式隨 `NetVips.Native` 系列套件提供，套件宣告授權為 LGPL-3.0-or-later。在 API 容器映像中，該二進位檔為 `/app/libvips.so.42`（依映像平台獨立存在），StruoCMS 未內嵌 libvips 原始碼。同系列套件附帶的選用相依元件各自適用其授權，詳列於 `THIRD-PARTY-NOTICES.md`。
 
-`THIRD-PARTY-NOTICES.md` 列出映像中授權非 MIT、ISC、BSD 或 0BSD 的第三方元件與條款（並非完整映像清單或散布者所需之全部法律文件）。API 映像將其置於 `/app/THIRD-PARTY-NOTICES.md`，後台映像則另附前端 bundle 專屬檔案（見[第 20 章：部署](20-deployment.md)）。釘選版本號集中記錄於 `Directory.Packages.props`。
+`THIRD-PARTY-NOTICES.md` 列出映像中授權非 MIT、ISC、BSD 或 0BSD 的第三方元件與條款（並非映像內所有元件的完整清冊，也不等同於再散佈時所需的全部法遵文件）。API 映像將其置於 `/app/THIRD-PARTY-NOTICES.md`，後台映像則另附前端 bundle 專屬檔案（見[第 20 章：部署](20-deployment.md)）。鎖定版本號集中記錄於 `Directory.Packages.props`。
 
 ::: warning 注意：啟動時即載入原生 libvips
 主機在註冊檔案服務時就會設定 `NetVips.BlockUntrusted`，因此**即使停用圖片轉換功能，啟動時仍會載入原生 libvips**。若執行環境缺少可用的 libvips，主機會於啟動階段立即失敗，不會延後至第一次轉換才報錯。

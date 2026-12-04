@@ -14,12 +14,13 @@ Migration 分佈於三個位置：
   - `AddLanguageCodeUniqueIndex`：為語言的 `code` 欄位加上唯一索引。
   - `CreateRoleCapabilities` 與 `DropRoleCapabilities`：建立並於後續版本移除角色系統權限表。
   - `ConvertStringColumnsToUtf8Mb4`：將 MySQL／MariaDB 上核心資料表的字串欄位轉為 `utf8mb4`（在其他資料庫後端不執行任何操作）。
+  - `AddFileStorageKeyIndex`：在檔案表的 `storagekey` 欄位建立非唯一索引（資料表很大時，建索引期間寫入可能被擋住）。
 - **範例（`samples/Struo.Sample.Blog/Migrations/`）**：`CreateBlogSchema`，僅在範例專案列於 `Struo:ContentAssemblies` 時才會被掃描。
 - **你的 fork**：放於 API 主機專案中，或放於列在 `Struo:ContentAssemblies` 且參照 `Struo.Infrastructure` 的內容專案中。
 
 執行命令時，系統會掃描 `Struo.Infrastructure`、API 主機專案，以及 `Struo:ContentAssemblies` 中的所有組件，並依版本號由小到大執行。資料植入（seeding）亦屬於 migration，因此只會在執行 `migrate` 或開啟 `MigrateOnStartup` 時發生。
 
-## 六個結構命令與兩個維運命令
+## 結構與維運命令
 
 以下六個 migration 命令皆作為 `Struo.Api` 的第一個命令列參數：
 
@@ -32,49 +33,64 @@ Migration 分佈於三個位置：
 | `migrate:baseline` | 將對應 v0.8 結構的 migration 標記為已套用（不執行） |
 | `make:migration` | 產生新的 migration 檔案 |
 
-::: info 另外兩個維運命令
 除了上述結構命令，`Struo.Api` 另提供兩個獨立的維運命令：
 
-- **`files:sweep`**：清理檔案儲存體中的孤兒 blob。預設為試跑模式，加 `--apply` 才會刪除，`--force` 允許孤兒比例超過 50% 時強制刪除，`--min-age-hours N` 設定寬限期（預設 `24`）。除下方標準結束代碼外，另以 `3` 表示被 50% 防呆機制拒絕。詳見[清除孤兒 blob](20-deployment.md#清除孤兒-blob)。
-- **`auth:unlock --email <email>`**：當沒有任何管理員能登入時，從伺服器端解除單一帳號的登入鎖定。此命令需要設定 `Redis:ConnectionString`（未設定 Redis 時計數存於 API 應用程式行程的記憶體中，命令會說明此事並以 `1` 結束，須重啟 API 才能清除）；`--email` 缺失或無效時以 `2` 結束。詳見[帳號被鎖住時怎麼恢復](16-authentication.md#帳號被鎖住時怎麼恢復)。
-:::
+| 維運命令 | 用途 |
+|---|---|
+| `files:sweep` | 清理檔案儲存體中的孤兒 blob（預設試跑） |
+| `auth:unlock --email <email>` | 從伺服器端解除單一帳號的登入鎖定 |
+
+- **`files:sweep`**：預設為試跑模式，加 `--apply` 才會刪除，`--force` 允許孤兒比例超過 50% 時強制刪除，`--min-age-hours N` 設定寬限期（預設 `24`）；除標準結束代碼外，另以 `3` 表示被 50% 防呆機制拒絕（詳見[清除孤兒 blob](20-deployment.md#清除孤兒-blob)）。
+- **`auth:unlock`**：供所有管理員都無法登入時應急使用，需要設定 `Redis:ConnectionString`（未設 Redis 時計數存於 API 應用程式行程的記憶體中，命令會說明此事並以 `1` 結束，須重啟 API 才能清除）；`--email` 缺失或無效時以 `2` 結束（詳見[帳號被鎖住時怎麼恢復](16-authentication.md#帳號被鎖住時怎麼恢復)）。
 
 ### 執行方式與共用規則
 
 - **開發儲存庫中**：使用 `dotnet run --project src/Struo.Api -- <命令>`。這會套用 `http` 啟動設定檔（環境為 `Development`，自動讀取 `appsettings.Development.json`）。
 - **已發布成品與容器映像**：使用 `dotnet Struo.Api.dll <命令>`，或直接以 API 映像執行 `docker run --rm … <image> <命令>`。
-- **設定載入與結束代碼**：命令讀取與 API 相同的設定來源（`appsettings.*`、`Section__Key` 環境變數，以及命令後的 `--Section:Key=value` 參數）。設定檔從 content root 讀取（預設為目前工作目錄，可用 `--contentRoot <目錄>` 指定）。結束代碼為：`0` 成功、`1` 失敗、`2` 用法錯誤。
+- **設定載入**：命令讀取與 API 相同的設定來源（`appsettings.*`、`Section__Key` 環境變數，以及命令後的 `--Section:Key=value` 參數）。設定檔從 content root 讀取（預設為目前工作目錄，可用 `--contentRoot <目錄>` 指定）。
+- **結束代碼**：`0` 成功、`1` 失敗、`2` 用法錯誤（`files:sweep` 另以 `3` 表示觸發 50% 防呆拒絕）。
 
 ### 各命令行為說明
 
-- **`migrate`**：先輸出 FluentMigrator 每一步的日誌，再為每支套用的 migration 印出一行 `Applied <版本>  <名稱>`；套用到 seed migration 時，最後會加上一行說明是否建立管理員。若無待套用項目則僅輸出 `Nothing to migrate.`。
-- **`migrate:status`**：逐行列出每支 migration 的狀態：
+#### `migrate`
+
+先輸出 FluentMigrator 每一步的日誌，再為每支套用的 migration 印出一行 `Applied <版本>  <名稱>`；套用到 seed migration 時，最後會加上一行說明是否建立管理員。若無待套用項目則僅輸出 `Nothing to migrate.`。
+
+#### `migrate:status`
+
+逐行列出每支 migration 的狀態：
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-11-17 02:15:51Z  CreateCoreSchema
-202610080001   Applied   2026-11-17 02:15:51Z  SeedCoreData
-202610080100   Applied   2026-11-17 02:15:51Z  CreateBlogSchema
-202611030000   Applied   2026-11-17 02:15:51Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-11-17 02:15:51Z  CreateRoleCapabilities
-202611060000   Applied   2026-11-17 02:15:51Z  DropRoleCapabilities
-202611170000   Applied   2026-11-17 02:15:51Z  ConvertStringColumnsToUtf8Mb4
-7 applied, 0 pending, 0 orphaned
+202610080000   Applied   2026-12-04 01:32:16Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 01:32:16Z  SeedCoreData
+202610080100   Applied   2026-12-04 01:32:16Z  CreateBlogSchema
+202611030000   Applied   2026-12-04 01:32:16Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 01:32:16Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 01:32:16Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 01:32:16Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 01:32:16Z  AddFileStorageKeyIndex
+8 applied, 0 pending, 0 orphaned
 ```
 
-`CreateBlogSchema` 只有在 `Struo:ContentAssemblies` 列入範例組件時才會出現；出貨設定下共六支核心 migration，結尾為 `6 applied, 0 pending, 0 orphaned`。
+`CreateBlogSchema` 只有在 `Struo:ContentAssemblies` 列入範例組件時才會出現；預設設定下共七支核心 migration（第七支為 `AddFileStorageKeyIndex`），結尾為 `7 applied, 0 pending, 0 orphaned`。
 
 其中 `Pending` 表示尚未套用；`Orphaned` 表示版本表中有紀錄，但目前掃描的組件已找不到該支 migration（例如將範例從 `Struo:ContentAssemblies` 移除後）。孤兒紀錄不會阻止系統啟動。
 
-- **`migrate:preview`**：印出待套用 migration 將執行的 SQL 且不寫入資料庫，最後一行輸出 `-- <n> migration(s) pending`。
+#### `migrate:preview`
+
+印出待套用 migration 將執行的 SQL 且不寫入資料庫，最後一行輸出 `-- <n> migration(s) pending`。
 
 ::: info 預覽時的密碼雜湊遮罩
 在全新資料庫上預覽時，輸出會包含 `SeedCoreData` 的 `INSERT` 語句與 bootstrap 管理員的 email，但密碼雜湊會遮罩顯示為 `<redacted>`。實際執行 `migrate` 時才會寫入真實雜湊。
 :::
 
-- **`migrate:check`**：唯讀比對資料庫實際資料表與 entity 宣告的結構，不加鎖也不寫入；無異常時輸出 `0 error(s), 0 warning(s)`。
-  - **錯誤（以代碼 `1` 結束）**：缺資料表、缺欄位、可否為 null 不符、型別類別不符、字串長度不符，或缺少必要的唯一索引。
-  - **警告（不影響結束代碼）**：資料庫多出未宣告於 entity 的欄位、SQL Server 的非 Unicode 字串欄位，以及 MySQL／MariaDB 中字元集非 `utf8mb4` 的字串欄位（轉換語句見[第 24 章](24-upgrading-from-0-8.md)）。
+#### `migrate:check`
+
+唯讀比對資料庫實際資料表與 entity 宣告的結構，不加鎖也不寫入；無異常時輸出 `0 error(s), 0 warning(s)`。
+
+- **錯誤（以代碼 `1` 結束）**：缺資料表、缺欄位、可否為 null 不符、型別類別不符、字串長度不符，或缺少必要的唯一索引。
+- **警告（不影響結束代碼）**：資料庫多出未宣告於 entity 的欄位、SQL Server 的非 Unicode 字串欄位，以及 MySQL／MariaDB 中字元集非 `utf8mb4` 的字串欄位（轉換語句見[第 24 章](24-upgrading-from-0-8.md)）。
 
 ::: warning MySQL／MariaDB 的 `utf8mb4` 前置檢查
 在 MySQL 與 MariaDB 上，只要有待套用的 migration，`migrate` 與 `Database:MigrateOnStartup` 在套用任何項目之前，都會先檢查資料庫本身與所有既有框架資料表的預設字元集是否皆為 `utf8mb4`。若有任一項不符，系統不會套用或修改任何內容，`migrate` 會以代碼 `1` 結束、API 也會中止啟動，並列出找到的項目與所需的 `ALTER` 語句（詳見[第 24 章](24-upgrading-from-0-8.md#mysql-mariadb-字元集換成-utf8mb4)）。全新空資料庫僅檢查資料庫預設值；尚未建立的資料表與 fork 自訂資料表不在此限。
@@ -90,14 +106,14 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 
 ```
 [10:15:06 FTL]  StruoCMS host terminated unexpectedly <s:>
-System.InvalidOperationException: 6 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
+System.InvalidOperationException: 7 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
 …
 ```
 
 因此正式部署應將 `migrate` 作為獨立的前置步驟，完成後再啟動新版 API。若設為 `true`，API 會取得 migration 鎖並自動套用待執行項目（本機 Compose 環境採用此模式）。
 2. **既有框架表但缺少版本表**：不論 `MigrateOnStartup` 為何，主機都會拒絕啟動，並提示先執行一次 `migrate:baseline`（見[第 24 章](24-upgrading-from-0-8.md)）。
 3. **MySQL／MariaDB 字元集檢查**：當 `MigrateOnStartup` 為 `true` 且資料庫或框架資料表的預設字元集非 `utf8mb4` 時，主機同樣會在套用第一支 migration 前中止，輸出與 `migrate` 相同的訊息。
-4. **開發環境結構比對**：在開發環境（Development）中，啟動還會執行與 `migrate:check` 相同的比對，只要有任何錯誤便拒絕啟動。其他環境不會在啟動時執行此檢查，須自行呼叫 `migrate:check`。
+4. **開發環境結構比對**：在開發環境中，啟動還會執行與 `migrate:check` 相同的比對，只要有任何錯誤便拒絕啟動。其他環境不會在啟動時執行此檢查，須自行呼叫 `migrate:check`。
 
 ## 版本表、鎖與交易
 
@@ -106,8 +122,9 @@ System.InvalidOperationException: 6 migration(s) pending, the lowest is 20261008
   - PostgreSQL：`pg_try_advisory_lock`
   - MySQL／MariaDB：`GET_LOCK`
   - SQL Server：`sp_getapplock`
-  - 多副本同時啟動時，僅有一個副本負責套用，其餘副本等待鎖釋放後會確認無待套用項目。等待時間上限為 `Database:MigrationLockTimeoutSeconds`（預設 `60`，範圍 `1`–`3600`），逾時則失敗。
-  - SQLite 與 Oracle 不取得鎖（Oracle 會記錄警告，不支援同時執行多個 `migrate`）。
+  - **多副本排隊與逾時**：多副本同時啟動時，僅有一個副本負責套用，其餘副本等待鎖釋放後會確認無待套用項目。等待時間上限為 `Database:MigrationLockTimeoutSeconds`（預設 `60`，範圍 `1`–`3600`），逾時則失敗。
+  - **為何正式環境建議獨立執行**：開啟 `MigrateOnStartup` 時，Kestrel 要等所有 migration 完成後才開始監聽；若某支 migration 執行數分鐘（例如大型資料表建索引），容器存活探測可能中途將容器殺掉，建議依[第 20 章](20-deployment.md)將 `migrate` 作為獨立工作執行。
+  - **不支援鎖的後端**：SQLite 與 Oracle 不取得鎖（Oracle 會記錄警告，不支援同時執行多個 `migrate`）。
 - **交易與部分失敗**：每支 migration 皆於獨立交易中執行。若執行失敗，該支會回滾且錯誤訊息會指出最小的未套用版本，先前已套用的維持不變。
 
 ::: danger DDL 隱含提交與無回滾命令
@@ -169,7 +186,7 @@ public sealed class CreateTags : StruoMigration
 
 ## 核心的四個 raw SQL 例外
 
-「所有資料庫存取一律透過 SqlSugar」的不變式（見[第 2 章：系統架構](02-architecture.md)）僅允許四個刻意設計的例外：
+「所有資料庫存取一律透過 SqlSugar」的不變式（見[第 2 章：系統架構](02-architecture.md)）僅允許四個刻意設計的例外；由於其中三項與 migration 和結構檢查相關，這裡一併整理：
 
 1. **關聯篩選的子查詢包裝**：在 SqlSugar 產生的 SQL 外層組合四種固定格式。
 2. **Migration 鎖（`MigrationLockSql`）**：各後端專屬的一組參數化取得與釋放鎖語句。
@@ -204,14 +221,15 @@ StruoCMS 仍會套用此類亂序（out-of-order）migration，並清楚標示�
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-11-17 02:14:57Z  CreateCoreSchema
-202610080001   Applied   2026-11-17 02:14:57Z  SeedCoreData
+202610080000   Applied   2026-12-04 01:30:59Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 01:30:59Z  SeedCoreData
 202610080100   Pending   -                     CreateBlogSchema  (out of order)
-202611030000   Applied   2026-11-17 02:14:57Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-11-17 02:14:57Z  CreateRoleCapabilities
-202611060000   Applied   2026-11-17 02:14:57Z  DropRoleCapabilities
-202611170000   Applied   2026-11-17 02:14:57Z  ConvertStringColumnsToUtf8Mb4
-6 applied, 1 pending, 0 orphaned
+202611030000   Applied   2026-12-04 01:30:59Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 01:30:59Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 01:30:59Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 01:30:59Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 01:30:59Z  AddFileStorageKeyIndex
+7 applied, 1 pending, 0 orphaned
 ```
 
 ::: warning 處理亂序 Migration 的步驟
@@ -222,7 +240,9 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 
 ## 各後端的差異
 
-- **MySQL／MariaDB**：Migration 不指定欄位字元集，資料表沿用資料庫預設值，`AsString` 欄位沿用所在資料表預設值。建立資料庫時務必明確指定 `CHARACTER SET utf8mb4`（像 SqlSugar `CreateDatabase` 等工具可能建出無法儲存 emoji 的 `utf8mb3`）。`migrate` 會拒絕預設非 `utf8mb4` 的資料庫或框架表並給出轉換語句；`migrate:check` 會對每個非 `utf8mb4` 字串欄位發出警告（轉換語句見[第 24 章](24-upgrading-from-0-8.md)）。此外請維持伺服器預設的嚴格 `sql_mode`，避免非嚴格模式靜默截斷或替換資料。
+- **MySQL／MariaDB**：
+  - **字元集與 `utf8mb4`**：Migration 不指定欄位字元集，資料表沿用資料庫預設值，`AsString` 欄位沿用所在資料表預設值。建立資料庫時務必明確指定 `CHARACTER SET utf8mb4`（像 SqlSugar `CreateDatabase` 等工具可能建出無法儲存 emoji 的 `utf8mb3`）。`migrate` 的前置檢查會拒絕非 `utf8mb4` 的資料庫或框架表並給出轉換語句，`migrate:check` 則會對每個非 `utf8mb4` 字串欄位發出警告（轉換語句見[第 24 章](24-upgrading-from-0-8.md)）。
+  - **嚴格模式**：請維持伺服器預設的嚴格 `sql_mode`，避免非嚴格模式靜默截斷或替換資料。
 - **SQL Server**：`migrate:check` 會對 `varchar` 欄位發出警告，因為超出定序字碼頁的字元寫入時會被替換成 `?`。
 - **Oracle**：僅提供型別對應，未經實際資料庫實例驗證；不支援 migration 鎖，且 `migrate:check` 會記錄警告並跳過型別、長度與索引檢查。
 - **單元測試的 CodeFirst 唯一群組索引長度**：單元測試以 CodeFirst 建表時，唯一群組索引命名為 `Index_{表}_{欄位}_Unique`，名稱總長應控制在 **63 字元以內**（MySQL／MariaDB 拒絕超過 64 字元的識別字，PostgreSQL 則會截斷超過 63 字元的名稱）。
