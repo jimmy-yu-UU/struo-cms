@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <SampleTemplatesDirectory>$(MSBuildThisFileDirectory)..\..\templates\samples\blog\</SampleTemplatesDirectory>
+    <SampleTemplatesPresent Condition="Exists('$(SampleTemplatesDirectory)')">true</SampleTemplatesPresent>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Struo.Tests.Support\Struo.Tests.Support.csproj" />
+  </ItemGroup>
+
+  <!-- The blog sample's migration test needs the sample compiled; a fork that deletes templates/ has no such test. -->
+  <ItemGroup Condition="'$(SampleTemplatesPresent)' != 'true'">
+    <Compile Remove="SampleBlogMigrationTests.cs" />
+  </ItemGroup>
+
+  <!--
+    Compiles generated copies of the blog sample's templates into this assembly: the namespace and
+    migration-version placeholders are filled in as `sample:install` fills them. The copies are rewritten on
+    every build and only change on disk when a template or the fill-in changes, so an edited template is
+    compiled by the next build and an unchanged one costs no recompile.
+  -->
+  <Target Name="GenerateSampleTemplateSources" BeforeTargets="BeforeCompile;CoreCompile" Condition="'$(SampleTemplatesPresent)' == 'true'">
+    <PropertyGroup>
+      <SampleGeneratedDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'sample-template'))</SampleGeneratedDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <SampleTemplate Include="$(SampleTemplatesDirectory)**\*.cs.template" />
+      <SampleGenerated Include="@(SampleTemplate->'$(SampleGeneratedDirectory)%(RecursiveDir)%(Filename)')" />
+      <SampleStale Include="$(SampleGeneratedDirectory)**\*.cs" Exclude="@(SampleGenerated)" />
+    </ItemGroup>
+    <Delete Files="@(SampleStale)" />
+    <WriteLinesToFile
+      File="$(SampleGeneratedDirectory)%(SampleTemplate.RecursiveDir)%(SampleTemplate.Filename)"
+      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(SampleTemplate.FullPath)').Replace('{{RootNamespace}}', 'Struo.Tests.SampleTemplate').Replace('{{MigrationVersion}}', '202610080100'))))"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="@(SampleGenerated)" />
+    </ItemGroup>
+  </Target>
+
+</Project>
