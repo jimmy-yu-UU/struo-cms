@@ -32,6 +32,7 @@ public sealed class RelationshipGraph : IRelationshipGraph, IM2MDescriptorSource
 {
     private readonly IReadOnlyList<CollectionMetadata> _collections;
     private readonly Dictionary<string, IReadOnlyList<RelationDescriptor>> _byCollection;
+    private readonly Dictionary<string, string> _idProperty;
     private readonly Dictionary<string, IReadOnlyList<JunctionKeyLink>> _junctionLinks;
     private readonly Dictionary<string, IReadOnlyList<(string, string)>> _inboundRestrict;
     private readonly Dictionary<string, IReadOnlyList<(string, string)>> _inboundSetNull;
@@ -52,6 +53,8 @@ public sealed class RelationshipGraph : IRelationshipGraph, IM2MDescriptorSource
         IReadOnlyDictionary<string, Type> collectionTypes)
     {
         _collections = collections;
+        _idProperty = collections.ToDictionary(
+            c => c.Name, c => MetadataScanner.PrimaryKeyName(collectionTypes[c.Name]), StringComparer.OrdinalIgnoreCase);
         var known = collections.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var map = new Dictionary<string, IReadOnlyList<RelationDescriptor>>(StringComparer.OrdinalIgnoreCase);
         var inboundRestrict = new Dictionary<string, List<(string, string)>>(StringComparer.OrdinalIgnoreCase);
@@ -144,6 +147,16 @@ public sealed class RelationshipGraph : IRelationshipGraph, IM2MDescriptorSource
 
     public IReadOnlyList<RelationDescriptor> Descriptors(string collection) =>
         _byCollection.TryGetValue(collection, out var d) ? d : [];
+
+    /// <summary>The CLR name of the primary-key property of <paramref name="collection"/>'s entity.</summary>
+    internal string IdProperty(string collection) =>
+        _idProperty.TryGetValue(collection, out var name)
+            ? name
+            : throw new InvalidOperationException($"Unknown collection '{collection}'.");
+
+    /// <summary>The translation sidecar declaration of <paramref name="collection"/>, or null when it has none.</summary>
+    internal TranslationMetadata? Translation(string collection) =>
+        _collections.FirstOrDefault(c => string.Equals(c.Name, collection, StringComparison.OrdinalIgnoreCase))?.Translation;
 
     // ── IM2MDescriptorSource ─────────────────────────────────────────────────
 

@@ -210,11 +210,40 @@ describe('richText serialize', () => {
   })
 })
 
-describe('repeater blank rows with rich text sub-fields', () => {
-  it('drops rows whose sub-fields are only whitespace or empty rich text markup', () => {
-    const rt = { name: 'faqs', interface: 'repeater',
-      fields: [{ name: 'question', interface: 'text' }, { name: 'answer', interface: 'richText' }] } as never
-    const rows = [{ question: 'keep', answer: '<p></p>' }, { question: ' ', answer: '<p><br></p>' }]
-    expect(registry.repeater.serialize(rows, rt)).toEqual([{ question: 'keep', answer: '<p></p>' }])
+describe('repeater rows run each sub-field serializer', () => {
+  const typed = { name: 'items', interface: 'repeater', fields: [
+    { name: 'title', interface: 'text' },
+    { name: 'active', interface: 'boolean' },
+    { name: 'agreed', interface: 'checkbox' },
+    { name: 'qty', interface: 'number' },
+    { name: 'due', interface: 'date' },
+    { name: 'at', interface: 'time' },
+    { name: 'kind', interface: 'select' },
+  ] } as never
+
+  it('omits the key of an untouched bool, checkbox, number, date and time sub-field', () => {
+    const rows = [{ title: 'a', active: '', agreed: '', qty: '', due: '', at: '', kind: '' }]
+    const out = registry.repeater.serialize(rows, typed) as Record<string, unknown>[]
+    expect(out).toEqual([{ title: 'a', kind: '' }])
+    expect(Object.keys(out[0])).not.toContain('active')
+  })
+  it('keeps filled typed values, including false and 0', () => {
+    const rows = [{ title: 'a', active: false, agreed: true, qty: 0, due: '2026-01-02', at: '10:30', kind: 'x' }]
+    expect(registry.repeater.serialize(rows, typed)).toEqual(
+      [{ title: 'a', active: false, agreed: true, qty: 0, due: '2026-01-02', at: '10:30', kind: 'x' }])
+  })
+  it('does not mutate the rows it is given', () => {
+    const rows = [{ title: 'a', active: '', agreed: '', qty: '', due: '', at: '', kind: '' }]
+    const before = JSON.stringify(rows)
+    registry.repeater.serialize(rows, typed)
+    expect(JSON.stringify(rows)).toBe(before)
+  })
+})
+
+describe('files serialize', () => {
+  const files = field({ interface: 'files' })
+  it('drops blank entries, the all-zero guid and duplicates, keeping order', () => {
+    const zero = '00000000-0000-0000-0000-000000000000'
+    expect(registry.files.serialize(['b', zero, '', 'a', 'b'], files)).toEqual(['b', 'a'])
   })
 })

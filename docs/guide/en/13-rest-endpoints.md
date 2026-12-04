@@ -10,7 +10,7 @@ The **Permission** column in the tables below uses five terms:
 - **Signed in**: Requires cookie or bearer authentication; no specific collection grant checked.
 - **Read / Write / Delete**: Checks the caller's matching RBAC grant on the target collection. Write, delete, and restore actions additionally require authentication.
 - **Super-admin**: Requires an authenticated super-admin regardless of delegated collection grants.
-- **Super-admin or self**: Either a super-admin or the user named in the path (self-service does not need admin privileges, but must supply the current password).
+- **Write on `user`, or self**: Either a caller with write permission on `user` (a super-admin if targeting a super-admin account), or the user named in the path (self-service requires no admin privileges, but must prove the current password).
 
 ::: info Info: Route constraints and `?purge=` differences
 - **Route constraints run first**: Item endpoints accept any `{id}` type, while all other endpoints constrain `{id}` to a GUID and revision `{n}` to an integer. A type mismatch fails routing altogether and returns a plain empty-body `404` outside the JSON error envelope. Collection names are case-insensitive.
@@ -37,9 +37,13 @@ For full query semantics (filtering, sorting, projection, pagination, facets, an
 ### Behavioral details
 
 - **Write-only response shaping**: Create, update, restore, and revert return the full item only if the caller also holds a **read** grant on the collection. A caller with only write (or delete for restore) permission receives `{ id, version }` (or `{ id }` if the collection has no `version`), with the same status code and `Location` header.
-- **Duplicate keys and `version`**: Repeating an identical top-level JSON key returns `400 BAD_USER_INPUT` on create and update. Keys differing only in casing are treated as distinct JSON properties; for a field named twice in different casings, the last value wins (and for relation keys, every spelling must pass the read check in [Chapter 8](08-relations.md#what-a-link-write-requires)). On versioned collections, `version` must be an integer, integer string, `null`, or omitted — anything else, or two different casings, returns `400 INVALID_VERSION` (see [Chapter 12](12-rest-conventions.md)).
-- **Authorization boundaries**: Non-default `deleted=` modes require a delete grant on both single-item and list reads (unknown collections always return `404`). Writing or deleting a fork junction marked `AdminOnly` requires a super-admin (delegated grants do not apply). Built-in `user`, `role`, `permission`, and `userRole` are ordinary collections: the two hidden junctions inherit `user`/`role` grants, and writes touching a super-admin account/role or the `public` role are restricted to super-admins (see [Chapter 17](17-roles-and-permissions.md)).
-- **Non-creatable collections (`Creatable = false`)**: Both `file` and `user` reject `POST api/items/{collection}` with `400 BAD_USER_INPUT` before validating the body (so even a duplicate email returns `400`, not `409`; see [Chapter 5](05-collections.md#cmscollection-options)). Use `POST api/files` to upload files and `POST api/users` to create users with passwords; reads, updates, and deletes still use the generic item routes. GraphQL's `createFile` and `createUser` mutations return the same code and message (`200`) when input passes schema validation, or an uncoded request-level error on unknown input fields (see [Chapter 14](14-graphql.md)).
+- **Duplicate keys and `version`**: Repeating an identical top-level JSON key returns `400 BAD_USER_INPUT` on create and update. Keys differing only in casing are treated as distinct JSON properties; for a field named twice in different casings, the last value wins (and for relation keys, every spelling must pass the read check in [Chapter 8](08-relations.md#what-a-link-write-requires)). For `version` format and duplicate rules, see [Chapter 12](12-rest-conventions.md) (`400 INVALID_VERSION`).
+- **Authorization boundaries**:
+  - Non-default `deleted=` modes require a delete grant on both single-item and list reads (unknown collections always return `404`).
+  - Writing or deleting a fork junction marked `AdminOnly` requires a super-admin (delegated grants do not apply).
+  - Built-in `user`, `role`, `permission`, and `userRole` are ordinary collections: the two hidden junctions inherit `user`/`role` grants, and writes touching a super-admin account/role or the `public` role are restricted to super-admins (see [Chapter 17](17-roles-and-permissions.md)).
+- **Non-creatable collections (`Creatable = false`)**: Both `file` and `user` reject `POST api/items/{collection}` with `400 BAD_USER_INPUT` before validating the body (so even a duplicate email returns `400`, not `409`; see [Chapter 5](05-collections.md#cmscollection-options)). Use `POST api/files` to upload files and `POST api/users` to create users with passwords; reads, updates, and deletes still use the generic item routes.
+  - GraphQL's `createFile` and `createUser` mutations return the same code and message (`200`) when input passes schema validation, or an uncoded request-level error on unknown input fields (see [Chapter 14](14-graphql.md)).
 - **Revisions and trash**: See [Chapter 9](09-revisions-and-trash.md) for full details. Listing revisions on a collection with revisions disabled returns an empty array (not `404`); unknown IDs or trashed items without delete permission return `404`.
 
 Below is a trash (`204`) followed by a restore (`200` with the restored item; IDs are dataset-specific):
@@ -90,7 +94,8 @@ HTTP_STATUS:200
 
 - **Creating users (`POST`)**: Returns `201` with `Location: api/items/user/{id}` and body `{ id, email, name }`. Rejects blank emails, weak passwords, and duplicate emails (`409 CONFLICT`). Listing, updating, and deleting users use the generic `user` collection; calling `POST api/items/user` fails with `400` (`Items cannot be created in collection 'user' through the generic items API.`).
 - **Permissions and super-admin protection**: Missing grants return `403` (`Write permission on the user collection is required.` or `Read permission …`). Non-super-admins cannot reset a super-admin's password or issue/revoke their token (`403 Only a super-admin can …`).
-- **Changing passwords (`PUT .../password`)**: The only rate-limited endpoint besides login (partitioned by the caller's user ID). Succeeding revokes the user's other sessions and access token; if revocation fails, returns `SESSION_REVOCATION_FAILED` rather than silently succeeding because the password change itself already committed. Issued tokens display once (only a hash is stored); revoking returns `204` or `404`.
+- **Changing passwords (`PUT .../password`)**: The only rate-limited endpoint besides login (partitioned by the caller's user ID). Succeeding revokes the user's other sessions and access token; if revocation fails, returns `SESSION_REVOCATION_FAILED` rather than silently succeeding because the password change itself already committed.
+- **Access tokens (`.../access-token`)**: Issued tokens display once (only a hash is stored); revoking returns `204` or `404`.
 - **Effective permissions (`GET .../effective-permissions`)**: Without `?roles=`, requires only read on `user`. With `?roles=`, previews an unsaved role combination and requires write on `user` (`403 Write permission on the user collection is required.` for read-only callers). Passing an empty `?roles=` previews the `public` role's baseline (distinct from omitting the parameter); malformed or nonexistent role IDs are rejected.
 
 ## Roles (`api/roles`)
@@ -102,7 +107,9 @@ HTTP_STATUS:200
 
 - **Reading and replacing grants**: `GET` returns `{ collection, canRead, canWrite, canDelete }` sorted by collection name. Missing roles (including roles deleted mid-save) return `404`. `PUT` replaces the **entire set** rather than merging: rows with all three flags false are not stored and are omitted from the response; non-array bodies, duplicate collections, and unknown collections are rejected (collection casing is normalized).
 - **Concurrency (`?version=`)**: `PUT` accepts an optional `version` query parameter matching the role's `version` from `GET api/items/role/{id}`. Mismatches return `409 VERSION_CONFLICT` with no changes; non-integers or duplicate parameters return `400 INVALID_VERSION`; omitting it overwrites unchecked. Every successful save increments the role's `version` and returns the new value in `meta.version` (leaving `updatedAt` and `updatedBy` unchanged).
-- **Role protections**: Missing grants return `403` (`Read/Write permission on the role collection is required.`). Changing grants on a super-admin role or the `public` role requires a super-admin (`403 Only a super-admin can change the grants of a super-admin role.` / `… of the public role.`). Roles are created via `POST api/items/role`, which accepts the body while ignoring `isSuperAdmin`. Nobody can delete the `public` role (`409 CONFLICT`).
+- **Role protections**:
+  - Missing grants return `403` (`Read/Write permission on the role collection is required.`). Changing grants on a super-admin role or the `public` role requires a super-admin (`403 Only a super-admin can change the grants of a super-admin role.` / `… of the public role.`).
+  - Roles are created via `POST api/items/role` (which ignores `isSuperAdmin`). Nobody can delete the `public` role (`409 CONFLICT`).
 
 ## Login locks (`api/login-locks`)
 
@@ -122,8 +129,13 @@ body:
 HTTP_STATUS:200
 ```
 
-- **Response fields**: `locked` is `true` when per-account login attempts for the current window are exhausted, with `retryAfterSeconds` showing the remaining seconds (`0` when unlocked). `clearable` is `false` for a super-admin target when the caller is not a super-admin, and `true` otherwise. Emails are trimmed and lowercased like login, while echoed verbatim in the response. Reading never counts as an attempt, looks up all accounts in one query, and checks the throttle once per distinct address. There is no single-address `GET`.
-- **Clearing a lock (`DELETE`)**: Missing, blank, or >255-character `email` returns `400`. Responses do not reveal account existence — unknown emails return the same shape on query and `204` on `DELETE`. The sole exception is a non-super-admin attempting to clear a lock on a super-admin account (active or inactive), which returns `403` (`Only a super-admin can clear the lock on a super-admin account.`) without clearing the lock. Cookie-authenticated `DELETE` requires `X-Struo-CSRF`. Each `DELETE` logs one `Information` line with caller and target user IDs (or notes no account exists); a refusal logs a `Warning` line. See [Chapter 16](16-authentication.md) and [Chapter 17](17-roles-and-permissions.md).
+- **Response fields and lookup**:
+  - `locked` is `true` when per-account login attempts for the current window are exhausted, with `retryAfterSeconds` showing the remaining seconds (`0` when unlocked). `clearable` is `false` for a super-admin target when the caller is not a super-admin, and `true` otherwise.
+  - Emails are trimmed and lowercased like login, while echoed verbatim in the response. Reading never counts as an attempt, looks up all accounts in one query, and checks the throttle once per distinct address (there is no single-address `GET`).
+- **Clearing a lock (`DELETE`)**:
+  - Missing, blank, or >255-character `email` returns `400`; cookie-authenticated `DELETE` requires `X-Struo-CSRF`.
+  - Responses do not reveal account existence—unknown emails return the same shape on query and `204` on `DELETE`. The sole exception is a non-super-admin attempting to clear a lock on a super-admin account (active or inactive), which returns `403` (`Only a super-admin can clear the lock on a super-admin account.`) without clearing the lock.
+  - Each `DELETE` logs one `Information` line with caller and target user IDs (or notes no account exists); a refusal logs a `Warning` line. See [Chapter 16](16-authentication.md) and [Chapter 17](17-roles-and-permissions.md).
 
 ::: warning Caution: Emails in reverse-proxy access logs
 `POST api/login-locks/query` keeps emails in the request body, out of URL logs. However, `DELETE api/login-locks?email=…` passes the email in the query string. Although the API itself never logs the email (it logs user IDs only), upstream reverse-proxy access logs will record the URL unless operators filter the `login-locks` path.
@@ -143,7 +155,9 @@ Returns an array of `{ code, name, isDefault }`.
 |---|---|---|
 | `PUT api/settings/branding` | Super-admin | Update brand name and logo |
 
-Accepts `{ brandName, logoFileId? }` and returns `{ brandName, brandLogoUrl }`. Rejects blank or >100-character brand names and missing or unpublished logo files. Saving clears the settings cache immediately so the next `GET api/config` reflects the change without waiting for the 30-second TTL. There is no matching `GET` here — read settings back via `GET api/config`.
+Accepts `{ brandName, logoFileId? }` and returns `{ brandName, brandLogoUrl }`. Rejects blank or >100-character brand names and missing or unpublished logo files. There is no matching `GET` here—read settings back via `GET api/config`.
+
+Saving clears the settings cache immediately on the instance handling the request so its next `GET api/config` reflects the change without waiting for the 30-second TTL (other replicas refresh once their 30-second TTL expires).
 
 ## Schema (`api/schema`)
 
@@ -164,7 +178,8 @@ Accepts `{ brandName, logoFileId? }` and returns `{ brandName, brandLogoUrl }`. 
 | `GET api/auth/login/oidc/{provider}` | Anonymous | Redirect to the OIDC provider |
 
 - **Login (`POST api/auth/login`)**: Accepts `{ email, password }`, returning `200` with `{ id }` and a session cookie on success, or `401` on failure. Protected by two independent throttles: per-account (enabled by default, checked before verifying the password) and per-IP (disabled by default). Both return the same status, code, and message, differing only in `Retry-After`.
-- **Logout and OIDC**: Calling `GET api/auth/me` immediately after logout returns `401` without waiting for cookie expiry. `login/oidc/{provider}` accepts a provider ID from `Oidc:Providers`, returning `404` if unknown/disabled or `302` to the provider when enabled. `?returnUrl=` is preserved only if it is a site-relative path or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins`; otherwise `Oidc:ReturnUrlDefault` is used (OIDC callback details are in [Chapter 16](16-authentication.md)).
+- **Logout (`POST api/auth/logout`)**: Calling `GET api/auth/me` immediately after logout returns `401` without waiting for cookie expiry.
+- **OIDC redirect (`GET api/auth/login/oidc/{provider}`)**: Accepts a provider ID from `Oidc:Providers`, returning `404` if unknown/disabled or `302` to the provider when enabled. `?returnUrl=` is preserved only if it is a site-relative path or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins`; otherwise `Oidc:ReturnUrlDefault` is used (OIDC callback details are in [Chapter 16](16-authentication.md)).
 
 A login followed by `me`:
 
@@ -200,7 +215,8 @@ This capture comes from a host without `Secure` cookies required; when `Secure` 
 |---|---|---|
 | `GET api/config` | Anonymous | Read public settings (30s cache) |
 
-Returns `{ oidcProviders, brandName, brandLogoUrl, passwordMinLength }` (cached server-side for 30 seconds). `oidcProviders` lists `{ id, displayName, icon }` in button order for enabled providers (`icon` is `null` if unset). If a configured logo file is unpublished or deleted later, `brandLogoUrl` falls back to the configuration logo so the anonymous login page never renders a broken URL.
+- Returns `{ oidcProviders, brandName, brandLogoUrl, passwordMinLength }` (cached in memory per instance for 30 seconds). `oidcProviders` lists `{ id, displayName, icon }` in button order for enabled providers (`icon` is `null` if unset).
+- **Immediate eviction on logo change**: Any committed change to the configured logo file (trashed, permanently deleted, restored, edited, or swapped) immediately evicts the cached config on the instance handling that request; the response falls back to the configuration default logo only when the file is not `published` or does not exist, keeping the anonymous login page free of broken URLs (other replicas refresh after the 30-second TTL).
 
 ## Ping (`api/ping`)
 

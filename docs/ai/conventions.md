@@ -428,7 +428,11 @@ collections. It throws a `MetadataException` naming `Class.Property` and both de
 
 A `Repeater` sub-field has no column, so only the type checks run on it
 (`ColumnDeclarationCheck.RequireSubFieldType`: the interface table and the `object` walk above), and
-none of them runs when the `Repeater` property carries `[SugarColumn(IsIgnore = true)]`. A
+none of them runs when the `Repeater` property carries `[SugarColumn(IsIgnore = true)]`.
+`RepeaterSubFieldNullabilityCheck` refuses a sub-field of a value type that is not `Nullable<T>`: a key
+left out of a row binds to the type's default, so `Required` can never fail and a blank row is never
+dropped by `RepeaterFieldValidator`. A sub-field no request body can set (`FieldSetterCheck.CanBeSetByRequest`,
+the rule `RequireReadOnlyRowFieldsUnbound` uses) is exempt; the first offender is reported. A
 `MultiSelect` or `CheckboxGroup` property with no `[CmsOptions]`, or one that lists no value, is
 rejected by `MetadataScanner.RequireOptionsForChoice`. A `[CmsField]` on a static or non-public
 property of a collection class, a translation class, a `Repeater` child type or a base class of
@@ -546,6 +550,12 @@ rather than re-deriving which fields count as payload; a field only reaches any 
 `MetadataScanner.ResolveJunctionPayloadFields` already excluded it from "structural" (the two FKs,
 and the sort column when the relation declares one) and it survived the `!IsSystem && !ReadOnly`
 filter applied there.
+
+A many-to-one foreign key that is not a declared field is filterable, sortable and aggregatable, so
+`QueryValidator` requires `CanRead` on the relation's target for it, as the facet path does
+(`DenyUnreadableFacetTarget`): a 403 `Read not permitted on '<target>'.`. A foreign key that is a declared,
+visible field needs no such grant because an item read returns it, and a relation to the collection itself
+needs none beyond the grant the request holds. Nested `deep` filters and sorts go through the same check.
 
 A many-to-many relation's write-side array element (REST body key, or GraphQL `<rel>Links` entry
 after `MutationResolvers.FoldLinks` folds it into the REST shape) is one of two forms: a **bare id**
@@ -738,7 +748,11 @@ none is ever surfaced client-side.
   structural constraints for `MultiSelect`/`CheckboxGroup`/`Tags`/`KeyValue`/`Files`/`Repeater`
   fields, in that fixed phase order, then the `Email`/`Url`/`Select`/`Radio` format rules
   (`FieldFormatRules`, shared with translation values and `Repeater` sub-fields). `Required` is
-  enforced for non-translatable fields at this layer.
+  enforced for non-translatable fields at this layer: a null, blank or empty-`Guid` value is missing,
+  and on a create a field of a non-nullable value type (`int`, `bool`, `DateTime`, ...) is also
+  missing when the body did not send its key and the value is still the type's default after the
+  write interceptors ran. A `ReadOnly` or system field is exempt from that check, so one at its default is
+  stored as it is. An update keeps the stored value of an omitted key.
 - **Configuration**: bound with the `IOptions` pattern and validated with `ValidateOnStart` —
   `Database`, `Struo:Files`, `Oidc`, `Query` and the `RateLimiting:*` options all fail fast at
   startup (before the app accepts a single request) rather than surfacing as a confusing

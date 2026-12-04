@@ -92,12 +92,14 @@ Which operators a field accepts depends on how its column stores values:
 | `_contains`, `_starts_with`, `_ends_with` | Yes | Yes | 400 |
 
 - **Text fields**: `string` properties, including `Json` fields and `string` properties marked `[SugarColumn(IsJson = true)]`. All text fields support `_in` and `_nin`.
-- **Structured fields**: Properties of a structured type as defined in [Chapter 6](06-field-types.md#interface-overview), backing multi-value interfaces (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`) or `Hidden`, stored as JSON. String operators match against the stored JSON text; `_in`/`_nin` return `400`.
-- **Other fields**: Numbers, booleans, `Guid`, date-times, and many-to-one foreign-key properties (which follow the type conversion rules below). Using a string operator on these returns `400`, naming the field and operator and listing the accepted operators. `_in`/`_nin` on any type outside the conversion table also returns `400`.
+- **Structured fields**: Properties of a structured type as defined in [Chapter 6](06-field-types.md#how-a-property-decides-its-column), backing multi-value interfaces (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, `Repeater`) or `Hidden`, stored as JSON. String operators match against the stored JSON text; `_in`/`_nin` return `400`.
+- **Other fields**: Numbers, booleans, `Guid`, date-times, and many-to-one foreign-key properties (which follow the rules under "Type conversion and date-time handling" below). Using a string operator on these returns `400`, naming the field and operator and listing the accepted operators. `_in`/`_nin` on any type outside the supported conversion types also returns `400`.
 
-::: tip Tip: Filtering a single calendar day on `DateTime`
-To match a specific day on a `DateTime` column, use a range instead of `_starts_with`:
+::: tip Tip: Filtering date and time fields
+To match a specific day on a general `DateTime` column, use a range instead of `_starts_with`:
 `filter[createdAt][_gte]=2026-03-04&filter[createdAt][_lt]=2026-03-05`.
+
+For fields using the `Date` interface (stored at UTC midnight by the admin SPA), you can filter directly by calendar date, such as `filter[eventDate][_eq]=2026-05-10`. For `Time` fields, pass the full timestamp such as `filter[openAt][_eq]=1970-01-01T09:30:00Z`.
 :::
 
 ### String matching behavior
@@ -145,7 +147,9 @@ Except for `_null`/`_nnull`, every filter value is converted to the field's CLR 
 - **Invalid values fail fast**: Values that fail conversion — such as `abc` for an integer, out-of-range numbers, `NaN` for a float, or unparseable date text — return `400` naming the field and never reach the database.
 - **Culture-invariant parsing**: Always send numbers with `.` as the decimal separator regardless of server locale (the host also pins its default culture to invariant at startup). Booleans accept `true`, `false`, `1`, or `0`.
 - **Operators are independent of field interfaces**: `_gt` is valid on a `Text` field and executes as a string comparison.
-- **Date-time instants (UTC)**: On `DateTime` fields, `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_in`, and `_nin` compare exact instants — values with `Z` or an offset evaluate at that instant, while timezone-less values are treated as UTC, independent of both the database server and API host time zones. All REST responses serialize `DateTime` values as UTC instants ending in `Z`. On write, `2026-10-14T10:00:00+08:00` is stored and read back as `2026-10-14T02:00:00Z`.
+- **Date-time instants (UTC)**:
+  - **Filter comparisons**: On `DateTime` fields, `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_in`, and `_nin` compare exact instants—values with `Z` or an offset evaluate at that instant, while timezone-less values are treated as UTC, independent of both the database server and API host time zones.
+  - **Read/write format**: All REST responses serialize `DateTime` values as UTC instants ending in `Z`. On write, `2026-10-14T10:00:00+08:00` is stored and read back as `2026-10-14T02:00:00Z`.
 
 ::: details Advanced details: Empty lists, text `_nin` restrictions, and parameter name collisions
 - **Empty lists and duplicates**:
@@ -155,7 +159,7 @@ Except for `_null`/`_nnull`, every filter value is converted to the field's CLR 
   - On non-text fields, empty elements in a query-string list (`1,,2` or a lone `,`) return `400`.
 - **Text lists and `_nin` inside `_or`**:
   - `_in`/`_nin` on text fields bind each value as an individual SQL parameter, so quotes, backslashes, commas, empty strings, and literal `null`/`[null]` match exact column text.
-  - A text `_nin` cannot be placed inside an `_or` group because its expanded inequalities must all hold simultaneously. Attempting this returns `400` advising you to move it to the root level or into `_and`. Text `_in` inside `_or` is supported.
+  - A text `_nin` cannot be placed inside an `_or` group because it expands into a conjunction of inequalities (`col <> v1 AND col <> v2 …`) that cannot sit inside a single-level OR group. Attempting this returns `400` advising you to move it to the root level or into `_and`. Text `_in` inside `_or` is supported.
   - Because text `_nin` evaluates as an inequality, rows where the column is `NULL` never match.
 - **Columns differing only by trailing digits**: SqlSugar generates parameter names from the column name plus a positional suffix. If a query combines two fields such as `address` and `address2` in a way that produces colliding parameter names, the request returns `400` naming both fields. When their generated names do not collide, both fields work normally.
 :::
@@ -172,9 +176,15 @@ Posting this body to `/api/items/article/query` matches all three articles (the 
 
 ### Nesting and size limits
 
-- **Single level of nesting**: A child inside `_and`/`_or` cannot itself be another logical group; violating this returns `Nested logical groups are not supported; use a single level of _and/_or over field conditions.`. This limit resets per scope: the inner filter of a `_some`/`_none` quantifier starts a fresh scope and may contain its own single level of `_and`/`_or`.
-- **Condition cap (`Query:MaxFilterConditions`, default 50)**: Counts every leaf comparison in the request across all `_and`/`_or` branches and quantifier inner filters. Root `filter` and nested `deep` filters share this budget (in GraphQL, each collection query field in an operation gets its own budget). Exceeding it returns `Too many filter conditions (max 50).`. Cross-relation filters have no separate count cap because each adds a nested subquery rather than fetching an ID set.
-- **List value cap (`Query:MaxInValues`, default 500)**: Counts every `_in`/`_nin` value across the root `filter` and nested `deep` filters combined (one per comma-separated item in query strings, one per array element in JSON; counted independently per GraphQL collection query field). Exceeding it returns `Too many values in _in/_nin filters (max 500, Query:MaxInValues).`.
+| Limit | Default | Scope |
+|---|---|---|
+| Logical nesting depth | 1 level | Per scope (resets inside quantifiers) |
+| Condition count (`Query:MaxFilterConditions`) | 50 | REST: root + all `deep`; GraphQL: per query field |
+| List values (`Query:MaxInValues`) | 500 | REST: root + all `deep`; GraphQL: per query field |
+
+- **Single level of nesting**: A child inside `_and`/`_or` cannot itself be another logical group (`Nested logical groups are not supported; use a single level of _and/_or over field conditions.`). The inner filter of a `_some`/`_none` quantifier starts a fresh scope and may contain its own single level of `_and`/`_or`.
+- **Condition count**: Counts every leaf comparison across `_and`/`_or` branches and quantifier inner filters (`Too many filter conditions (max 50).`). Cross-relation filters have no separate count cap because each adds a nested subquery rather than fetching an ID set.
+- **List values**: Counts every `_in`/`_nin` item (comma-separated items in query strings, array elements in JSON), failing with `Too many values in _in/_nin filters (max 500, Query:MaxInValues).`.
 
 ::: details Advanced details: Filter shape error messages
 - An empty `filter` object returns `Empty filter object.` (omitting `filter` altogether is valid).
@@ -210,10 +220,14 @@ Only "Getting started" matches, because its `howto` tag link carries the note `h
 
 ### Syntax and reserved words
 
-- **Reserved names**: `_and`, `_or`, `_some`, `_none`, `_junction`, and their underscore-free GraphQL equivalents are reserved (case-insensitively) and cannot be used as field or relation names. Violations fail at application startup.
 - **JSON syntax**: A quantifier sits as a key inside the relation object (`{"tags":{"_some":{...}}}`), holding a complete filter rooted at the target collection. It recursively supports dotted paths, nested `_some`/`_none`, `_junction.<field>`, and one level of `_and`/`_or`. A single relation object can include both `_some` and `_none` (ANDed together).
-- **Query-string syntax**: A quantifier appears as a path segment (`filter[tags._some.name][_eq]=howto`). Conditions sharing the same `(prefix, quantifier)` pair (case-insensitive prefix) are grouped into one quantifier. Each `(prefix, quantifier)` pair can appear only once per query string; to write multiple independent same-row conditions, use the JSON body, e.g.:
-  `{"filter":{"tags":{"_some":{"name":{"_eq":"howto"},"_junction.note":{"_contains":"hero"}}}}}`.
+- **Query-string syntax**: A quantifier appears as a path segment (`filter[tags._some.name][_eq]=howto`). Conditions sharing the same `(prefix, quantifier)` pair (case-insensitive prefix) are grouped into one quantifier. Each `(prefix, quantifier)` pair can appear only once per query string; to write multiple independent same-row conditions on the same relation, combine them with `_and` in a JSON body:
+
+  ```json
+  {"filter":{"_and":[{"tags":{"_some":{"name":{"_eq":"howto"},"_junction.note":{"_eq":"hero"}}}},{"tags":{"_some":{"name":{"_eq":"release"}}}}]}}
+  ```
+
+- **Reserved names**: `_and`, `_or`, `_some`, `_none`, `_junction`, and their underscore-free GraphQL equivalents are reserved (case-insensitively) and cannot be used as field or relation names; violations fail at startup ([Chapter 5](05-collections.md)).
 
 ::: details Advanced details: Quantifier error messages
 - Empty or non-object value: `'tags._some' must be a non-empty filter object.`
@@ -288,7 +302,7 @@ Enforcement happens at every layer: REST endpoints and GraphQL list fields check
 
 Filtering, sorting, and projection all share a single allowlist:
 
-- **Allowed fields**: The collection's own non-hidden `[CmsField]` properties, declared many-to-one foreign keys (unless a `Hidden = true` field shares the name — allowing `categoryId` to be filtered even without `[CmsField]`), and `id` (always valid even though it is not listed among fields).
+- **Allowed fields**: The collection's own non-hidden `[CmsField]` properties, declared many-to-one foreign keys (unless a `Hidden = true` field shares the name; filtering, sorting, or aggregating on one requires read permission on the target collection—see below), and `id` (always valid even though it is not listed among fields).
 - **Ignored columns**: A `[CmsField]` on a property marked `[SugarColumn(IsIgnore = true)]` has no database column, so it is excluded from `filter`, `sort`, `facets`, `aggregate`, relation leaf segments, and `_junction` (returning unknown-field errors, skipped by `search`, and omitted from GraphQL filter input types). It can still be selected via `fields=`.
 - **`Sortable` is UI-only**: `[CmsField(Sortable = ...)]` only controls whether the admin SPA's table header is clickable; it does not affect the API `sort=` allowlist.
 
@@ -319,7 +333,8 @@ Leaf fields follow the same visibility rule as root fields (non-hidden fields pl
 ::: warning Caution: Hidden-field protection and relation authorization
 - **Hidden fields are excluded from the allowlist**: Allowing filters on hidden fields (such as password hashes) would turn `meta.total` into a character-by-character probing oracle.
 - **Read grants never propagate along paths**: Every collection traversed by a dotted path requires its own read grant; otherwise the entire request is refused (`FORBIDDEN`, or `UNAUTHORIZED` for anonymous callers) rather than silently dropping the condition. Authorization runs before leaf-field lookup so existing and fabricated fields on an unreadable collection return the same refusal.
-- **Foreign keys and public collections**: Many-to-one foreign keys remain filterable because they live on a row the caller can already read and expose only an opaque ID. If a collection in `Rbac:PublicReadCollections` is queried with public filters or `deep=` touching another collection, that target collection must also be listed in `Rbac:PublicReadCollections`.
+- **Many-to-one foreign-key read grants**: Filtering, sorting, or aggregating on a many-to-one foreign key requires read permission on the target collection; otherwise the request fails with `403 FORBIDDEN` (`401 UNAUTHORIZED` for anonymous callers) and `Read not permitted on '<target>'.` — matching facet behavior. The sole exception is when the foreign key itself is also declared as a visible (non-`Hidden`) `[CmsField]`; self-referencing relations and callers with read permission are unaffected.
+- **Public collections and cross-collection queries**: If a collection in `Rbac:PublicReadCollections` is queried with public filters or `deep=` touching another collection, that target collection must also be listed in `Rbac:PublicReadCollections`.
 :::
 
 For the full error response shape, see [Chapter 12: REST API Conventions](12-rest-conventions.md).

@@ -195,8 +195,9 @@ the interface must do the same. The sole shippable `IPermissionService` implemen
 `ICurrentPermissions.Current` (`src/Struo.Application/Security/ICurrentPermissions.cs`), which only
 exposes that read-only `Current` getter; writing a new snapshot goes through the separate
 `ICurrentPermissionsWriter.Set`, and the only caller of it is `PermissionResolutionMiddleware`
-(`src/Struo.Api/Auth/PermissionResolutionMiddleware.cs`), which every request passes through except
-paths under `/health`, so the health probes never read the role store. `DataServiceCollectionExtensions.AddStruoData`
+(`src/Struo.Api/Auth/PermissionResolutionMiddleware.cs`), which every request the rate limiter
+admits passes through except paths under `/health`: a request answered `429` and the health probes
+never read the role store. `DataServiceCollectionExtensions.AddStruoData`
 resolves both interfaces from the same factory-forwarded scoped `CurrentPermissions` instance, the same
 pattern used for `IItemUseCases` below — otherwise the middleware's write and a controller's read would
 land on two different objects. A fork that substitutes its own permissions holder must replace all
@@ -234,8 +235,8 @@ create/update/delete, soft-delete/restore, transaction scoping, batched `WHERE..
 (`QueryWhereInFilteredAsync` takes a `string? queryLocale` before its trailing `CancellationToken`,
 so a translatable leaf inside its `extraFilter` resolves at that locale), M2M sync,
 translation-sidecar load/sync, facet/aggregate computation, and a set of purge referential-integrity
-primitives (`SetForeignKeyNullAsync`, `DeleteByPropertyAsync`, `QueryWhereInWithDeletedAsync`,
-`CountTrashedWhereInAsync`, `SetForeignKeyNullForTrashedAsync` and `IsForeignKeyNullable`), plus
+primitives (`SetForeignKeyNullAsync`, `DeleteByPropertyAsync`, `CountTrashedWhereInAsync`,
+`SetForeignKeyNullForTrashedAsync`, `IsForeignKeyNullable` and `QueryWhereInWithDeletedAsync`), plus
 `GetByIdLockedAsync`, the locking read the self-reference cycle guard uses. Those seven members are
 declared with default bodies that `throw new NotSupportedException(...)` rather than a silent no-op
 — the interface's own comment explains why: a second implementation that forgot to override one of
@@ -254,12 +255,19 @@ implementation: `SqlSugarItemRepository`
 (`src/Struo.Infrastructure/DependencyInjection/DataServiceCollectionExtensions.cs`). This is the
 seam a fork would implement to point at a different storage engine, not a different ORM — see *ORM
 coupling* above; the content entities' SqlSugar attributes stay regardless. Any replacement must
-implement the six purge primitives and `GetByIdLockedAsync` explicitly. A purge throws when it
-reaches a missing one: `SetForeignKeyNullAsync` for a SetNull relation,
-`QueryWhereInWithDeletedAsync` for a Cascade relation, `DeleteByPropertyAsync` for many-to-many
+implement those seven explicitly. A purge throws when it reaches a missing one:
+`SetForeignKeyNullAsync` for a SetNull relation, `DeleteByPropertyAsync` for many-to-many
 junction rows and translation rows, and `CountTrashedWhereInAsync` for every `OnDelete.Restrict`
 relation that points at the row (`SetForeignKeyNullForTrashedAsync` and `IsForeignKeyNullable` once
-trashed rows reference it). An update throws in a self-referencing collection without
+trashed rows reference it). `UpdateAsync` of a soft-deletable collection that is not an `AuditableEntity` guards
+its UPDATE with `DeletedAt IS NULL` and reads zero affected rows as not found, so the MySQL/MariaDB
+connection must keep the connector default of reporting matched rows (`UseAffectedRows=false`): an update
+that changes no value must still count its row. `QueryWhereInWithDeletedAsync` is also what a revert uses to validate a
+many-to-many target trashed since the snapshot. `QueryColumnWhereInAsync` and
+`QueryColumnWhereInWithDeletedAsync` (the id-only reads of SetNull, Cascade and inbound many-to-many
+handling) are not on that list: their default bodies read whole rows through `QueryEntityWhereInAsync` /
+`QueryWhereInWithDeletedAsync` and project the column, so an implementation that does not override them
+purges correctly, only without the one-column read. An update throws in a self-referencing collection without
 `GetByIdLockedAsync`.
 
 **M2M sync strategy — diff-and-patch, not delete-and-recreate.** `SyncManyToManyAsync` (implemented by
@@ -309,12 +317,19 @@ identically to sharing one:
   `AggregateQueries` subsection below covers why).
 - `TransactionRunner` (`TransactionRunner.cs`) — nesting-safe `InTransactionAsync` (both overloads).
 - `WhereInQueries` (`WhereInQueries.cs`) — the batched `WHERE...IN` reads: `QueryWhereInAsync`,
-  `QueryEntityWhereInAsync`, `QueryWhereInFilteredAsync`, `QueryWhereInWithDeletedAsync`, and
-  `CountTrashedWhereInAsync` (a typed COUNT over trashed rows).
+  `QueryEntityWhereInAsync`, `QueryWhereInFilteredAsync`, `QueryWhereInWithDeletedAsync`,
+  `QueryColumnWhereInAsync` / `QueryColumnWhereInWithDeletedAsync` (a typed one-column projection, no
+  entity loaded) and
+  `CountTrashedWhereInAsync` (a typed COUNT over trashed rows). A value list longer than
+  `WhereInQueries.DefaultChunkSize` (900, below Oracle's 1000-expression IN limit) is split into chunks,
+  one statement each; a `maxRows` cap is global across the chunks (no further chunk is read once it is
+  met, so `RelationExpander`'s `MaxExpandRows + 1` overflow probe holds). The Restrict check reads
+  through `QueryWhereInFilteredAsync` with `maxRows: 1`, since one referencing row decides it. The
+  windowed single-parent fetch is not chunked: it sorts and pages across the whole set in SQL.
 - `WhereInWindowQueries` (`WhereInWindowQueries.cs`) — `QueryWhereInWindowAsync`: one batched fetch of a
   to-many relation's rows for a single parent, with the nested filter, sort, offset and limit applied in
-  SQL. It sorts through its own `OrderByExpressionBuilder`, and returns `null` when it cannot take the
-  window (a translatable sort with no locale), which leaves the caller on the capped in-memory path.
+  SQL. It sorts through its own `OrderByExpressionBuilder`, and refuses a translatable sort with no
+  locale with a `QueryException` (400).
 - `SoftDeleteOps` (`SoftDeleteOps.cs`) — `SoftDeleteAsync`/`RestoreAsync`, the atomic
   `UPDATE ... WHERE deletedat IS [NOT] NULL` with the version bump.
 - `PurgeOps` (`PurgeOps.cs`) — the purge referential-integrity primitives, `SetForeignKeyNullAsync`,
@@ -354,6 +369,17 @@ references SqlSugar internals. Implementation: `RelationExpander`
 (`src/Struo.Infrastructure/Query/RelationExpander.cs`). Registered scoped:
 `services.AddScoped<IRelationExpander, RelationExpander>()`
 (`DataServiceCollectionExtensions.cs`).
+
+`RelationExpander` reads each collection's primary key through `RelationshipGraph.IdProperty` (the
+declared key, not a property called `Id`), at every nesting level. A to-many list with several parents is
+windowed per parent in memory; a sort on a translatable field of the target reads the sidecar value at the
+query locale, loaded for all fetched rows in one `LoadTranslationsAsync` call before windowing, with nulls
+first when ascending. A one-to-many list breaks ties ascending by id in .NET; a many-to-many list keeps
+its junction order. The one-parent SQL window breaks ties in the database's own id order, which equals
+the .NET order on PostgreSQL, MySQL, MariaDB and SQLite and differs on SQL Server
+(`docs/ai/decisions/guid-ordering-per-backend.md`). A sort on the wire field `id` reads the declared key
+on both paths. Without a query locale a translatable sort is a 400 (`TranslatableSortGuard`) on both the
+one-parent SQL window and the in-memory path.
 
 ### `FilterTranslator` (not a DI seam)
 
@@ -476,6 +502,10 @@ identity god-interface, split by *consumer* rather than by table:
   documents itself as bypassing permission gating on purpose: the query that resolves the gate must
   never itself be gated.
 - **`IExternalUserStore`** → `SqlSugarExternalUserStore`. OIDC just-in-time provisioning by email.
+  `ExternalLoginService` matches the local account by email on every sign-in and refuses an existing
+  account in a super-admin role (asked of `SuperAdminGuard`) with `ExternalLoginFailure.SuperAdminNotAllowed`
+  unless the provider sets `AllowSuperAdminSignIn`; a provisioned account has no role. An address taken from
+  the `preferred_username` claim (no `email` claim) is never treated as verified.
 - **`ISuperAdminDirectory`** → `SqlSugarSuperAdminDirectory`. Who counts as a super-admin, read straight
   from the tables like `IRolePermissionStore`: which of a set of users, emails or roles belong to a
   super-admin role (`Role.IsSuperAdmin`), and which active accounts do. Every method answers for a whole
@@ -622,13 +652,13 @@ A purge's cascade is the one path that raises more than a single-item change, co
 cascade, so the whole tree reaches `ItemService.DeleteAsync`'s caller as one batch. Inside
 `PurgeCoreAsync`: each row `DeleteAsync` actually removes (the target and every `OnDelete.Cascade`
 descendant reached recursively through the same method) adds `Purged`. Each `OnDelete.SetNull` inbound
-row is read via `CollectSetNullUpdatesAsync` — a `QueryWhereInAsync` (the soft-delete floor applies, so
-only **live** rows are read) — **before** `SetForeignKeyNullAsync` runs the actual `UPDATE`, and each
+row is read via `CollectSetNullUpdatesAsync` — ids only, through `QueryColumnWhereInAsync` (the
+soft-delete floor applies, so only **live** rows are read) — **before** `SetForeignKeyNullAsync` runs the actual `UPDATE`, and each
 row found adds `Updated`; a trashed child is silently skipped. Each parent losing an inbound
-many-to-many link is read the same way, via `CollectInboundM2MUpdatesAsync` — the junction rows are
-read (resolving each row's parent id by reflection on the junction type) before
-`DeleteByPropertyAsync` deletes them, then filtered to live parents only via `QueryWhereInAsync` — and
-adds `Updated` for each. `ItemChangeSet.Add` deduplicates by `(collection, id)`
+many-to-many link is read the same way, via `CollectInboundM2MUpdatesAsync` — the parent ids are read
+from the junction rows as one column before `DeleteByPropertyAsync` deletes them, then filtered to live
+parents only through `QueryColumnWhereInAsync` — and adds `Updated` for each. A Cascade relation's child
+ids are read the same way through `QueryColumnWhereInWithDeletedAsync`, with the soft-delete filter lifted. `ItemChangeSet.Add` deduplicates by `(collection, id)`
 (`StringComparer.OrdinalIgnoreCase`), with `Purged` always overwriting any other kind already recorded
 for that key — a row first reached earlier in the same cascade as a `SetNull` target, then purged later
 in it, ends up in the batch once, as `Purged`.
@@ -681,10 +711,13 @@ settings, and fields they add to `Mutation` do not get `MutationAuthentication`.
 `RootFieldCollisionInterceptor` fails the schema build on a Query/Mutation field name contributed twice
 (HotChocolate would silently merge them), and `StruoCmsGraphQlCheck` builds the schema during the startup
 checks and rewrites HotChocolate's duplicate-type errors into the `GraphQL name collision` message. The
-depth, cost and field-repetition limits are `GraphQlOptions.MaxExecutionDepth/MaxFieldCost/MaxTypeCost/MaxFieldCycleDepth`,
+depth, cost, field-repetition and batch-size limits are `GraphQlOptions.MaxExecutionDepth/MaxFieldCost/MaxTypeCost/MaxFieldCycleDepth/MaxBatchSize`,
 read at registration time by `GraphQlServiceCollectionExtensions.ResolveLimits`, which throws on a value
 outside its range. The field-repetition rule replaces the HotChocolate default (the default is removed first;
-a second rule would sit next to the default 3). See
+a second rule would sit next to the default 3). Variable batching (an array under `variables`) is enabled:
+HotChocolate sums the field and type cost over the variable sets, and `MaxBatchSize` (default 50, applied to
+`GraphQLServerOptions.MaxBatchSize` in `MapStruoGraphQl`) bounds the sets per request; an array of operations
+is not enabled. See
 `docs/guide/en/14-graphql.md`.
 
 ### The frontend field-type registry

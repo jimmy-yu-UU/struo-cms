@@ -26,7 +26,12 @@ const crumbs = computed(() =>
 // BreadcrumbLink renders an <a>. Its default navigation would cancel a router.push that is
 // suspended on the unsaved-changes leave guard — the user's "Yes" would then target an
 // already-aborted navigation.
-function go(event: Event, to: NonNullable<ReturnType<typeof buildBreadcrumb>[number]['to']>): void {
+// A click that asks for a new tab or window (modifier key, non-primary button) is left to the browser,
+// which opens the crumb's real address.
+type CrumbTarget = NonNullable<ReturnType<typeof buildBreadcrumb>[number]['to']>
+
+function go(event: MouseEvent, to: CrumbTarget): void {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   void router.push(to)
 }
@@ -37,7 +42,7 @@ function go(event: Event, to: NonNullable<ReturnType<typeof buildBreadcrumb>[num
     <BreadcrumbList>
       <template v-for="(crumb, index) in crumbs" :key="index">
         <BreadcrumbItem>
-          <BreadcrumbLink v-if="crumb.to" href="#" @click="go($event, crumb.to)">
+          <BreadcrumbLink v-if="crumb.to" :href="router.resolve(crumb.to).href" @click="go($event, crumb.to)">
             {{ crumb.label }}
           </BreadcrumbLink>
           <BreadcrumbPage v-else>{{ crumb.label }}</BreadcrumbPage>

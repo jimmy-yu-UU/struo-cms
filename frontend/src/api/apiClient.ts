@@ -34,12 +34,27 @@ function emptyResult<T>(envelope: boolean | undefined): T {
   return (envelope ? { data: undefined, meta: undefined } : undefined) as T
 }
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length
+  while (end > 0 && url[end - 1] === '/') end--
+  return url.slice(0, end)
+}
+
+// A 2xx body is JSON; anything else (a proxy's HTML page) is reported as the client's own error.
+function parseJsonBody(text: string, status: number) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new ApiError(status, i18n.global.t('common.unexpectedResponse'))
+  }
+}
+
 export class ApiClient {
   private readonly baseUrl: string
   private onUnauthorized: (() => void) | null = null
 
   constructor(baseUrl: string) {
-    this.baseUrl = baseUrl
+    this.baseUrl = trimTrailingSlashes(baseUrl)
   }
 
   // The URL of an endpoint path under this client's base: the only place the configured API base and a path are joined.
@@ -127,7 +142,7 @@ export class ApiClient {
     if (res.status === 204) return emptyResult<T>(opts?.envelope)
     const text = await res.text()
     if (!text) return emptyResult<T>(opts?.envelope)
-    const payload = JSON.parse(text)
+    const payload = parseJsonBody(text, res.status)
     if (opts?.unwrap === false) return payload as T
     const enveloped = payload && typeof payload === 'object' && 'success' in payload
     // A body without an envelope has no meta; its data is read as unwrapped requests read it.
@@ -143,5 +158,5 @@ export class ApiClient {
   }
 }
 
-export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
-export const apiClient = new ApiClient(apiBaseUrl)
+export const apiClient = new ApiClient(import.meta.env.VITE_API_BASE_URL || '/api')
+export const apiBaseUrl = apiClient.urlFor('')

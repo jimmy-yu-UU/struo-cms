@@ -158,8 +158,8 @@ public sealed class FieldSetterCheckTests
 
     private sealed class ChildReadOnlyComputed
     {
-        [CmsField(Label = "Qty", Interface = FieldInterface.Number)] public int Qty { get; set; }
-        [CmsField(Label = "Total", Interface = FieldInterface.Number, ReadOnly = true)] public int Total => Qty * 2;
+        [CmsField(Label = "Qty", Interface = FieldInterface.Number)] public int? Qty { get; set; }
+        [CmsField(Label = "Total", Interface = FieldInterface.Number, ReadOnly = true)] public int Total => (Qty ?? 0) * 2;
     }
 
     private sealed class ChildReadOnlyNonPublic

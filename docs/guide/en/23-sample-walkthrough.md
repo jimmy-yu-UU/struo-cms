@@ -12,7 +12,11 @@ This chapter walks through `samples/Struo.Sample.Blog` — a runnable blog examp
 - **`Category`**: Self-referencing tree collection.
 - **`FaqItem`**: Plain POCO used as a `Repeater` child type.
 
-`Struo.Sample.Blog.csproj` is a standard class library referencing `Struo.Domain` (for `[CmsCollection]`/`[CmsField]` attributes), directly referencing `SqlSugarCore` (the minimum needed to declare entities, see [Chapter 5](05-collections.md)), and referencing `Struo.Infrastructure` (so its migration can inherit from `StruoMigration`, which also pulls SqlSugar transitively).
+`Struo.Sample.Blog.csproj` is a standard class library with three references:
+
+- **`Struo.Domain`**: Provides `[CmsCollection]`, `[CmsField]`, and other modeling attributes.
+- **`SqlSugarCore`**: The minimum package needed to declare tables and indexes (see [Chapter 5](05-collections.md)).
+- **`Struo.Infrastructure`**: Lets the sample's migration inherit from `StruoMigration` (which also pulls SqlSugar transitively).
 
 Only its own test project (`samples/Struo.Sample.Blog.Tests`) references it. Core tests in `tests/` run on the dedicated `tests/Struo.Tests.Fixtures` project instead ([Chapter 22](22-testing.md)). `src/Struo.Api/Struo.Api.csproj` has no `ProjectReference` to it, and `Struo:ContentAssemblies` defaults to `[]`.
 
@@ -42,8 +46,8 @@ Because `Struo:ContentAssemblies` is read during service registration, you must 
 The sample includes `Migrations/202610080100_CreateBlogSchema.cs`. After completing both edits, if `Database:MigrateOnStartup` is `false`, restarting the API stops with exit code `1` because the migration is pending:
 
 ```text
-[07:40:18 WRN]  Migration(s) 202610080100 are out of order: older than the highest applied migration 202611170000. They run after it here, while a new database runs them in version order, so check that they do not depend on later migrations. <s:Struo.Migrations>
-[07:40:18 FTL]  StruoCMS host terminated unexpectedly <s:>
+[10:44:17 WRN]  Migration(s) 202610080100 are out of order: older than the highest applied migration 202612030000. They run after it here, while a new database runs them in version order, so check that they do not depend on later migrations. <s:Struo.Migrations>
+[10:44:17 FTL]  StruoCMS host terminated unexpectedly <s:>
 System.InvalidOperationException: 1 migration(s) pending, the lowest is 202610080100; run the 'migrate' command, or set Database:MigrateOnStartup to true. Some of them are out of order: older than the highest applied migration.
 …
 ```
@@ -81,8 +85,11 @@ public sealed class Article : AuditableEntity, ISoftDeletable
 ```
 
 - **Trash and revisions**: Implements `ISoftDeletable` and enables `Revisions = true` ([Chapter 9](09-revisions-and-trash.md)).
-- **Field interfaces**: Demonstrates `Select` (`Status`), `DateTime` (`PublishedAt`), `Image` (`HeroImageId`), `MultiSelect` (`Regions`), `CheckboxGroup` (`Audiences`), `Tags` (`Keywords`), `Json` (`Attributes`), `KeyValue` (`Meta`), `Files` (`Gallery`), `Repeater` (`Faqs`, child type `FaqItem`), and a `Hidden` `Text` field (`InternalNote`). See [Chapter 6: Field Types and Editors](06-field-types.md).
-- **Required fields**: `Status` (`draft`/`published`, defaulting to `draft`) serves as `DefaultDisplayField` without declaring `Required`. The required fields across the sample are `ArticleTranslation.Title`, `Tag.Name`, `Category.Name`, `FaqItem.Question`, and both foreign keys on `ArticleTag`.
+- **Field interfaces** (see [Chapter 6: Field Types and Editors](06-field-types.md)):
+  - **Scalars and choices**: `Select` (`Status`), `DateTime` (`PublishedAt`), `MultiSelect` (`Regions`), `CheckboxGroup` (`Audiences`), `Tags` (`Keywords`).
+  - **Media and structured data**: `Image` (`HeroImageId`), `Files` (`Gallery`), `Json` (`Attributes`), `KeyValue` (`Meta`), `Repeater` (`Faqs`, child type `FaqItem`).
+  - **Hidden field**: A `Hidden` `Text` field (`InternalNote`).
+- **Default display field**: `Status` (`draft`/`published`, defaulting to `draft`) serves as `DefaultDisplayField` without declaring `Required` (each other entity's required fields are noted under its own section below).
 - **Relations**:
   - `Category`: Many-to-one `Dropdown` (`OnDelete = SetNull`).
   - `Tags`: Many-to-many `TagSelect` via `ArticleTag`, configured with `[CmsRelation(SortField = nameof(ArticleTag.Sort), HelpText = ...)]` for inline editing of each tag's `Note` and sort order with contextual help text ([Chapter 8: Relations](08-relations.md)).
@@ -172,17 +179,18 @@ DELETE FROM struo_schema_versions WHERE version = 202610080100;
 Replace `struo_` with your `Database:TablePrefix`. The sample tables declare no foreign-key constraints between them, so `CASCADE` is unnecessary. The statements above work on PostgreSQL, SQL Server, MySQL, and MariaDB; on SQLite, `DROP TABLE` accepts one table per statement, so split it into five statements.
 :::
 
-After step 4, `migrate:status` shows only the six core migrations:
+After step 4, `migrate:status` shows only the seven core migrations:
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-11-17 04:53:52Z  CreateCoreSchema
-202610080001   Applied   2026-11-17 04:53:52Z  SeedCoreData
-202611030000   Applied   2026-11-17 04:53:52Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-11-17 04:53:52Z  CreateRoleCapabilities
-202611060000   Applied   2026-11-17 04:53:52Z  DropRoleCapabilities
-202611170000   Applied   2026-11-17 04:53:52Z  ConvertStringColumnsToUtf8Mb4
-6 applied, 0 pending, 0 orphaned
+202610080000   Applied   2026-12-04 02:44:13Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 02:44:13Z  SeedCoreData
+202611030000   Applied   2026-12-04 02:44:13Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 02:44:13Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 02:44:13Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 02:44:13Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 02:44:13Z  AddFileStorageKeyIndex
+7 applied, 0 pending, 0 orphaned
 ```
 
 Verify the removal by running:

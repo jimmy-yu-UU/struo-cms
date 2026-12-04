@@ -191,7 +191,8 @@ internal sealed class PurgeIntegrityHarness : IDisposable
     /// was wired with a throwing wrapper around it (rollback-atomicity test).</summary>
     public IRevisionStore RevisionStore { get; }
 
-    private PurgeIntegrityHarness(bool failDeleteRevision, IItemChangeNotifier? notifier)
+    private PurgeIntegrityHarness(
+        bool failDeleteRevision, IItemChangeNotifier? notifier, Func<IItemRepository, IItemRepository>? wrapRepository)
     {
         var db = SqlSugarClientFactory.Create(
             _database.Options(),
@@ -237,7 +238,8 @@ internal sealed class PurgeIntegrityHarness : IDisposable
             ["mediafolder"] = typeof(Struo.Infrastructure.Files.MediaFolder),
         };
         var graph = new RelationshipGraph(collections, collectionTypes);
-        var repo = new SqlSugarItemRepository(db, registry, graph, provider, new StruoQueryOptions());
+        var sqlRepo = new SqlSugarItemRepository(db, registry, graph, provider, new StruoQueryOptions());
+        IItemRepository repo = wrapRepository is null ? sqlRepo : wrapRepository(sqlRepo);
         var expander = new RelationExpander(repo, graph, new StruoQueryOptions());
         var languages = new LanguageProvider(db);
         var currentUser = new TestCurrentUserAccessor(Guid.Empty);
@@ -245,7 +247,7 @@ internal sealed class PurgeIntegrityHarness : IDisposable
         IRevisionStore serviceStore = failDeleteRevision ? new ThrowingOnDeleteRevisionStore(realStore) : realStore;
         var snapshotBuilder = new RevisionSnapshotBuilder(repo, provider, registry, graph);
 
-        Repository = repo;
+        Repository = sqlRepo;
         RevisionStore = realStore;
         Service = TestItemService.Create(
             repo,
@@ -261,8 +263,10 @@ internal sealed class PurgeIntegrityHarness : IDisposable
             notifier: notifier);
     }
 
-    public static PurgeIntegrityHarness Create(bool failDeleteRevision = false, IItemChangeNotifier? notifier = null) =>
-        new(failDeleteRevision, notifier);
+    public static PurgeIntegrityHarness Create(
+        bool failDeleteRevision = false, IItemChangeNotifier? notifier = null,
+        Func<IItemRepository, IItemRepository>? wrapRepository = null) =>
+        new(failDeleteRevision, notifier, wrapRepository);
 
     public void Dispose() => _database.Dispose();
 
@@ -544,9 +548,9 @@ public sealed class PurgeIntegrityTests
 
     // ── Soft-deleted-source handling (context callout, not one of the 6 numbered scenarios) ──────
     // A row that is already trashed (soft-deleted) but still references the purge target must be
-    // found and processed too — QueryWhereInAsync (used by the Restrict/Cascade discovery queries)
-    // is filtered by the global ISoftDeletable query floor, so Cascade discovery specifically uses
-    // QueryWhereInWithDeletedAsync (bypasses the floor); SetNull uses Updateable<T>, which SqlSugar
+    // found and processed too — the Restrict check's read is filtered by the global ISoftDeletable
+    // query floor, so Cascade discovery asks QueryColumnWhereInAsync with DeletedFilter.With (bypasses
+    // the floor); SetNull uses Updateable<T>, which SqlSugar
     // never subjects to the floor in the first place (see SoftDeleteGenericAsync's own comment).
 
     [Fact]

@@ -11,7 +11,7 @@ const i18n = createI18n({
   locale: 'en',
   fallbackLocale: 'en',
   messages: { en: { media: {
-    folderRename: 'Rename folder', folderDelete: 'Delete folder',
+    folderRename: 'Rename folder', folderDelete: 'Delete folder', folderOpen: 'Open folder {name}',
     menuOpen: 'Open', menuMove: 'Move to…', menuRename: 'Rename', menuDelete: 'Delete',
   } } },
 })
@@ -68,27 +68,52 @@ describe('MediaFolderCards', () => {
     expect(w.emitted('open')).toBeUndefined()
   })
 
-  it('opens the folder when Enter is pressed on the card itself', async () => {
-    const w = mountCards(false)
-    await w.findAll('.folder-card')[1].trigger('keydown.enter')
-    expect(w.emitted('open')).toEqual([['b']])
-  })
+  describe('open control', () => {
+    const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [tabindex]'
 
-  // Regression guard for the a11y finding: keydown bubbles from the inner rename/delete buttons
-  // up to the card (unlike click, whose handlers use .stop), so plain @keydown.enter on the card
-  // would race folder navigation against the rename dialog / delete confirm opening without
-  // `.self`, which restricts the card's handler to events whose target IS the card, not a
-  // descendant.
-  it('does NOT emit open when Enter is pressed on an inner rename/delete button', async () => {
-    const w = mountCards(true)
-    const firstCard = w.findAll('.folder-card')[0]
-    const buttons = firstCard.findAllComponents({ name: 'Button' })
+    it('is a small real button named "Open folder <name>", and the card itself is not a focusable control', () => {
+      const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
+      const card = w.findAll('.folder-card')[1]
+      expect(card.attributes('role')).toBeUndefined()
+      expect(card.attributes('tabindex')).toBeUndefined()
+      const open = card.get('button.folder-card__open')
+      expect(open.attributes('type')).toBe('button')
+      expect(open.attributes('aria-label')).toBe('Open folder Beta')
+      expect(open.text()).toBe('')
+      expect(open.find('.lucide-folder').exists()).toBe(true)
+    })
 
-    await buttons[0].trigger('keydown.enter')
-    expect(w.emitted('open')).toBeUndefined()
+    it('keeps the folder name and the draggable card outside any button', () => {
+      const w = mountCards(false, { canMove: true })
+      const card = w.findAll('.folder-card')[0]
+      expect(card.attributes('draggable')).toBe('true')
+      const name = card.get('.folder-card__name')
+      expect(name.text()).toBe('Alpha')
+      expect(name.element.closest('button')).toBeNull()
+    })
 
-    await buttons[1].trigger('keydown.enter')
-    expect(w.emitted('open')).toBeUndefined()
+    it('opens exactly once when the open button is activated (Enter and Space on a native button fire click)', async () => {
+      const w = mountCards(false)
+      await w.findAll('.folder-card__open')[1].trigger('click')
+      expect(w.emitted('open')).toEqual([['b']])
+    })
+
+    it('nests no interactive element inside another interactive element', () => {
+      const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
+      const all = Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>(INTERACTIVE))
+      expect(all.length).toBeGreaterThan(0)
+      for (const el of all) {
+        expect(el.parentElement?.closest(INTERACTIVE)).toBeNull()
+      }
+    })
+
+    it('does not open when the checkbox or a manage button is clicked', async () => {
+      const w = mountCards(true, { canMove: true, selection: { files: [], folders: ['b'] } })
+      const card = w.findAll('.folder-card')[0]
+      await card.get('[role="checkbox"]').trigger('click')
+      for (const b of card.findAll('button:not(.folder-card__open)')) await b.trigger('click')
+      expect(w.emitted('open')).toBeUndefined()
+    })
   })
 
   // findAllComponents({ name: 'Button' }) above cannot tell which component mounted, so these
@@ -139,7 +164,7 @@ describe('MediaFolderCards', () => {
     expect(card.attributes('data-dropping')).toBeUndefined()
   })
 
-  // Permissions: folder moves require canWrite('mediafolder') -- without that grant the card
+  // Permissions: folder moves require canWrite('mediaFolder') -- without that grant the card
   // must not be a drag source at all, regardless of canManage (which also covers delete-only
   // users who should still be able to see rename/delete but not drag folders around).
   it('is not draggable when canMove is false or unset', () => {

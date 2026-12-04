@@ -77,21 +77,21 @@ REST and GraphQL share a single error-code vocabulary with identical semantics a
 
 | Code | HTTP | When |
 |---|---|---|
+| `BAD_USER_INPUT` | 400 | Invalid query parameter or write payload |
+| `VALIDATION` | 400 | Model-binding or data-annotation failure |
+| `INVALID_VERSION` | 400 | Invalid or duplicate `version` on update/revert |
+| `INVALID_CURRENT_PASSWORD` | 400 | Wrong current password on self-service change |
+| `NO_LOCAL_PASSWORD` | 400 | External OIDC account has no local password |
 | `UNAUTHORIZED` | 401 | Missing/invalid credentials; unauthenticated denial |
+| `ACCOUNT_INACTIVE` | 401 | Password matches, but account is deactivated |
 | `FORBIDDEN` | 403 | Authenticated but unauthorized; missing CSRF header |
 | `NOT_FOUND` | 404 | Unknown collection, missing resource, or plain 404 |
 | `CONFLICT` | 409 | Conflict other than version mismatch (see below) |
 | `VERSION_CONFLICT` | 409 | Optimistic-concurrency `version` mismatch |
 | `LAST_SUPER_ADMIN` | 409 | Write would leave no active super-admin account |
-| `BAD_USER_INPUT` | 400 | Invalid query parameter or write payload |
-| `INVALID_VERSION` | 400 | Invalid or duplicate `version` on update/revert |
-| `VALIDATION` | 400 | Model-binding or data-annotation failure |
-| `INTERNAL_SERVER_ERROR` | 500 | Unclassified exception (message always masked) |
-| `TOO_MANY_REQUESTS` | 429 | Rate limit hit on login or password change |
 | `PAYLOAD_TOO_LARGE` | 413 | File upload or JSON body exceeds size cap |
-| `INVALID_CURRENT_PASSWORD` | 400 | Wrong current password on self-service change |
-| `NO_LOCAL_PASSWORD` | 400 | External OIDC account has no local password |
-| `ACCOUNT_INACTIVE` | 401 | Password matches, but account is deactivated |
+| `TOO_MANY_REQUESTS` | 429 | Rate limit hit on login or password change |
+| `INTERNAL_SERVER_ERROR` | 500 | Unclassified exception (message always masked) |
 | `SESSION_REVOCATION_FAILED` | 500 | Revoking other sessions failed after write |
 | `DATABASE_UNAVAILABLE` | 503 | Database cannot currently serve the request |
 | `SEARCH_UNAVAILABLE` | 503 | Registered search provider failed to respond |
@@ -102,14 +102,15 @@ REST and GraphQL share a single error-code vocabulary with identical semantics a
 - **`CONFLICT` (including database deadlocks)**: Covers relation-blocked deletes, duplicate user emails, unique-key violations, and general 409s. When the database selects a request as a deadlock victim, it also returns `409` with the fixed message `The request lost a database deadlock.` (PostgreSQL `40P01`, MySQL/MariaDB `1213`, SQL Server `1205`, and MariaDB `1020`; lock wait timeouts are not included).
 - **`LAST_SUPER_ADMIN`**: Prevents removing the last active account from a super-admin role via deactivation, deletion, or role removal (see [Chapter 17](17-roles-and-permissions.md)). Exposed as a dedicated `409` code so clients can display a clear explanation.
 - **`TOO_MANY_REQUESTS`**: Written directly by three throttles bypassing the standard mapping: per-account login throttling, per-IP login throttling, and password-change throttling.
-- **`DATABASE_UNAVAILABLE`**: Returned when a connection cannot be opened (server down, connection refused, its connection limit is reached, credentials refused), a connection drops mid-command, or the driver flags a transient error. Always returns `The database is temporarily unavailable.` (driver details are logged server-side at Warning) with a `Retry-After` header set to `Database:UnavailableRetryAfterSeconds` (default `5`); the API does not retry automatically.
+- **`DATABASE_UNAVAILABLE`**: Always returns `The database is temporarily unavailable.` (driver details are logged server-side at Warning) with a `Retry-After` header set to `Database:UnavailableRetryAfterSeconds` (default `5`); the API does not retry automatically:
+  - Returned on all backends when a connection cannot be opened (server down, connection refused, connection limit reached, credentials refused), a connection drops mid-command, or the driver flags a transient error.
   - Commands hitting `Database:CommandTimeoutSeconds` return `503` on PostgreSQL and `500` on MySQL, MariaDB, and SQL Server (see [Chapter 20](20-deployment.md) for per-database details).
   - Missing tables/columns and database permission denials return `500`; unique-key violations and deadlocks return `409`.
 - **`SESSION_REVOCATION_FAILED`**: Indicates the password change or user deletion itself **succeeded**, but revoking the user's remaining sessions failed (some old sessions may still be active). Uses HTTP `500` with its own distinct code and message.
 - **`SEARCH_UNAVAILABLE`**: Always returns `Search is temporarily unavailable.`; provider details are logged at Warning (as is the `503` request log line).
 - **`IMAGE_TRANSFORM_BUSY`**: Returned by `GET /api/files/{id}/content` when no transform slot becomes available within `Struo:Files:ImageTransform:QueueTimeoutSeconds`, with a matching `Retry-After` header (see [Chapter 15](15-files-and-media.md)).
 
-`PAYLOAD_TOO_LARGE`, `SEARCH_UNAVAILABLE`, and `INTERNAL_SERVER_ERROR` do not occur under normal operation without exceeding a size cap, a failing search provider, or a genuine unhandled exception.
+`PAYLOAD_TOO_LARGE`, `SEARCH_UNAVAILABLE`, and `INTERNAL_SERVER_ERROR` do not occur under normal operation (only on oversized payloads, external search outages, or unhandled faults).
 
 ::: warning Caution: Retry safety on write deadlocks (`409`) and `503`
 - **Deadlock inside the write transaction**: Nothing was written; retrying the request is safe.
@@ -121,9 +122,15 @@ REST and GraphQL share a single error-code vocabulary with identical semantics a
 
 Every JSON endpoint (all JSON REST endpoints and `POST /graphql`) is capped at `Api:MaxJsonBodyBytes` (default 4 MB; see [Chapter 4](04-configuration.md)). Multipart file uploads are governed separately by `Struo:Files:MaxUploadBytes`.
 
-- **Over the cap**: Returns `413` / `PAYLOAD_TOO_LARGE` with the fixed message `Request body is too large.` (no limit number is included; only multipart uploads exceeding `Struo:Files:MaxUploadBytes` report `maxBytes` inside `details`). Requests with a `Content-Length` over the cap are rejected before reading; chunked bodies are aborted once they cross the cap. `/graphql` returns `413` in GraphQL error format (see [Chapter 14](14-graphql.md)).
-- **Unreadable body**: Returns the failure's status with `BAD_USER_INPUT` and the fixed message `The request body could not be read.`, logging a Warning — `408` when a stalled client times out, `400` when the framing/chunk size is malformed (see [Chapter 14](14-graphql.md#error-shapes) for `/graphql`).
-- **Invalid JSON syntax**: A complete body that fails JSON parsing returns `400` / `VALIDATION` with parser-generated messages in `details` (see "Validation error `details`" below).
+| Failure case | HTTP | Error code and message |
+|---|---|---|
+| Exceeds `Api:MaxJsonBodyBytes` | `413` | `PAYLOAD_TOO_LARGE`: `Request body is too large.` |
+| Stalled client times out reading | `408` | `BAD_USER_INPUT`: `The request body could not be read.` |
+| Malformed framing or chunk size | `400` | `BAD_USER_INPUT`: `The request body could not be read.` |
+| Complete body with invalid JSON | `400` | `VALIDATION` (parser details in `details`) |
+
+- **Cutoff timing and hidden cap**: Requests with `Content-Length` over the cap are rejected before reading; chunked bodies abort once they cross the cap. JSON `413` responses omit the limit number (only multipart uploads exceeding `Struo:Files:MaxUploadBytes` report `maxBytes` inside `details`).
+- **Transport errors and GraphQL format**: `408`/`400` unreadable-body failures log a Warning; `/graphql` returns the same HTTP status codes (`413`, `408`, or `400`) inside a GraphQL error payload (see [Chapter 14](14-graphql.md#error-shapes)).
 
 ### Custom error codes {#your-own-error-codes}
 
@@ -270,8 +277,10 @@ Validation and edge-case rules for `version`:
 
 Creates and updates bind only declared writable fields and many-to-one foreign keys; all other keys are silently dropped without error — including `id`, `version`, read-only fields, and system-managed fields (even if also a many-to-one foreign key). Callers cannot choose an item's `id`. Read-only fields persist the class property's default on create and keep their stored value on update (see [Chapter 6](06-field-types.md)).
 
-- **Special fields**: `translations` and many-to-many relations are read separately from the raw body and applied inside the same transaction. `Json` fields accept any valid raw JSON text. Non-translatable `RichText` fields are sanitized server-side before validation — both `MaxLength` and storage operate on the sanitized HTML.
 - **Partial `PUT` semantics**: Updates overwrite only keys actually present in the body (case-insensitively), covering own fields and many-to-one foreign keys, so omitted fields stay untouched.
+- **Translations and many-to-many relations**: `translations` and many-to-many relations are read separately from the raw body and applied inside the same transaction.
+- **`Json` fields**: Accept any valid raw JSON text.
+- **Server-side `RichText` sanitization**: Non-translatable `RichText` fields are sanitized server-side before validation (translatable ones are sanitized per locale during sync); both `MaxLength` and storage operate on the sanitized HTML.
 - **Dedicated upload endpoint for `file`**: Creating items via `POST /api/items/file` is always rejected (use the file upload endpoint in [Chapter 15](15-files-and-media.md)); reading, updating, and deleting `file` items follow standard item rules.
 
 Common body errors:
@@ -307,7 +316,7 @@ HTTP_STATUS:200
 
 Validation and permission rules for many-to-many writes:
 
-- **Payload field errors**: Name both the relation and target ID so multi-link forms can highlight the offending row:
+**Payload field errors** name both the relation and target ID so multi-link forms can highlight the offending row:
 
 <!-- capture: ch12-put-tag-note-too-long-400 -->
 ```text
@@ -315,13 +324,15 @@ Validation and permission rules for many-to-many writes:
 HTTP_STATUS:400
 ```
 
-- **Invalid element shapes or ID types**: Sending an object to a relation without declared payload — or including booleans, arrays, `null`, non-integers, or wrong key types — produces a single generic message (without pinpointing the element):
+**Invalid element shapes or ID types** (sending an object to a relation without declared payload, or including booleans, arrays, `null`, non-integers, or wrong key types) produce a single generic message without pinpointing individual elements:
 
 <!-- capture: ch12-put-tags-invalid-ids-400 -->
 ```text
 {"success":false,"error":{"code":"BAD_USER_INPUT","message":"One or more ids in 'tags' are not valid."}}
 HTTP_STATUS:400
 ```
+
+Additional validation and permission checks:
 
 - **Missing `id` in payload object**: Sending an object without an `id` key to a payload-bearing relation fails before binding payload fields with `Each object in '<relation>' must carry an 'id'.`.
 - **Target read grant and existence**: Naming a relation on write requires a read grant on the target collection, checked before inspecting any IDs (see [Chapter 8](08-relations.md#what-a-link-write-requires)). Every target ID must exist, or the request fails with `One or more ids in '<relation>' do not exist in '<target>'.` — except on revert, which also accepts trashed targets because they may have been live when the snapshot was taken (see [Chapter 9](09-revisions-and-trash.md)).

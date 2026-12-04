@@ -114,6 +114,11 @@ public sealed class TrashedRestrictRepositoryTests
         await Assert.ThrowsAsync<NotSupportedException>(() => bare.CountTrashedWhereInAsync("c", "p", OneValue));
         await Assert.ThrowsAsync<NotSupportedException>(() => bare.SetForeignKeyNullForTrashedAsync("c", "p", 1));
         Assert.Throws<NotSupportedException>(() => bare.IsForeignKeyNullable("c", "p"));
+
+        // The column reads have working defaults: they read through the older members, so a repository that
+        // lacks them fails only when those older members do.
+        await Assert.ThrowsAsync<NotImplementedException>(() => bare.QueryColumnWhereInAsync(typeof(object), "p", OneValue, "p"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => bare.QueryColumnWhereInWithDeletedAsync("c", "p", OneValue, "p"));
     }
 
     private sealed class BareRepository : IItemRepository

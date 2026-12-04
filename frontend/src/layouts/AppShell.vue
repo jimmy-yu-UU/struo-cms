@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { useSchemaStore } from '@/stores/schemaStore'
+import { useSidebarShortcutGuard } from '@/composables/useSidebarShortcutGuard'
 import TheTopbar from '@/components/shell/TheTopbar.vue'
 import TheSidebar from '@/components/shell/TheSidebar.vue'
 import AppBreadcrumb from '@/components/shell/AppBreadcrumb.vue'
@@ -14,6 +15,7 @@ const schema = useSchemaStore()
 const route = useRoute()
 const { t } = useI18n()
 
+useSidebarShortcutGuard()
 onMounted(() => { void schema.load() })
 </script>
 

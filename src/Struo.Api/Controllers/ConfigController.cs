@@ -20,6 +20,10 @@ public sealed class ConfigController(IMemoryCache cache) : ControllerBase
     /// after a successful branding save so the 30s TTL below never delays a deliberate change.</summary>
     public const string CacheKey = "struo:config:effective";
 
+    /// <summary>Holds the id of the logo file the cached response was built for; <see cref="BrandLogoCacheListener"/>
+    /// reads it to tell whether a file change concerns the logo.</summary>
+    internal const string LogoFileCacheKey = "struo:config:logoFile";
+
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
 
     [AllowAnonymous]
@@ -66,6 +70,7 @@ public sealed class ConfigController(IMemoryCache cache) : ControllerBase
             brandLogoUrl = logoUrl,
             passwordMinLength = passwordPolicy.Value.MinLength
         };
+        if (saved?.LogoFileId is { } logoFile) cache.Set(LogoFileCacheKey, logoFile, CacheDuration);
         cache.Set(CacheKey, payload, CacheDuration);
         return Ok(payload);
     }

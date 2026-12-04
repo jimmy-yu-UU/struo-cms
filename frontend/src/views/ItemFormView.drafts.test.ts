@@ -97,6 +97,17 @@ describe('ItemFormView JSON drafts', () => {
     expect(confirmRequire).not.toHaveBeenCalled()
   })
 
+  it('deleting an item whose JSON field holds unparsable text leaves nothing to confirm on leave', async () => {
+    vi.spyOn(itemsApi, 'remove').mockResolvedValue(undefined)
+    const w = await mountEdit()
+    await typeInto(w, 1, '{"a":1,}')
+    await w.vm.onDelete()
+    await flushPromises()
+    confirmRequire.mockClear()
+    expect(await w.vm.guardLeave()).toBe(true)
+    expect(confirmRequire).not.toHaveBeenCalled()
+  })
+
   it('does not send the save, reports the field, and focuses it when the text does not parse', async () => {
     const update = vi.spyOn(itemsApi, 'update').mockResolvedValue({ id: '5', version: 4 })
     const w = await mountEdit()

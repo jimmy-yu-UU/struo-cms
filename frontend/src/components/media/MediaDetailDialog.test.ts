@@ -57,7 +57,7 @@ const fileMeta = {
   // `deep` expansion on the GET, it would populate `model.relations.folder = null` regardless of
   // the removed widget, and buildItemPayload would then emit `folderId: null` on every save.
   relations: [
-    { name: 'folder', label: 'Folder', kind: 'manyToOne', targetCollection: 'mediafolder', interface: 'treeSelect', foreignKey: 'folderId', displayTemplate: null, editable: true, selfReferencing: false },
+    { name: 'folder', label: 'Folder', kind: 'manyToOne', targetCollection: 'mediaFolder', interface: 'treeSelect', foreignKey: 'folderId', displayTemplate: null, editable: true, selfReferencing: false },
   ],
 }
 
@@ -373,6 +373,18 @@ describe('MediaDetailDialog', () => {
     buttons.forEach((b) => expect(b.attributes('type')).toBe('button'))
   })
 
+  it('labels the file URL input by for/id, with the copy button outside the label', async () => {
+    vi.spyOn(itemsApi, 'get').mockResolvedValue(item as never)
+    const w = mountDialog()
+    await flushPromises()
+    const input = w.get('input[readonly]')
+    const label = w.get(`label[for="${input.attributes('id')}"]`)
+    expect(label.text()).toBe('File URL')
+    expect(label.findAll('button, input')).toHaveLength(0)
+    const copy = w.findAll('button').find((b) => b.attributes('aria-label') === 'Copy URL')!
+    expect(copy.element.closest('label')).toBeNull()
+  })
+
   it('renders distinct lucide icons for delete and copy-url, not swapped', async () => {
     vi.spyOn(itemsApi, 'get').mockResolvedValue(item as never)
     const w = mountDialog()
@@ -436,7 +448,7 @@ describe('MediaDetailDialog', () => {
     // Asserted against the picker specifically (the exact remaining field labels), not a blanket
     // "'Folder' appears nowhere in the dialog" check -- that would also fail on unrelated future
     // copy that happens to contain the word.
-    const fieldLabels = w.findAll('.md-field > span').map((s) => s.text())
+    const fieldLabels = w.findAll('.md-field > span, .md-field > label').map((s) => s.text())
     expect(fieldLabels).toEqual(['Title', 'Alt text', 'File URL'])
   })
 

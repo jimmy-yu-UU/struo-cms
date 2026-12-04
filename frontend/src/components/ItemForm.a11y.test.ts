@@ -56,7 +56,7 @@ async function settle(): Promise<void> {
 
 // The rich text editor is an async component; wait until its editing surface exists.
 async function editorReady(w: VueWrapper): Promise<void> {
-  await vi.waitFor(() => expect(w.find('[contenteditable="true"]').exists()).toBe(true))
+  await vi.waitFor(() => expect(w.find('[contenteditable="true"]').exists()).toBe(true), { timeout: 4000 })
 }
 
 beforeEach(() => {

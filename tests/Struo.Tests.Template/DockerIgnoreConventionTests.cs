@@ -63,4 +63,21 @@ public sealed class DockerIgnoreConventionTests
 
         lines.Should().Contain(["**/App_Data/", "**/TestResults/", "**/*.log", "**/dist/", "**/.env"]);
     }
+
+    [Fact]
+    public void Root_file_excludes_production_settings_and_database_files()
+    {
+        var lines = File.ReadAllLines(Path.Combine(RepoRoot.Find(), ".dockerignore")).Select(l => l.Trim()).ToList();
+
+        lines.Should().Contain(["**/appsettings.Production.json", "**/*.db", "**/*.db-shm", "**/*.db-wal"]);
+    }
+
+    [Fact]
+    public void Root_file_keeps_other_settings_files_and_db_named_sources_in_the_context()
+    {
+        var lines = File.ReadAllLines(Path.Combine(RepoRoot.Find(), ".dockerignore")).Select(l => l.Trim()).ToList();
+
+        // A fork may ship appsettings.Staging.json on purpose; `*.db*` would also match .dbml, .dbproj and X.db.cs.
+        lines.Should().NotContain(["**/appsettings.*.json", "**/*.db*"]);
+    }
 }

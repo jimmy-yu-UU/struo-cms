@@ -13,6 +13,7 @@ import { useAppConfigStore } from '../stores/appConfigStore'
 import { useAuthStore } from '../stores/authStore'
 import { unsavedConfirm } from '../lib/formDirty'
 import type { FileMeta } from '../api/filesApi'
+import { brandLogoFileId } from '../lib/brandLogo'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -43,8 +44,7 @@ const dirty = computed(() => snapshot() !== baseline.value)
 onMounted(() => {
   brandName.value = cfg.brandName
   // Recover the logo file id from the config URL (/api/files/{id}/content), if any.
-  const m = cfg.brandLogoUrl?.match(/\/api\/files\/([^/]+)\/content/)
-  logoFileId.value = m ? m[1] : null
+  logoFileId.value = brandLogoFileId(cfg.brandLogoUrl)
   captureBaseline()
 })
 

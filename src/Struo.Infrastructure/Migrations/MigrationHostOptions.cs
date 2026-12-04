@@ -10,6 +10,18 @@ public sealed record MigrationHostOptions(
     StruoDbType DbType, string ConnectionString, string TablePrefix,
     IReadOnlyList<Assembly> Assemblies, int LockTimeoutSeconds)
 {
+    /// <summary>Seconds a migration statement may run; <c>0</c> means no timeout (<see cref="DatabaseOptions.MigrationCommandTimeoutSeconds"/>).</summary>
+    public int CommandTimeoutSeconds
+    {
+        get => _commandTimeoutSeconds;
+        init => _commandTimeoutSeconds = value >= 0
+            ? value
+            : throw new InvalidOperationException(
+                $"MigrationHostOptions.CommandTimeoutSeconds must be 0 or greater (0 means no timeout), but is {value}.");
+    }
+
+    private readonly int _commandTimeoutSeconds = new DatabaseOptions().MigrationCommandTimeoutSeconds;
+
     /// <summary>Restricts scanning to one namespace and its children; tests use it to isolate probe migrations.</summary>
     internal string? NamespaceFilter { get; init; }
 
@@ -34,6 +46,7 @@ public sealed record MigrationHostOptions(
             db.DbType, db.ConnectionString, db.TablePrefix,
             services.GetRequiredService<ScannedAssemblies>().All, db.MigrationLockTimeoutSeconds)
         {
+            CommandTimeoutSeconds = db.MigrationCommandTimeoutSeconds,
             Seed = includeSeed ? CoreSeedData.FromServices(services) : null,
         };
     }

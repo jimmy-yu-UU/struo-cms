@@ -188,11 +188,11 @@ public sealed class ItemService(
         var entity = deserializer.DeserializeForCreate(collection, body, meta);
         var d = registry.Get(collection)!;
         // The links the body sent, read before an interceptor can assign any: server code is not policed by this check.
-        var links = linkExistence.RootLinks(meta, d, ItemDeserializer.PresentNames(body), stored: null, entity);
-        var hooks = writeInterceptors.Begin(
-            ItemWriteOperation.Create, meta, entity, id: null, ItemDeserializer.PresentNames(body), body);
+        var sentKeys = ItemDeserializer.PresentNames(body);
+        var links = linkExistence.RootLinks(meta, d, sentKeys, stored: null, entity);
+        var hooks = writeInterceptors.Begin(ItemWriteOperation.Create, meta, entity, id: null, sentKeys, body);
         await hooks.BeforeWriteAsync(ct);
-        ItemDeserializer.EnforceRequiredFields(meta, d, entity);
+        ItemDeserializer.EnforceRequiredFields(meta, d, entity, sentKeys);
 
         // Parent row + M2M junctions + translation sidecars must commit together or not at all —
         // otherwise a failure after the parent insert leaves a row that violates invariants the API
@@ -447,16 +447,19 @@ public sealed class ItemService(
             var trashHooks = writeInterceptors.Begin(ItemWriteOperation.Trash, meta, existing, id);
             await trashHooks.BeforeWriteAsync(ct);
 
-            // Restrict still guards the soft-delete (trash) branch — unchanged contract. The purge
-            // branch below re-runs the identical check as the first step of PurgeCoreAsync, so every
-            // recursively-cascaded row is ALSO Restrict-guarded, not just the top-level target.
-            // The check runs INSIDE the same transaction as the trash write (mirroring the
-            // purge branch's boundary below and RestoreAsync's boundary), narrowing the check-to-write
-            // window to purge-parity. Under PG READ COMMITTED a plain SELECT takes no row lock, so a
-            // referencing row committed by another txn between the check and the commit is still possible
-            // — full closure would need FK/locking (accepted app-only stance), so this narrows rather than
-            // eliminates the race. This check runs even when the row is already trashed (trashedNow
-            // false below) — harmless, since it is a pure read-only guard and repeating it mutates nothing.
+            // Restrict guards the soft-delete (trash) branch, as it guards the purge branch below (which
+            // re-runs the identical check as the first step of PurgeCoreAsync, so every recursively
+            // cascaded row is Restrict-guarded too). Inside the transaction the soft-delete UPDATE runs
+            // first and the check after it: the UPDATE takes the row lock, so on MySQL/MariaDB (InnoDB,
+            // REPEATABLE READ, snapshot fixed by the first consistent read) the snapshot is established
+            // only after any concurrent writer holding that lock has committed, and the revision-number
+            // read sees that writer's revision. The check runs even when the row is already trashed
+            // (the UPDATE then affects no row). A violation throws and rolls the whole transaction
+            // back, UPDATE included. Under READ COMMITTED a plain SELECT takes no lock, so a referencing
+            // row committed by another transaction between the check and the commit is still possible;
+            // closing that would need FK constraints or locking (accepted app-only stance). The InnoDB
+            // reasoning holds while no consistent read runs in the transaction before the UPDATE; the
+            // pre-write hooks that run there belong to collections that are not soft-deletable.
             var actor = currentUser.GetCurrentUserId();
 
             // Trash bumps the item's Version (repository, AuditableEntity only) AND — for a
@@ -468,8 +471,8 @@ public sealed class ItemService(
             var softDeletedNow = await repository.InTransactionAsync(async () =>
             {
                 await trashHooks.InTransactionBeforeWriteAsync(ct);
-                await this.purge.CheckRestrictAsync(collection, id, ct);
                 var trashedNow = await repository.SoftDeleteAsync(collection, id, DateTime.UtcNow, actor, ct);
+                await this.purge.CheckRestrictAsync(collection, id, ct);
                 if (trashedNow)
                 {
                     await trashHooks.InTransactionAsync(ct);

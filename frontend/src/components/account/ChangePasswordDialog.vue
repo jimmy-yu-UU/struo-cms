@@ -32,10 +32,9 @@ const currentError = ref('')
 const newError = ref('')
 const submitting = ref(false)
 
-// Reset every field and error whenever the dialog opens, so a previous attempt's state never leaks
-// into the next one.
-watch(() => props.open, (open) => {
-  if (!open) return
+// Reset every field and error whenever the dialog opens or closes, so typed passwords do not outlive
+// the dialog and a previous attempt's state never leaks into the next one.
+watch(() => props.open, () => {
   currentPassword.value = ''
   newPassword.value = ''
   confirmPassword.value = ''
@@ -160,8 +159,8 @@ function handleFailure(e: unknown): void {
       <p class="cpd-note">{{ isSelf ? t('password.tokenRevokeNoteSelf') : t('password.tokenRevokeNote') }}</p>
 
       <form class="cpd-form" @submit.prevent="onSubmit">
-        <label v-if="isSelf" class="cpd-field" for="cpd-current">
-          <span>{{ t('password.current') }}</span>
+        <div v-if="isSelf" class="cpd-field">
+          <label for="cpd-current">{{ t('password.current') }}</label>
           <PasswordInput
             id="cpd-current"
             v-model="currentPassword"
@@ -169,18 +168,16 @@ function handleFailure(e: unknown): void {
             :aria-invalid="!!currentError"
             :aria-describedby="currentError ? 'cpd-current-error' : undefined"
           />
-        </label>
+        </div>
         <!--
-          Deliberately a sibling of the <label>, not nested inside it: a <label> gives its wrapped
-          control an accessible NAME from all of its text content, so an error <p> nested here would
-          make the input's name become "Current password Current password is incorrect." the moment
-          the error appears -- changing the field's name mid-interaction and, since
-          aria-describedby already points at the same node, announcing it twice.
+          The label is a sibling of the field, associated by for/id, and the error <p> is a sibling of
+          both: text nested in a <label> becomes the control's accessible NAME, so a nested error
+          would rename the input mid-interaction and be announced twice via aria-describedby.
         -->
         <p v-if="isSelf && currentError" id="cpd-current-error" role="alert" class="cpd-error">{{ currentError }}</p>
 
-        <label class="cpd-field" for="cpd-new">
-          <span>{{ t('password.new') }}</span>
+        <div class="cpd-field">
+          <label for="cpd-new">{{ t('password.new') }}</label>
           <PasswordInput
             id="cpd-new"
             v-model="newPassword"
@@ -188,10 +185,10 @@ function handleFailure(e: unknown): void {
             :aria-invalid="!!newError"
             :aria-describedby="newError ? 'cpd-new-error' : undefined"
           />
-        </label>
+        </div>
 
-        <label class="cpd-field" for="cpd-confirm">
-          <span>{{ t('password.confirm') }}</span>
+        <div class="cpd-field">
+          <label for="cpd-confirm">{{ t('password.confirm') }}</label>
           <!-- The mismatch error is about the pair, not either field alone, and it lands in
                newError -- so this field points at the same cpd-new-error node the new-password
                field does. -->
@@ -202,7 +199,7 @@ function handleFailure(e: unknown): void {
             :aria-invalid="!!newError"
             :aria-describedby="newError ? 'cpd-new-error' : undefined"
           />
-        </label>
+        </div>
 
         <p v-if="newError" id="cpd-new-error" role="alert" class="cpd-error">{{ newError }}</p>
 
@@ -229,7 +226,7 @@ function handleFailure(e: unknown): void {
 <style scoped>
 .cpd-form { display: grid; gap: 14px; }
 .cpd-field { display: grid; gap: 4px; }
-.cpd-field > span { font-size: .8rem; font-weight: 500; }
+.cpd-field > label { font-size: .8rem; font-weight: 500; }
 .cpd-note { margin: 0; font-size: .85rem; color: var(--muted-foreground); }
 .cpd-error { margin: 0; color: var(--danger); font-size: .85rem; }
 </style>

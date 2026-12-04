@@ -1,3 +1,5 @@
+using Struo.Application.Configuration;
+
 namespace Struo.Application.Files;
 
 public sealed class FileStorageOptions
@@ -34,7 +36,11 @@ public sealed class FileStorageOptions
     public S3Options S3 { get; set; } = new();
     public ImageTransformOptions ImageTransform { get; set; } = new();
 
-    public sealed class LocalOptions { public string RootPath { get; set; } = "App_Data/uploads"; }
+    public sealed class LocalOptions
+    {
+        /// <summary>Directory of the local backend. A relative path resolves against the content root, an absolute one is used as given.</summary>
+        public string RootPath { get; set; } = "App_Data/uploads";
+    }
 
     public sealed class S3Options
     {
@@ -56,6 +62,58 @@ public sealed class FileStorageOptions
         /// S3-compatible service that rejects chunked uploads. Independent of
         /// <see cref="ChecksumMode"/>, which only governs checksums.</summary>
         public bool UseChunkEncoding { get; set; } = true;
+
+        /// <summary>The longest lifetime S3 accepts for a presigned URL (SigV4), in seconds.</summary>
+        public const int MaxPresignTtlSeconds = 604_800;
+
+        internal void Validate()
+        {
+            var fields = new[]
+            {
+                (Name: nameof(Endpoint), Value: Endpoint), (Name: nameof(Bucket), Value: Bucket),
+                (Name: nameof(AccessKey), Value: AccessKey), (Name: nameof(SecretKey), Value: SecretKey)
+            };
+            foreach (var (name, value) in fields)
+            {
+                var key = $"{SectionPrefix}:{name}";
+                if (string.IsNullOrWhiteSpace(value))
+                    throw new InvalidOperationException(
+                        $"{key} is required when Backend=s3; set it, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable(key)}.");
+                if (ConfigurationPlaceholders.IsPlaceholder(value))
+                    throw new InvalidOperationException(
+                        $"{key} is still the shipped placeholder {ConfigurationPlaceholders.Value}; set a real value, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable(key)}.");
+            }
+            ValidateEndpoint();
+            ValidatePresignTtl();
+        }
+
+        // The client takes the value as written and picks http or https from its first characters, so
+        // surrounding whitespace is refused rather than trimmed. A message never echoes the value, which
+        // may carry credentials.
+        private void ValidateEndpoint()
+        {
+            var key = $"{SectionPrefix}:{nameof(Endpoint)}";
+            var env = ConfigurationPlaceholders.EnvironmentVariable(key);
+            var value = Endpoint!;
+            if (value != value.Trim())
+                throw new InvalidOperationException(
+                    $"{key} has leading or trailing whitespace; remove it, for example in the environment variable {env}.");
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException(
+                    $"{key} must be an absolute http or https URI such as https://s3.example.com; set it, for example with the environment variable {env}.");
+            if (endpoint.UserInfo.Length > 0)
+                throw new InvalidOperationException(
+                    $"{key} must not carry a user name or password (set it with the environment variable {env} without them); the credentials belong in {SectionPrefix}:{nameof(AccessKey)} and {SectionPrefix}:{nameof(SecretKey)}.");
+        }
+
+        internal void ValidatePresignTtl()
+        {
+            if (PresignTtlSeconds is < 1 or > MaxPresignTtlSeconds)
+                throw new InvalidOperationException(
+                    $"{SectionPrefix}:{nameof(PresignTtlSeconds)} ({PresignTtlSeconds}) must be between 1 and {MaxPresignTtlSeconds} seconds; set it, for example with the environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{SectionPrefix}:{nameof(PresignTtlSeconds)}")}.");
+        }
+
+        private const string SectionPrefix = SectionName + ":S3";
 
         public const string ChecksumWhenRequired = "WhenRequired";
         public const string ChecksumWhenSupported = "WhenSupported";
@@ -80,11 +138,9 @@ public sealed class FileStorageOptions
         public string[] AllowedFormats { get; set; } = [];
         public int DefaultQuality { get; set; } = 82;
 
-        // Root directory for cached transformed-image variants (IImageVariantCache). Relative
-        // paths are resolved against the app's content root (IHostEnvironment.ContentRootPath) at DI
-        // registration time, never the process CWD — a relative path resolved against CWD is a known
-        // footgun for this codebase once the process is launched from a different working directory
-        // (e.g. a systemd unit or a different shell) than the project folder.
+        // Root directory for cached transformed-image variants (IImageVariantCache). A relative path
+        // resolves against the content root (IHostEnvironment.ContentRootPath) at DI registration
+        // time, never the process working directory; an absolute path is used as given.
         public string CachePath { get; set; } = "App_Data/image-cache";
 
         public static readonly int[] DefaultSizeSteps =
@@ -132,6 +188,9 @@ public sealed class FileStorageOptions
         {
             if (MaxWidth < 1)
                 throw new InvalidOperationException("Struo:Files:ImageTransform:MaxWidth must be at least 1.");
+            if (ContentRootPaths.IsDriveRelative(CachePath))
+                throw new InvalidOperationException(
+                    ContentRootPaths.DriveRelativeMessage("Struo:Files:ImageTransform:CachePath", CachePath));
             if (MaxHeight < 1)
                 throw new InvalidOperationException("Struo:Files:ImageTransform:MaxHeight must be at least 1.");
             if (DefaultQuality is < 1 or > 100)
@@ -153,12 +212,32 @@ public sealed class FileStorageOptions
     /// <c>PostConfigure</c> callback.</summary>
     public void ApplyCollectionDefaults() => ImageTransform.ApplyCollectionDefaults();
 
+    // Uploads are compared as bare media types, so an entry with parameters, a wildcard or stray blanks
+    // can never match; it would silently allow no upload, while the other entries still apply.
+    private void RequireBareContentTypes()
+    {
+        const string Key = "Struo:Files:AllowedContentTypes (environment variable Struo__Files__AllowedContentTypes__<index>)";
+        foreach (var entry in AllowedContentTypes)
+        {
+            if (!DeclaredContentType.TryNormalize(entry, out var bare))
+                throw new InvalidOperationException(
+                    $"{Key} entry '{entry}' is not a media type such as 'image/png'; wildcards and lists are not supported.");
+            if (!string.Equals(entry, bare, StringComparison.OrdinalIgnoreCase))
+            {
+                var reason = entry.Contains(';') ? "this entry has parameters" : "this entry has surrounding blanks";
+                throw new InvalidOperationException(
+                    $"{Key} entry '{entry}' can never match an upload, because uploaded content types are compared as bare media types and {reason}. Use '{bare}'.");
+            }
+        }
+    }
+
     public void Validate()
     {
         ImageTransform.Validate();
         if (MaxUploadBytes is < 1 or > MaxUploadBytesCeiling)
             throw new InvalidOperationException(
                 $"Struo:Files:MaxUploadBytes must be between 1 and {MaxUploadBytesCeiling} (got {MaxUploadBytes}).");
+        RequireBareContentTypes();
         if (DefaultStatus is not (PublishedStatus or DraftStatus))
             throw new InvalidOperationException(
                 $"Unknown Struo:Files:DefaultStatus '{DefaultStatus}' (expected '{PublishedStatus}' or '{DraftStatus}').");
@@ -167,18 +246,19 @@ public sealed class FileStorageOptions
             case "local":
                 if (string.IsNullOrWhiteSpace(Local.RootPath))
                     throw new InvalidOperationException("Struo:Files:Local:RootPath is required when Backend=local.");
+                if (ContentRootPaths.IsDriveRelative(Local.RootPath))
+                    throw new InvalidOperationException(
+                        ContentRootPaths.DriveRelativeMessage("Struo:Files:Local:RootPath", Local.RootPath));
                 break;
             case "s3":
-                if (string.IsNullOrWhiteSpace(S3.Endpoint) || string.IsNullOrWhiteSpace(S3.Bucket)
-                    || string.IsNullOrWhiteSpace(S3.AccessKey) || string.IsNullOrWhiteSpace(S3.SecretKey))
-                    throw new InvalidOperationException(
-                        "Struo:Files:S3 Endpoint, Bucket, AccessKey and SecretKey are required when Backend=s3.");
+                S3.Validate();
                 if (S3.ChecksumMode is not (S3Options.ChecksumWhenRequired or S3Options.ChecksumWhenSupported))
                     throw new InvalidOperationException(
                         $"Unknown Struo:Files:S3:ChecksumMode '{S3.ChecksumMode}' (expected '{S3Options.ChecksumWhenRequired}' or '{S3Options.ChecksumWhenSupported}').");
                 break;
             case "custom":
-                // The fork registers its own IFileStorage; nothing here to check.
+                // The fork registers its own IFileStorage; only the presign lifetime it may use is checked.
+                S3.ValidatePresignTtl();
                 break;
             default:
                 throw new InvalidOperationException($"Unknown Struo:Files:Backend '{Backend}' (expected 'local', 's3' or 'custom').");

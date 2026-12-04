@@ -19,7 +19,7 @@ const i18n = createI18n({
     opUnknown: 'Changed', system: 'System',
     revert: 'Revert to this revision', revertConfirmHeader: 'Confirm revert',
     revertConfirmMessage: 'Revert to {n}?', revertKeptHeading: 'These fields are left out:', reverted: 'Reverted to {n}', revertFailed: 'Revert failed',
-    detailError: 'Failed to load this revision', selectHint: 'Select a revision', reverting: 'Reverting…',
+    description: 'Browse earlier versions of this item.', detailError: 'Failed to load this revision', selectHint: 'Select a revision', reverting: 'Reverting…',
   } } },
 })
 
@@ -27,9 +27,10 @@ type DrawerProps = {
   visible?: boolean; collection?: string; itemId?: string; canRevert?: boolean; version?: number; keptFields?: string[]
 }
 
-function mountDrawer(props: DrawerProps = {}) {
+function mountDrawer(props: DrawerProps = {}, attachTo?: HTMLElement) {
   return mount(RevisionHistoryDrawer, {
     props: { visible: true, collection: 'article', itemId: '5', canRevert: true, ...props },
+    attachTo,
     global: {
       plugins: [i18n],
       // reka's own portal wrapper is itself named Teleport and collides with VTU's stub, dropping
@@ -64,6 +65,34 @@ describe('RevisionHistoryDrawer', () => {
     await flushPromises()
     expect(itemsApi.listRevisions).toHaveBeenCalledWith('article', '5')
     expect(w.findAll('.rev-item__op').map((e) => e.text())).toEqual(['Updated', 'Created'])
+  })
+
+  it('gives the sheet a description, so reka-ui has nothing to warn about', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
+    // reka looks the description up in the document, so the sheet must be attached to it.
+    const w = mountDrawer({}, document.body)
+    await flushPromises()
+    const desc = w.get('[data-slot="sheet-description"]')
+    expect(desc.text()).toBe('Browse earlier versions of this item.')
+    expect(desc.classes()).toContain('sr-only')
+    const messages = warn.mock.calls.map((c) => String(c[0]))
+    expect(messages.filter((m) => /Description|aria-describedby/.test(m))).toEqual([])
+    w.unmount()
+  })
+
+  it('marks exactly the selected revision with aria-current', async () => {
+    vi.spyOn(itemsApi, 'listRevisions').mockResolvedValue(rows as never)
+    vi.spyOn(itemsApi, 'getRevision').mockResolvedValue({ ...rows[0], snapshot: {} } as never)
+    const w = mountDrawer()
+    await flushPromises()
+    expect(w.findAll('.rev-item[aria-current]')).toHaveLength(0)
+    await w.findAll('.rev-item')[1].trigger('click')
+    await flushPromises()
+    const current = w.findAll('.rev-item[aria-current]')
+    expect(current).toHaveLength(1)
+    expect(current[0].attributes('aria-current')).toBe('true')
+    expect(current[0].text()).toContain('#1')
   })
 
   it('shows the empty state when there are no revisions', async () => {
@@ -410,5 +439,35 @@ describe('RevisionHistoryDrawer', () => {
     const w = mountDrawer()
     await flushPromises()
     expect(w.findAll('.rev-item__op')[0].text()).toBe('Reverted')
+  })
+
+  it('keeps the newest list when an older load settles last', async () => {
+    let resolveOld!: (v: unknown[]) => void
+    let resolveNew!: (v: unknown[]) => void
+    vi.spyOn(itemsApi, 'listRevisions')
+      .mockImplementationOnce(() => new Promise((r) => { resolveOld = r as never }))
+      .mockImplementationOnce(() => new Promise((r) => { resolveNew = r as never }))
+    const w = mountDrawer()
+    const vm = w.vm as unknown as { load: () => Promise<void>; revisions: unknown[]; listLoading: boolean }
+    const second = vm.load()
+    resolveNew([rows[0]])
+    await second
+    resolveOld(rows)
+    await flushPromises()
+    expect(vm.revisions).toEqual([rows[0]])
+    expect(vm.listLoading).toBe(false)
+  })
+
+  it('does not let an older failed load overwrite the newest list with an error', async () => {
+    let rejectOld!: (e: Error) => void
+    vi.spyOn(itemsApi, 'listRevisions')
+      .mockImplementationOnce(() => new Promise((_, rej) => { rejectOld = rej }))
+      .mockResolvedValueOnce([rows[0]] as never)
+    const w = mountDrawer()
+    const vm = w.vm as unknown as { load: () => Promise<void>; listError: string }
+    await vm.load()
+    rejectOld(new Error('late'))
+    await flushPromises()
+    expect(vm.listError).toBe('')
   })
 })

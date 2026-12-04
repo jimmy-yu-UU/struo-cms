@@ -48,7 +48,13 @@ const rows = computed(() =>
   ),
 )
 
-const dirty = computed(() => JSON.stringify(grants.value) !== baseline.value)
+// A row with nothing granted is the same state as no row, so ticking and unticking a box is no change.
+function granted(source: Record<string, Grant>): string {
+  return JSON.stringify(Object.entries(source)
+    .filter(([, g]) => g.read || g.write || g.delete)
+    .sort(([x], [y]) => x.localeCompare(y)))
+}
+const dirty = computed(() => granted(grants.value) !== granted(JSON.parse(baseline.value) as Record<string, Grant>))
 const saveLabel = computed(() => (saving.value ? t('rbac.saving') : t('rbac.save')))
 
 function grantFor(name: string): Grant {

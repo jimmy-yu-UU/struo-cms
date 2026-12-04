@@ -11,7 +11,7 @@ import { registry } from '../src/lib/fieldTypes/registry'
 import { ALL_FIELD_INTERFACES } from '../src/lib/fieldTypes/types'
 import { MAPPED_RELATION_INTERFACES } from '../src/lib/relationInputKind'
 import { selectListColumns } from '../src/lib/selectListColumns'
-import type { CollectionMeta, FieldMeta } from '../src/types/schema'
+import type { CollectionMeta, FieldMeta, RelationMeta } from '../src/types/schema'
 
 // The backend half of this contract is tests/Struo.Tests/Api/CoreSchemaSnapshotTests.cs, which
 // regenerates both files below. Read them from disk rather than importing them, so a missing file
@@ -41,6 +41,10 @@ const REQUIRED_COLLECTION_KEYS: readonly (keyof CollectionMeta)[] =
 const REQUIRED_FIELD_KEYS: readonly (keyof FieldMeta)[] = [
   'name', 'label', 'interface', 'required', 'searchable', 'sortable',
   'readOnly', 'hidden', 'translatable', 'sort', 'isSystem',
+] as const
+
+const REQUIRED_RELATION_KEYS: readonly (keyof RelationMeta)[] = [
+  'name', 'label', 'kind', 'targetCollection', 'interface', 'editable', 'selfReferencing',
 ] as const
 
 describe('schema contract: core collections vs the field-type registry', () => {
@@ -91,6 +95,15 @@ describe('schema contract: core collections vs the field-type registry', () => {
     }
 
     expect(gaps, 'backend DTO keys the frontend types require are absent').toEqual([])
+  })
+
+  it('carries every key the frontend types declare non-optional on each relation', () => {
+    const relations = collections.flatMap((c) => (c.relations ?? []).map((r) => ({ owner: c.name, r })))
+    expect(relations.length, 'the snapshot holds at least one relation').toBeGreaterThan(0)
+    const gaps = relations.flatMap(({ owner, r }) =>
+      REQUIRED_RELATION_KEYS.filter((k) => !(k in r)).map((k) => `${owner}.${r.name} is missing "${k}"`))
+
+    expect(gaps, 'backend relation DTO keys the frontend types require are absent').toEqual([])
   })
 })
 
