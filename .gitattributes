@@ -1,6 +1,9 @@
 # Normalize all text files to LF in the repository; let Git auto-detect text vs binary.
 * text=auto eol=lf
 
+# Windows batch files need CRLF line endings.
+*.cmd text eol=crlf
+
 # Explicit binary types (kept out of any text/eol normalization even if auto-detection guesses wrong).
 *.png binary
 *.jpg binary

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs a StruoCMS command from the repository root without naming the host project:
+#   ./struo migrate        ./struo make:migration Name --output migrations        ./struo   (starts the host)
+# STRUO_HOST_PROJECT   host project, absolute or relative to this directory (default src/Struo.Api)
+# STRUO_RUN_OPTIONS    extra `dotnet run` options placed before `--`, e.g. "--no-build --configuration Release"
+# STRUO_INVOCATION_DIRECTORY is exported as the directory the script was started from.
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+
+host=${STRUO_HOST_PROJECT:-src/Struo.Api}
+case $host in
+  /* | [A-Za-z]:*) ;;
+  *) host=$root/$host ;;
+esac
+
+STRUO_INVOCATION_DIRECTORY=$(pwd)
+export STRUO_INVOCATION_DIRECTORY
+
+# The run options are split into words on purpose and must not be glob-expanded.
+set -f
+# shellcheck disable=SC2086
+exec dotnet run --project "$host" ${STRUO_RUN_OPTIONS-} -- "$@"
