@@ -7,7 +7,7 @@ namespace Struo.Tests.Template;
 
 /// <summary>
 /// Guards central package management: every NuGet version lives in <c>Directory.Packages.props</c>, so
-/// no project, props or targets file under <c>src</c>, <c>tests</c> or <c>samples</c> (nor a props or
+/// no project, props or targets file under <c>src</c> or <c>tests</c> (nor a props or
 /// targets file at the repository root) may carry a <c>VersionOverride</c>. An override is not updated
 /// when the central pin moves, and it can pin a package below a version another package requires.
 /// </summary>
@@ -15,7 +15,7 @@ public sealed class CentralPackageVersionConventionTests
 {
     private const string Forbidden = "VersionOverride";
 
-    private static readonly string[] ScannedDirectories = ["src", "tests", "samples"];
+    private static readonly string[] ScannedDirectories = ["src", "tests"];
 
     private static readonly string[] SkippedSegments = ["bin", "obj", "node_modules", ".worktrees"];
 
@@ -55,7 +55,7 @@ public sealed class CentralPackageVersionConventionTests
     }
 
     [Fact]
-    public void The_scan_covers_the_src_tests_and_samples_projects()
+    public void The_scan_covers_the_src_and_tests_projects()
     {
         var root = RepoRoot.Find();
         var scanned = FilesToScan(root).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).ToList();
@@ -63,8 +63,6 @@ public sealed class CentralPackageVersionConventionTests
         scanned.Should().Contain("Directory.Packages.props");
         scanned.Should().Contain(f => f.StartsWith("src/") && f.EndsWith(".csproj"));
         scanned.Should().Contain(f => f.StartsWith("tests/") && f.EndsWith(".csproj"));
-        if (Directory.Exists(Path.Combine(root, "samples")))
-            scanned.Should().Contain(f => f.StartsWith("samples/") && f.EndsWith(".csproj"));
         scanned.Should().NotContain(f => f.Contains("/obj/") || f.Contains("/bin/") || f.Contains("node_modules"));
     }
 }

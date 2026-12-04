@@ -7,8 +7,8 @@ namespace Struo.Tests.Template;
 
 /// <summary>
 /// Guards two template-level invariants: the dependency rule ("framework code never references
-/// samples/*") and the core/sample boundary (the shipped template ships with no business content
-/// wired in). These are repo-shape checks — they inspect files on disk rather than exercising
+/// sample content") and the core/sample boundary (the shipped template ships with no business content
+/// wired in; the blog sample is files <c>sample:install</c> copies into the host). These are repo-shape checks — they inspect files on disk rather than exercising
 /// <c>AddStruoMetadata</c> — so they live here rather than alongside the metadata-scanning tests.
 /// </summary>
 public sealed class TemplateInvariantsTests
@@ -17,7 +17,7 @@ public sealed class TemplateInvariantsTests
     public void Shipped_appsettings_declares_no_content_assemblies()
     {
         // The template ships without sample content wired in: Struo:ContentAssemblies is empty and the
-        // host project has no reference to samples/. Opting the sample in is a documented downstream step.
+        // host project has no reference to templates/. `sample:install` copies the sample in as source files.
         var appsettingsPath = Path.Combine(
             AppContext.BaseDirectory, "appsettings.json");
         var json = File.ReadAllText(appsettingsPath);
@@ -31,43 +31,38 @@ public sealed class TemplateInvariantsTests
     }
 
     [Fact]
-    public void Host_project_has_no_project_reference_into_samples()
+    public void Host_project_has_no_project_reference_into_templates()
     {
-        // Dependency rule: framework code never references samples/*. The
-        // appsettings check above only proves the sample isn't *opted in* via config - it says
-        // nothing about the project file. Re-adding a <ProjectReference> to samples/ would restore
-        // the dependency-rule violation the whole sample-decoupling task exists to remove, while
-        // leaving every config-only check green. This test inspects the .csproj directly so that
-        // regression can't slip through.
+        // Dependency rule: framework code never references sample content. The appsettings check above
+        // only proves no content assembly is configured - it says nothing about the project file. A
+        // <ProjectReference> into templates/ would couple the host to the sample while leaving every
+        // config-only check green. This test inspects the .csproj directly.
         var apiDir = FindApiDir();
         apiDir.Should().NotBeNull("the Struo.Api project directory must be locatable from the test output directory");
         var csprojPath = Path.Combine(apiDir!, "Struo.Api.csproj");
         File.Exists(csprojPath).Should().BeTrue($"expected to find {csprojPath}");
 
         var csproj = File.ReadAllText(csprojPath);
-        var referencesSamples = csproj.Contains("ProjectReference", StringComparison.Ordinal)
-            && csproj.Split('\n')
-                .Where(line => line.Contains("ProjectReference", StringComparison.Ordinal))
-                .Any(line => line.Contains("samples", StringComparison.OrdinalIgnoreCase));
+        var referencesTemplates = csproj.Split('\n')
+            .Where(line => line.Contains("ProjectReference", StringComparison.Ordinal))
+            .Any(line => line.Contains("templates", StringComparison.OrdinalIgnoreCase));
 
-        referencesSamples.Should().BeFalse(
-            "Struo.Api must not reference samples/* (the dependency rule: framework code " +
-            "never references samples/*; the sample is a demo, deleted on fork, and pulling it back " +
-            "in via a ProjectReference would re-couple the shipped framework to business content).");
+        referencesTemplates.Should().BeFalse(
+            "Struo.Api must not reference templates/* (the dependency rule: framework code never " +
+            "references sample content; the blog sample is copied into the host by sample:install).");
     }
 
     [Fact]
-    public void No_test_project_has_a_project_reference_into_samples()
+    public void No_test_project_has_a_project_reference_into_templates()
     {
-        // The core suite exercises core through tests/Struo.Tests.Fixtures; the sample has its own test
-        // project next to it. A reference from any project under tests/ into samples/ would make
-        // deleting the sample break it.
+        // The core suite exercises core through tests/Struo.Tests.Fixtures. A reference from any project
+        // under tests/ into templates/ would couple it to sample content.
         var offenders = ProjectReferences(Path.Combine(RepoRoot.Find(), "tests"))
-            .Where(x => ReferencesFolder(x.reference, "samples"))
+            .Where(x => ReferencesFolder(x.reference, "templates"))
             .Select(x => $"{x.project}: {x.reference}")
             .ToList();
 
-        offenders.Should().BeEmpty("no project under tests/ may reference samples/*");
+        offenders.Should().BeEmpty("no project under tests/ may reference templates/*");
     }
 
     [Fact]
@@ -85,10 +80,10 @@ public sealed class TemplateInvariantsTests
     [Theory]
     [InlineData(@"..\..\tests\Struo.Tests.Fixtures\Struo.Tests.Fixtures.csproj", "tests", true)]
     [InlineData("../../tests/Struo.Tests.Fixtures/Struo.Tests.Fixtures.csproj", "tests", true)]
-    [InlineData(@"..\..\samples\Struo.Sample.Blog\Struo.Sample.Blog.csproj", "samples", true)]
-    [InlineData("../../samples/Struo.Sample.Blog/Struo.Sample.Blog.csproj", "samples", true)]
+    [InlineData(@"..\..\templates\samples\blog\Blog.csproj", "templates", true)]
+    [InlineData("../../templates/samples/blog/Blog.csproj", "templates", true)]
     [InlineData(@"..\Struo.Domain\Struo.Domain.csproj", "tests", false)]
-    [InlineData("../Struo.Application/Struo.Application.csproj", "samples", false)]
+    [InlineData("../Struo.Application/Struo.Application.csproj", "templates", false)]
     [InlineData(@"..\Struo.Tests.Support\Struo.Tests.Support.csproj", "tests", false)]
     public void ReferencesFolder_matches_either_separator_on_any_os(string reference, string folder, bool expected) =>
         ReferencesFolder(reference, folder).Should().Be(expected);

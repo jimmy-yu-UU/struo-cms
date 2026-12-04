@@ -5,8 +5,8 @@ using Xunit;
 namespace Struo.Tests.Support;
 
 /// <summary>
-/// Tests in this repository's own test projects (the <c>Struo*Tests*</c> projects under <c>tests/</c> and
-/// <c>samples/</c>, except the Support library) get
+/// Tests in this repository's own test projects (the <c>Struo*Tests*</c> projects under <c>tests/</c>, except the
+/// Support library) get
 /// their database from <see cref="TestBackend"/>, so they run on the
 /// backend <c>STRUO_TEST_BACKEND</c> selects. Using <see cref="SqliteTestDatabase"/> or
 /// <see cref="SqliteTempTestDatabase"/> directly pins a test to SQLite; a SQLite-only test says so with
@@ -60,9 +60,7 @@ public sealed partial class SqliteTestDatabaseUsageTests
     private static IEnumerable<(string relative, string line, int number)> TestSources()
     {
         var repo = RepoRoot.Find();
-        var roots = new[] { Path.Combine(repo, "tests"), Path.Combine(repo, "samples") }
-            .Where(Directory.Exists)
-            .SelectMany(Directory.EnumerateDirectories)
+        var roots = Directory.EnumerateDirectories(Path.Combine(repo, "tests"))
             .Where(IsTestProject)
             .ToList();
 

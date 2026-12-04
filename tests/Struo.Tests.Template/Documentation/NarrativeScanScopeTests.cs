@@ -23,7 +23,7 @@ public sealed class NarrativeScanScopeTests
     [InlineData("frontend/e2e/fixtures.ts", true)]
     [InlineData("README.md", false)]
     [InlineData("docs/guide/en/notes.txt", false)] // citation-guard:allow: literal fixture, not a real citation
-    [InlineData("samples/Struo.Sample.Blog/Article.cs", false)]
+    [InlineData("templates/samples/blog/Content/Blog/Article.cs.template", false)]
     public void Includes_exempts_only_the_two_locale_changelogs(string path, bool expected)
     {
         NarrativeScanScope.Includes(path).Should().Be(expected);
