@@ -3,7 +3,7 @@ using Struo.Domain.Auditing;
 using Struo.Domain.Metadata.Attributes;
 using Struo.Domain.Metadata.Enums;
 
-namespace Struo.Sample.Blog;
+namespace {{RootNamespace}}.Content.Blog;
 
 [SugarTable("tags")]
 [CmsCollection("Tag", Icon = "tag", Group = "Content", DefaultDisplayField = nameof(Name))]

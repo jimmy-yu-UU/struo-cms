@@ -6,7 +6,7 @@ This chapter explains how StruoCMS captures restorable snapshots on every write 
 
 Enable revision history by setting `Revisions = true` on `[CmsCollection]`. Revisions and soft delete are completely independent — a collection can enable neither, either, or both (see [Chapter 5: Defining Collections](05-collections.md)).
 
-All revisions live in one shared framework table keyed by collection name, item ID, and revision number. No framework collection enables revisions by default; in the sample, `Article` enables both `Revisions = true` and `ISoftDeletable`.
+All revisions live in one shared framework table keyed by collection name, item ID, and revision number. No framework collection enables revisions by default; in the blog sample, `Article` enables both `Revisions = true` and `ISoftDeletable`.
 
 Once enabled, no separate endpoint call is needed: create, update, revert, trash, and restore all capture a revision inside the same database transaction as the write itself.
 

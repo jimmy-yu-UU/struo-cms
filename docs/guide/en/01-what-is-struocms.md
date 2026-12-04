@@ -30,10 +30,8 @@ Three responsibilities remain yours:
 
 The core stays strictly at the framework layer.
 
-::: tip Optional demo project: `samples/Struo.Sample.Blog`
-`samples/Struo.Sample.Blog` is an optional demo project using collections like Article and Category to demonstrate how to define a content model with core primitives. The API host never references it, and you can remove it once you have reviewed it.
-
-Note that the sample is wired into the solution file, so deleting its folder alone breaks solution-level builds. See [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md) for the complete removal steps.
+::: tip Optional blog sample: `./struo sample:install`
+`templates/samples/blog/` ships an optional blog sample as template files using collections like Article and Category to demonstrate how to define a content model with core primitives. Running `./struo sample:install` (`.\struo sample:install` on Windows) copies those files into the `src/Struo.Api` host project as ordinary fork source code that you can keep, edit, or delete. See [Chapter 23: Blog Sample Walkthrough](23-sample-walkthrough.md) for installation, walkthrough, and removal details.
 :::
 
 ## What a fresh install looks like

@@ -62,7 +62,7 @@ Framework tables are created and maintained by the core migrations in `Struo.Inf
 - `ConvertStringColumnsToUtf8Mb4`: Converts core table string columns to `utf8mb4` on MySQL/MariaDB (a no-op on other backends).
 - `AddFileStorageKeyIndex`: Adds an index on `files.storagekey` for `files:sweep` blob reference lookups.
 
-All migrations are applied via the `migrate` command or `Database:MigrateOnStartup`. The API never creates tables directly from entity classes, and migrations for custom collections belong to the fork. Framework code never references anything under `samples/`—an automated test enforces this boundary.
+All migrations are applied via the `migrate` command or `Database:MigrateOnStartup`. The API never creates tables directly from entity classes, and migrations for custom collections belong to the fork. The optional blog sample lives as template files in `templates/samples/blog/` and is copied into `src/Struo.Api` (entities and migration alike) only when you run `./struo sample:install`. Framework code never references anything under `templates/`—an automated test enforces this boundary.
 
 ## One declaration drives everything
 

@@ -60,10 +60,10 @@ public sealed partial class CodeCitationConventionTests
 
     private static readonly string[] ScanRootFiles = ["AGENTS.md", "CLAUDE.md"];
     private static readonly string[] ScanRootDirs = ["docs/ai", "docs/guide", "frontend/src"];
-    private static readonly string[] CsOnlyScanRootDirs = ["src", "tests"];
+    private static readonly string[] CsOnlyScanRootDirs = ["src", "tests", "templates"];
     internal static readonly string[] ResolutionRootFiles = ["AGENTS.md", "CLAUDE.md"];
     internal static readonly string[] ResolutionRootDirs =
-        ["src", "tests", "frontend/src", "schema", "docs", "samples"];
+        ["src", "tests", "frontend/src", "schema", "docs", "templates", "samples"];
     private static readonly string[] ExcludedDirNames = ["obj", "bin", "node_modules", ".git"];
     internal const string ExcludedRelativePrefix = "docs/_archive-local";
 
@@ -242,7 +242,7 @@ public sealed partial class CodeCitationConventionTests
     /// to the index that decides whether an extension-anchored citation names an own-repo file or an
     /// upstream one. The two root sets overlap (<c>src/**/*.cs</c> and <c>tests/**/*.cs</c> are both
     /// scanned AND resolved against) but neither is a subset of the other (<c>schema/</c>, <c>db/</c>,
-    /// <c>docs/</c> and <c>samples/</c> resolve but are not scanned; <c>docs/ai/**</c> and
+    /// <c>docs/</c> and <c>templates/</c> resolve but are not scanned; <c>docs/ai/**</c> and
     /// <c>docs/guide/**</c> scan but resolving against only their own two subdirectories would miss e.g.
     /// a stray citation into <c>docs/README.md</c>, so all of <c>docs/</c> resolves), so both checks are
     /// evaluated independently per file rather than one being derived from the other.
@@ -298,7 +298,7 @@ public sealed partial class CodeCitationConventionTests
 
             var isCsOnlyRoot = CsOnlyScanRootDirs.Any(root => IsUnderRoot(relativePath, root));
             var isUnrestrictedRoot = ScanRootDirs.Any(root => IsUnderRoot(relativePath, root));
-            if (isUnrestrictedRoot || (isCsOnlyRoot && file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)))
+            if (isUnrestrictedRoot || (isCsOnlyRoot && IsCSharpSource(file.Name)))
                 scanFiles.Add(relativePath);
         }
 
@@ -309,6 +309,11 @@ public sealed partial class CodeCitationConventionTests
             Walk(subDir, repoRoot, scanFiles, repoFilesByBasename);
         }
     }
+
+    // C# sources, including the uncompiled templates that become a fork's C# files.
+    private static bool IsCSharpSource(string fileName) =>
+        fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+        || fileName.EndsWith(".cs.template", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsUnderRoot(string relativePath, string root) =>
         relativePath.Equals(root, StringComparison.Ordinal) ||

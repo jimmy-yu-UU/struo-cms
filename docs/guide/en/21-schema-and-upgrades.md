@@ -15,7 +15,7 @@ Migrations live in three locations:
   - `CreateRoleCapabilities` and `DropRoleCapabilities`: creates and later removes the role capabilities table.
   - `ConvertStringColumnsToUtf8Mb4`: converts core-table string columns to `utf8mb4` on MySQL/MariaDB (no-op on other backends).
   - `AddFileStorageKeyIndex`: adds a non-unique index on the files table's `storagekey` column (on a large table, writes may be blocked while the index builds).
-- **Sample (`samples/Struo.Sample.Blog/Migrations/`)**: `CreateBlogSchema`, scanned only when the sample assembly is listed in `Struo:ContentAssemblies`.
+- **Blog sample (`Migrations/` in `src/Struo.Api` after running `./struo sample:install`)**: `CreateBlogSchema`, scanned alongside the host assembly once installed; absent until installed.
 - **Your fork**: placed in the API host project or in any content project listed in `Struo:ContentAssemblies` that references `Struo.Infrastructure`.
 
 Migration commands scan `Struo.Infrastructure`, the API host project, and every assembly listed in `Struo:ContentAssemblies`, executing migrations in ascending version order. Because seeding is itself a migration, it runs only via `migrate` or `MigrateOnStartup`.
@@ -43,9 +43,15 @@ Alongside the schema commands, `Struo.Api` exposes two operational commands:
 - **`files:sweep`**: Dry run unless `--apply` is passed; `--force` allows deletion when over 50% of blobs are orphans; `--min-age-hours N` sets the grace period (default `24`). Uses the exit codes below plus `3` when blocked by the 50% safeguard (see [Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs)).
 - **`auth:unlock`**: Recovery path when no administrator can sign in. Requires `Redis:ConnectionString` (without Redis, counts live in the API process's memory — the command reports this, exits `1`, and requires an API restart to clear); missing or unusable `--email` exits `2` (see [Recovering a locked account](16-authentication.md#recovering-a-locked-account)).
 
+`Struo.Api` also provides `sample:install [blog]` (`blog` is the only name and the default), which copies the blog sample's source files into the host project; it writes source files only, never connects to the database, and runs only inside a source tree (see [Chapter 23: Blog Sample Walkthrough](23-sample-walkthrough.md)).
+
+If the first argument is a plain word (not starting with `-` or `/` and containing no `=`) that does not match a known command (such as `migrat`, `migrate-status`, or `bogus:cmd`), the CLI prints `Unknown command '<word>'. Available: …` to stderr and exits `2` without starting the host. Arguments starting with `-` or `/` or containing `=` (such as `--urls …`, `--Key:Sub=v`, or `Key:Sub=v`) are treated as host configuration and start the host as usual.
+
 ### Invocation and shared behavior
 
-- **Inside the repository**: Run `dotnet run --project src/Struo.Api -- <command>`. This applies the `http` launch profile (`Development` environment, reading `appsettings.Development.json`).
+- **Inside the repository**: Run `./struo <command>` from the repository root (on Windows cmd and PowerShell, use `.\struo <command>`; running `./struo` with no arguments starts the host). The wrapper runs `dotnet run --project src/Struo.Api -- <command>`—the long form still works, and both apply the `http` launch profile (`Development` environment, reading `appsettings.Development.json`). On Windows, quote arguments containing `& ^ | < >`. Two environment variables customize the wrapper:
+  - `STRUO_HOST_PROJECT`: Path to the host project if renamed or moved (absolute or relative to the repository root; default `src/Struo.Api`).
+  - `STRUO_RUN_OPTIONS`: Extra options passed to `dotnet run` (for example, `--no-build` or `--configuration Release`).
 - **Published builds and container images**: Run `dotnet Struo.Api.dll <command>`, or `docker run --rm … <image> <command>`.
 - **Configuration**: Commands load the same configuration as the API (`appsettings.*`, `Section__Key` environment variables, and trailing CLI arguments such as `--Database:ConnectionString=…`). Configuration files load from the content root (current working directory by default, overridable via `--contentRoot <directory>`).
 - **Exit codes**: `0` success, `1` failure, `2` usage error (`files:sweep` also uses `3` when blocked by the 50% safeguard).
@@ -61,21 +67,21 @@ Prints FluentMigrator step logs followed by `Applied <version>  <name>` for each
 Prints one line per migration:
 
 ```
-$ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-12-04 01:32:16Z  CreateCoreSchema
-202610080001   Applied   2026-12-04 01:32:16Z  SeedCoreData
-202610080100   Applied   2026-12-04 01:32:16Z  CreateBlogSchema
-202611030000   Applied   2026-12-04 01:32:16Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-12-04 01:32:16Z  CreateRoleCapabilities
-202611060000   Applied   2026-12-04 01:32:16Z  DropRoleCapabilities
-202611170000   Applied   2026-12-04 01:32:16Z  ConvertStringColumnsToUtf8Mb4
-202612030000   Applied   2026-12-04 01:32:16Z  AddFileStorageKeyIndex
+$ ./struo migrate:status
+202610080000   Applied   2026-12-04 13:38:33Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 13:38:33Z  SeedCoreData
+202611030000   Applied   2026-12-04 13:38:33Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 13:38:33Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 13:38:33Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 13:38:33Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 13:38:33Z  AddFileStorageKeyIndex
+202612041338   Applied   2026-12-04 13:38:58Z  CreateBlogSchema
 8 applied, 0 pending, 0 orphaned
 ```
 
-`CreateBlogSchema` appears only when the sample assembly is listed in `Struo:ContentAssemblies`; with the shipped configuration, seven core migrations are listed (the seventh is `AddFileStorageKeyIndex`) and the summary ends with `7 applied, 0 pending, 0 orphaned`.
+`CreateBlogSchema` appears only when the blog sample has been installed (`./struo sample:install`); with the shipped configuration, seven core migrations are listed (the seventh is `AddFileStorageKeyIndex`) and the summary ends with `7 applied, 0 pending, 0 orphaned`.
 
-`Pending` indicates an unapplied migration; `Orphaned` indicates a record in the version table whose migration class is absent from the scanned assemblies (for example, after removing the sample from `Struo:ContentAssemblies`). Orphaned records do not block startup.
+`Pending` indicates an unapplied migration; `Orphaned` indicates a record in the version table whose migration class is absent from the scanned assemblies (for example, after deleting an already-applied migration file). Orphaned records do not block startup.
 
 #### `migrate:preview`
 
@@ -141,7 +147,7 @@ make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]
 
 - **Version number**: Uses UTC time to the minute (`yyyyMMddHHmm`), advancing by one minute if a file in the target directory already claims that version.
 - **`--entity`**: Accepts the type name of a collection, translation sidecar, or junction entity and generates a metadata-driven `Create.Table`; omit it for an empty skeleton.
-- **`--output`**: Must point to an existing directory. Relative paths resolve against the working directory — under `dotnet run --project src/Struo.Api`, that is `src/Struo.Api`, so use `../../<your-project>/Migrations` or an absolute path.
+- **`--output`**: Must point to an existing directory. When invoked via `./struo`, relative paths resolve against the **directory where the command was started**; when invoked via the long form `dotnet run --project src/Struo.Api`, relative paths resolve against `src/Struo.Api` (requiring `../../<your-project>/Migrations` or an absolute path). A non-existent directory fails with exit code `2` and prints the full path (`Output directory '<full path>' does not exist.`); passing an empty value (`--output ""`) is also a usage error (`Option '--output' needs a value.`, exit code `2`).
 
 Generated output for the sample's `Tag` entity (imports, namespace, trailing columns, and `Down()` omitted):
 
@@ -217,18 +223,18 @@ StruoCMS still applies out-of-order migrations while flagging them clearly:
 - `migrate:status` annotates the row with `(out of order)`.
 - When `MigrateOnStartup` is `false`, startup logs the same warning before refusing to start on the pending migration.
 
-For example, enabling the blog sample on a database that was migrated without it:
+For example, when an older fork migration (`CreateNotes`, version `202611100000`) is introduced after all seven core migrations have already been applied:
 
 ```
-$ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-12-04 01:30:59Z  CreateCoreSchema
-202610080001   Applied   2026-12-04 01:30:59Z  SeedCoreData
-202610080100   Pending   -                     CreateBlogSchema  (out of order)
-202611030000   Applied   2026-12-04 01:30:59Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-12-04 01:30:59Z  CreateRoleCapabilities
-202611060000   Applied   2026-12-04 01:30:59Z  DropRoleCapabilities
-202611170000   Applied   2026-12-04 01:30:59Z  ConvertStringColumnsToUtf8Mb4
-202612030000   Applied   2026-12-04 01:30:59Z  AddFileStorageKeyIndex
+$ ./struo migrate:status
+202610080000   Applied   2026-12-04 13:38:33Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 13:38:33Z  SeedCoreData
+202611030000   Applied   2026-12-04 13:38:33Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 13:38:33Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 13:38:33Z  DropRoleCapabilities
+202611100000   Pending   -                     CreateNotes  (out of order)
+202611170000   Applied   2026-12-04 13:38:33Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 13:38:33Z  AddFileStorageKeyIndex
 7 applied, 1 pending, 0 orphaned
 ```
 

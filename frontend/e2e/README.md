@@ -6,9 +6,8 @@ Two suites, configured as separate Playwright projects (`playwright.config.ts`):
   lock, media, media folders, media soft-delete, roles, settings. No content collections required;
   green on a default checkout.
 - **`sample`** (`pnpm e2e:sample`) — specs under `e2e/sample/`: collections, items CRUD, relations,
-  revisions and related flows. Requires the Blog sample opted into `Struo:ContentAssemblies` first —
-  see [chapter 23](../../docs/guide/en/23-sample-walkthrough.md). The config adds this project only
-  while `e2e/sample/` exists.
+  revisions and related flows. Requires the Blog sample installed first: run `./struo sample:install` and `./struo migrate`,
+  then start the host. The config adds this project only while `e2e/sample/` exists.
 - **`pnpm e2e:all`** runs both projects.
 
 ## Prerequisites
@@ -34,7 +33,7 @@ Both suites need, at minimum:
 - The Vite dev server — unless `E2E_BASE_URL` is set, Playwright starts this for you
   (`playwright.config.ts`'s `webServer` block, `reuseExistingServer: true`), so `pnpm dev` does not
   need to be running separately, though it's fine if it already is.
-- `pnpm e2e:sample` additionally needs the Blog sample opted in (chapter 23) and whatever seed data
+- `pnpm e2e:sample` additionally needs the Blog sample installed (`./struo sample:install`, `./struo migrate`) and whatever seed data
   each sample spec documents inline. `relations.spec.ts` creates its own `category` and `tag` rows
   through the API and purges them afterwards, so it needs no seed rows. Specs that create data
   (e.g. `items.spec.ts`) stamp their records with a unique value (`E2E_STAMP`, default `e2e`) so a
@@ -85,6 +84,4 @@ and should not be committed.
 [Chapter 22](../../docs/guide/en/22-testing.md) covers all four test layers (backend, admin SPA
 unit, E2E, and the schema contract) and which of them CI runs. CI's `e2e` job runs the `core` project
 against the Compose stack; the `sample` project is not run by CI.
-[Chapter 23](../../docs/guide/en/23-sample-walkthrough.md) covers opting the Blog sample in and
-out, including the corresponding cleanup of this directory's `sample/` specs if the sample is
-removed from a fork.
+A fork that deletes the installed sample files also deletes this directory's `sample/` specs.

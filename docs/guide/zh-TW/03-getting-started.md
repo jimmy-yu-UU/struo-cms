@@ -82,27 +82,28 @@ cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.
 ### 3. 建立資料表與初始資料
 
 ```bash
-dotnet run --project src/Struo.Api -- migrate
+./struo migrate
 ```
 
-`migrate` 會依序套用 migration：建立框架資料表，接著植入語系、`admin` 與 `public` 兩個角色，以及管理員帳號。輸出前段為 FluentMigrator 的執行紀錄，隨後逐筆印出 `Applied`，最後一行說明是否已建立管理員帳號，並以結束碼 `0` 結束：
+在 repo 根目錄執行即可（Windows 的 cmd 與 PowerShell 寫 `.\struo migrate`）。`migrate` 會依序套用 migration：建立框架資料表，接著植入語系、`admin` 與 `public` 兩個角色，以及管理員帳號。輸出前段為 FluentMigrator 的執行紀錄，隨後逐筆印出 `Applied`，最後一行說明是否已建立管理員帳號，並以結束碼 `0` 結束：
 
 ```text
-$ dotnet run --project src/Struo.Api -- migrate
-[16:25:31 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
-[16:25:31 INF]  Rolling back transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
-[16:25:31 INF]  VersionMigration migrating <s:FluentMigrator.Runner.MigrationRunner>
-[16:25:31 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+$ ./struo migrate
+[21:38:33 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+[21:38:33 INF]  Rolling back transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+[21:38:33 INF]  VersionMigration migrating <s:FluentMigrator.Runner.MigrationRunner>
+[21:38:33 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
 …
-[16:25:31 INF]  Committing Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
-[16:25:31 INF]  202611170000: ConvertStringColumnsToUtf8Mb4 migrated <s:FluentMigrator.Runner.MigrationRunner>
-[16:25:31 INF]  => 0.0014508s <s:FluentMigrator.Runner.MigrationRunner>
+[21:38:33 INF]  Committing Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+[21:38:33 INF]  202612030000: AddFileStorageKeyIndex migrated <s:FluentMigrator.Runner.MigrationRunner>
+[21:38:33 INF]  => 0.0048869s <s:FluentMigrator.Runner.MigrationRunner>
 Applied 202610080000  CreateCoreSchema
 Applied 202610080001  SeedCoreData
 Applied 202611030000  AddLanguageCodeUniqueIndex
 Applied 202611040000  CreateRoleCapabilities
 Applied 202611060000  DropRoleCapabilities
 Applied 202611170000  ConvertStringColumnsToUtf8Mb4
+Applied 202612030000  AddFileStorageKeyIndex
 Bootstrap admin created: admin@example.com.
 ```
 
@@ -115,10 +116,10 @@ Bootstrap admin created: admin@example.com.
 ### 4. 執行 API
 
 ```bash
-dotnet run --project src/Struo.Api
+./struo
 ```
 
-預設採用 `http` profile，監聽 `http://localhost:5221`，並將 `ASPNETCORE_ENVIRONMENT` 設為 `Development`。
+不帶參數執行 `./struo`（Windows 為 `.\struo`）即會啟動主機，預設採用 `http` profile，監聽 `http://localhost:5221`，並將 `ASPNETCORE_ENVIRONMENT` 設為 `Development`。
 
 啟動成功會看到類似以下輸出：
 

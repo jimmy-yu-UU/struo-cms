@@ -22,30 +22,29 @@ Such a database contains the framework tables without a version table. `migrate:
 
    `.sql` scripts are not executed by the host. Any schema changes they already applied stay in the database; confirm your entity classes accurately describe them.
 
-4. **Before baselining, author migrations for your fork's existing tables.** Run `make:migration` once for each collection, translation sidecar, and junction whose table already exists (the example below uses an example content project at `samples/Acme.Content`; point `--output` and `--namespace` at your own content project):
+4. **Before baselining, author migrations for your fork's existing tables.** Run `make:migration` once for each collection, translation sidecar, and junction whose table already exists (the example below uses an example content project at `src/Acme.Content`; point `--output` and `--namespace` at your own content project):
 
    ```
-   $ dotnet run --project src/Struo.Api -- make:migration CreateNotes --entity Note --output ../../samples/Acme.Content/Migrations --namespace Acme.Content.Migrations
-   Created ../../samples/Acme.Content/Migrations\202610120942_CreateNotes.cs
+   $ ./struo make:migration CreateNotes --entity Note --output src/Acme.Content/Migrations --namespace Acme.Content.Migrations
+   Created /srv/struo-cms/src/Acme.Content/Migrations/202612041340_CreateNotes.cs
    ```
 
-   Review the generated files and rebuild (and rebuild container images if you deploy via images). Relative `--output` paths resolve against `src/Struo.Api`, and the directory must already exist ([Chapter 21, "Writing a migration"](21-schema-and-upgrades.md#writing-a-migration)).
+   Review the generated files and rebuild (and rebuild container images if you deploy via images). When run via `./struo`, relative `--output` paths resolve against the **directory where the command was started** (such as `src/Acme.Content/Migrations`); when run via the long form `dotnet run --project src/Struo.Api`, they resolve against `src/Struo.Api`. In either case, the directory must already exist ([Chapter 21, "Writing a migration"](21-schema-and-upgrades.md#writing-a-migration)).
 
    ::: warning Two critical constraints for step 4
    - **Never generate a migration for a table that does not exist yet**: `migrate:baseline` marks every present fork migration as applied without running it, so a non-existent table would never be created. Add migrations for new tables only after step 5.
    - **Forks with multiple v0.8.x databases**: Baseline **every** pre-migration database before adding any fork migration beyond step 4; otherwise migrations added after the first baseline will be skipped on databases baselined later. Before baselining any database, confirm its live schema already contains everything created by the migrations present at that moment.
    :::
 
-5. **Run `migrate:baseline` once.** Until you do, both `migrate` and API startup refuse with instructions to run `migrate:baseline`. The command acquires the migration lock, writes version rows in a single transaction — core up through `SeedCoreData`, the sample if enabled, and your fork's migrations — and logs FluentMigrator's SQL:
+5. **Run `migrate:baseline` once.** Until you do, both `migrate` and API startup refuse with instructions to run `migrate:baseline`. The command acquires the migration lock, writes version rows in a single transaction — core up through `SeedCoreData` plus your fork's migrations — and logs FluentMigrator's SQL:
 
    ```
-   $ dotnet run --project src/Struo.Api -- migrate:baseline
+   $ ./struo migrate:baseline
    …
    Recorded 202610080000  CreateCoreSchema
    Recorded 202610080001  SeedCoreData
-   Recorded 202610080100  CreateBlogSchema
-   Recorded 202610120942  CreateNotes
-   4 migration(s) recorded as applied.
+   Recorded 202612041340  CreateNotes
+   3 migration(s) recorded as applied.
    ```
 
    ::: info Safety of `migrate:baseline`
@@ -311,9 +310,9 @@ Each cell shows "before → after", where `yes` means the pair compares equal; t
 Skipping step 4 omits your fork's migrations from the baseline. Initially nothing breaks (`migrate:check` compares entities to live tables, so the API starts normally). Once you add the migration later, `migrate:status` marks it `Pending`, the API refuses to start, and `migrate` fails because the table already exists:
 
 ```
-$ dotnet run --project src/Struo.Api -- migrate
+$ ./struo migrate
 …
-migrate failed: Migration run failed; lowest unrecorded version: 202610120942. 42P07: relation "notes" already exists
+migrate failed: Migration run failed; lowest unrecorded version: 202612041340. 42P07: relation "notes" already exists
 ```
 
 Provided no migration has been applied since the baseline, clear the version table, add the step 4 migrations, re-run `migrate:baseline`, and verify with `migrate:status`, `migrate`, and `migrate:check`:

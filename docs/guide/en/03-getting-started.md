@@ -82,27 +82,28 @@ Any configuration key can be overridden via an environment variable by replacing
 ### 3. Create the tables and seed data
 
 ```bash
-dotnet run --project src/Struo.Api -- migrate
+./struo migrate
 ```
 
-`migrate` applies pending migrations in order: creating the framework tables, then seeding languages, the `admin` and `public` roles, and the bootstrap admin account. Output starts with FluentMigrator's step-by-step logs, followed by one `Applied` line per migration, and ends with a summary line indicating whether the bootstrap admin was created (exit code `0`):
+Run this from the repository root (on Windows cmd and PowerShell, use `.\struo migrate`). `migrate` applies pending migrations in order: creating the framework tables, then seeding languages, the `admin` and `public` roles, and the bootstrap admin account. Output starts with FluentMigrator's step-by-step logs, followed by one `Applied` line per migration, and ends with a summary line indicating whether the bootstrap admin was created (exit code `0`):
 
 ```text
-$ dotnet run --project src/Struo.Api -- migrate
-[16:25:31 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
-[16:25:31 INF]  Rolling back transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
-[16:25:31 INF]  VersionMigration migrating <s:FluentMigrator.Runner.MigrationRunner>
-[16:25:31 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+$ ./struo migrate
+[21:38:33 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+[21:38:33 INF]  Rolling back transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+[21:38:33 INF]  VersionMigration migrating <s:FluentMigrator.Runner.MigrationRunner>
+[21:38:33 INF]  Beginning Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
 …
-[16:25:31 INF]  Committing Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
-[16:25:31 INF]  202611170000: ConvertStringColumnsToUtf8Mb4 migrated <s:FluentMigrator.Runner.MigrationRunner>
-[16:25:31 INF]  => 0.0014508s <s:FluentMigrator.Runner.MigrationRunner>
+[21:38:33 INF]  Committing Transaction <s:FluentMigrator.Runner.Processors.Postgres.Postgres15_0Processor>
+[21:38:33 INF]  202612030000: AddFileStorageKeyIndex migrated <s:FluentMigrator.Runner.MigrationRunner>
+[21:38:33 INF]  => 0.0048869s <s:FluentMigrator.Runner.MigrationRunner>
 Applied 202610080000  CreateCoreSchema
 Applied 202610080001  SeedCoreData
 Applied 202611030000  AddLanguageCodeUniqueIndex
 Applied 202611040000  CreateRoleCapabilities
 Applied 202611060000  DropRoleCapabilities
 Applied 202611170000  ConvertStringColumnsToUtf8Mb4
+Applied 202612030000  AddFileStorageKeyIndex
 Bootstrap admin created: admin@example.com.
 ```
 
@@ -115,10 +116,10 @@ If the Compose stack from Option 1 already initialized the shared PostgreSQL vol
 ### 4. Run the API
 
 ```bash
-dotnet run --project src/Struo.Api
+./struo
 ```
 
-By default this runs the `http` profile, listening on `http://localhost:5221` with `ASPNETCORE_ENVIRONMENT` set to `Development`.
+Running `./struo` (`.\struo` on Windows) with no arguments starts the host using the `http` profile, listening on `http://localhost:5221` with `ASPNETCORE_ENVIRONMENT` set to `Development`.
 
 A successful startup logs:
 

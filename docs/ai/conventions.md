@@ -194,7 +194,7 @@ Enforced by `CodeCitationConventionTests`
 (`tests/Struo.Tests.Template/Documentation/CodeCitationConventionTests.cs`), mechanically, for two of the
 four shapes citations take. A citation that names a file extension (e.g. `SomeFile.cs:123`,
 citation-guard:allow) is a violation only if the cited file resolves to a real path under `src/`,
-`tests/`, `frontend/src/`, `schema/`, `docs/` or `samples/` (or is `AGENTS.md`/`CLAUDE.md`
+`tests/`, `frontend/src/`, `schema/`, `docs/` or `templates/` (or is `AGENTS.md`/`CLAUDE.md`
 itself) — a bare filename matches by basename anywhere under those roots, a directory-prefixed one
 (as most upstream citations here are written) must match a real path suffix, and there is
 deliberately no upstream-filename allowlist, which would go stale. A citation with no file extension
@@ -224,8 +224,7 @@ Not checked: globs; `<placeholder>` and `{placeholder}` segments; paths with a p
 `MyFork`, `MyApp`, `MyProject` or `Acme`, or starting with that name and a dot (the fork example
 names); anything under `docs/_archive-local/`; a path with a `:line` suffix (owned by the check
 above); and the two `docs/guide/<locale>/changelog.md` files, which name paths that do not exist in
-the current tree (the same exemption `NarrativeScanScope` gives them). While the top-level `samples/` directory is
-absent, as in a fork that deleted it, paths under `samples/` are skipped too.
+the current tree (the same exemption `NarrativeScanScope` gives them).
 
 Every file under `docs/_archive-local/` — including this repository's own specs and audit
 records — is excluded from the walk entirely (`CodeCitationConventionTests`'s
@@ -503,7 +502,7 @@ PostgreSQL, so any `[SugarColumn(ColumnDataType = ...)]` added to a framework en
 
 A translation sidecar's `(fk, locale)` UNIQUE index — the constraint that keeps at most one translation
 row per parent per locale — is **derived, not declared**: nothing on `FileTranslation` or
-`Struo.Sample.Blog.ArticleTranslation` names the pair. `TranslationSidecarIndexPolicy`
+the blog sample's `ArticleTranslation` names the pair. `TranslationSidecarIndexPolicy`
 (`src/Struo.Infrastructure/Persistence/TranslationSidecarIndexPolicy.cs`) resolves the group name from
 each collection's already-scanned `Translation` metadata, and `SqlSugarClientFactory`'s
 `ApplySidecarUniqueGroup` comment has the stamping mechanism. The stamped group shapes the
@@ -863,9 +862,11 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
   `tests/Struo.Tests.Template` holds the template's own repository guards (`Documentation/`,
   `TemplateInvariantsTests`, `CiWorkflowConventionTests`, `DockerIgnoreConventionTests`,
   `HealthcheckConventionTests`); `tests/Struo.Tests.Template/TemplateInvariantsTests.cs` guards
-  template-shape invariants (no `samples/*` reference from `Struo.Api`, empty shipped
-  `ContentAssemblies`) rather than exercising `AddStruoMetadata` at runtime. A fork may delete that
-  project.
+  template-shape invariants (no `templates/*` reference from `Struo.Api`, empty shipped
+  `ContentAssemblies`, nothing tracked in the host's `Content/` and `Migrations/`) rather than exercising
+  `AddStruoMetadata` at runtime. A fork may delete that project.
+  `tests/Struo.Tests.SampleTemplate` compiles generated copies of the blog sample's templates and runs the
+  sample's migration and schema check on the selected backend; a fork may delete it too.
 - **Frontend unit** (`pnpm test`, Vitest, `jsdom` environment): `*.test.ts` files sit next to the
   source file they cover (e.g. `frontend/src/lib/buildItemPayload.ts` /
   `frontend/src/lib/buildItemPayload.test.ts`).
@@ -890,7 +891,7 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
 - **E2E** (Playwright, `frontend/playwright.config.ts`): two projects — `core` (`pnpm e2e`) runs
   framework-only specs under `frontend/e2e/` (excluding `e2e/sample/**`) against the shipped
   template with zero content collections; `sample` (`pnpm e2e:sample`) runs `e2e/sample/**` and
-  needs the Blog sample opted in first and is added to the config only while `e2e/sample/` exists.
+  needs the Blog sample installed (`./struo sample:install`) and migrated first and is added to the config only while `e2e/sample/` exists.
   Both need a live API and database, not just a build. CI's `e2e` job runs `core` against the
   Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); `sample` is not run by
   CI. See `AGENTS.md`, "Verification", for the five standing gates CI also runs. `ci.yml` also runs

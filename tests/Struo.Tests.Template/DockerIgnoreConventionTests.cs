@@ -30,7 +30,7 @@ public sealed class DockerIgnoreConventionTests
 
     // Directories that exist only at the repository root. A directory pattern has just a trailing
     // slash, so it cannot be told apart from a bare `bin/` without this list.
-    private static readonly string[] RootDirectories = [".git/", ".github/", "frontend/", "docs/", ".claude/", ".superpowers/"];
+    private static readonly string[] RootDirectories = [".git/", ".github/", "frontend/", "docs/", "templates/", ".claude/", ".superpowers/"];
 
     [Theory]
     [MemberData(nameof(DockerIgnoreFiles))]
@@ -79,5 +79,15 @@ public sealed class DockerIgnoreConventionTests
 
         // A fork may ship appsettings.Staging.json on purpose; `*.db*` would also match .dbml, .dbproj and X.db.cs.
         lines.Should().NotContain(["**/appsettings.*.json", "**/*.db*"]);
+    }
+
+    [Fact]
+    public void Root_file_excludes_templates_which_no_image_build_reads()
+    {
+        // The image publishes src/Struo.Api only; templates/ holds the uncompiled sample that
+        // `sample:install` copies and the SampleTemplate test project compiles, neither of which runs in the build.
+        var lines = File.ReadAllLines(Path.Combine(RepoRoot.Find(), ".dockerignore")).Select(l => l.Trim()).ToList();
+
+        lines.Should().Contain("templates/");
     }
 }

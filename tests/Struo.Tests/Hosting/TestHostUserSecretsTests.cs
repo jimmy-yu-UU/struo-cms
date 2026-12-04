@@ -19,7 +19,7 @@ namespace Struo.Tests.Hosting;
 [Collection("ApiIntegration")]
 public sealed partial class TestHostUserSecretsTests(ApiFactory factory)
 {
-    private static readonly string[] ScannedDirectories = ["tests", "samples"];
+    private static readonly string[] ScannedDirectories = ["tests"];
 
     private static IReadOnlyList<string> SourcesOf(IServiceProvider services) =>
         HostIsolation.UserSecretsSources(services.GetRequiredService<IConfiguration>());

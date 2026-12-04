@@ -33,7 +33,7 @@
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | 環境變數 | 未設定時為 `Production` |
 
-`launchSettings.json` 的兩個 profile 皆將其設為 `Development`，因此第 3 章的 `dotnet run` 預設以開發環境（`Development`）執行。
+`launchSettings.json` 的兩個 profile 皆將其設為 `Development`，因此第 3 章的 `./struo`（實際執行 `dotnet run` 並套用同一個啟動設定檔）預設以開發環境（`Development`）執行。
 
 `ASPNETCORE_ENVIRONMENT` 除了決定要載入哪一份 `appsettings.{Environment}.json`，也會切換以下環境相依行為：
 
@@ -73,7 +73,7 @@ Database:ConnectionString = Host=localhost;Port=5432;Database=struo;Username=REP
 ```
 
 - **`ConnectionString`**：留空或省略會導致啟動立即失敗，不會等到首次查詢才報錯。API 本身不主動建表，資料表須由 `migrate` 命令建立，或於 `MigrateOnStartup` 為 `true` 時在啟動階段建立（詳見[第 21 章：資料庫結構管理與升級](21-schema-and-upgrades.md)）。
-- **`TablePrefix`**：加在框架自帶十二張資料表的基底名稱之前（`FrameworkEntityTypes.All` 的十一個 entity 加上版本表 `schema_versions`）。僅允許小寫字母、數字與底線，首字須為字母，最長 16 字元；空字串代表不加前綴。範例專案與你的自訂集合不受影響。
+- **`TablePrefix`**：加在框架自帶十二張資料表的基底名稱之前（`FrameworkEntityTypes.All` 的十一個 entity 加上版本表 `schema_versions`）。僅允許小寫字母、數字與底線，首字須為字母，最長 16 字元；空字串代表不加前綴。部落格範例與你的自訂集合不受影響。
 - **`MigrateOnStartup`**：為 `false`（所有環境的預設）時，資料庫有待套用的 migration 就拒絕啟動，由部署流程先執行 `migrate`；設為 `true` 則在開始服務請求前自動套用。
 - **`MigrationLockTimeoutSeconds`**：`migrate`、`migrate:baseline` 與 `MigrateOnStartup` 等待 migration 鎖的逾時秒數，範圍 `1`–`3600`（超出範圍將導致啟動失敗）。
 - **`MigrationCommandTimeoutSeconds`**：FluentMigrator 處理器執行每一個 migration 指令的逾時秒數，範圍 `0`–`86400`（`0` 表示無上限，超出範圍將導致啟動失敗）。此值優先於連線字串裡寫明的 command timeout；若自訂 migration 透過 `Execute.WithConnection` 自行開啟指令，則由該 migration 自行設定逾時。
@@ -111,7 +111,7 @@ API 不會使用 `Database:MigrationsPath` 與 `Database:AutoSyncSchema`。若�
 |---|---|---|
 | `Struo:ContentAssemblies` | 字串陣列 | `[]` |
 
-清單中的每個組件名稱都必須能透過 `Assembly.Load` 解析（實務上代表 `Struo.Api` 專案直接參照該組件）。無法解析的名稱會立即導致啟動失敗，不會靜默略過。
+直接放在主機專案 `src/Struo.Api` 的 `Content/` 中的內容類別會隨主機組件自動掃描，不需要這個設定；只有在你將內容模型抽成獨立類別庫（例如 `Acme.Content`）時才需要填寫。清單中的每個組件名稱都必須能透過 `Assembly.Load` 解析（實務上代表 `Struo.Api` 專案直接參照該組件）。無法解析的名稱會立即導致啟動失敗，不會靜默略過。
 
 對於每個被掃描的組件（包含內容組件、框架組件與宿主組件），只要有任何型別無法載入（例如缺少依賴套件），啟動同樣會中止，並於錯誤訊息中列出組件名稱、失敗的型別數量與載入錯誤，確保帶有 `[CmsCollection]` 的型別不會被悄悄忽略。
 

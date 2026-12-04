@@ -14,7 +14,7 @@ using Struo.Infrastructure.Migrations.Schema;
 using Struo.Tests.Support;
 using Xunit;
 
-namespace Struo.Sample.Blog.Tests;
+namespace Struo.Tests.SampleTemplate;
 
 public sealed class SampleBlogMigrationTests : IDisposable
 {
@@ -35,7 +35,7 @@ public sealed class SampleBlogMigrationTests : IDisposable
             .AddSingleton<IConfiguration>(config)
             .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
             .AddStruoInfrastructure()
-            .AddStruoMetadata(typeof(Struo.Sample.Blog.Article).Assembly)
+            .AddStruoMetadata(typeof(SampleBlogMigrationTests).Assembly)
             .BuildServiceProvider();
     }
 

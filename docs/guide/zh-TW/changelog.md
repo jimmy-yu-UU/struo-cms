@@ -9,6 +9,15 @@
   `Key:Sub=v`）和原本一樣是主機設定。fork 若把自己的字詞當第一個參數，要在 `Program.cs` 的
   `MigrationCli.Parse` 之前處理。保留自己的 `Program.cs` 的 fork，比照範本加上
   `StruoCmsCommands.TryRejectUnknownCommand` 這一行，指令才會在建立主機之前被拒絕。
+- 部落格範例不再是一個專案。`samples/Struo.Sample.Blog` 與 `samples/Struo.Sample.Blog.Tests` 已從
+  repo 與 `StruoCMS.slnx` 移除；範例改以範本檔的形式放在 `templates/samples/blog/`，由
+  `./struo sample:install` 複製進主機專案。正在使用範例專案的 fork，合併這個版本時保留自己的
+  `samples/` 目錄與方案檔項目（專案照常運作，`ProjectReference` 與 `Struo:ContentAssemblies` 的設定
+  不變）；或把實體檔與 migration 搬進 `src/Struo.Api/Content/` 與 `src/Struo.Api/Migrations/`，
+  migration 的版號維持不變，資料庫看到的就是同一支 migration。資料庫已經有範例的資料表時，不要執行
+  `sample:install`。
+- 範本守門測試 `Host_project_has_no_project_reference_into_samples` 與測試專案的對應測試改名為
+  `…_into_templates`，檢查的是 `templates/`。
 :::
 
 ### 新增
@@ -18,6 +27,13 @@
   照常可用。主機專案改過名稱或位置時設定 `STRUO_HOST_PROJECT`；`STRUO_RUN_OPTIONS` 可加上
   `--no-build` 這類 `dotnet run` 選項。
 - 透過 `./struo` 執行時，`make:migration --output` 的相對路徑以下指令時所在的目錄為基準。
+- `./struo sample:install` 把部落格範例（六個實體檔與一支 migration）複製到主機專案的
+  `Content/Blog/` 與 `Migrations/` 目錄，命名空間跟著主機專案。複製之後這些檔案就是 fork 自己的。
+  它不覆寫任何東西：已經存在的檔案、集合、實體型別、資料表名稱或 `CreateBlogSchema` migration 都會
+  讓它停下來，結束代碼為 2。
+- `src/Struo.Api` 裡的 `Content/` 與 `Migrations/` 目錄和 `Program.cs` 一樣屬於 fork。範本讓這兩個
+  目錄保持空的，合併上游更新不會動到它們。另開內容類別庫並列在 `Struo:ContentAssemblies` 的做法
+  照常可用。
 
 ### 變更
 

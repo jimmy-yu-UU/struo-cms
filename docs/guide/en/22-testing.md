@@ -4,10 +4,10 @@ This repository organizes tests into multiple layers, each run with its own comm
 
 ## Backend tests
 
-Backend tests use xUnit across projects under `tests/` and `samples/`, executed together from the repository root with `dotnet test`:
+Backend tests use xUnit across projects under `tests/`, executed together from the repository root with `dotnet test`:
 
 - **`tests/Struo.Tests`**: Core unit and integration tests.
-- **`samples/Struo.Sample.Blog.Tests`**: Tests specific to the Blog sample; deleted along with the sample.
+- **`tests/Struo.Tests.SampleTemplate`**: Compiles the template files in `templates/samples/blog/` at build time and runs the sample's migration and schema checks. If your fork deletes `templates/`, this project still builds with a single no-op test.
 - **`tests/Struo.Tests.Template`**: Template-level repository guards (documentation conventions, template invariants, and CI/Docker/health conventions). Forks may delete this project (see [Chapter 25](25-after-forking.md)).
 - **`tests/Struo.Tests.Fixtures`**: Test-only content project (see below).
 - **`tests/Struo.Tests.InvalidFixtures`**: Test-only content project declaring invalid collections that metadata scanning rejects at startup.
@@ -94,7 +94,7 @@ This command force-drops databases left by other runs on the selected backend. N
 - A glossary whose translation sidecar declares a `Hidden` list field
 - Two plain classes (a `Repeater` child type and the stash custom class)
 
-It includes two migrations and is pinned as the content assembly for `tests/Struo.Tests` via `ContentAssemblyEnvBootstrap`. Its `fx`-prefixed collections and `fx_*` tables are never registered by shipped hosts and cannot collide with your own collections. Core tests never reference `samples/` (enforced by `tests/Struo.Tests.Template`), so deleting the sample leaves `tests/` untouched (see [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md)).
+It includes two migrations and is pinned as the content assembly for `tests/Struo.Tests` via `ContentAssemblyEnvBootstrap`. Its `fx`-prefixed collections and `fx_*` tables are never registered by shipped hosts and cannot collide with your own collections. Core tests never reference `templates/` (enforced by `tests/Struo.Tests.Template`), so removing the sample leaves `tests/` untouched (see [Chapter 23: Blog Sample Walkthrough](23-sample-walkthrough.md)).
 
 ### Rule-enforcing contract tests
 
@@ -102,7 +102,7 @@ Several tests guard architectural invariants rather than individual features:
 
 - **`SqliteTestDatabaseUsageTests`**: Ensures every unit test requests its database through `TestBackend.CreateUnitDatabase()` so backend switching works everywhere, rejecting direct `SqliteTestDatabase` references outside `Struo.Tests.Support` and each project's top-level `Support/` folder.
 - **`CodeCitationConventionTests`** (`tests/Struo.Tests.Template`): Ensures citations in docs and code reference constructs, never line numbers.
-- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples`** (`tests/Struo.Tests.Template`): Guarantees `Struo.Api` has no direct project reference into `samples/`.
+- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates`** (`tests/Struo.Tests.Template`): Guarantees `Struo.Api` has no project reference into `templates/`. Installing the blog sample does not break this or any other guard test, and committing the installed files into your fork leaves both tests and CI unaffected.
 - **`OptionsValidationTests`**: Runs real startup to verify invalid config (missing connection string, `Query:MaxLimit` = `0`, enabled OIDC without `ClientId`) fails immediately at startup rather than on the first request.
 - **`CoreSchemaSnapshotTests`**: Pins the core schema to committed snapshots (see "The schema contract" below).
 
@@ -136,7 +136,7 @@ Four guard tests enforce key frontend invariants:
 End-to-end tests use Playwright (`frontend/playwright.config.ts`, `workers: 1`) split into two projects:
 
 - **`core` (`pnpm e2e`)**: Runs specs in `./e2e` with `testIgnore: '**/e2e/sample/**'`, targeting a setup with no content collections enabled.
-- **`sample` (`pnpm e2e:sample`)**: Runs specs in `./e2e/sample` (9 spec files, 16 tests via `--list`), requiring the Blog sample to be opted in first ([Chapter 23](23-sample-walkthrough.md)). Registered only while `e2e/sample/` exists; deleting `e2e/sample/` leaves `core` alone.
+- **`sample` (`pnpm e2e:sample`)**: Runs specs in `./e2e/sample` (9 spec files, 16 tests via `--list`), requiring `./struo sample:install`, `./struo migrate`, and a running host ([Chapter 23](23-sample-walkthrough.md)). Registered only while `e2e/sample/` exists; deleting `e2e/sample/` leaves `core` alone.
 - **`pnpm e2e:all`**: Runs both projects.
 
 Environment modes:
@@ -200,7 +200,7 @@ Running `pnpm test` in `docs/` executes the guard scripts' own unit tests (`node
 
 Exact commands and steps for each job:
 
-- **`backend`**: Runs `dotnet restore`, `dotnet build --no-restore --configuration Release`, and `dotnet test --no-build --configuration Release --verbosity normal` (with no `STRUO_TEST_*` or `STRUO_TEST_BACKEND` set, so only SQLite runs).
+- **`backend`**: Runs `dotnet restore`, `dotnet build --no-restore --configuration Release`, and `dotnet test --no-build --configuration Release --verbosity normal` (with no `STRUO_TEST_*` or `STRUO_TEST_BACKEND` set, so only SQLite runs). In the template repository only (skipped in forks), its final two steps verify that the host's `Content/` and `Migrations/` directories stay empty, then run `./struo sample:install`, build the host, and execute `migrate`, `migrate:status`, and `migrate:check`.
 - **`frontend`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build` (`vue-tsc -b && vite build`, which runs TypeScript type checking during the build step).
 - **`docs`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and the four-part `pnpm build`.
 - **`docker`** (requires no secrets — works on fork PRs and Dependabot updates):
@@ -235,10 +235,10 @@ Run the gates for whichever stack your change touches; if a change spans more th
 
 ## What CI deliberately does not run
 
-- **`pnpm e2e:sample` and `pnpm e2e:all`**: CI runs only the `core` project (`pnpm e2e`) because the `sample` project requires the Blog sample to be opted in, which the shipped template does not do. Run it locally before merging changes that affect sample workflows.
+- **`pnpm e2e:sample` and `pnpm e2e:all`**: CI runs only the `core` project (`pnpm e2e`) because the `sample` project requires running `./struo sample:install` and `./struo migrate` first, whereas the shipped template contains no sample code (the `backend` job verifies sample installation, host build, and migration checks in its final step, which runs in the template repository only). Run `pnpm e2e:sample` locally before merging changes that affect sample UI flows.
 - **Live database tests**: CI sets no `STRUO_TEST_*` connections, so all live backend tests report as skipped.
 - **Dedicated schema-contract job**: Unnecessary because both sides already execute inside `backend` (`dotnet test`) and `frontend` (`pnpm test`).
 
 ## What's next
 
-With testing and CI covered, continue to [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md) to inspect how the Blog sample demonstrates each core mechanism file by file.
+With testing and CI covered, continue to [Chapter 23: Blog Sample Walkthrough](23-sample-walkthrough.md) to inspect how the blog sample demonstrates each core mechanism file by file.

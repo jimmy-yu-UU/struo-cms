@@ -26,9 +26,9 @@ dotnet user-secrets init --project src/Struo.Api
 
 This writes a fresh GUID. Secrets stored under the original ID do not transfer automatically; configure them again.
 
-### `samples/Struo.Sample.Blog`: delete the sample
+### Blog sample and templates: clean up if unused
 
-`samples/Struo.Sample.Blog` is a learning reference, not part of your product. Follow "Removing the sample completely" in [Chapter 23: Sample Project Walkthrough](23-sample-walkthrough.md) to remove the sample, its test project, the solution block, and `frontend/e2e/sample/` cleanly (`tests/` needs no edits).
+The template ships with no sample code in the host project by default; sample files exist in `src/Struo.Api` only if you ran `./struo sample:install`, and can be removed following "Removing the sample" in [Chapter 23: Blog Sample Walkthrough](23-sample-walkthrough.md). If your fork does not need the sample at all, you can also delete `templates/` and `frontend/e2e/sample/` (`tests/Struo.Tests.SampleTemplate` still builds after `templates/` is removed, and core `tests/` are unaffected).
 
 ### SonarQube Cloud: configure your own variables and secret
 

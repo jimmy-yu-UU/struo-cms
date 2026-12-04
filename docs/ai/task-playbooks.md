@@ -24,14 +24,16 @@ Background: `docs/guide/en/05-collections.md` (full checklist and rationale),
 (relations), `docs/guide/en/09-revisions-and-trash.md` (soft delete / revisions),
 `docs/guide/en/17-roles-and-permissions.md` (RBAC grants).
 
-Adding a collection is purely additive to a fork's own content project — it never touches
-`src/Struo.*`.
+Adding a collection is purely additive to the fork's own content — the host project's `Content/` and
+`Migrations/` directories, or a separate class library — and never touches the core code in `src/Struo.*`.
 
-1. **Create or reuse a content class library** outside `src/Struo.*` (the shipped
-   `samples/Struo.Sample.Blog` is the worked example — do not add new collections there or in
-   `src/Struo.*`; those are core/demo, not your fork's content). Reference `Struo.Domain` for the
-   metadata attributes/enums, plus enough of SqlSugar (directly, or transitively via
-   `Struo.Infrastructure`) for `[SugarTable]`/`[SugarColumn]`.
+1. **Choose where the content lives.** The host project's `Content/` directory needs no wiring: the host
+   assembly is scanned for collections and migrations. A separate content class library outside
+   `src/Struo.*` is the alternative; it references `Struo.Domain` for the metadata attributes/enums, plus
+   enough of SqlSugar (directly, or transitively via `Struo.Infrastructure`) for
+   `[SugarTable]`/`[SugarColumn]`. The blog sample in `templates/samples/blog/`, installed by
+   `./struo sample:install` into the host's `Content/Blog/` and `Migrations/`, is the worked example. Do
+   not add collections to the rest of `src/Struo.*`: that is core.
 2. **Write the entity**: inherit `Struo.Domain.Auditing.AuditableEntity`; override `Id` with
    `[SugarColumn(IsPrimaryKey = true)]` (the base class declares `Id` `abstract` specifically so a
    forgotten override is a compile error, not a runtime surprise); add
@@ -47,8 +49,9 @@ Adding a collection is purely additive to a fork's own content project — it ne
    set `Revisions = true` on `[CmsCollection]`.
 5. **Add relations** with `[CmsRelation]` + SqlSugar's `[Navigate]` if the collection references
    another one.
-6. **Wire the content project in**: add a `ProjectReference` from `src/Struo.Api/Struo.Api.csproj` to
-   your content project, and add its assembly name to `Struo:ContentAssemblies`. Put that setting in
+6. **Wire a content class library in** (content in the host project needs no wiring): add a
+   `ProjectReference` from `src/Struo.Api/Struo.Api.csproj` to the library, and add its assembly name to
+   `Struo:ContentAssemblies`. Put that setting in
    `src/Struo.Api/appsettings.Development.json` (gitignored, dev-only) or supply it via the
    `Struo__ContentAssemblies__0` environment variable — **not** in the shipped
    `src/Struo.Api/appsettings.json`. That file is the one
@@ -62,7 +65,7 @@ Adding a collection is purely additive to a fork's own content project — it ne
    change — don't leave it contradicting the new configuration.
 7. **Create the table with a migration.** From the repository root run
    `./struo make:migration <Name> --entity <Type> --output <dir>
-   [--namespace <Ns>]`, where `<dir>` is the migrations directory your project uses, written relative to the repository root. The command reads the entity's metadata,
+   [--namespace <Ns>]`, where `<dir>` is the `Migrations/` directory of the project that holds the entity (the host project's or the class library's), written relative to the repository root. The command reads the entity's metadata,
    writes a `Create.Table` migration and never overwrites a file. Review the generated file (column
    types, indexes, the translation sidecar if the entity has translatable fields), then apply it with
    `./struo migrate`. Start the API and confirm the admin SPA's sidebar
@@ -74,8 +77,7 @@ Adding a collection is purely additive to a fork's own content project — it ne
    neither, the host refuses to start while the migration is pending. Later changes to the table's
    shape are further migrations (Playbook 4).
 10. **Tests to add**: if the collection has any non-trivial behavior worth locking down (a relation, a
-    computed default, an interaction with soft delete/revisions), add a test in your content project's
-    own test suite, or, for framework-level behavior you are exercising rather than declaring, follow
+    computed default, an interaction with soft delete/revisions), add a test in your own test project, or, for framework-level behavior you are exercising rather than declaring, follow
     the pattern of `tests/Struo.Tests/Metadata/MetadataScannerTests.cs` /
     `tests/Struo.Tests/Api/ItemsEndpointTests.cs` for how the shipped suite verifies scanned metadata
     and generic CRUD behavior. Do not add your business collection's tests under `tests/Struo.Tests` —
@@ -253,7 +255,7 @@ conventions), `docs/guide/en/16-authentication.md` (authentication schemes), `do
 Background: `docs/guide/en/21-schema-and-upgrades.md`, "Writing a migration"; `AGENTS.md`'s
 "Migrations are the only schema source" invariant.
 
-1. Write a new class in your content project's migrations directory:
+1. Write a new class in the `Migrations/` directory of the host project or content class library:
    `./struo make:migration <Name> --output <dir> [--namespace <Ns>]`
    writes the skeleton with a version of the form `yyyyMMddHHmm` that does not collide with a file
    already in `<dir>`. The class derives from `StruoMigration`. One logical change per migration.
@@ -333,7 +335,7 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    this playbook also edits a manual chapter (e.g. `docs/guide/en/19-admin-customization.md` itself),
    add `pnpm build` from `docs/` too. Run `pnpm e2e` (the `core` Playwright project) as a further check
    for any change touching a critical flow; `pnpm e2e:sample` runs the sample specs and needs the Blog
-   sample opted in first. Locally, E2E needs a live API and database reachable at the dev proxy
+   sample installed (`./struo sample:install`) and migrated first. Locally, E2E needs a live API and database reachable at the dev proxy
    target; it is not one of the standing gates. CI's `e2e` job runs the `core` project against the
    Compose stack, and the `sample` project is not run by CI.
 
@@ -350,8 +352,7 @@ Tutorials data set, then chapters 7, 8 and 9. The order is the order the shared 
 
 **What the tool needs**
 
-- A host with the Blog sample opted in (`docs/guide/en/23-sample-walkthrough.md`, "Opting the
-  sample in") on a freshly migrated database that holds only the bootstrap admin. Keep every
+- A host with the Blog sample installed (`./struo sample:install`) on a freshly migrated database that holds only the bootstrap admin. Keep every
   other shipped default: no public read grants, login rate limit off. Over plain HTTP the session
   cookie needs `Auth__Cookie__RequireSecure=false`.
 - **Isolation is the operator's job.** Start the host with explicit `Database__*` settings that

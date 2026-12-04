@@ -4,7 +4,7 @@
 
 StruoCMS 是一個可直接 fork 的 headless CMS template，建構於 .NET 10 與 SqlSugar 之上，已完整驗證的資料庫包含 PostgreSQL、SQL Server、MySQL 與 MariaDB，並提供以 Vue 3 打造的單頁管理後台。Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會將其轉化為資料表結構、API 與管理介面。
 
-內容模型完全由您定義：全新安裝的 StruoCMS 不包含任何預設內容集合，Article、Tag、Category 等集合皆由您自行宣告。`samples/Struo.Sample.Blog` 為選用的示範專案，展示如何運用核心機制建立自訂集合；熟悉後即可移除，完整移除步驟請參閱範例專案導覽章節。
+內容模型完全由您定義：全新安裝的 StruoCMS 不包含任何預設內容集合，Article、Tag、Category 等集合皆由您自行宣告。可執行 `./struo sample:install`，選擇性地將一組小型部落格範例（Article、Tag、Category 等實體及其 migration）複製到主機專案，展示如何運用核心機制建立自訂集合；複製後的檔案即屬於您，可自行保留、修改或刪除。
 
 > [!NOTE]
 > **專案狀態**：StruoCMS 目前仍在開發與測試階段，版本間可能包含破壞性變更（例如設定鍵預設值、資料表結構或 API 端點格式異動）。現行版本與所有破壞性變更皆記錄於[版本紀錄](docs/guide/zh-TW/changelog.md)；將新版核心合併至您的 fork 前，請務必逐項核對影響範圍。

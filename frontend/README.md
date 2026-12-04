@@ -42,7 +42,7 @@ Type-checks (`vue-tsc -b`) and produces a production bundle in `dist/`.
 
 ```bash
 pnpm e2e         # core project: framework-only specs
-pnpm e2e:sample  # sample project: requires the Blog sample opted in; absent once e2e/sample/ is deleted
+pnpm e2e:sample  # sample project: requires the Blog sample installed (./struo sample:install); absent once e2e/sample/ is deleted
 pnpm e2e:all     # both
 ```
 
@@ -53,18 +53,16 @@ does not run.
 ## Manually verifying sample-only flows (e.g. revision history)
 
 Some admin flows only exist on collections with `Revisions = true` — currently only the sample's
-`Article` (`samples/Struo.Sample.Blog/Article.cs`), since none of the seven core collections opts in.
-To exercise such a flow against this SPA (revision history, revert, etc.), opt the sample into the
-running API first, following [chapter 23](../docs/guide/en/23-sample-walkthrough.md)'s
-"Opting the sample in".
+`Article` (`templates/samples/blog/Content/Blog/Article.cs.template`), since none of the seven core collections opts in.
+To exercise such a flow against this SPA (revision history, revert, etc.), install the sample into the
+API first: from the repository root run `./struo sample:install` and `./struo migrate`.
 Rebuild and start the API on `:5221` as usual (chapter 3), then `pnpm dev` here — no separate frontend
 configuration is needed.
 
-**This is a temporary, uncommitted opt-in — revert it as soon as you're done**, before committing
-anything else. `dotnet test`'s `Host_project_has_no_project_reference_into_samples`
-(`tests/Struo.Tests.Template/TemplateInvariantsTests.cs`) fails while the reference is in place — that is
-expected, not a regression to chase — and passes again once it's reverted; confirm `git status` shows no
-tracked diff at all before moving on (not just to `Struo.Api.csproj`) — chapter 23's
-`Struo:ContentAssemblies` edit belongs in the gitignored Development file precisely so it never shows up
-there. The host has no `ProjectReference` to the sample by default because it's an optional, detachable
-demo, not shipped capability — see the core/sample boundary in `AGENTS.md`.
+**In the template repository this is a temporary, uncommitted install — delete the copied files as soon
+as you're done**: `src/Struo.Api/Content/Blog/` and the `CreateBlogSchema` file in
+`src/Struo.Api/Migrations/`, and confirm `git status` shows no stray file before moving on. Deleting the
+files does not undo `migrate`: the tables the sample migration created stay in the database and its
+version row becomes orphaned, so use a throwaway database or drop the tables. A fork keeps
+them if it wants the sample. The sample is optional starter content, not shipped capability — see the
+core/sample boundary in `AGENTS.md`.

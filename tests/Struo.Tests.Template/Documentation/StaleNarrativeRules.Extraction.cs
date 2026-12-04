@@ -17,6 +17,9 @@ internal static partial class StaleNarrativeRules
     private static partial Regex InlineCodeSpan();
 
     public static SourceKind KindOf(string relativePath) =>
+        relativePath.EndsWith(".cs.template", StringComparison.OrdinalIgnoreCase) ? SourceKind.CSharp : KindOfExtension(relativePath);
+
+    private static SourceKind KindOfExtension(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() switch
         {
             ".vue" => SourceKind.Vue,

@@ -22,30 +22,29 @@
 
    系統不執行任何 `.sql` 腳本；既有腳本已套用到資料庫的變更會保留，請確認對應的 entity 類別已完整描述這些結構。
 
-4. **在執行 baseline 之前，為 fork 既有的自訂資料表建立 migration**：針對每個表已存在的集合、翻譯 sidecar 與 junction，各執行一次 `make:migration`（以下範例以 `samples/Acme.Content` 為例，實作時請將 `--output` 與 `--namespace` 改為你的內容專案路徑與命名空間）：
+4. **在執行 baseline 之前，為 fork 既有的自訂資料表建立 migration**：針對每個表已存在的集合、翻譯 sidecar 與 junction，各執行一次 `make:migration`（以下範例以 `src/Acme.Content` 為例，實作時請將 `--output` 與 `--namespace` 改為你的內容專案路徑與命名空間）：
 
    ```
-   $ dotnet run --project src/Struo.Api -- make:migration CreateNotes --entity Note --output ../../samples/Acme.Content/Migrations --namespace Acme.Content.Migrations
-   Created ../../samples/Acme.Content/Migrations\202610120942_CreateNotes.cs
+   $ ./struo make:migration CreateNotes --entity Note --output src/Acme.Content/Migrations --namespace Acme.Content.Migrations
+   Created /srv/struo-cms/src/Acme.Content/Migrations/202612041340_CreateNotes.cs
    ```
 
-   檢視產生的檔案後重新建置（若以容器映像部署，請一併重建映像）。`--output` 相對路徑以 `src/Struo.Api` 為基準，且目標目錄須先存在（見[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)）。
+   檢視產生的檔案後重新建置（若以容器映像部署，請一併重建映像）。透過 `./struo` 執行時，`--output` 的相對路徑以**下指令時所在的目錄**為基準（例如 `src/Acme.Content/Migrations`）；改用長寫法 `dotnet run --project src/Struo.Api` 時則以 `src/Struo.Api` 為基準，且目標目錄須先存在（見[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)）。
 
    ::: warning 第 4 步兩項關鍵限制
    - **切勿為尚未建立的表產生 migration**：`migrate:baseline` 會將此時存在的每支 fork migration 標記為已套用而不執行，導致尚未存在的表永遠不會被建立。新表請於第 5 步之後再新增。
    - **擁有多套 v0.8.x 資料庫的 fork**：請先將**所有**既有資料庫都完成 baseline，再加入第 4 步以外的新 fork migration；否則較晚執行 baseline 的資料庫會直接跳過這些新增的 migration。對任一資料庫執行 baseline 前，請先確認其結構已涵蓋當下所有 fork migration 所建立的內容。
    :::
 
-5. **執行一次 `migrate:baseline`**：在此之前，`migrate` 與 API 啟動都會拒絕執行並提示先跑 `migrate:baseline`。命令會取得 migration 鎖，在單一交易內寫入核心（截至 `SeedCoreData`）、範例（若啟用）與 fork 的版本紀錄，並印出 FluentMigrator 執行的 SQL：
+5. **執行一次 `migrate:baseline`**：在此之前，`migrate` 與 API 啟動都會拒絕執行並提示先跑 `migrate:baseline`。命令會取得 migration 鎖，在單一交易內寫入核心（截至 `SeedCoreData`）與 fork 的版本紀錄，並印出 FluentMigrator 執行的 SQL：
 
    ```
-   $ dotnet run --project src/Struo.Api -- migrate:baseline
+   $ ./struo migrate:baseline
    …
    Recorded 202610080000  CreateCoreSchema
    Recorded 202610080001  SeedCoreData
-   Recorded 202610080100  CreateBlogSchema
-   Recorded 202610120942  CreateNotes
-   4 migration(s) recorded as applied.
+   Recorded 202612041340  CreateNotes
+   3 migration(s) recorded as applied.
    ```
 
    ::: info `migrate:baseline` 的執行安全性
@@ -311,9 +310,9 @@ ORDER BY t.TABLE_NAME;
 若執行 baseline 時漏了第 4 步，fork 自訂表的 migration 不會寫入版本表。初期不會出現異狀（`migrate:check` 只比對 entity 與資料表，API 也能正常啟動），但日後補上該支 migration 後，`migrate:status` 會將其列為 `Pending`，API 會拒絕啟動，執行 `migrate` 則會因資料表已存在而失敗：
 
 ```
-$ dotnet run --project src/Struo.Api -- migrate
+$ ./struo migrate
 …
-migrate failed: Migration run failed; lowest unrecorded version: 202610120942. 42P07: relation "notes" already exists
+migrate failed: Migration run failed; lowest unrecorded version: 202612041340. 42P07: relation "notes" already exists
 ```
 
 只要 baseline 之後尚未套用過任何後續 migration，清空版本表、補齊第 4 步的 migration，重新執行 `migrate:baseline`，再以 `migrate:status`、`migrate` 與 `migrate:check` 驗證即可復原：

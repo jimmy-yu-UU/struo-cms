@@ -1,10 +1,10 @@
 using FluentMigrator;
 using Struo.Infrastructure.Migrations;
 
-namespace Struo.Sample.Blog.Migrations;
+namespace {{RootNamespace}}.Migrations;
 
 /// <summary>Creates the five tables of the blog sample: articles, their translations, categories, tags and the article-tag junction.</summary>
-[Migration(202610080100, "CreateBlogSchema")]
+[Migration({{MigrationVersion}}, "CreateBlogSchema")]
 public sealed class CreateBlogSchema : StruoMigration
 {
     private const string Categories = "categories";

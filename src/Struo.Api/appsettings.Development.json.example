@@ -23,10 +23,10 @@
     }
   },
 
-  // Uncomment to enable the Blog sample (see docs/guide/en/23-sample-walkthrough.md).
-  // The Struo.Sample.Blog project reference must be added to Struo.Api.csproj as well.
+  // Names the assemblies of separate content class libraries to scan for [CmsCollection] types.
+  // The blog sample needs no entry: `./struo sample:install` copies it into the host project.
   "Struo": {
-    // "ContentAssemblies": [ "Struo.Sample.Blog" ],
+    // "ContentAssemblies": [ "Acme.Content" ],
     "Files": {
       "Backend": "local",
 

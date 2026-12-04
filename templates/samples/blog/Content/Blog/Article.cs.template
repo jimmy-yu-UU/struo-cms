@@ -4,11 +4,11 @@ using Struo.Domain.Metadata.Attributes;
 using Struo.Domain.Metadata.Enums;
 using Struo.Domain.Metadata.Models;
 
-namespace Struo.Sample.Blog;
+namespace {{RootNamespace}}.Content.Blog;
 
 [SugarTable("articles")]
-// Secondary index on the M2O FK column (ix_articles_categoryid); the sample migration
-// Migrations/202610080100_CreateBlogSchema.cs creates it.
+// Secondary index on the M2O FK column (ix_articles_categoryid); the CreateBlogSchema
+// migration creates it.
 [SugarIndex("ix_articles_categoryid", nameof(CategoryId), OrderByType.Asc)]
 [CmsCollection("Article", Icon = "article", Group = "Content", DefaultDisplayField = nameof(Status), Revisions = true)]
 [CmsFieldGroup("Content", Label = "Content", Sort = 1)]
@@ -20,7 +20,7 @@ public sealed class Article : AuditableEntity, ISoftDeletable
     public DateTime? DeletedAt { get; set; }
     public Guid? DeletedBy { get; set; }
 
-    // Title/Body moved to the ArticleTranslation sidecar for per-locale content.
+    // Title and Body live in the ArticleTranslation sidecar, one row per locale.
     [CmsTranslations(typeof(ArticleTranslation))]
     [SugarColumn(IsIgnore = true)]
     public List<ArticleTranslation> Translations { get; set; } = [];

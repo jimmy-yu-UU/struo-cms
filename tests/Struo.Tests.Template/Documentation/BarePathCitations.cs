@@ -10,12 +10,10 @@ namespace Struo.Tests.Template.Documentation;
 /// must resolve as a file or a directory. A token that starts anywhere else is treated as upstream or
 /// prose, as an unresolvable basename is on the <c>:line</c> side. Skipped: globs, placeholders, example
 /// paths (a whole segment equal to, or starting with <c>Name.</c>, one of <see cref="ExampleNames"/>),
-/// anything under the excluded archive prefix, and anything under <c>samples/</c> while that directory is
-/// absent (a fork deletes it).
+/// anything under the excluded archive prefix.
 /// </summary>
 internal static class BarePathCitations
 {
-    private const string SamplesRoot = "samples";
     private static readonly string[] ExampleNames = ["MyFork", "MyApp", "MyProject", "Acme"];
 
     // Candidate token: starts at a path boundary, runs over path characters. Trailing punctuation is
@@ -30,7 +28,6 @@ internal static class BarePathCitations
     /// </summary>
     public static IReadOnlyList<string> FindUnresolved(string line, Func<string, bool> exists)
     {
-        var samplesPresent = exists(SamplesRoot);
         var unresolved = new List<string>();
         foreach (Match match in Candidate.Matches(line))
         {
@@ -38,7 +35,7 @@ internal static class BarePathCitations
                 continue;
 
             var path = match.Groups["path"].Value.TrimEnd('.', ',', ';', ')');
-            if (!IsCheckable(path, samplesPresent))
+            if (!IsCheckable(path))
                 continue;
             if (!exists(path.TrimEnd('/')))
                 unresolved.Add(path);
@@ -57,7 +54,7 @@ internal static class BarePathCitations
         return File.Exists(full) || Directory.Exists(full) || File.Exists(full + ".example");
     }
 
-    private static bool IsCheckable(string path, bool samplesPresent)
+    private static bool IsCheckable(string path)
     {
         if (path.IndexOfAny(['*', '<', '>', '{', '}', '~']) >= 0)
             return false;
@@ -65,7 +62,7 @@ internal static class BarePathCitations
             return false;
         if (path.StartsWith(CodeCitationConventionTests.ExcludedRelativePrefix, StringComparison.Ordinal))
             return false;
-        return samplesPresent || !path.StartsWith(SamplesRoot + "/", StringComparison.Ordinal);
+        return true;
     }
 
     private static bool IsExampleSegment(string segment) =>
