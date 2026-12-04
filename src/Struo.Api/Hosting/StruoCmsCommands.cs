@@ -24,6 +24,27 @@ public static class StruoCmsCommands
     }
 
     /// <summary>
+    /// Rejects a command that does not exist: prints the unknown-command message to <paramref name="stderr"/>,
+    /// sets <c>Environment.ExitCode</c> to the usage code and returns <c>true</c>, so the caller returns before
+    /// the host is built. Returns <c>false</c>, and writes nothing, for a known command and for no command.
+    /// </summary>
+    public static bool TryRejectUnknownCommand(MigrationCliInvocation cli, TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(cli);
+        ArgumentNullException.ThrowIfNull(stderr);
+
+        if (cli.Command is null || MigrationCli.IsKnownCommand(cli.Command)) return false;
+
+        stderr.WriteLine(MigrationCli.UnknownCommandMessage(cli.Command));
+        Environment.ExitCode = MigrationCli.Usage;
+        return true;
+    }
+
+    /// <summary>The exit code for a start-up failure that <see cref="TryReportStartupFailure"/> reported.</summary>
+    public static int StartupFailureExitCode(MigrationCliInvocation? cli) =>
+        cli?.Command is { } command && !MigrationCli.IsKnownCommand(command) ? MigrationCli.Usage : MigrationCli.Failure;
+
+    /// <summary>
     /// Reports a metadata scan failure that stopped the host while a command was requested: one line
     /// naming the command and the scan's message, no stack trace. Returns <c>false</c>, and writes
     /// nothing, when no command was requested or the failure is something else.
@@ -34,6 +55,12 @@ public static class StruoCmsCommands
         ArgumentNullException.ThrowIfNull(stderr);
 
         if (cli?.Command is not { } command || failure is not MetadataException) return false;
+
+        if (!MigrationCli.IsKnownCommand(command))
+        {
+            stderr.WriteLine(MigrationCli.UnknownCommandMessage(command));
+            return true;
+        }
 
         stderr.WriteLine($"{command} failed: {failure.Message.ReplaceLineEndings(" ")}");
         return true;

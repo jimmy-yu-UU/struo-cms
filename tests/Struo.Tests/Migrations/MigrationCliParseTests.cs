@@ -35,9 +35,82 @@ public sealed class MigrationCliParseTests
     public void Web_host_args_have_no_command_args() =>
         MigrationCli.Parse(["--urls=http://localhost:5221"]).CommandArgs.Should().BeEmpty();
 
+    [Theory]
+    [InlineData("migrateX")]
+    [InlineData("migrat")]
+    [InlineData("migrate-status")]
+    [InlineData("migrate:statuss")]
+    [InlineData("bogus:cmd")]
+    [InlineData("make:migrations")]
+    [InlineData("files:sweeep")]
+    [InlineData("bogus")]
+    public void A_bare_first_word_is_a_command_token_and_an_unknown_one_is_not_known(string token)
+    {
+        var inv = MigrationCli.Parse([token, "--Database:DbType=Sqlite"]);
+
+        inv.Command.Should().Be(token);
+        MigrationCli.IsKnownCommand(inv.Command).Should().BeFalse();
+        inv.HostArgs.Should().Equal("--Database:DbType=Sqlite");
+    }
+
+    [Theory]
+    [InlineData("--urls")]
+    [InlineData("--urls=http://localhost:5221")]
+    [InlineData("--Key:Sub=v")]
+    [InlineData("--Key:Sub")]
+    [InlineData("/Key:Sub=v")]
+    [InlineData("/Key:Sub")]
+    [InlineData("Key:Sub=v")]
+    [InlineData("urls=http://localhost:5221")]
+    [InlineData("-x")]
+    [InlineData("")]
+    public void A_first_argument_shaped_like_host_configuration_reaches_the_host(string first)
+    {
+        var inv = MigrationCli.Parse([first]);
+
+        inv.Command.Should().BeNull();
+        inv.CommandArgs.Should().BeEmpty();
+        inv.HostArgs.Should().Equal(first);
+    }
+
     [Fact]
-    public void Command_must_be_migrate_or_a_migrate_subcommand() =>
-        MigrationCli.Parse(["migrateX"]).Command.Should().BeNull();
+    public void A_host_switch_and_its_value_reach_the_host_untouched()
+    {
+        var inv = MigrationCli.Parse(["--urls", "http://x"]);
+        inv.Command.Should().BeNull();
+        inv.HostArgs.Should().Equal("--urls", "http://x");
+    }
+
+    [Theory]
+    [InlineData("migrate")]
+    [InlineData("migrate:status")]
+    [InlineData("migrate:preview")]
+    [InlineData("migrate:check")]
+    [InlineData("migrate:baseline")]
+    [InlineData("make:migration")]
+    [InlineData("files:sweep")]
+    [InlineData("auth:unlock")]
+    public void Every_runnable_command_is_known(string command) =>
+        MigrationCli.IsKnownCommand(command).Should().BeTrue();
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("migrate:typo")]
+    public void Anything_else_is_not_a_known_command(string? command) =>
+        MigrationCli.IsKnownCommand(command).Should().BeFalse();
+
+    [Fact]
+    public async Task Running_an_unknown_command_prints_the_message_and_exits_2()
+    {
+        var (stdout, stderr) = (new StringWriter(), new StringWriter());
+
+        var code = await MigrationCli.RunAsync(MigrationCli.Parse(["bogus:cmd"]), null!, stdout, stderr, CancellationToken.None);
+
+        code.Should().Be(MigrationCli.Usage);
+        stderr.ToString().Should().StartWith("Unknown command 'bogus:cmd'. Available: migrate, migrate:status");
+        stdout.ToString().Should().BeEmpty();
+    }
 
     [Fact]
     public void Standard_host_switch_with_a_separate_value_is_a_host_arg()

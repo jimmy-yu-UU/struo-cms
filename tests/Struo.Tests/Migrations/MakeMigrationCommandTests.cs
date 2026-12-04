@@ -190,6 +190,87 @@ namespace Struo.Tests.Migrations
             err.Should().Contain("does not exist");
         }
 
+        private async Task<(int Code, string Out, string Err)> RunFrom(string? invocationDirectory, params string[] args)
+        {
+            var (o, e) = (new StringWriter(), new StringWriter());
+            var code = await MakeMigrationCommand.RunAsync(args, DefaultServices(), o, e, Clock, invocationDirectory);
+            return (code, o.ToString(), e.ToString());
+        }
+
+        [Fact]
+        public async Task A_relative_output_resolves_against_the_invocation_directory_when_one_is_given()
+        {
+            var invocation = Path_("invocation");
+            Directory.CreateDirectory(Path.Combine(invocation, "migrations"));
+
+            var (code, stdout, _) = await RunFrom(invocation, "CreateThing", "--output", "migrations");
+
+            code.Should().Be(0);
+            var expected = Path.Combine(invocation, "migrations", "202610070304_CreateThing.cs");
+            File.Exists(expected).Should().BeTrue();
+            stdout.Should().Contain(expected);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        public async Task A_relative_output_resolves_against_the_working_directory_when_no_invocation_directory_is_given(string? invocation)
+        {
+            // Created under the working directory so the path is relative on every drive layout.
+            var relative = "make-migration-rel-" + Guid.NewGuid().ToString("N");
+            var full = Path.Combine(Directory.GetCurrentDirectory(), relative);
+            Directory.CreateDirectory(full);
+            try
+            {
+                var (code, _, _) = await RunFrom(invocation, "CreateThing", "--output", relative);
+
+                code.Should().Be(0);
+                File.Exists(Path.Combine(full, "202610070304_CreateThing.cs")).Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(full, true);
+            }
+        }
+
+        [Theory]
+        [InlineData(null, "")]
+        [InlineData(null, "   ")]
+        [InlineData("invocation", "")]
+        [InlineData("invocation", "   ")]
+        public async Task An_empty_output_is_a_usage_error(string? invocationName, string output)
+        {
+            var invocation = invocationName is null ? null : Path_(invocationName);
+            if (invocation is not null) Directory.CreateDirectory(invocation);
+
+            var (code, _, err) = await RunFrom(invocation, "CreateThing", "--output", output);
+
+            code.Should().Be(2);
+            err.Should().Contain("Option '--output' needs a value.");
+            Directory.GetFiles(invocation ?? _dir, "*.cs").Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task An_absolute_output_ignores_the_invocation_directory()
+        {
+            var (code, _, _) = await RunFrom(Path_("elsewhere"), "CreateThing", "--output", _dir);
+
+            code.Should().Be(0);
+            File.Exists(Path_("202610070304_CreateThing.cs")).Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task A_missing_relative_output_names_the_resolved_full_path()
+        {
+            var invocation = Path_("invocation");
+            Directory.CreateDirectory(invocation);
+
+            var (code, _, err) = await RunFrom(invocation, "CreateThing", "--output", "nope");
+
+            code.Should().Be(2);
+            err.Should().Contain($"'{Path.Combine(invocation, "nope")}' does not exist");
+        }
+
         [Theory]
         [InlineData("1Bad")]
         [InlineData("class")]

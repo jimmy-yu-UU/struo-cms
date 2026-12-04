@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.41.0
+
+::: danger Breaking
+- A first command-line argument that is a bare word starts no host: one that is not a command
+  (`migrat`, `migrate-status`, `bogus:cmd`) prints `Unknown command` to stderr and exits with
+  code 2. It used to be ignored, and the web host started. An argument that starts with `-` or
+  `/`, or contains `=` (`--urls …`, `--Key:Sub=v`, `Key:Sub=v`), is host configuration as before.
+  A fork that passes its own bare word as the first argument handles it before
+  `MigrationCli.Parse` in `Program.cs`. A fork that keeps its own `Program.cs` adds the
+  `StruoCmsCommands.TryRejectUnknownCommand` call from the template's, so the command is rejected
+  before the host is built.
+:::
+
+### Added
+
+- `./struo <command>` (`.\struo <command>` on Windows) runs a command from the repository root
+  without naming the host project; `./struo` alone starts the host. It runs
+  `dotnet run --project src/Struo.Api -- <command>`, which keeps working as it is.
+  `STRUO_HOST_PROJECT` names a renamed or moved host project, and `STRUO_RUN_OPTIONS` adds
+  `dotnet run` options such as `--no-build`.
+- Through the wrapper, a relative `make:migration --output` resolves against the directory the
+  command was run from.
+
+### Changed
+
+- `make:migration` names the full path in the message for an output directory that does not exist.
+
+### Fixed
+
+- `make:migration --output ""` is a usage error with exit code 2.
+
 ## 0.40.0 — 2026-12-04
 
 ::: danger Breaking

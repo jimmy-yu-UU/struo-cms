@@ -9,6 +9,8 @@ MigrationCliInvocation? cli = null;
 try
 {
     cli = MigrationCli.Parse(args);
+    if (StruoCmsCommands.TryRejectUnknownCommand(cli, Console.Error)) return;
+
     var builder = WebApplication.CreateBuilder(cli.HostArgs);
 
     // Add configuration sources (Key Vault, ...) before AddStruoCms(): the content-assembly scan reads
@@ -27,7 +29,7 @@ try
 catch (Exception ex) when (StruoCmsCommands.TryReportStartupFailure(cli, ex, Console.Error))
 {
     // A command run stopped by the metadata scan: its message is printed, no log entry or stack trace.
-    Environment.ExitCode = MigrationCli.Failure;
+    Environment.ExitCode = StruoCmsCommands.StartupFailureExitCode(cli);
 }
 catch (Exception ex)
 {

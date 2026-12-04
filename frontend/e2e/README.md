@@ -20,7 +20,7 @@ Both suites need, at minimum:
   is separate from the Vite dev-proxy target in `vite.proxy.ts`, which is not environment-driven).
 - A reachable, migrated database with the seeded bootstrap admin (`Auth:BootstrapAdmin:Email` /
   `Auth:BootstrapAdmin:Password`). The API refuses to start on an unmigrated database: run
-  `dotnet run --project src/Struo.Api -- migrate` once, or set `Database:MigrateOnStartup=true` in local
+  `./struo migrate` once (from the repository root), or set `Database:MigrateOnStartup=true` in local
   configuration. A local database built by v0.8.x CodeFirst needs `migrate:baseline` once instead.
   `E2E_PASSWORD` is required: the template ships no bootstrap password, so the specs fail at load
   without it. Set it to the seeded admin's password (`Auth__BootstrapAdmin__Password`).
