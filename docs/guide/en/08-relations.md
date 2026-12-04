@@ -79,7 +79,7 @@ When writing a many-to-many relation through the API, send an array of target ID
   - Explicit `[]`: deletes all junction rows for that relation.
 
 ::: warning Caution: No database-level foreign key constraints
-This schema layer defines no database-level `FOREIGN KEY` constraints — `OnDelete` and referential integrity checks are enforced in application code. Direct SQL edits or external ETL pipelines bypass these checks and can leave dangling child rows. Also note that a relation's metadata label is always the PascalCase CLR property name and cannot be overridden via attribute.
+This schema layer defines no database-level `FOREIGN KEY` constraints — `OnDelete` and referential integrity checks are enforced in application code. Direct SQL edits or external ETL pipelines bypass these checks and can leave dangling child rows.
 :::
 
 ### `[Navigate]` declaration rules and startup validation
@@ -104,7 +104,10 @@ Any mismatch aborts startup with a message naming the relation, both key types, 
 - **Attributes and inheritance**: A `[CmsRelation]` without `[Navigate]`, or placed on a `static` or non-public property, fails startup naming that property. Overriding or hiding (`new`) a base navigation property without repeating `[CmsRelation]` also fails (not inherited). A `[Navigate]` without `[CmsRelation]` is ignored as a relation — except for many-to-many forms, where the scanner still inspects the junction type to verify that any junction collection exposes writable keys and that every junction type declares a single primary key.
 - **Unsupported `[Navigate]` forms**: Because foreign keys are assumed to target the primary key, startup rejects: a second key after `NavigateType` (even if it is the target PK), `whereSql` or `mappingSql` arguments (even `null`), the two extra class keys on many-to-many, unlisted `NavigateType` values or shapes, null/empty/blank keys or junction types, and subclasses of `Navigate`.
 - **Exact key lookup**: Every key name in `[Navigate]` must match a property name **case-sensitively** (M2O/O2O on the declaring entity; O2M on the target class; M2M both keys as two distinct properties on the junction type) and must be backed by a database column (`[SugarColumn(IsIgnore = true)]` is rejected). Error messages call out case-only near matches when present.
-- **Many-to-one foreign keys carrying `[CmsField]`**: GraphQL lists the key once in create, update, and filter inputs using the field's declared type (e.g., `Int` / `IntFilter` for an `int?` `Number` field instead of `ID` / `IdFilter`), and omits it when `Hidden = true` (see [Chapter 6](06-field-types.md)). If a one-to-many relation's child key is hidden that way, the child collection must declare a reciprocal many-to-one relation back to the parent on that key (used by the admin `RelatedList` filter), or startup fails; that reciprocal relation behaves like any other many-to-one (`OnDelete = Restrict` by default, rendered on the child form). A `File` or `Image` field cannot serve as a relation key (startup failure).
+- **Many-to-one foreign keys carrying `[CmsField]`**:
+  - GraphQL lists the key once in create, update, and filter inputs using the field's declared type (e.g., `Int` / `IntFilter` for an `int?` `Number` field instead of `ID` / `IdFilter`), and omits it when `Hidden = true` (see [Chapter 6](06-field-types.md)).
+  - If a one-to-many relation's child key is hidden that way, the child collection must declare a reciprocal many-to-one relation back to the parent on that key (used by the admin `RelatedList` filter), or startup fails; that reciprocal relation behaves like any other many-to-one (`OnDelete = Restrict` by default, rendered on the child form).
+  - A `File` or `Image` field cannot serve as a relation key (startup failure).
 - **`SortField` validation**: Valid on many-to-many only. Must match an exact property name on the junction type that is column-backed, has a setter, is neither foreign key nor the junction primary key, and has type `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`, or `string` (nullable or not). Anything else fails startup naming the relation and property.
 :::
 
@@ -129,8 +132,9 @@ All `[CmsRelation]` settings are named parameters (no constructor).
 | `OnDelete` | `OnDelete` | `Restrict` | Many-to-one only; delete cascade rule |
 | `Editable` | `bool` | `true` | Whether admin picker accepts input |
 
-- If a many-to-one foreign key is a `ReadOnly` field or an audit field, schema metadata always reports the relation as non-editable regardless of `Editable` (the server never writes that key from a request; see [Chapter 6](06-field-types.md)).
-- There is no per-relation depth cap. REST `deep` and relation paths use the global `Query:MaxRelationDepth` (see "Reading related data with `deep`"), and GraphQL selection sets also follow [Chapter 14, "Depth caps"](14-graphql.md#depth-caps).
+- **Relation display label**: A relation's metadata label is always the PascalCase CLR property name and cannot be overridden via attribute.
+- **Read-only keys override `Editable`**: If a many-to-one foreign key is a `ReadOnly` field or an audit field, schema metadata always reports the relation as non-editable regardless of `Editable` (the server never writes that key from a request; see [Chapter 6](06-field-types.md)).
+- **Depth caps**: There is no per-relation depth cap. REST `deep` and relation paths use the global `Query:MaxRelationDepth` (see "Reading related data with `deep`"), and GraphQL selection sets also follow [Chapter 14, "Depth and cost caps"](14-graphql.md#depth-caps).
 
 ## Junction entities and payloads
 
@@ -196,7 +200,10 @@ Here only `Note` is payload (`ArticleId` and `TagId` are the link keys; `Sort` i
 | `SetNull` | Sets referencing rows' foreign key to `null` before purge |
 | `Cascade` | Recursively deletes all referencing rows and dependents |
 
-- **`Restrict`**: Fails with `Cannot delete '{collection}/{id}': referenced by '{sourceCollection}'.` Runs on trash as well as every recursion level of a purge, without row locks (a concurrent transaction can race past it). Trashed referencing rows do not block a purge: nullable keys are set to `null`, while non-nullable keys reject the purge (see [Chapter 9](09-revisions-and-trash.md)). A many-to-one declared on a junction entity also defaults to `Restrict`.
+- **`Restrict`**:
+  - **Error message and scope**: Fails with `Cannot delete '{collection}/{id}': referenced by '{sourceCollection}'.` Runs on trash as well as every recursion level of a purge, without row locks (a concurrent transaction can race past it). A many-to-one declared on a junction entity also defaults to `Restrict`.
+  - **Self-referencing rows**: On trash, the soft-delete `UPDATE` runs before the `Restrict` check (rolling back on conflict), so a row whose `Restrict` foreign key points at itself can be trashed; permanently deleting a live (non-trashed) self-referencing row is still rejected.
+  - **Trashed referencing rows**: Trashed referrers do not block a purge—nullable keys are set to `null`, while non-nullable keys still reject the purge (see [Chapter 9](09-revisions-and-trash.md)).
 - **`SetNull`**: Runs on purge only; trashing leaves referencing rows unchanged (`Article.Category` and `Category.Parent` use this).
 - **`Cascade`**: Recursively cleans up each referencing row's junctions, translations, and revisions with cycle protection, bypassing the soft-delete filter so trashed referrers are cascaded as well. Neither core nor sample uses `Cascade`.
 
@@ -247,9 +254,13 @@ REST expands relations via the `deep` parameter using batched queries per relati
 
 ### Query forms, validation, and authorization
 
-- **Query string vs. JSON query**: `?deep=folder,tags` supports single-level relation names only. Per-relation field selection, nested `filter`/`sort`/`limit`/`offset`, and multi-level nesting require the JSON query endpoint. Supplying `filter`, `sort`, `limit`, or `offset` on a many-to-one relation fails with `filter/sort/limit/offset are only supported on to-many relations; '{relation}' on '{collection}' is many-to-one.`
-- **Pagination and sorting**: Nested `limit` clamps to `Query:MaxLimit`; omitting `limit` returns all child rows per parent (unbounded for to-many relations). Per-parent sorting and pagination run in memory (`null` sorts first; incomparable values tie to preserve stability). Without a nested sort, one-to-many keeps fetch order and many-to-many follows `SortField` or insertion order.
-- **Upfront validation and depth cap**: The entire `deep` tree is validated before search or root queries even on empty pages — exceeding `Query:MaxRelationDepth` (default `6`, see [Chapter 4: Configuration Reference](04-configuration.md)) fails with `Relation nesting too deep (depth {n}); the maximum is {max}.`; unknown relations fail with `Unknown relation '{name}' on '{collection}'.`; negative nested `limit`/`offset` and dotted nested sort paths are rejected.
+- **Query string vs. JSON query**: `?deep=folder,tags` supports single-level relation names only. Per-relation field selection, nested `filter`/`sort`/`limit`/`offset`, and multi-level nesting require the JSON query endpoint (full limits and rules in [Chapter 11](11-query-advanced.md)). Supplying `filter`, `sort`, `limit`, or `offset` on a many-to-one relation fails with `filter/sort/limit/offset are only supported on to-many relations; '{relation}' on '{collection}' is many-to-one.`
+- **Nested pagination**: Nested `limit` clamps to `Query:MaxLimit`; omitting `limit` returns all child rows per parent (unbounded for to-many relations).
+- **Nested sorting and tie-breaking**: Per-parent sorting and pagination run in memory (`null` sorts first, and incomparable values treat as equal to preserve stable ordering):
+  - With a nested sort: one-to-many lists break ties by ascending `id`; many-to-many lists preserve junction manual order.
+  - Without a nested sort: one-to-many keeps fetch order; many-to-many follows `SortField` or insertion order.
+  - SQL Server note: single-parent windowed queries sort in SQL while multi-parent queries sort in memory, so tied `Guid` rows may order differently between the two.
+- **Upfront validation and depth cap**: The entire `deep` tree is validated before search or root queries even on empty pages; exceeding `Query:MaxRelationDepth` (default `6`), unknown relations (`Unknown relation '{name}' on '{collection}'.`), negative `limit`/`offset`, and dotted nested sort paths are all rejected (see [Chapter 11](11-query-advanced.md) for the remaining limits and messages).
 - **RBAC difference**: `deep` silently omits unreadable relations (pruned before validating nested filters/sorts; if all requested relations are pruned, the request succeeds with no expansion). By contrast, dotted filter or sort paths fail upfront with `403` (`Read not permitted on '{target}'.`) before path parsing, preventing field discovery.
 
 One-to-many expansion example (`article` has a translation sidecar, so each expanded item includes `translations`):
@@ -281,14 +292,16 @@ Separate dotted conditions can match different related rows; requiring both cond
 `RelationInterface` provides four admin input components:
 
 - **`Dropdown`**: Single-value searchable dropdown (debounced against the target collection).
-- **`TreeSelect`**: Single-value tree picker built from a self-referencing many-to-one relation.
+- **`TreeSelect`**: Single-value tree picker that loads target rows from a self-referencing many-to-one relation (capped at 1,000 rows, showing a notice when truncated) and includes a clear button to reset the relation to empty.
 - **`RelatedList`**: Read-only, paginated, lazily loaded list of related items (filtering via a reciprocal many-to-one relation when declared, otherwise via the reverse foreign key). Clicking a row opens its edit page; shown only after the parent item has been saved.
 - **`TagSelect`**: Switches automatically between a plain tag picker and a per-row links editor depending on whether the junction has visible payload fields or a `SortField`.
 
 ### `TagSelect` modes
 
 - **No visible payload and no `SortField`**: Renders as a multi-value tag picker showing selected items as chips (each with a remove button; clicking empty space opens the picker; unmodifiable values omit the remove button).
-- **With visible payload or `SortField`**: Renders as a bordered per-row links editor (`HelpText` underneath). The header shows order (only with `SortField`), the target label, each visible payload column, and remove. Each linked item renders reorder controls (first row's up and last row's down disabled), display text, visible payload inputs via the standard field-type registry, and a remove button; rows stack vertically on narrow screens. The bottom row holds an outline **"Add {target}"** button that opens the dropdown to append new items (hidden in read-only mode, where all buttons are disabled).
+- **With visible payload or `SortField`**: Renders as a bordered per-row links editor (`HelpText` underneath):
+  - **Columns and reordering**: The header shows order (only with `SortField`), the target label, each visible payload column, and remove. Each linked item renders reorder controls (first row's up and last row's down disabled), display text, visible payload inputs via the standard field-type registry, and a remove button; rows stack vertically on narrow screens.
+  - **Adding rows and read-only mode**: The bottom row holds an **"Add {target}"** button that opens the dropdown to append new items (shown alone when no links exist; hidden in read-only mode, where all buttons are disabled).
 
 ### Authorization tiers and validation
 
@@ -296,7 +309,10 @@ Separate dotted conditions can match different related rows; requiring both cond
 - **Read without write grant** (or non-super-admin on an `AdminOnly` junction): Payload fields render read-only, and saving sends bare IDs (updating membership and `SortField` order only).
 - **Write grant present**: Payload fields are editable.
 
-The parent form's disabled state overrides all tiers. Required and max-length rules are pre-checked client-side, while server payload validation errors display at the top of the form. Blank numeric or boolean payload fields save as `null` rather than `""`, so declare them nullable or mark them `Required`. Hidden junction payload fields never appear in the admin UI because the API omits them from `_junction`.
+Additional form rules:
+
+- **Disabled state and hidden fields**: The parent form's disabled state overrides all tiers. Hidden junction payload fields never appear in the admin UI because the API omits them from `_junction`.
+- **Validation and blanks**: Required and max-length rules are pre-checked client-side, while server payload validation errors display at the top of the form. Blank numeric or boolean payload fields save as `null` rather than `""`, so declare them nullable or mark them `Required`.
 
 ## What's next
 

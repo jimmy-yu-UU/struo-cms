@@ -10,4 +10,11 @@ namespace Struo.Application.Localization;
 public interface ILanguageCollectionRules
 {
     Task EnsureInvariantsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Runs first inside the write transaction, before the row is written and the invariants are checked:
+    /// locks every language row until the transaction ends, so concurrent language writes run one after the
+    /// other and the later one reads the earlier one's committed rows. The default locks nothing.
+    /// </summary>
+    Task LockLanguageRowsAsync(CancellationToken ct = default) => Task.CompletedTask;
 }

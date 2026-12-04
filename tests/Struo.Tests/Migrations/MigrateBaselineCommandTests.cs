@@ -88,6 +88,8 @@ public sealed class MigrateBaselineCommandTests : IDisposable
         db.CodeFirst.InitTables(FrameworkEntityTypes.All.ToArray());
         var languages = db.EntityMaintenance.GetTableName<Language>();
         db.DbMaintenance.DropIndex($"ux_{languages}_code", languages);
+        var files = db.EntityMaintenance.GetTableName<Struo.Infrastructure.Files.File>();
+        db.DbMaintenance.DropIndex($"ix_{files}_storagekey", files);
         var localization = new LocalizationOptions
         {
             DefaultLanguage = "en",
@@ -124,9 +126,9 @@ public sealed class MigrateBaselineCommandTests : IDisposable
         user.Password.Should().Be(passwordBefore);
         new Argon2idPasswordHasher().Verify(user.Password, AdminPassword).Should().BeTrue();
 
-        (await Run(sp, "migrate:status")).Out.Should().Contain("4 pending");
+        (await Run(sp, "migrate:status")).Out.Should().Contain("5 pending");
         var migrate = await Run(sp, "migrate");
-        migrate.Out.Should().Contain("Applied 202611030000").And.Contain("Applied 202611040000").And.Contain("Applied 202611060000").And.Contain("Applied 202611170000").And.NotContain("202610080001");
+        migrate.Out.Should().Contain("Applied 202611030000").And.Contain("Applied 202611040000").And.Contain("Applied 202611060000").And.Contain("Applied 202611170000").And.Contain("Applied 202612030000").And.NotContain("202610080001");
         (await Run(sp, "migrate")).Out.Should().Contain("Nothing to migrate.");
         (await Run(sp, "migrate:status")).Out.Should().Contain("0 pending");
         (await Run(sp, "migrate:baseline")).Code.Should().Be(MigrationCli.Failure);
@@ -215,7 +217,7 @@ public sealed class MigrateBaselineCommandTests : IDisposable
 
         result.Code.Should().Be(MigrationCli.Success, result.Err);
         result.Out.Should().Contain("202610090000").And.Contain("3 migration(s) recorded");
-        (await Run(sp, "migrate:status")).Out.Should().Contain("4 pending");
+        (await Run(sp, "migrate:status")).Out.Should().Contain("5 pending");
     }
 
     [Fact]

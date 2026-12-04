@@ -613,6 +613,26 @@ describe('CollectionListView', () => {
     expect(itemsApi.list).toHaveBeenCalled()
   })
 
+  it('a second restore of the same row while the first is in flight sends no second request', async () => {
+    seedSoftSchema(); seedLanguage()
+    useAuthStore().user = { id: 'u1', isSuperAdmin: true, permissions: {} }
+    vi.mocked(itemsApi.list).mockResolvedValue({ data: [{ id: '1' }, { id: '2' }], total: 2 })
+    const releases: Array<(v: { id: string }) => void> = []
+    vi.mocked(itemsApi.restore).mockImplementation(() => new Promise((r) => { releases.push(r) }))
+    const w = mountView()
+    await flushPromises()
+    const first = (w.vm as any).onRestore({ id: '1' })
+    const duplicate = (w.vm as any).onRestore({ id: '1' })
+    const other = (w.vm as any).onRestore({ id: '2' })
+    expect(itemsApi.restore).toHaveBeenCalledTimes(2)
+    releases.forEach((r) => r({ id: 'x' }))
+    await Promise.all([first, duplicate, other])
+    await flushPromises()
+    vi.mocked(itemsApi.restore).mockResolvedValue({ id: '1' })
+    await (w.vm as any).onRestore({ id: '1' })
+    expect(itemsApi.restore).toHaveBeenCalledTimes(3)
+  })
+
   it('deleting a row in the Language collection reloads the language store', async () => {
     mockRoute.params.name = LANGUAGE_COLLECTION
     const schema = useSchemaStore()

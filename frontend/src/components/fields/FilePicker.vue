@@ -13,6 +13,7 @@ import { debounce } from '../../lib/debounce'
 import { createLatestWins } from '../../lib/latestWins'
 import { toFileRows } from '../../lib/toFileRow'
 import { buildRelationTree, type TreeNode } from '../../lib/buildRelationTree'
+import { MEDIA_FOLDER_COLLECTION } from '../../lib/frameworkCollections'
 import { mediaFolderFilter } from '../../lib/mediaQuery'
 import { toFolderRows, type FolderRow } from '../../lib/folderTree'
 
@@ -52,7 +53,7 @@ function pickerFolderFilter(): ReturnType<typeof mediaFolderFilter> | undefined 
 
 async function loadFolders(): Promise<void> {
   try {
-    folders.value = toFolderRows((await itemsApi.list('mediafolder', { page: 0, rows: 500, sort: 'name', deep: ['parent'] })).data)
+    folders.value = toFolderRows((await itemsApi.list(MEDIA_FOLDER_COLLECTION, { page: 0, rows: 500, sort: 'name', deep: ['parent'] })).data)
   } catch {
     // Folder loading is a progressive enhancement: degrade to no folder filter (TreeSelect
     // hidden via v-if) rather than blocking file browsing.

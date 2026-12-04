@@ -14,6 +14,7 @@ Migrations live in three locations:
   - `AddLanguageCodeUniqueIndex`: adds a unique index on the language `code` column.
   - `CreateRoleCapabilities` and `DropRoleCapabilities`: creates and later removes the role capabilities table.
   - `ConvertStringColumnsToUtf8Mb4`: converts core-table string columns to `utf8mb4` on MySQL/MariaDB (no-op on other backends).
+  - `AddFileStorageKeyIndex`: adds a non-unique index on the files table's `storagekey` column (on a large table, writes may be blocked while the index builds).
 - **Sample (`samples/Struo.Sample.Blog/Migrations/`)**: `CreateBlogSchema`, scanned only when the sample assembly is listed in `Struo:ContentAssemblies`.
 - **Your fork**: placed in the API host project or in any content project listed in `Struo:ContentAssemblies` that references `Struo.Infrastructure`.
 
@@ -32,49 +33,64 @@ The six migration commands are passed as the first argument to `Struo.Api`:
 | `migrate:baseline` | Marks v0.8-schema migrations as applied without running them |
 | `make:migration` | Scaffolds a new migration file |
 
-::: info Two additional operational commands
 Alongside the schema commands, `Struo.Api` exposes two operational commands:
 
-- **`files:sweep`**: Finds and optionally deletes orphaned blobs in file storage. Dry run unless `--apply` is passed; `--force` allows deletion when over 50% of blobs are orphans; `--min-age-hours N` sets the grace period (default `24`). Uses the exit codes below plus `3` when blocked by the 50% safeguard. See [Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs).
-- **`auth:unlock --email <email>`**: Clears a single account's login lock from the server when no administrator can sign in. Requires `Redis:ConnectionString` (without Redis, counts live in the API process's memory — the command reports this, exits `1`, and requires an API restart to clear). Missing or unusable `--email` exits `2`. See [Recovering a locked account](16-authentication.md#recovering-a-locked-account).
-:::
+| Maintenance command | Purpose |
+|---|---|
+| `files:sweep` | Find and optionally delete orphaned file blobs |
+| `auth:unlock --email <email>` | Clear a single account's login lock from the server |
+
+- **`files:sweep`**: Dry run unless `--apply` is passed; `--force` allows deletion when over 50% of blobs are orphans; `--min-age-hours N` sets the grace period (default `24`). Uses the exit codes below plus `3` when blocked by the 50% safeguard (see [Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs)).
+- **`auth:unlock`**: Recovery path when no administrator can sign in. Requires `Redis:ConnectionString` (without Redis, counts live in the API process's memory — the command reports this, exits `1`, and requires an API restart to clear); missing or unusable `--email` exits `2` (see [Recovering a locked account](16-authentication.md#recovering-a-locked-account)).
 
 ### Invocation and shared behavior
 
 - **Inside the repository**: Run `dotnet run --project src/Struo.Api -- <command>`. This applies the `http` launch profile (`Development` environment, reading `appsettings.Development.json`).
 - **Published builds and container images**: Run `dotnet Struo.Api.dll <command>`, or `docker run --rm … <image> <command>`.
-- **Configuration and exit codes**: Commands load the same configuration as the API (`appsettings.*`, `Section__Key` environment variables, and trailing CLI arguments such as `--Database:ConnectionString=…`). Configuration files load from the content root (current working directory by default, overridable via `--contentRoot <directory>`). Exit codes: `0` success, `1` failure, `2` usage error.
+- **Configuration**: Commands load the same configuration as the API (`appsettings.*`, `Section__Key` environment variables, and trailing CLI arguments such as `--Database:ConnectionString=…`). Configuration files load from the content root (current working directory by default, overridable via `--contentRoot <directory>`).
+- **Exit codes**: `0` success, `1` failure, `2` usage error (`files:sweep` also uses `3` when blocked by the 50% safeguard).
 
 ### Command output and behavior
 
-- **`migrate`**: Prints FluentMigrator step logs followed by `Applied <version>  <name>` for each applied migration. When the seed migration runs, a final line reports whether the bootstrap admin was created. If nothing is pending, it prints only `Nothing to migrate.`.
-- **`migrate:status`**: Prints one line per migration:
+#### `migrate`
+
+Prints FluentMigrator step logs followed by `Applied <version>  <name>` for each applied migration. When the seed migration runs, a final line reports whether the bootstrap admin was created. If nothing is pending, it prints only `Nothing to migrate.`.
+
+#### `migrate:status`
+
+Prints one line per migration:
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-11-17 02:15:51Z  CreateCoreSchema
-202610080001   Applied   2026-11-17 02:15:51Z  SeedCoreData
-202610080100   Applied   2026-11-17 02:15:51Z  CreateBlogSchema
-202611030000   Applied   2026-11-17 02:15:51Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-11-17 02:15:51Z  CreateRoleCapabilities
-202611060000   Applied   2026-11-17 02:15:51Z  DropRoleCapabilities
-202611170000   Applied   2026-11-17 02:15:51Z  ConvertStringColumnsToUtf8Mb4
-7 applied, 0 pending, 0 orphaned
+202610080000   Applied   2026-12-04 01:32:16Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 01:32:16Z  SeedCoreData
+202610080100   Applied   2026-12-04 01:32:16Z  CreateBlogSchema
+202611030000   Applied   2026-12-04 01:32:16Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 01:32:16Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 01:32:16Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 01:32:16Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 01:32:16Z  AddFileStorageKeyIndex
+8 applied, 0 pending, 0 orphaned
 ```
 
-`CreateBlogSchema` appears only when the sample assembly is listed in `Struo:ContentAssemblies`; with the shipped configuration, six core migrations are listed and the summary ends with `6 applied, 0 pending, 0 orphaned`.
+`CreateBlogSchema` appears only when the sample assembly is listed in `Struo:ContentAssemblies`; with the shipped configuration, seven core migrations are listed (the seventh is `AddFileStorageKeyIndex`) and the summary ends with `7 applied, 0 pending, 0 orphaned`.
 
 `Pending` indicates an unapplied migration; `Orphaned` indicates a record in the version table whose migration class is absent from the scanned assemblies (for example, after removing the sample from `Struo:ContentAssemblies`). Orphaned records do not block startup.
 
-- **`migrate:preview`**: Outputs the SQL pending migrations would run without modifying the database, ending with `-- <n> migration(s) pending`.
+#### `migrate:preview`
+
+Outputs the SQL pending migrations would run without modifying the database, ending with `-- <n> migration(s) pending`.
 
 ::: info Password hash redaction in previews
 On a fresh database, the preview includes `SeedCoreData`'s `INSERT` statement with the bootstrap admin's email, while the password hash is shown as `<redacted>`. Running `migrate` writes the real hash.
 :::
 
-- **`migrate:check`**: Performs a read-only comparison between the live schema and entity metadata without locking; prints `0 error(s), 0 warning(s)` when clean.
-  - **Errors (exit code `1`)**: Missing tables or columns, nullability mismatches, type-category mismatches, string-length differences, and missing required unique indexes.
-  - **Warnings (exit code `0`)**: Extra columns in the database not declared on any entity, non-Unicode string columns on SQL Server, and non-`utf8mb4` string columns on MySQL/MariaDB (see [Chapter 24](24-upgrading-from-0-8.md) for conversion statements).
+#### `migrate:check`
+
+Performs a read-only comparison between the live schema and entity metadata without locking; prints `0 error(s), 0 warning(s)` when clean.
+
+- **Errors (exit code `1`)**: Missing tables or columns, nullability mismatches, type-category mismatches, string-length differences, and missing required unique indexes.
+- **Warnings (exit code `0`)**: Extra columns in the database not declared on any entity, non-Unicode string columns on SQL Server, and non-`utf8mb4` string columns on MySQL/MariaDB (see [Chapter 24](24-upgrading-from-0-8.md) for conversion statements).
 
 ::: warning MySQL/MariaDB `utf8mb4` pre-flight check
 On MySQL and MariaDB, whenever migrations are pending, `migrate` and `Database:MigrateOnStartup` verify before applying anything that the database default and every existing framework table's default character set is `utf8mb4`. If any item fails, nothing is applied or modified, `migrate` exits `1`, the API refuses to start, and the error lists the exact `ALTER` statements to run (see [Chapter 24](24-upgrading-from-0-8.md#mysql-mariadb-character-set-to-utf8mb4)). Empty databases are checked on their database default alone; non-existent tables and your fork's own tables are not checked.
@@ -90,7 +106,7 @@ Before serving requests, `StartupMigrationGate` inspects the database:
 
 ```
 [10:15:06 FTL]  StruoCMS host terminated unexpectedly <s:>
-System.InvalidOperationException: 6 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
+System.InvalidOperationException: 7 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
 …
 ```
 
@@ -106,8 +122,9 @@ Production deployments should therefore run `migrate` as a standalone step befor
   - PostgreSQL: `pg_try_advisory_lock`
   - MySQL/MariaDB: `GET_LOCK`
   - SQL Server: `sp_getapplock`
-  - When multiple replicas start simultaneously, one applies migrations while others wait and then find nothing pending. Waiting is bounded by `Database:MigrationLockTimeoutSeconds` (default `60`, range `1`–`3600`); exceeding it fails the command.
-  - SQLite and Oracle take no lock (Oracle logs a warning; concurrent `migrate` runs are unsupported).
+  - **Multi-replica queueing and timeout**: When multiple replicas start simultaneously, one applies migrations while others wait and then find nothing pending. Waiting is bounded by `Database:MigrationLockTimeoutSeconds` (default `60`, range `1`–`3600`); exceeding it fails the command.
+  - **Why standalone `migrate` is safer in production**: With `MigrateOnStartup`, Kestrel does not begin listening until migrations complete — if a migration runs for several minutes (such as indexing a large table), container liveness probes can terminate the container mid-run, so running `migrate` as a separate job ([Chapter 20](20-deployment.md)) is safer.
+  - **Backends without locks**: SQLite and Oracle take no lock (Oracle logs a warning; concurrent `migrate` runs are unsupported).
 - **Transactions**: Each migration runs in its own transaction. On failure, that migration rolls back, the error names the lowest unapplied version, and earlier migrations remain applied.
 
 ::: danger Implicit DDL commits and no rollback command
@@ -169,7 +186,7 @@ Review the generated SQL with `migrate:preview`, then run `migrate` and `migrate
 
 ## The four raw-SQL exceptions in core
 
-The invariant that all database access goes through SqlSugar ([Chapter 2: Architecture](02-architecture.md)) has exactly four deliberate exceptions:
+The invariant that all database access goes through SqlSugar ([Chapter 2: Architecture](02-architecture.md)) has exactly four deliberate exceptions; because three of them belong to migrations and schema checks, all four are summarized here:
 
 1. **Relation-filter subquery wrapper**: Four fixed string wrappers assembled around SQL generated by SqlSugar.
 2. **Migration lock (`MigrationLockSql`)**: One parameterized acquire statement and one release statement per backend.
@@ -204,14 +221,15 @@ For example, enabling the blog sample on a database that was migrated without it
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-11-17 02:14:57Z  CreateCoreSchema
-202610080001   Applied   2026-11-17 02:14:57Z  SeedCoreData
+202610080000   Applied   2026-12-04 01:30:59Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 01:30:59Z  SeedCoreData
 202610080100   Pending   -                     CreateBlogSchema  (out of order)
-202611030000   Applied   2026-11-17 02:14:57Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-11-17 02:14:57Z  CreateRoleCapabilities
-202611060000   Applied   2026-11-17 02:14:57Z  DropRoleCapabilities
-202611170000   Applied   2026-11-17 02:14:57Z  ConvertStringColumnsToUtf8Mb4
-6 applied, 1 pending, 0 orphaned
+202611030000   Applied   2026-12-04 01:30:59Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 01:30:59Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 01:30:59Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 01:30:59Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 01:30:59Z  AddFileStorageKeyIndex
+7 applied, 1 pending, 0 orphaned
 ```
 
 ::: warning Handling out-of-order migrations
@@ -222,7 +240,9 @@ $ dotnet run --project src/Struo.Api -- migrate:status
 
 ## Backend differences
 
-- **MySQL/MariaDB**: Migrations specify no character set — tables inherit the database default and `AsString` columns inherit their table's default. Always create databases with `CHARACTER SET utf8mb4` (tools like SqlSugar's `CreateDatabase` may create `utf8mb3`, which cannot store emoji). `migrate` refuses non-`utf8mb4` databases or framework tables with conversion statements; `migrate:check` warns on non-`utf8mb4` string columns ([Chapter 24](24-upgrading-from-0-8.md)). Keep the server's default strict `sql_mode` so invalid values are rejected rather than silently truncated or replaced.
+- **MySQL/MariaDB**:
+  - **Character set and `utf8mb4`**: Migrations specify no character set — tables inherit the database default and `AsString` columns inherit their table's default. Always create databases with `CHARACTER SET utf8mb4` (tools like SqlSugar's `CreateDatabase` may create `utf8mb3`, which cannot store emoji). `migrate`'s pre-flight check refuses non-`utf8mb4` databases or framework tables with the conversion statements to run, and `migrate:check` warns on non-`utf8mb4` string columns ([Chapter 24](24-upgrading-from-0-8.md)).
+  - **Strict `sql_mode`**: Keep the server's default strict `sql_mode` so invalid values are rejected rather than silently truncated or replaced.
 - **SQL Server**: `migrate:check` warns on `varchar` columns because characters outside the collation code page are stored as `?`.
 - **Oracle**: Type-mapped only and unverified against a live instance. Takes no migration lock, and `migrate:check` skips type, length, and index checks with warnings.
 - **Unit-test CodeFirst unique group indexes**: Unit tests using CodeFirst generate unique group indexes named `Index_{table}_{columns}_Unique`. Keep these names within **63 characters** — MySQL/MariaDB reject identifiers over 64 characters and PostgreSQL truncates names over 63.

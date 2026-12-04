@@ -155,6 +155,7 @@ public static class GraphQlServiceCollectionExtensions
     public static void MapStruoGraphQl(this WebApplication app)
     {
         var exposeSchema = ResolveExposeSchema(app.Configuration, app.Environment);
+        var maxBatchSize = ResolveLimits(app.Configuration).MaxBatchSize;
         app.MapGraphQL(Struo.Api.Http.GraphQlTransportError.EndpointPath)
             .WithOptions(options =>
             {
@@ -166,6 +167,8 @@ public static class GraphQlServiceCollectionExtensions
                 // schema to an anonymous caller in Production. Gated on the same flag as introspection
                 // so the two disclosure routes stay in step.
                 options.EnableSchemaRequests = exposeSchema;
+                // Variable batching stays on; this bounds how many variable sets one request may carry.
+                options.MaxBatchSize = maxBatchSize;
             });
     }
 }

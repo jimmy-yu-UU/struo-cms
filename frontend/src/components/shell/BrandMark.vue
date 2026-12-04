@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
+import { brandLogoSrc } from '@/lib/brandLogo'
 import { useAppConfigStore } from '@/stores/appConfigStore'
 
 const { brandLogoUrl, brandInitial } = storeToRefs(useAppConfigStore())
+const logoSrc = computed(() => brandLogoSrc(brandLogoUrl.value))
 </script>
 
 <template>
   <img
-    v-if="brandLogoUrl"
+    v-if="logoSrc"
     class="size-8 flex-none rounded-md object-contain"
-    :src="brandLogoUrl"
+    :src="logoSrc"
     alt=""
   />
   <span

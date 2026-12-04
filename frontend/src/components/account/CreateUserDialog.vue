@@ -130,8 +130,8 @@ function handleFailure(e: unknown): void {
           <Input id="cud-name" v-model="name" autocomplete="off" />
         </label>
 
-        <label class="cud-field" for="cud-password">
-          <span>{{ t('createUser.password') }}</span>
+        <div class="cud-field">
+          <label for="cud-password">{{ t('createUser.password') }}</label>
           <PasswordInput
             id="cud-password"
             v-model="password"
@@ -139,10 +139,10 @@ function handleFailure(e: unknown): void {
             :aria-invalid="!!passwordError"
             :aria-describedby="passwordError ? 'cud-password-error' : undefined"
           />
-        </label>
+        </div>
 
-        <label class="cud-field" for="cud-confirm">
-          <span>{{ t('password.confirm') }}</span>
+        <div class="cud-field">
+          <label for="cud-confirm">{{ t('password.confirm') }}</label>
           <PasswordInput
             id="cud-confirm"
             v-model="confirmPassword"
@@ -150,7 +150,7 @@ function handleFailure(e: unknown): void {
             :aria-invalid="!!passwordError"
             :aria-describedby="passwordError ? 'cud-password-error' : undefined"
           />
-        </label>
+        </div>
         <p v-if="passwordError" id="cud-password-error" role="alert" class="cud-error">{{ passwordError }}</p>
 
         <DialogFooter>
@@ -169,6 +169,6 @@ function handleFailure(e: unknown): void {
 <style scoped>
 .cud-form { display: grid; gap: 14px; }
 .cud-field { display: grid; gap: 4px; }
-.cud-field > span { font-size: .8rem; font-weight: 500; }
+.cud-field > span, .cud-field > label { font-size: .8rem; font-weight: 500; }
 .cud-error { margin: 0; color: var(--danger); font-size: .85rem; }
 </style>

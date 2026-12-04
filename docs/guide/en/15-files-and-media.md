@@ -18,9 +18,9 @@ Creating a `file` through the generic items API is always rejected because `File
 Upload files via `POST /api/files` instead.
 :::
 
-`File`'s collection name is `file`, grouped under `System`, with collection-level `Hidden = true` (which controls visibility in the admin UI, separate from field-level `Hidden` in [Chapter 6: Field Types and Editors](06-field-types.md)).
-
 ### Built-in fields and relations
+
+`File`'s collection name is `file`, grouped under `System`, with collection-level `Hidden = true` (which controls visibility in the admin UI, separate from field-level `Hidden` in [Chapter 6: Field Types and Editors](06-field-types.md)).
 
 | Field | Interface | Writable |
 |---|---|---|
@@ -90,7 +90,9 @@ Even though the caller did not supply `width` or `height`, the server detects th
 
 **2. Size limits and buffering**
 
-Uploads are capped by `Struo:Files:MaxUploadBytes` (see [Chapter 4: Configuration Reference](04-configuration.md)) with two independent checks: first against the caller's declared `Content-Length`, and then by the buffering stream itself so an under-reported upload is never silently truncated. Exceeding either limit returns `413`/`PAYLOAD_TOO_LARGE` with `File exceeds the maximum size of {n} bytes.` and `error.details` containing `{"field":"file","message":"…","maxBytes":n}`. The buffering stream uses a 64 KB in-memory threshold before spilling to a temp file, preventing concurrent large uploads from exhausting RAM.
+- **Two independent checks**: Uploads are capped by `Struo:Files:MaxUploadBytes` (see [Chapter 4: Configuration Reference](04-configuration.md))—first against the caller's declared `Content-Length`, and then by the buffering stream itself so an under-reported upload is never silently truncated.
+- **Oversized response**: Exceeding either limit returns `413`/`PAYLOAD_TOO_LARGE` with `File exceeds the maximum size of {n} bytes.` and `error.details` containing `{"field":"file","message":"…","maxBytes":n}`.
+- **Spill-to-disk buffering**: The buffering stream uses a 64 KB in-memory threshold before spilling to a temp file, preventing concurrent large uploads from exhausting RAM.
 
 ::: details Advanced details: Whole-request body cap and form-read failures
 - On this endpoint only, the overall request body is capped at `Struo:Files:MaxUploadBytes` plus 64 KiB for multipart framing. Requests declaring a length over the cap are rejected before any bytes are read; chunked bodies without a declared length are read up to the cap before rejection. Both return the same `413`/`PAYLOAD_TOO_LARGE`, message, and `details`.
@@ -102,13 +104,15 @@ Uploads are capped by `Struo:Files:MaxUploadBytes` (see [Chapter 4: Configuratio
 
 **3. Content type and header signature checks**
 
-- **Allowlist**: Checked against `Struo:Files:AllowedContentTypes`. The compiled-in default is empty (unrestricted), while the shipped `appsettings.json` defines an allowlist (see [Chapter 4](04-configuration.md)). Deleting this key in a fork reverts to unrestricted. Disallowed types return `400` with `Content type '{x}' is not allowed.`.
-- **Magic-byte verification**: Uploads declared as PNG, JPEG (including `image/jpg`), GIF, WebP, or PDF have their leading header bytes verified against the declared type; mismatches return `400` with `File contents do not match the declared content type '{x}'.`. Types without a known signature (such as `text/plain`) pass through.
+- **Format and normalization**: If the declared content type is missing, unparseable, a media range (such as `image/*`), or longer than 255 characters, upload fails with `400` (`The content type is missing or malformed.`). Valid types are stripped of parameters and lowercased to a bare media type (such as `image/png`) before allowlist checking, persistence, and response serialization.
+- **Allowlist**: Checked against `Struo:Files:AllowedContentTypes` using the normalized bare media type. The compiled-in default is empty (unrestricted), while the shipped `appsettings.json` defines an allowlist (see [Chapter 4](04-configuration.md)). Deleting this key in a fork reverts to unrestricted. Disallowed types return `400` with `Content type '{x}' is not allowed.`.
+- **Magic-byte verification**: Uploads declared as PNG, JPEG (including `image/jpg`), GIF, WebP, AVIF, or PDF have their leading header bytes verified against the declared type; mismatches return `400` with `File contents do not match the declared content type '{x}'.`. Types without a known signature (such as `text/plain`) pass through.
+  - For AVIF, the `ftyp` box must carry major brand `avif` or `avis`, or major brand `mif1`/`msf1` with a compatible brand of `avif` or `avis`.
 - **Raster dimension detection**: Reads container header bytes without decoding pixels. PNG, GIF, WebP, and JPEG are identified by header bytes regardless of declared MIME type; all other types (including `image/svg+xml`) leave dimensions `null`.
 
 **4. Storage key and transaction atomicity**
 
-- Storage keys are always generated server-side as `{yyyy}/{MM}/{guid:N}{extension}` (using UTC year/month and a new GUID). The original filename never appears in storage paths, and callers cannot supply a key.
+- Storage keys are always generated server-side as `{yyyy}/{MM}/{guid:N}{extension}` (using UTC year/month and a new GUID). The original filename never appears in storage paths, and callers cannot supply a key. The extension is kept only when it matches `.` followed by 1–16 ASCII alphanumeric characters; otherwise the storage key has no extension.
 - The stored `size` is the actual byte count read by the buffering stream — never the caller's declared `Content-Length`. The stream is buffered to completion before being handed to storage so misreported sizes cannot corrupt metadata or persist truncated objects.
 - The file row and its auto-filled default translation row are committed in a single transaction, ensuring a file never exists without its title.
 
@@ -125,20 +129,20 @@ Uploads are capped by `Struo:Files:MaxUploadBytes` (see [Chapter 4: Configuratio
 
 - **`local` path safety**: Every path resolution verifies that the target stays inside `Struo:Files:Local:RootPath`. Any key attempting path traversal throws an exception before any I/O occurs.
 - **`s3` presigned behavior**: Presigned `GET` URLs override response headers to force `Content-Disposition: attachment`, ensuring browsers download rather than inline-render types like SVG after following the redirect. The presigned URL scheme follows the configured endpoint: `http://` if the endpoint starts with `http://`, otherwise `https://`.
-- **Missing blobs**: When a database row exists but its stored bytes are missing, both backends throw the same exception so callers receive a clean `404` instead of `500` (for `s3`, this applies only to `NoSuchKey`; a missing bucket is a configuration error and stays `500`).
+- **Missing blobs**: When a database row exists but its stored bytes are missing, both backends throw the same framework exception so callers receive a clean `404` instead of `500`. On `s3` this applies only to `NoSuchKey`; a missing bucket is a configuration error and still returns `500`.
 
-::: warning Caution: Relative paths resolve against different roots
-A relative `Struo:Files:Local:RootPath` resolves against the **process working directory**, whereas the image-variant `CachePath` resolves against the **application content root**. Starting the API from a different working directory sends local uploads to a different directory.
+::: info Info: Relative paths resolve against the content root
+Both `Struo:Files:Local:RootPath` and the image-variant `Struo:Files:ImageTransform:CachePath` resolve relative paths against the **application content root**, independent of the process working directory. On Windows, drive-relative paths (such as `C:uploads`) are rejected at startup.
 :::
 
 ### Custom storage backend: `custom`
 
-Setting `Struo:Files:Backend` to `custom` prevents the core from creating any built-in storage backend and skips validation of Local and S3 keys. Your fork implements `IFileStorage` and registers it in `Program.cs` after `AddStruoCms()`; starting with `custom` and no registered `IFileStorage` fails startup with an error naming the key.
+Setting `Struo:Files:Backend` to `custom` prevents the core from creating any built-in storage backend and skips validation of Local and S3 connection keys (only the shared `PresignTtlSeconds` key is still checked). Your fork implements `IFileStorage` and registers it in `Program.cs` after `AddStruoCms()`; starting with `custom` and no registered `IFileStorage` fails startup with an error naming the key.
 
 Even when keeping `local` or `s3`, a fork can still override `IFileStorage`: the core registers its default with `TryAdd`, so your registration takes precedence whether added before or after `AddStruoCms()`.
 
 - **`IFileStorage.Describe()`**: Returns the line printed after `storage:` by `files:sweep` (defaults to the type name). Override it to report your container or root path, and **never include credentials or connection strings**. See [Chapter 18: Extension Points](18-extension-points.md) for a minimal Azure Blob example.
-- **Presigned URL lifetime**: Custom backends returning presigned URLs read their TTL from `Struo:Files:S3:PresignTtlSeconds`.
+- **Presigned URL lifetime**: Custom backends returning presigned URLs read their TTL from `Struo:Files:S3:PresignTtlSeconds`, which is validated at startup against the `1`–`604800` second range for `custom` backends too.
 
 ### S3-compatible services: checksums and chunked uploads
 
@@ -157,7 +161,7 @@ File delivery uses an unlisted-link model:
 
 - **`status == published`**: Readable by anyone who knows the id; the id itself is the only secret.
 - **`status != published`**: Requires both an authenticated caller **and** a write grant on `file`. There is no separate "read unpublished" flag — the rule derives from the standard three collection grants.
-- **Listing the library (`GET /api/items/file`)**: Uses the standard `file` read grant.
+- **Listing the library (`GET /api/items/file`)**: Uses the standard `file` read grant. When a read-only role or `public` is granted read access on `file`, `/api/items/file` and GraphQL expose draft file metadata (filename, title, UUID, and so on), while file bytes and `/api/files/{id}` still return `404` for drafts.
 
 Compare an anonymous request versus an authenticated admin request for the same draft file:
 
@@ -180,12 +184,12 @@ HTTP_STATUS:200
 When access is denied, the response is always `404` (never `403`) so draft existence is never leaked. Trashed files also return `404` on both endpoints via the standard soft-delete query filter.
 
 ::: warning Caution: Why drafts require the write grant
-Because `public` forms every caller's grant floor, granting public read on `file` makes `CanRead("file")` true for both anonymous and signed-in callers, rendering it ineffective as a gate. Drafts represent an editing state, so access is tied to the write grant. The seeded data grants `public` read-only access; if a super-admin grants `public` write access on `file`, all signed-in callers can view drafts (anonymous requests still receive `404`).
+Because `public` forms every caller's grant floor, granting public read on `file` makes `CanRead("file")` true for both anonymous and signed-in callers, rendering it ineffective as a gate. Drafts represent an editing state, so access is tied to the write grant. If a super-admin grants `public` write access on `file`, all signed-in callers can view drafts (anonymous requests still receive `404`).
 :::
 
 ### Download headers and `PresignedRedirect`
 
-- **Untransformed downloads**: Served as attachments with `Content-Disposition` carrying the original filename. Successfully transformed images omit `Content-Disposition` and carry the transformed `Content-Type` (failed-transform fallback is covered below).
+- **Untransformed downloads**: Served as attachments with `Content-Disposition` carrying the original filename. If an existing row holds a stored `contentType` that cannot be normalized to a valid media type, downloads serve it as `application/octet-stream`. Successfully transformed images omit `Content-Disposition` and carry the transformed `Content-Type` (failed-transform fallback is covered below).
 - **`Struo:Files:PresignedRedirect`**: Disabled by default so admin thumbnails render with no extra setup and the storage endpoint can remain private. When enabled and no transform is requested, downloads return a `302` redirect to a presigned URL. On the `local` backend this setting is a no-op and downloads stream as usual.
 - **Security headers**: Every API response includes `X-Content-Type-Options: nosniff`, adding a layer of defense alongside attachment disposition. With `PresignedRedirect` enabled, the browser follows the `302` directly to the storage service, which controls response headers; the presigned URL sets `Content-Disposition: attachment` only and cannot add `nosniff`.
 
@@ -200,8 +204,8 @@ PUT /api/items/file/{id}
 
 This requires the `file` write grant and the current optimistic-concurrency `version`. Any value other than `published` or `draft` returns `400`. Setting `status` back to `published` makes the file publicly readable by id again. To make all new uploads private by default, set `Struo:Files:DefaultStatus` to `draft`.
 
-::: warning Caution: Brand logo and draft visibility
-Brand logos must be `published`. Site Settings rejects saving a non-`published` logo (`400`), and if a saved logo is later changed to `draft`, the public config endpoint stops resolving it and falls back to the default logo. When `DefaultStatus` is `draft`, publish any logo uploaded from Settings in the media library before saving. Drafts also return `404` for anonymous pages and read-only library users, breaking thumbnails and embedded images until published.
+::: warning Caution: Brand logos must be published
+Site Settings rejects saving a non-`published` logo (`400`), and if a saved logo is later changed to `draft`, the public config endpoint stops resolving it and falls back to the default logo. Because draft files return `404` to both anonymous pages and read-only media-library users, publish any logo uploaded from Settings in the media library before saving when `DefaultStatus` is `draft`.
 :::
 
 ## Media folders
@@ -211,6 +215,7 @@ Brand logos must be `published`. Site Settings rejects saving a non-`published` 
 - **Delete protection**: Deleting a folder that still contains active files or child folders is blocked by standard `OnDelete.Restrict`, returning `409`/`CONFLICT` with `Cannot delete 'mediaFolder/{id}': referenced by 'file'.`.
 - **Trashed files**: Files sitting in the trash do not block folder deletion. Purging the folder clears their `folderId` to `null`, so restoring them later places them in the library root.
 - **Cycle guard**: Moving a folder under one of its own descendants is rejected (`400`); see [Chapter 8: Relations](08-relations.md).
+- **Admin media library permissions**: Users without a read grant on `mediaFolder` see a flat list of files in the admin media library, with folder controls and **Move to…** hidden. Non-super-admins holding `mediaFolder` grants can view and manage folders according to their read, write, and delete grants.
 
 ## Live image transforms
 
@@ -270,11 +275,14 @@ HTTP_STATUS:200
 
 ### Variant caching
 
-Transformed variants are cached on disk under `Struo:Files:ImageTransform:CachePath` (see [Chapter 4](04-configuration.md)), where relative paths resolve against the **application content root** (unlike `local` storage).
+Transformed variants are cached on disk under `Struo:Files:ImageTransform:CachePath` (see [Chapter 4](04-configuration.md); relative paths follow the content-root rule above).
 
-- **Cache layout and key**: Variants live under `<file id>/<version hash>/<sha256>`. The key combines the file id, a hash of the row's optimistic-concurrency `version` counter (not `UpdatedAt`, so any row update advances it), and a lowercase-hex SHA-256 of labeled lines containing file id, `version`, and the snapped/rounded `width`, `height`, `format`, `fit`, and `quality`. Writing a variant for a `version` deletes that file's variants for other versions.
-- **Atomic writes**: Writers stream to a temp file in the same directory (prefixed with `.`, ending in `.tmp`) before moving it into place, preventing concurrent readers from seeing partial files. A read losing a race against a concurrent write is treated as a cache miss, not an error. Temp files do not count toward the size cap; any temp file older than one hour (e.g., after a process crash) is considered stale.
-- **Purge cleanup**: Permanently deleting a file (`?purge=true`, via media library or items API) deletes all its variants after row removal (failures log one warning without failing the delete). Trash and restore leave variants untouched. If a file is purged while a transform is in flight, the transform checks row existence after writing and removes the file's variants if the row is gone (trashed rows still exist, so trashing does not remove variants).
+- **Cache layout and key**: Variants live under `<file id>/<version hash>/<sha256>`. The key combines the file id, a hash of the row's optimistic-concurrency `version` counter (not `UpdatedAt`, so any row update advances it), and a lowercase-hex SHA-256 of labeled lines containing file id, `version`, and the snapped/rounded `width`, `height`, `format`, `fit`, and `quality`.
+- **Cross-version cleanup**: Writing a variant for a `version` deletes that file's variants for other versions.
+- **Atomic writes and stale temp files**: Writers stream to a temp file in the same directory (prefixed with `.`, ending in `.tmp`) before moving it into place, preventing concurrent readers from seeing partial files (a read losing a race against a concurrent write is treated as a cache miss, not an error). Temp files do not count toward the size cap; any temp file older than one hour (e.g., after a process crash) is considered stale.
+- **Purge cleanup**:
+  - Permanently deleting a file (`?purge=true`, via media library or items API) deletes all its variants after row removal (failures log one warning without failing the delete); trash and restore leave variants untouched.
+  - If a file is purged while a transform is in flight, the transform checks row existence after writing and removes the file's variants if the row is gone (trashed rows still exist, so trashing does not remove variants).
 - **Size cap and eviction**: Capped by `CacheMaxBytes` (default 2 GB; `<= 0` disables the cap and eviction sweeps). Every hit marks the variant as recently used; exceeding the cap evicts least-recently-read variants down to 90% of the cap. A variant evicted while another request reads it triggers a cache miss and re-transform.
 
 Cleanup timing depends on whether a size cap is active:
@@ -291,7 +299,7 @@ Cleanup timing depends on whether a size cap is active:
 - **Write retries**: The first attempt creates missing directories. If a directory disappears mid-write, the writer retries up to five times total:
   - Only `<version hash>` is missing (e.g., removed by another version's write): recreates it and retries. After five failures, logs one warning, treats it as a cache miss, and still returns the transformed image.
   - `<file id>` is also missing (file purged or empty directory pruned): does not recreate, logs no warning, treats it as a cache miss, and still returns the transformed image.
-- **Startup background tidying**: On startup, the API tidies `CachePath` once in the background. It deletes only files matching `<2 hex>/<64 hex>` (directory equals the first two characters of the filename) and temp files matching `.<64 hex>.<32 hex>.tmp` in those directories, removes the resulting empty directories, and then processes stale temp files and empty directories per the table above. All other files/directories are untouched, and symbolic links or junctions are neither followed nor removed.
+- **Startup background tidying**: On startup, the API tidies `CachePath` once in the background: it removes files in the two-hex sharded layout (`<2 hex>/<64 hex>`, where the directory equals the filename's first two characters) and matching `.<64 hex>.<32 hex>.tmp` files along with their emptied directories, then processes stale temp files and empty directories per the table above. All other files/directories are untouched, and symbolic links or junctions are neither followed nor removed.
 - **Reserved directory names**: Canonical lowercase-GUID directories belong exclusively to the cache and are deleted in full when the matching file is purged; store nothing else inside them.
 :::
 

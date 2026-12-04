@@ -15,9 +15,13 @@ public sealed class CountingItemRepository(IItemRepository inner) : IItemReposit
     public int WhereInCalls => _whereInCalls;
     private int _rootReads;
 
+    /// <summary>Translation-sidecar loads (<see cref="LoadTranslationsAsync"/>) since the last reset.</summary>
+    public int TranslationLoads => _translationLoads;
+    private int _translationLoads;
+
     // Root-row reads (QueryAsync and GetByIdAsync); WhereIn expansion lookups are counted apart.
     public int RootReads => _rootReads;
-    public void ResetCount() { _whereInCalls = 0; _rootReads = 0; _lockedReads.Clear(); }
+    public void ResetCount() { _whereInCalls = 0; _rootReads = 0; _translationLoads = 0; _lockedReads.Clear(); }
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string Collection, string Id)> _lockedReads = [];
 
@@ -106,8 +110,11 @@ public sealed class CountingItemRepository(IItemRepository inner) : IItemReposit
 
     public Task<IReadOnlyList<object>> LoadTranslationsAsync(
         Type translationType, string fkProperty, string localeProperty,
-        IReadOnlyList<object> parentIds, string? locale, CancellationToken ct = default) =>
-        inner.LoadTranslationsAsync(translationType, fkProperty, localeProperty, parentIds, locale, ct);
+        IReadOnlyList<object> parentIds, string? locale, CancellationToken ct = default)
+    {
+        System.Threading.Interlocked.Increment(ref _translationLoads);
+        return inner.LoadTranslationsAsync(translationType, fkProperty, localeProperty, parentIds, locale, ct);
+    }
 
     public Task InsertTranslationsAsync(
         Type translationType, string fkProperty, string localeProperty,
@@ -140,4 +147,14 @@ public sealed class CountingItemRepository(IItemRepository inner) : IItemReposit
     public Task<IReadOnlyList<object>> QueryWhereInWithDeletedAsync(
         string collection, string property, IReadOnlyList<object> values, CancellationToken ct = default) =>
         inner.QueryWhereInWithDeletedAsync(collection, property, values, ct);
+
+    public Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
+        Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default) =>
+        inner.QueryColumnWhereInAsync(entityType, filterProperty, values, selectProperty, ct);
+
+    public Task<IReadOnlyList<object>> QueryColumnWhereInWithDeletedAsync(
+        string collection, string property, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default) =>
+        inner.QueryColumnWhereInWithDeletedAsync(collection, property, values, selectProperty, ct);
 }

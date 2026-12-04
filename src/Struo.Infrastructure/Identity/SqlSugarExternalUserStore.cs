@@ -1,5 +1,6 @@
 using SqlSugar;
 using Struo.Application.Security;
+using Struo.Infrastructure.Persistence;
 
 namespace Struo.Infrastructure.Identity;
 
@@ -25,5 +26,19 @@ public sealed class SqlSugarExternalUserStore(ISqlSugarClient db) : IExternalUse
             Id = id, Email = EmailAddress.Normalize(email), Name = name, Password = "", IsActive = true, AccessToken = null
         }).ExecuteCommandAsync(ct);
         return id;
+    }
+
+    /// <summary>One INSERT; a unique-index violation on the address is reported as null. Called inside a
+    /// transaction on PostgreSQL, the failed statement would abort it, so callers run it outside one.</summary>
+    public async Task<Guid?> TryCreateExternalUserAsync(string email, string? name, CancellationToken ct = default)
+    {
+        try
+        {
+            return await CreateExternalUserAsync(email, name, ct);
+        }
+        catch (Exception ex) when (UniqueViolation.IsMatch(ex))
+        {
+            return null;
+        }
     }
 }

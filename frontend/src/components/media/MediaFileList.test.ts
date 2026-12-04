@@ -143,7 +143,7 @@ describe('MediaFileList', () => {
     expect(w.emitted('dropOn')).toBeUndefined()
   })
 
-  // Permissions: folder moves require canWrite('mediafolder') -- without that grant the row must
+  // Permissions: folder moves require canWrite('mediaFolder') -- without that grant the row must
   // not be a drag source at all, regardless of canManageFolders (which also covers delete-only
   // users who should still see rename/delete but not drag folders around).
   it('is not draggable when canMoveFolders is false or unset', () => {

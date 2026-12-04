@@ -46,7 +46,7 @@ A framework table's physical name is `Database:TablePrefix` plus its base name. 
 | `SiteSettings` | `site_settings` | No |
 | `UserSession` | `user_sessions` | No |
 
-Seven of the eleven carry `[CmsCollection]` and behave as full collections (`Language`, `File`, `MediaFolder`, `User`, `Role`, `Permission`, and `UserRole`). The remaining four (`FileTranslation`, `Revision`, `SiteSettings`, and `UserSession`) are framework tables only.
+The seven rows marked **Yes** carry `[CmsCollection]` and are exposed as full collections; the remaining four are framework tables only.
 
 Two folders outside `src/Struo.*` are also part of the core and must be kept when forking:
 
@@ -60,6 +60,7 @@ Framework tables are created and maintained by the core migrations in `Struo.Inf
 - `AddLanguageCodeUniqueIndex`: Adds a unique index on language `code`.
 - `CreateRoleCapabilities` and `DropRoleCapabilities`: Creates and then drops a `role_capabilities` table, so a fully migrated database contains no `role_capabilities` table.
 - `ConvertStringColumnsToUtf8Mb4`: Converts core table string columns to `utf8mb4` on MySQL/MariaDB (a no-op on other backends).
+- `AddFileStorageKeyIndex`: Adds an index on `files.storagekey` for `files:sweep` blob reference lookups.
 
 All migrations are applied via the `migrate` command or `Database:MigrateOnStartup`. The API never creates tables directly from entity classes, and migrations for custom collections belong to the fork. Framework code never references anything under `samples/`—an automated test enforces this boundary.
 
@@ -78,11 +79,12 @@ Attributes are scanned once at startup and cached in a singleton metadata provid
 
 ### Swappable components
 
-- **Database engine**: The five `Database:DbType` values map one-to-one to SqlSugar's `DbType`, swapping the underlying provider rather than SqlSugar itself. Migrations resolve column types via `AsShape`, `AsJson`, `AsLongText`, and `AsTimestamp` through the vendor-neutral `[ColumnShape]`/`ColumnTypeMap` layer, so all five engines share a single migration set (see Chapter 1 for verification status).
+- **Database engine**: The five `Database:DbType` values map one-to-one to SqlSugar's `DbType`, swapping the underlying provider rather than SqlSugar itself. Migrations resolve column types through the vendor-neutral `[ColumnShape]`/`ColumnTypeMap` layer and the `AsShape`, `AsJson`, `AsLongText`, and `AsTimestamp` helpers so all five engines share a single migration set (see Chapter 1 for verification status).
 - **File storage backend**: Exposed through `IFileStorage`, with built-in implementations for local disk and S3-compatible storage.
-- **Search provider**: Exposed through `ISearchProvider`. Core registers `NullSearchProvider` via `TryAddScoped` (never handles search); until a fork registers its own implementation, search falls back to the built-in `LIKE` scan.
-- **Change notifications**: Exposed through `IItemChangeListener`. Core registers `ItemChangeNotifier` by default; with no listeners registered, writes notify zero listeners, and forks can register as many as needed.
-- **Identity stores**: Identity persistence sits behind seven interfaces under `Struo.Application/Security/`: `IUserCredentialStore`, `IUserAccountStore`, `IPermissionGrantStore`, `IRolePermissionStore`, `ISuperAdminDirectory`, `IExternalUserStore`, and `IUserSessionStore`. Core registers each `SqlSugar*` implementation with `AddScoped` inside `AddStruoInfrastructure` (not `TryAdd`). To replace one, register your custom implementation after calling `AddStruoCms()` so the later registration wins.
+- **Search provider**: Exposed through `ISearchProvider`. Core registers `NullSearchProvider` via `TryAddScoped` as a no-op placeholder; until a fork registers its own implementation, search falls back to the built-in `LIKE` scan.
+- **Change notifications**: Exposed through `IItemChangeListener`. Core registers `ItemChangeNotifier` by default; no listeners are registered out of the box, and forks can register as many as needed.
+- **Identity stores**: Identity persistence sits behind seven interfaces under `Struo.Application/Security/`. Core registers each `SqlSugar*` implementation with `AddScoped` inside `AddStruoInfrastructure` (not `TryAdd`). To replace one, register your custom implementation after calling `AddStruoCms()` so the later registration wins.
+  - The seven interfaces are `IUserCredentialStore`, `IUserAccountStore`, `IPermissionGrantStore`, `IRolePermissionStore`, `ISuperAdminDirectory`, `IExternalUserStore`, and `IUserSessionStore`.
 
 ### Non-swappable components
 
@@ -116,7 +118,8 @@ Additionally, three typed catalog reads on MySQL/MariaDB inspect column characte
 | .NET SDK | 10.0.0 (`rollForward: latestMinor`) | `global.json` |
 | Backend build | `net10.0`, nullable, warnings as errors | `Directory.Build.props` |
 | Dev database | PostgreSQL `17-alpine` | `docker-compose.yml` |
-| Dev cache | Redis `7-alpine` | `docker-compose.yml` |
+| Dev cache | Redis `7-alpine` (cache + session tickets) | `docker-compose.yml` |
+| API docs | Scalar (Mars theme, default JS/Axios) | `Struo.Api` |
 | Frontend framework | Vue 3.5.x, Vite 8.3.2, TypeScript 6.0.x | `frontend/package.json` |
 | Frontend styling | Tailwind CSS 4.3.x, shadcn-vue | `frontend/package.json` |
 | UI & editor | reka-ui 2.10.x, TipTap 3.31.x | `frontend/package.json` |
@@ -124,11 +127,8 @@ Additionally, three typed catalog reads on MySQL/MariaDB inspect column characte
 | Frontend testing | Playwright 1.63.x, Vitest 4.1.x | `frontend/package.json` |
 | CI version pins | Node 24, pnpm 10, .NET SDK `10.0.x` | `.github/workflows/ci.yml` |
 
-- `Directory.Build.props` applies solution-wide, so new projects added by a fork inherit these settings automatically.
-- The `10.0.0` + `latestMinor` pin in `global.json` and the `10.0.x` SDK installed in CI are two independent version pins.
-- Check the `.csproj` files directly for outer-layer package lists: `Struo.Api` carries GraphQL, OpenAPI, and Serilog; `Struo.Infrastructure` carries `SqlSugarCore`, FluentMigrator, S3, password hashing, and image processing.
-- API documentation is powered by Scalar using the Mars theme, with JavaScript/Axios as the default client.
-- When `Redis:ConnectionString` is configured, Redis stores cookie-authentication session tickets in addition to acting as the distributed cache.
+- **Shared build settings and SDK pins**: `Directory.Build.props` applies solution-wide, so new projects added by a fork inherit it automatically. The `10.0.0` + `latestMinor` pin in `global.json` and the `10.0.x` SDK installed in CI are independent.
+- **Outer-layer packages**: `Struo.Api` carries GraphQL, OpenAPI, and Serilog; `Struo.Infrastructure` carries `SqlSugarCore`, FluentMigrator, S3, password hashing, and image processing (see each `.csproj`). When `Redis:ConnectionString` is configured, Redis stores cookie-authentication session tickets in addition to acting as the distributed cache.
 
 ## Request lifecycle
 

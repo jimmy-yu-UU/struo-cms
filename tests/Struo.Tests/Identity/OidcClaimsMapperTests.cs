@@ -45,4 +45,27 @@ public class OidcClaimsMapperTests
         var id = OidcClaimsMapper.Map(Principal(("email", "a@b.com"), ("tid", "tenant-9")));
         id.TenantId.Should().Be("tenant-9");
     }
+
+    [Fact]
+    public void Email_claim_with_email_verified_true_is_verified()
+    {
+        var id = OidcClaimsMapper.Map(Principal(("email", "a@b.com"), ("preferred_username", "other@b.com"), ("email_verified", "true")));
+        id.Email.Should().Be("a@b.com");
+        id.EmailVerified.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Preferred_username_fallback_is_never_verified_even_with_email_verified_true()
+    {
+        var id = OidcClaimsMapper.Map(Principal(("preferred_username", "bob@corp.com"), ("email_verified", "true")));
+        id.Email.Should().Be("bob@corp.com");
+        id.EmailVerified.Should().BeNull();
+    }
+
+    [Fact]
+    public void Preferred_username_fallback_without_a_verified_claim_is_not_verified()
+    {
+        var id = OidcClaimsMapper.Map(Principal(("preferred_username", "bob@corp.com")));
+        id.EmailVerified.Should().BeNull();
+    }
 }

@@ -121,7 +121,12 @@ public sealed class AcceptedCellsRoundTripTests(ITestOutputHelper output)
 
     private static IEnumerable<Cell> SubCells() =>
         RepeaterInterfaces.SelectMany(face =>
-            InterfaceTypeExpectations.Accepted[face].Select(id => new Cell(face, id, face + PropertyName(id), true)));
+            InterfaceTypeExpectations.Accepted[face]
+                .Where(id => !IsNonNullableValueType(id))
+                .Select(id => new Cell(face, id, face + PropertyName(id), true)));
+
+    // A Repeater sub-field of a value type is declared nullable.
+    private static bool IsNonNullableValueType(string id) => IsScalar(id) && id != "string" && !id.EndsWith('?');
 
     private static EmittedEntity EntityFor(FieldInterface face)
     {

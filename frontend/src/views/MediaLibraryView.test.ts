@@ -60,20 +60,27 @@ const stubs = {
 
 function seedUser(perms: Partial<Record<'read' | 'write' | 'delete', boolean>>, collection = 'file'): void {
   const auth = useAuthStore()
-  auth.user = { id: 'u1', isSuperAdmin: false, permissions: { [collection]: { read: true, write: false, delete: false, ...perms } } } as CurrentUser
+  // The folder collection is readable unless the test seeds it itself: the library filters files by folder only for a user who can read folders.
+  auth.user = {
+    id: 'u1', isSuperAdmin: false,
+    permissions: {
+      mediaFolder: { read: true, write: false, delete: false },
+      [collection]: { read: true, write: false, delete: false, ...perms },
+    },
+  } as CurrentUser
 }
 
 function mountView() {
   return mount(MediaLibraryView, { global: { plugins: [i18n], stubs, renderStubDefaultSlot: true } })
 }
 
-/** Routes itemsApi.list by collection: 'mediafolder' always resolves to `folders`; 'file' calls
+/** Routes itemsApi.list by collection: 'mediaFolder' always resolves to `folders`; 'file' calls
  *  pop sequentially from `fileResults` (repeating the last entry once exhausted), matching the
  *  hand-authored `.mockResolvedValueOnce` chains the tests below relied on before folders existed. */
 function makeListMock(fileResults: Array<{ data: unknown; total: number }>, folders: FolderRow[] = []) {
   let i = 0
   return vi.spyOn(itemsApi, 'list').mockImplementation((collection: string) => {
-    if (collection === 'mediafolder') return Promise.resolve({ data: folders as never, total: folders.length })
+    if (collection === 'mediaFolder') return Promise.resolve({ data: folders as never, total: folders.length })
     const result = fileResults[Math.min(i, fileResults.length - 1)]
     i += 1
     return Promise.resolve(result as never)
@@ -87,6 +94,10 @@ describe('MediaLibraryView', () => {
     confirmRequire.mockReset(); confirmRequire.mockResolvedValue(true)
     toastAdd.mockReset()
     vi.spyOn(itemsApi, 'update').mockResolvedValue({})
+    // Folders are readable by default; a test that seeds its own user overrides this.
+    useAuthStore().user = {
+      id: 'u0', isSuperAdmin: false, permissions: { mediaFolder: { read: true, write: false, delete: false } },
+    } as CurrentUser
   })
 
   it('renders the vendored controls', async () => {
@@ -106,7 +117,7 @@ describe('MediaLibraryView', () => {
     seedUser({})
     let resolveFiles: (v: { data: unknown; total: number }) => void = () => {}
     vi.spyOn(itemsApi, 'list').mockImplementation((collection: string) => {
-      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      if (collection === 'mediaFolder') return Promise.resolve({ data: [] as never, total: 0 })
       return new Promise((r) => { resolveFiles = r as typeof resolveFiles }) as never
     })
     const w = mountView()
@@ -127,7 +138,7 @@ describe('MediaLibraryView', () => {
     await flushPromises()
     expect(w.find('.media-refresh-veil').exists()).toBe(false)
     list.mockImplementation((collection: string) => {
-      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      if (collection === 'mediaFolder') return Promise.resolve({ data: [] as never, total: 0 })
       return new Promise(() => {}) as never
     })
     ;(w.vm as unknown as { reload: () => void }).reload()
@@ -146,7 +157,7 @@ describe('MediaLibraryView', () => {
     const w = mountView()
     await flushPromises()
     list.mockImplementation((collection: string) => {
-      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      if (collection === 'mediaFolder') return Promise.resolve({ data: [] as never, total: 0 })
       return new Promise(() => {}) as never
     })
     ;(w.vm as unknown as { reload: () => void }).reload()
@@ -177,7 +188,7 @@ describe('MediaLibraryView', () => {
     seedUser({})
     let resolveFirst: (v: { data: unknown; total: number }) => void = () => {}
     const list = vi.spyOn(itemsApi, 'list').mockImplementation((collection: string) => {
-      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      if (collection === 'mediaFolder') return Promise.resolve({ data: [] as never, total: 0 })
       return new Promise((r) => { resolveFirst = r as typeof resolveFirst }) as never
     })
     const w = mountView()
@@ -188,7 +199,7 @@ describe('MediaLibraryView', () => {
     await flushPromises()
     expect(caption()).toBe('5 files')
     list.mockImplementation((collection: string) => {
-      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      if (collection === 'mediaFolder') return Promise.resolve({ data: [] as never, total: 0 })
       return new Promise(() => {}) as never
     })
     ;(w.vm as unknown as { setMode: (m: 'active' | 'trash') => void }).setMode('trash')
@@ -204,7 +215,7 @@ describe('MediaLibraryView', () => {
     const caption = () => w.findComponent({ name: 'PageHeader' }).attributes('caption')
     expect(caption()).toBe('5 files')
     list.mockImplementation((collection: string) => {
-      if (collection === 'mediafolder') return Promise.resolve({ data: [] as never, total: 0 })
+      if (collection === 'mediaFolder') return Promise.resolve({ data: [] as never, total: 0 })
       return Promise.reject(new Error('boom')) as never
     })
     ;(w.vm as unknown as { setMode: (m: 'active' | 'trash') => void }).setMode('trash')
@@ -352,7 +363,7 @@ describe('MediaLibraryView', () => {
       id: 'u1', isSuperAdmin: false,
       permissions: {
         file: { read: true, write: true, delete: true },
-        mediafolder: { read: true, write: true, delete: false },
+        mediaFolder: { read: true, write: true, delete: false },
       },
     } as CurrentUser
     await flushPromises()
@@ -577,7 +588,7 @@ describe('MediaLibraryView', () => {
     // refresh must not reset the user back to page 0.
     expect(list).toHaveBeenLastCalledWith('file', expect.objectContaining({ page: 1 }))
     // Exactly one reload for the delete -- mount (1) + onPageChange (2) + onDeleted's single
-    // refresh (3) file-scoped calls. (A separate 'mediafolder' call also fires at mount.)
+    // refresh (3) file-scoped calls. (A separate 'mediaFolder' call also fires at mount.)
     expect(list.mock.calls.filter((c) => c[0] === 'file')).toHaveLength(3)
   })
 
@@ -719,6 +730,66 @@ describe('MediaLibraryView', () => {
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'nope' }))
   })
 
+  it('lists files flat, with no folder filter and no folder request, when the user cannot read folders', async () => {
+    const list = makeListMock([{ data: rows, total: 1 }], [{ id: 'a', name: 'A', parentId: null }])
+    useAuthStore().user = {
+      id: 'u1', isSuperAdmin: false, permissions: { file: { read: true, write: true, delete: false } },
+    } as CurrentUser
+    const w = mountView()
+    await flushPromises()
+    const fileCall = list.mock.calls.find((c) => c[0] === 'file')!
+    expect(fileCall[1]).toEqual(expect.objectContaining({ filter: {} }))
+    expect(list.mock.calls.some((c) => c[0] === 'mediaFolder')).toBe(false)
+    expect(toastAdd).not.toHaveBeenCalled()
+    expect(w.findAll('.folder-card')).toHaveLength(0)
+    expect(w.findAllComponents({ name: 'Button' }).some((b) => b.text().includes('New folder'))).toBe(false)
+    expect(w.findComponent(MediaGrid).props('files')).toHaveLength(1)
+  })
+
+  it('offers no file move to a user who can write files but cannot read folders', async () => {
+    makeListMock([{ data: rows, total: 1 }])
+    useAuthStore().user = {
+      id: 'u1', isSuperAdmin: false, permissions: { file: { read: true, write: true, delete: false } },
+    } as CurrentUser
+    const w = mountView()
+    await flushPromises()
+    expect(w.findComponent(MediaGrid).props('canMove')).toBe(false)
+    expect(w.findComponent(MediaSelectionToolbar).props('canMoveFiles')).toBe(false)
+  })
+
+  it('offers file move to a user who can write files and read folders, with the key spelled as the server sends it', async () => {
+    makeListMock([{ data: rows, total: 1 }])
+    useAuthStore().user = {
+      id: 'u1', isSuperAdmin: false,
+      permissions: { file: { read: true, write: true, delete: false }, mediaFolder: { read: true, write: true, delete: true } },
+    } as CurrentUser
+    const w = mountView()
+    await flushPromises()
+    expect(w.findComponent(MediaGrid).props('canMove')).toBe(true)
+    expect(w.findComponent(MediaSelectionToolbar).props('canMoveFiles')).toBe(true)
+    expect(w.findAllComponents({ name: 'Button' }).some((b) => b.text().includes('New folder'))).toBe(true)
+  })
+
+  it('treats the folder permission key as exact: a lowercase key grants nothing', async () => {
+    const list = makeListMock([{ data: rows, total: 1 }])
+    useAuthStore().user = {
+      id: 'u1', isSuperAdmin: false, permissions: { file: { read: true, write: true, delete: false }, mediafolder: { read: true, write: true, delete: true } },
+    } as CurrentUser
+    mountView()
+    await flushPromises()
+    expect(list.mock.calls.find((c) => c[0] === 'file')![1]).toEqual(expect.objectContaining({ filter: {} }))
+  })
+
+  it('keeps the root folder filter for a user who can read folders', async () => {
+    const list = makeListMock([{ data: rows, total: 1 }])
+    seedUser({})
+    mountView()
+    await flushPromises()
+    expect(list.mock.calls.find((c) => c[0] === 'file')![1]).toEqual(expect.objectContaining({
+      filter: { folderId: { op: '_null', value: 'true' } },
+    }))
+  })
+
   it('shows root-level folders on initial load and scopes the file filter to the root', async () => {
     const folders: FolderRow[] = [
       { id: 'a', name: 'A', parentId: null },
@@ -735,7 +806,7 @@ describe('MediaLibraryView', () => {
     }))
     // Folders must be loaded with deep:['parent'] -- the API never returns a flat parentId
     // column, so without this the folder tree/breadcrumbs would never nest correctly.
-    expect(list).toHaveBeenCalledWith('mediafolder', expect.objectContaining({ deep: ['parent'] }))
+    expect(list).toHaveBeenCalledWith('mediaFolder', expect.objectContaining({ deep: ['parent'] }))
   })
 
   it('shows folder cards in grid view and folder rows in list view', async () => {
@@ -808,7 +879,7 @@ describe('MediaLibraryView', () => {
     await flushPromises()
     await (w.vm as unknown as { onCreateFolder: (n: string) => Promise<void> }).onCreateFolder('N')
     await flushPromises()
-    expect(create).toHaveBeenCalledWith('mediafolder', { name: 'N', parentId: null })
+    expect(create).toHaveBeenCalledWith('mediaFolder', { name: 'N', parentId: null })
   })
 
   it('a second folder create while one is in flight sends no second request', async () => {
@@ -827,7 +898,7 @@ describe('MediaLibraryView', () => {
 
   it('disables the New folder action while a create is in flight, then enables it again', async () => {
     useAuthStore().user = { id: 'u1', isSuperAdmin: false, permissions: {
-      file: { read: true, write: false, delete: false }, mediafolder: { read: true, write: true, delete: false },
+      file: { read: true, write: false, delete: false }, mediaFolder: { read: true, write: true, delete: false },
     } } as CurrentUser
     makeListMock([{ data: rows, total: 1 }], [])
     let release!: () => void
@@ -1114,7 +1185,7 @@ describe('MediaLibraryView', () => {
     expect(itemsApi.update).not.toHaveBeenCalled()
   })
 
-  // Permissions: file moves require canWrite('file'); folder moves require canWrite('mediafolder').
+  // Permissions: file moves require canWrite('file'); folder moves require canWrite('mediaFolder').
   // Without the grant the item must not be draggable at all -- gated through each child's own
   // canMove prop rather than something checked only at drop time.
   it('gates MediaGrid dragging on file write permission', async () => {
@@ -1133,7 +1204,7 @@ describe('MediaLibraryView', () => {
     const w = mountView()
     await flushPromises()
     expect(w.findComponent(MediaFolderCards).props('canMove')).toBe(false)
-    seedUser({ write: true }, 'mediafolder')
+    seedUser({ write: true }, 'mediaFolder')
     await flushPromises()
     expect(w.findComponent(MediaFolderCards).props('canMove')).toBe(true)
   })
@@ -1163,7 +1234,7 @@ describe('MediaLibraryView', () => {
     await flushPromises()
     expect(w.findComponent(MediaFileList).props('canMoveFiles')).toBe(true)
     expect(w.findComponent(MediaFileList).props('canMoveFolders')).toBe(false)
-    seedUser({ write: true }, 'mediafolder')
+    seedUser({ write: true }, 'mediaFolder')
     await flushPromises()
     expect(w.findComponent(MediaFileList).props('canMoveFolders')).toBe(true)
   })
@@ -1393,7 +1464,7 @@ describe('MediaLibraryView', () => {
       await flushPromises()
       expect(w.findComponent(MediaFolderCards).props('canRename')).toBe(false)
       expect(w.findComponent(MediaFolderCards).props('canDelete')).toBe(false)
-      seedUser({ write: true }, 'mediafolder')
+      seedUser({ write: true }, 'mediaFolder')
       await flushPromises()
       expect(w.findComponent(MediaFolderCards).props('canRename')).toBe(true)
       expect(w.findComponent(MediaFolderCards).props('canDelete')).toBe(false)
@@ -1444,7 +1515,7 @@ describe('MediaLibraryView', () => {
       const auth = useAuthStore()
       auth.user = {
         id: 'u1', isSuperAdmin: false,
-        permissions: { file: { read: true, write: true, delete: false }, mediafolder: { read: true, write: true, delete: false } },
+        permissions: { file: { read: true, write: true, delete: false }, mediaFolder: { read: true, write: true, delete: false } },
       } as CurrentUser
       const w = mountView()
       await flushPromises()
@@ -1467,7 +1538,7 @@ describe('MediaLibraryView', () => {
 
     it('opens the create-folder dialog when New folder is selected from the empty-space menu', async () => {
       makeListMock([{ data: rows, total: 1 }])
-      seedUser({ write: true }, 'mediafolder')
+      seedUser({ write: true }, 'mediaFolder')
       const w = mountView()
       await flushPromises()
       await w.find('.media-body').trigger('contextmenu')
@@ -1491,7 +1562,7 @@ describe('MediaLibraryView', () => {
     // each item-level menu stops propagation precisely so the two don't stack.
     it('does not also open the empty-space menu when a tile is right-clicked', async () => {
       makeListMock([{ data: rows, total: 1 }])
-      seedUser({ write: true }, 'mediafolder')
+      seedUser({ write: true }, 'mediaFolder')
       const w = mountView()
       await flushPromises()
       await w.find('.media-tile').trigger('contextmenu')

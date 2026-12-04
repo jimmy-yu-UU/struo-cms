@@ -11,10 +11,6 @@ docs/.vitepress/cache/
 logs/
 *.log
 
-# VitePress build artifacts. `dist/` above already covers docs/.vitepress/dist; the
-# dependency cache needs its own entry.
-docs/.vitepress/cache/
-
 # Environment files - never commit real secrets
 .env
 .env.local
@@ -29,6 +25,10 @@ App_Data/
 # Frontend-specific output (coverage, test-results, playwright-report) is owned
 # by frontend/.gitignore so each file covers exactly its own scope.
 TestResults/
+
+# SonarLint's connected-mode binding names one maintainer's SonarCloud organisation; each
+# developer keeps their own, never in the template.
+.sonarlint/
 
 # SonarScanner working directories: .sonarqube/ is written by
 # `dotnet-sonarscanner begin` into the repository root, .scannerwork/ by the

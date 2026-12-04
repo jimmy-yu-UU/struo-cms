@@ -22,7 +22,8 @@ Schema 完全由集合 metadata 動態產生，沒有手寫的 SDL。針對每�
 ### 物件欄位與 SDL 型別對照
 
 - **固定與關聯欄位**：每個物件型別必含 `id: ID!` 與 `version: Long`（所有型別皆宣告 `version`，但僅繼承稽核基底的集合會回傳數值，其餘一律為 `null`）、所有非隱藏、未被排除的自有欄位、所有關聯欄位，以及（具翻譯 sidecar 時）`translations: [Translation!]`。巢狀展開的物件同樣附帶 `translations` 並套用 `locale` 篩選。
-- **檔案與清單包裝**：`File`／`Image` 欄位除 `ID` 純量外，另附同伴解析欄位（`heroImageId` → `heroImage`；非 `Id` 結尾則加 `File` 尾綴）；`Files` 欄位另附 `<name>Files: [File!]`。清單包裝固定含四個欄位：`items`、`total`、`facets`、`aggregate`。
+- **檔案解析欄位**：`File`／`Image` 欄位除 `ID` 純量外，另附同伴解析欄位（`heroImageId` → `heroImage`；非 `Id` 結尾則加 `File` 尾綴）；`Files` 欄位另附 `<name>Files: [File!]`。查詢中的檔案解析欄位會遵守查詢的 `locale` 引數（只回該語系的翻譯），並支援展開巢狀選取（例如 `heroImage { folder { name } }`）。
+- **清單包裝**：每個 `<X>List` 固定含四個欄位：`items`、`total`（32 位元 `Int!`）、`facets`、`aggregate`。
 - **介面與 SDL 對應**：
   - 文字類與 `Time`（UTC 時刻，以 `Z` 結尾）→ `String`；`Boolean`／`Checkbox` → `Boolean`；`Date`／`DateTime` → 同名型別。
   - `Number`／`Slider`／`Rating` 依實際 CLR 型別對應：整數對應 `Int` 或 `Long`，其餘對應 `Float`。
@@ -40,14 +41,14 @@ Schema 完全由集合 metadata 動態產生，沒有手寫的 SDL。針對每�
 
 ## 端點與 Schema 探索
 
-GraphQL 掛載於同一個 Web 應用程式的 `POST /graphql`。Schema 揭露（包含內建 introspection `__schema`／`__type` 與 `GET /graphql?sdl` 純文字 SDL 下載，後者為安全 `GET` 不受 CSRF 攔截）由 `GraphQl:ExposeSchema` 單一開關控制；Nitro 瀏覽器 IDE 則固定僅在開發環境（Development）啟用：
+GraphQL 掛載於同一個 Web 應用程式的 `POST /graphql`。Schema 揭露（包含內建 introspection `__schema`／`__type` 與 `GET /graphql?sdl` 純文字 SDL 下載，後者為安全 `GET` 不受 CSRF 攔截）由 `GraphQl:ExposeSchema` 單一開關控制；Nitro 瀏覽器 IDE 則固定僅在 `Development` 環境啟用：
 
-| 功能／路由 | 開發環境（Development） | 正式環境（Production） |
+| 功能／路由 | `Development` | 正式環境 |
 |---|---|---|
 | Introspection、`GET /graphql?sdl` | 預設開啟 | 依 `GraphQl:ExposeSchema` |
 | Nitro 瀏覽器 IDE | 開啟 | 一律關閉 |
 
-若須在正式環境（Production）開放 schema 揭露，設定環境變數 `GraphQl__ExposeSchema=true` 即可，無須重新建置。
+若須在正式環境開放 schema 揭露，設定環境變數 `GraphQl__ExposeSchema=true` 即可，無須重新建置。
 
 ::: warning 注意：Schema 揭露、認證與 CSRF 規則
 - **揭露開關不影響執行**：關閉 `GraphQl:ExposeSchema` 僅停用 introspection 與 `?sdl`（codegen 與 IDE 外掛應改指開發或 staging 環境），不影響匿名或已認證的 `POST /graphql` 查詢執行。
@@ -59,9 +60,8 @@ GraphQL 掛載於同一個 Web 應用程式的 `POST /graphql`。Schema 揭露�
 
 - **單筆查詢**：`{collection}(id: ID!, locale: String)`。找不到或已軟刪除的 ID 回傳 `null` 而非錯誤（對應 REST 的 `404`）。
 - **清單查詢**：以複數集合名為欄位名，接受九個引數：`filter`、`sort: [String!]`、`limit: Int`、`offset: Int`、`search: String`、`locale: String`、`deleted: DeletedFilter`（`EXCLUDE`／`ONLY`／`WITH`，後兩者須刪除權限）、`facets: [String!]`、`aggregate: AggregateInput`。不設 `fields` 或 `deep` 引數——欄位投影與關聯展開直接由 GraphQL selection set 決定。
-- **Facet 與彙總**：僅提供於 root 清單欄位（巢狀 to-many 清單不提供）。回應中 `facets` 為 `[FacetResult!]!`（未要求時回傳空陣列 `[]`），`aggregate` 為 `Any`（未要求時為 `null`）。共用型別包含 `FacetResult { field: String!, values: [FacetValue!]! }`、`FacetValue { value: Any, count: Int! }` 與對應 REST 各 op 的 `AggregateInput`。
-  - `Any` 保留原始 JSON 型別（數值 facet 回傳數字而非字串）。`FacetValue.count` 與 `total` 均為 32 位元 `Int!`，其中 `count` 另做溢位檢查避免靜默溢位。
-  - 翻譯欄位、facet（含關聯欄位如 `categories` 上的 `articles.publishedAt`）與彙總 `min`/`max` 中的日期時間格式與欄位本身一致：`Date` 為 `2026-03-04`，`DateTime` 與 `Time` 為 `Z` 結尾 UTC 時刻（如 `2026-03-04T05:06:07.25Z`，有小數秒才顯示；`Time` 不支援 `min`/`max`），空值為 `null`。版本 `snapshot` 格式見[第 9 章](09-revisions-and-trash.md)。
+- **Facet 與彙總**：僅提供於 root 清單欄位（巢狀 to-many 清單不提供）。回應中 `facets` 為 `[FacetResult!]!`（未要求時回傳空陣列 `[]`），`aggregate` 為 `Any`（未要求時為 `null`）。共用型別包含 `FacetResult { field: String!, values: [FacetValue!]! }`、`FacetValue { value: Any, count: Int! }` 與對應 REST 各 op 的 `AggregateInput`。`Any` 保留原始 JSON 型別（數值 facet 回傳數字而非字串）；`FacetValue.count` 為 32 位元 `Int!`，具溢位檢查避免靜默溢位。
+- **日期時間序列化格式**：翻譯欄位、facet（含關聯欄位如 `categories` 上的 `articles.publishedAt`）與彙總 `min`／`max` 中的日期時間格式與欄位本身一致——`Date` 為 `2026-03-04`，`DateTime` 與 `Time` 為 `Z` 結尾 UTC 時刻（例如 `2026-03-04T05:06:07.25Z`，僅在有小數秒時顯示），空值為 `null`（`Time` 不支援 `min`／`max`）。版本 `snapshot` 格式見[第 9 章](09-revisions-and-trash.md)。
 
 單筆查詢結合多對一（無引數）與巢狀多對多清單（帶 `sort`/`limit`）範例：
 
@@ -81,7 +81,7 @@ query { article(id: "01a2079c-7ee6-749b-95b0-b8a92cfca896") { id status version 
 query { articles(filter: { status: { eq: "published" } }, sort: ["-publishedAt"], limit: 1, facets: ["status"], aggregate: { count: ["publishedAt"] }) { total facets { field values { value count } } aggregate } }
 ```
 
-## 篩選語法與與 REST 的差異
+## 篩選語法與 REST 的差異
 
 GraphQL 共用[第 10 章](10-query-basics.md)的同一套驗證器、過濾樹與深度／條件數上限，僅拼法不同：
 
@@ -93,9 +93,11 @@ GraphQL 共用[第 10 章](10-query-basics.md)的同一套驗證器、過濾樹�
 
 1. **`isNull` 會讀取布林值**：不同於 REST 的 `_null`／`_nnull` 忽略值，GraphQL 的 `isNull: true` 與 `isNull: false` 分別對應 `IS NULL` 與 `IS NOT NULL`。
 2. **可篩選介面受限於 Schema**：GraphQL 僅替 `Text`、`Textarea`、`Slug`、`Email`、`Url`、`Color`、`Phone`、`Select`、`Radio`、`Number`、`Slider`、`Rating`、`Boolean`、`Checkbox`、`Date`、`DateTime`、`Time`、`Uuid` 產生篩選欄位；`RichText`、`Markdown`、`Code`、`Json`、`KeyValue`、`MultiSelect`、`CheckboxGroup`、`Tags`、`Files`、`File`、`Image`、`Repeater` 沒有篩選欄位（`Hidden`、`Divider`、`Password` 不在 schema 內）。
-3. **字串運算子與型別化輸入**：字串篩選（包含 `createdBy` 等 ID 欄位）均宣告 `contains`/`startsWith`/`endsWith`，但僅文字欄位接受，誤用於非文字欄位會回傳 `BAD_USER_INPUT`（訊息以 REST 拼法稱呼運算子如 `_contains`）。值為 `null` 的運算子會直接略過；對單值運算子傳清單則由 GraphQL schema 直接拒絕。數值依型別使用 `IntFilter`、`LongFilter`（可超過 2^31 − 1，如檔案大小）或 `FloatFilter`。
-4. **關聯與量詞規則**：多對一關聯在篩選輸入中貢獻外鍵 `IdFilter`（若外鍵掛 `[CmsField]` 則採該欄位篩選型別；`Hidden = true` 則省略，見[第 8 章](08-relations.md)）加上目標集合的巢狀篩選輸入；一對多／多對多僅貢獻巢狀篩選輸入。`some`／`none` 僅在關聯內層有效，不可用於 root 或巢狀清單的 `filter` 根部（回 `'some' is only valid inside a relation filter.`），也不可直接巢狀於另一量詞下或傳空／非物件值。
-5. **Junction 篩選**：具可揭露 payload 的多對多關聯會改用 `<Parent><Rel>RelationFilterInput`，附加 `junction: <Parent><Rel>JunctionFilterInput`（無可篩欄位時一併省略），並攤平為 REST 的 `_junction.<欄位>`。
+3. **字串與空值運算子**：字串篩選（包含 `createdBy` 等 ID 欄位）均宣告 `contains`／`startsWith`／`endsWith`，但僅文字欄位接受，誤用於非文字欄位會回傳 `BAD_USER_INPUT`（訊息以 REST 拼法稱呼運算子如 `_contains`）。值為 `null` 的運算子會直接略過；對單值運算子傳清單則由 GraphQL schema 直接拒絕。
+4. **數值篩選輸入型別**：數值欄位依 CLR 型別分別對應 `IntFilter`、`LongFilter`（支援大於 2^31 − 1 的整數，例如檔案大小）或 `FloatFilter`。
+5. **關聯篩選輸入**：多對一關聯同時貢獻外鍵 `IdFilter`（若外鍵掛 `[CmsField]` 則採該欄位篩選型別；`Hidden = true` 則省略，見[第 8 章](08-relations.md)）與目標集合的巢狀篩選輸入；一對多／多對多僅貢獻巢狀篩選輸入。
+6. **量詞位置限制**：`some`／`none` 僅在關聯內層有效，不可用於 root 或巢狀清單的 `filter` 根部（回傳 `'some' is only valid inside a relation filter.`），也不可直接巢狀於另一量詞下或傳空／非物件值。
+7. **Junction 篩選**：具可揭露 payload 的多對多關聯會改用 `<Parent><Rel>RelationFilterInput`，附加 `junction: <Parent><Rel>JunctionFilterInput`（無可篩欄位時一併省略），並攤平為 REST 的 `_junction.<欄位>`。
 
 以下查詢示範 `some` 搭配 `junction` 篩選與 `tagsLinks` 讀取格式：
 
@@ -126,12 +128,15 @@ HTTP_STATUS:200
 | `restore<X>` | `(id: ID!): <X>` |
 | `revert<X>` | `(id: ID!, revisionNumber: Int!, version: Long): <X>` |
 
-- **輸入結構與局部更新**：`locale` 僅出現於單筆、清單、`create` 與 `update`。`CreateInput` 包含可寫自有欄位、非唯讀／非稽核／非軟刪除的多對一外鍵、多對多 `[ID!]` 陣列與型別化翻譯清單；`UpdateInput` 另含 `version: Long`（省略或 `null` 略過比對）。Resolver 會過濾 HotChocolate 自動補上的 `null`，僅轉交用戶端實際傳送的鍵（含巢狀輸入），因此局部更新規則與[第 12 章](12-rest-conventions.md)完全一致。
-- **數字與 `version` 型別驗證**：GraphQL 在 resolver 執行前即拒絕非 64 位元整數。在 `version` 輸入欄位或 `revert<X>` 引數直接以字面值傳入非法值（`1.5`、`"abc"`、`true` 或超範圍整數）回傳 `INVALID_VERSION`；以變數傳入，或在 `limit`、`offset`、`revisionNumber`、篩選運算元等其他數字位置傳入非法值，則回傳 `BAD_USER_INPUT`（變數的錯誤無法指出它對應哪個欄位；不記為伺服器錯誤，請依 `extensions.code` 而非 HTTP 狀態判讀）。
-- **刪除與復原的等冪性**：對不存在的 ID 執行 `delete`／`restore` 分別回傳 `false`／`null` 而非報錯；重複刪除已在垃圾桶內的項目仍回傳 `true`（不遞增 `version`、不新增版本紀錄）。`purge` 預設為 `false`。`AdminOnly` 寫入仍限超級管理員，受關聯阻擋的刪除仍回 `CONFLICT`。檔案上傳僅支援 REST（見[第 15 章](15-files-and-media.md)）。
+- **輸入結構與局部更新**：`CreateInput` 包含可寫自有欄位、非唯讀／非稽核／非軟刪除的多對一外鍵、多對多 `[ID!]` 陣列與型別化翻譯清單；`UpdateInput` 另含 `version: Long`（省略或 `null` 略過比對）。Resolver 會過濾 HotChocolate 自動補上的 `null`，僅轉交用戶端實際傳送的鍵（含巢狀輸入），因此局部更新規則與[第 12 章](12-rest-conventions.md)完全一致。`locale` 引數僅出現於單筆、清單、`create` 與 `update`。
+- **數字與 `version` 型別驗證**：非法數值在 resolver 執行前即被拒絕且不寫入資料（不記為伺服器錯誤，請依 `extensions.code` 而非 HTTP 狀態判讀）：
+  - **直接寫在 `version` 的字面值**：在 `UpdateInput.version` 或 `revert<X>(version: ...)` 直接寫入非法值（`1.5`、`"abc"`、`true` 或超出 64 位元整數範圍），回傳 `INVALID_VERSION`。
+  - **透過變數傳入，或其他數字位置**：凡以變數傳入（含 `version`，因變數錯誤無法指明對應欄位），或在 `limit`、`offset`、`revisionNumber`、篩選運算元等其他數字欄位寫入非法字面值，一律回傳 `BAD_USER_INPUT`。
+- **刪除與復原的等冪性**：對不存在的 ID 執行 `delete`／`restore` 分別回傳 `false`／`null` 而非報錯；重複刪除已在垃圾桶內的項目仍回傳 `true`（不遞增 `version`、不新增版本紀錄）；`purge` 預設為 `false`。
+- **權限與範圍限制**：`AdminOnly` 寫入仍限超級管理員，受關聯阻擋的刪除仍回 `CONFLICT`；檔案上傳僅支援 REST（見[第 15 章](15-files-and-media.md)）。
 
 ::: info 說明：無讀取權限時的 Mutation 回傳值
-`create`、`update` 寫入後會重新查詢資料以維持與查詢一致的節點形狀。若呼叫端僅有寫入權限（`restore<X>` 為刪除權限）而**無該集合的讀取權限**，回傳節點只會填入 `id` 與 `version`，其餘所有欄位（含清單欄位）一律回傳 `null` 且不帶 `errors`（因寫入已成功）。此處的 `null` 表示無權讀取，不代表欄位為空（REST 對同一情況回傳 `{ id, version }`，見[第 13 章](13-rest-endpoints.md)）。
+`create`、`update` 寫入後會重新查詢資料以維持與查詢一致的節點結構。若呼叫端僅有寫入權限（`restore<X>` 為刪除權限）而**無該集合的讀取權限**，回傳節點只會填入 `id` 與 `version`，其餘所有欄位（含清單欄位）一律回傳 `null` 且不帶 `errors`（因寫入已成功）。此處的 `null` 表示無權讀取，不代表欄位為空（REST 對同一情況回傳 `{ id, version }`，見[第 13 章](13-rest-endpoints.md)）。
 :::
 
 ### 帶 Payload 的多對多關聯：`<rel>Links`
@@ -227,7 +232,7 @@ HTTP_STATUS:200
 
 ### 2. 文件驗證與前置錯誤（無 `data` 鍵）
 
-在任何 resolver 執行前即失敗的文件（例如查詢不存在的欄位、超過執行深度上限、語法剖析失敗 `HC0011`、超過成本上限 `HC0047`）回應**不含 `data` 鍵**；HTTP 狀態碼隨 `Accept` 標頭變化——未帶 `Accept`、`*/*` 或 `application/graphql-response+json` 時回 `400`，帶 `Accept: application/json` 時回 `200`：
+在任何 resolver 執行前即失敗的文件（例如查詢不存在的欄位、超過執行深度上限、超過批次上限 `HC0009`、語法剖析失敗 `HC0011`、超過成本上限 `HC0047`）回應**不含 `data` 鍵**；HTTP 狀態碼隨 `Accept` 標頭變化——未帶 `Accept`、`*/*` 或 `application/graphql-response+json` 時回 `400`，帶 `Accept: application/json` 時回 `200`：
 
 <!-- capture: ch14-bogus-field-400 -->
 ```text
@@ -264,7 +269,7 @@ HTTP_STATUS:400
 
 ::: details 進階細節：HTTP 層與格式錯誤的完整訊息規則
 - **無效 POST JSON 請求**：不論未帶 `Accept`、`*/*` 或 `application/json` 皆回 `400`、`BAD_USER_INPUT`、無 `data` 鍵（不寫 error 日誌）。例如非 JSON 回 `Invalid JSON document.`、缺 `query` 回 `Request must contain either a query or a document id.`、型別錯誤回 `Invalid 'query' value. Expected string or null, but got Number.`。
-- **無效 GET `variables`／`extensions`**：所有 `Accept`（含 `application/graphql-response+json`）皆回 `400`、`BAD_USER_INPUT`、無 `data` 鍵（不寫 error 日誌）。`variables` 接受 JSON 物件、`null` 或元素為物件／`null` 的陣列；`extensions` 接受 JSON 物件。非 JSON 或巢狀超 64 層回 `Invalid 'variables' value. Expected object, array, or null, but got invalid JSON.`；型別錯誤指出實際型別如 `but got String.`；重複參數以逗號相接。
+- **無效 GET `variables`／`extensions` 與變數批次**：所有 `Accept`（含 `application/graphql-response+json`）皆回 `400`、`BAD_USER_INPUT`、無 `data` 鍵（不寫 error 日誌）。`variables` 接受 JSON 物件、`null` 或元素為物件／`null` 的陣列（支援變數批次查詢，成本計算見下方〈深度與成本上限〉）；`extensions` 接受 JSON 物件。非 JSON 或巢狀超 64 層回 `Invalid 'variables' value. Expected object, array, or null, but got invalid JSON.`；型別錯誤指出實際型別如 `but got String.`；重複參數以逗號相接。
 - **Body 超限與讀取失敗**：超過 `Api:MaxJsonBodyBytes`（無論宣告長度或串流）回 `413`、`PAYLOAD_TOO_LARGE`、`Request body is too large.`（不帶上限）。客戶端逾時（`408`）或 chunk 損毀（`400`）回 `BAD_USER_INPUT`、`The request body could not be read.`（記一筆 Warning）。其他讀取異常回 `500`、`INTERNAL_SERVER_ERROR`（遮罩訊息並記 error 日誌）。
 - **不支援的內容與路由**：`multipart/form-data` 在讀取 body 前直接回 `415`、`BAD_USER_INPUT`、`GraphQL does not accept multipart requests; upload a file through POST /api/files.`（見[第 15 章](15-files-and-media.md)）。無處理器承接的請求（如 `text/plain` POST、無 `query` 的 GET、或 schema 關閉時的 schema 路由）不分 `Accept` 一律回 `404`、`NOT_FOUND`、`The GraphQL endpoint does not take this request.`（不記高於 Information 的日誌）。
 - **前置中介層攔截**：回傳 `Content-Type: application/json`、無 `data` 鍵的 `errors` 陣列，狀態碼／代碼／訊息與 REST 相同——缺 `X-Struo-CSRF` 為 `403 FORBIDDEN`（`Missing required 'X-Struo-CSRF' header.`）；認證儲存故障等內部錯誤為 `500 INTERNAL_SERVER_ERROR`（遮罩並記 error 日誌）。
@@ -272,72 +277,43 @@ HTTP_STATUS:400
 
 ## 深度與成本上限 {#深度上限}
 
-七道獨立防線各自控管查詢資源消耗：
+八道獨立防線各自控管查詢資源消耗：
 
 | 限制項目 | 預設值 | 防護目標 |
 |---|---|---|
 | 執行深度（`GraphQl:MaxExecutionDepth`） | `12` | 巢狀選擇集過深（introspection 免計） |
 | 成本（`GraphQl:MaxFieldCost`／`MaxTypeCost`） | `150` | 別名放大攻擊（同一昂貴欄位掛多別名） |
 | 欄位循環（`GraphQl:MaxFieldCycleDepth`） | `3` | 沿 `parent` 等自我／雙向參照無限展開 |
+| 批次大小（`GraphQl:MaxBatchSize`） | `50` | 單次請求過多變數組 |
 | 關聯深度（`Query:MaxRelationDepth`） | `6` | 跨關聯篩選與展開（與 REST 共用） |
 | 排序欄位（`Query:MaxSortFields`） | `5` | 過長排序清單（與 REST 共用） |
 | 關聯節點（`Query:MaxDeepRelations`） | `20` | 過寬關聯展開（與 REST 共用） |
 | 單關聯列數（`Query:MaxExpandRows`） | `1000` | 單次關聯讀取過多列（與 REST 共用） |
 
-前三項 GraphQL 專屬上限的驗證皆發生於 resolver 執行前（無 `data` 鍵；無 `Accept`、`*/*` 或 `application/graphql-response+json` 回 `400`，`Accept: application/json` 回 `200`）：
+前四項 GraphQL 專屬上限的驗證皆發生於 resolver 執行前（無 `data` 鍵，HTTP 狀態依上方「文件驗證與前置錯誤」的 `Accept` 規則決定）：
 
 - **執行深度**：每選取一層欄位計為 1 層（如 `{ categories { items { name } } }` 為 3 層）。超限回傳 `The GraphQL document has an execution depth of N which exceeds the max allowed execution depth of 12.`，於 `extensions` 附 `detectedExecutionDepth` 與 `allowedExecutionDepth`（無 `extensions.code`）。
-- **查詢成本**：超限回傳 `HC0047`、`The maximum allowed field cost was exceeded.`，於 `extensions` 附 `fieldCost` 與 `maxFieldCost`（例如 50 個 `articles { items { id } }` 別名成本為 550，超過預設 150）。
+- **查詢成本**：超限回傳 `HC0047`、`The maximum allowed field cost was exceeded.`，於 `extensions` 附 `fieldCost` 與 `maxFieldCost`（例如 50 個 `articles { items { id } }` 別名成本為 550，超過預設 150）。進行變數批次查詢時，會先將每一組變數的 `fieldCost` 與 `typeCost` 加總，再與上限比對。
 - **欄位循環深度**：限制同一型別上的同一欄位在單一路徑上最多出現次數（預設 3 次），適用自我參照（`parent` 最多 3 層）與雙向來回（如 `Category.articles` 在 `articles → category → articles → category → articles` 出現 3 次合法，第 4 次被拒）。超限回傳 `HC0087`、`Maximum allowed coordinate cycle depth was exceeded.`。若文件同時違反執行深度與循環上限，兩則錯誤會同時回傳；僅違反深度時只回傳深度錯誤。
+- **批次大小**：單次請求最多允許 `GraphQl:MaxBatchSize`（預設 `50`，範圍 `1`–`1024`）組變數。超過上限時回傳 `HC0009`、`The batch size exceeds the maximum allowed batch size of N.`。
 
 ::: warning 注意：上限設定方式與效能調整
-- **僅透過設定檔生效**：`GraphQl:MaxExecutionDepth`、`MaxFieldCost`、`MaxTypeCost` 與 `MaxFieldCycleDepth` 必須寫在設定檔或環境變數（見[第 4 章](04-configuration.md)）；在程式碼中修改 `GraphQlOptions` 不會生效。
+- **僅透過設定檔生效**：`GraphQl:MaxExecutionDepth`、`MaxFieldCost`、`MaxTypeCost`、`MaxFieldCycleDepth` 與 `MaxBatchSize` 必須寫在設定檔或環境變數（見[第 4 章](04-configuration.md)）；在程式碼中修改 `GraphQlOptions` 不會生效。
 - **選擇集同樣計入 `MaxDeepRelations`**：選取的每一個關聯欄位都算作 `deep` 樹的一個節點，因此即使未傳 `deep` 參數，選取大量關聯仍可能觸及 `Query:MaxDeepRelations`。
 - **調整成本上限的基準**：預設值 `150` 是依據核心 schema 量測（最重正常查詢成本 33、50 別名攻擊成本 550）所訂。Fork 若新增較複雜的合法查詢，應比照 `GraphQlCostAnalysisTests` 實測自家最重查詢的成本，再將上限調至略高於該值。
 :::
 
 ## 擴充自訂型別與欄位
 
-Fork 可透過 `Program.cs` 的 `AddStruoCms` 回呼呼叫 `ConfigureGraphQl`，直接操作 HotChocolate 的 `IRequestExecutorBuilder`（在核心 schema 註冊完成後執行）：
+Fork 可透過 `Program.cs` 的 `AddStruoCms(cms => cms.ConfigureGraphQl(...))` 取得 HotChocolate 的 `IRequestExecutorBuilder`，在核心 schema 註冊完成後加入自訂的 `Query`、`Mutation` 或型別擴充。
 
-```csharp
-using HotChocolate.Types;
+使用時請留意三項重點：
 
-public sealed record BuildInfo(string Version);
+- **名稱衝突檢查**：自訂型別或根欄位不可與既有集合型別、共用型別（如 `Revision`）或產生出的根欄位（例如 `articles`）撞名，否則啟動會失敗並回報 `GraphQL name collision`（訊息會指出衝突的名稱）。
+- **自訂 `Mutation` 須自行檢查認證與授權**：CMS 的登入與 RBAC 檢查掛在自動產生的欄位上，不會自動保護自訂 mutation（HTTP 層 CSRF 中介層仍照常生效）。
+- **避免意外覆蓋核心設定**：因 `ConfigureGraphQl` 在核心之後執行，於 builder 上修改 introspection、成本、深度規則或 DI 範圍（DI scopes）會覆蓋核心預設值。
 
-[ExtendObjectType("Query")]
-public sealed class BuildInfoQuery
-{
-    public BuildInfo GetBuildInfo() => new("1.4.2");
-}
-```
-
-於 `Program.cs` 註冊型別擴充：
-
-```csharp
-builder.AddStruoCms(cms => cms.ConfigureGraphQl(graphQl => graphQl
-    .AddTypeExtension<BuildInfoQuery>()));
-```
-
-完成後即可透過 `/graphql` 查詢 `{ buildInfo { version } }`。自訂型別或根欄位不得與既有集合型別、`Revision` 等共用型別或產生出的根欄位（如 `articles`）撞名，否則啟動會失敗並顯示 `GraphQL name collision` 與衝突名稱。
-
-::: danger 重要安全提醒：自行保護自訂 Mutation 與核心設定覆寫
-- **自訂 `Mutation` 欄位預設不檢查登入**：CMS 的登入驗證與 RBAC 權限是掛在自動產生的欄位上，而非 `Mutation` 型別本身。Fork 自行擴充的 mutation 若未明確檢查認證與授權，匿名用戶端將可直接執行（CSRF 屬 HTTP 中介層，仍會生效）。
-- **Builder 設定會覆蓋核心預設值**：因 `ConfigureGraphQl` 在核心設定之後執行，若在 builder 上更動 introspection、成本、深度規則或 DI 範圍，將會取代核心原本的設定。
-:::
-
-要求已登入用戶端的自訂 mutation 範例如下：
-
-```csharp
-[ExtendObjectType("Mutation")]
-public sealed class BuildInfoMutation
-{
-    public string RefreshBuildInfo([Service] IHttpContextAccessor accessor) =>
-        accessor.HttpContext?.User.Identity?.IsAuthenticated == true
-            ? "refreshed"
-            : throw new GraphQLException("Sign in to run this mutation.");
-}
-```
+完整的查詢與受保護 mutation 程式碼範例，請見[第 18 章：擴充點](18-extension-points.md)。
 
 ## 接下來
 

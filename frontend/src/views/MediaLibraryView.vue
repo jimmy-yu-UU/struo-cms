@@ -28,6 +28,7 @@ import { createLatestWins } from '../lib/latestWins'
 import { mediaTypeFilter, mediaFolderFilter, mediaSort, type MediaType, type MediaSort } from '../lib/mediaQuery'
 import { toFileRows } from '../lib/toFileRow'
 import { toFolderRows, childFolders, folderPath, type FolderRow } from '../lib/folderTree'
+import { MEDIA_FOLDER_COLLECTION } from '../lib/frameworkCollections'
 import { purgeConfirm, deleteConfirm } from '../lib/deleteAction'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
@@ -96,8 +97,13 @@ function onToggleSelect(kind: 'file' | 'folder', id: string): void {
   selection.value = toggleSelection(selection.value, kind, id)
 }
 
-const canManageFolders = computed(() => auth.canWrite('mediafolder'))
-const canDeleteFolders = computed(() => auth.canDelete('mediafolder'))
+// The folder filter on files needs read on the folder collection (the server refuses the foreign key
+// otherwise), so a user without it gets a flat list and no folder UI.
+const canReadFolders = computed(() => auth.canRead(MEDIA_FOLDER_COLLECTION))
+// Moving a file targets a folder, so it needs the folder list as well as write on files.
+const canMoveFiles = computed(() => canWrite.value && canReadFolders.value)
+const canManageFolders = computed(() => canReadFolders.value && auth.canWrite(MEDIA_FOLDER_COLLECTION))
+const canDeleteFolders = computed(() => canReadFolders.value && auth.canDelete(MEDIA_FOLDER_COLLECTION))
 const searchActive = computed(() => search.value.trim().length > 0)
 // The trash is a flat recycle bin across all folders (mirrors CollectionListView's trash mode
 // which also drops per-collection scoping) -- folder cards/breadcrumbs don't apply there.
@@ -133,7 +139,7 @@ async function load(): Promise<void> {
       sort: mediaSort(sort.value),
       search: search.value || undefined,
       filter: { ...mediaTypeFilter(type.value),
-                ...(searchActive.value || mode.value === 'trash' ? undefined : mediaFolderFilter(currentFolderId.value)) },
+                ...(!canReadFolders.value || searchActive.value || mode.value === 'trash' ? undefined : mediaFolderFilter(currentFolderId.value)) },
       locale: langStore.defaultCode || undefined,
       ...(mode.value === 'trash' ? { deleted: 'only' } : undefined),
     })
@@ -250,8 +256,9 @@ async function onPurge(id: string): Promise<void> {
 }
 
 async function loadFolders(): Promise<void> {
+  if (!canReadFolders.value) { folders.value = []; return }
   try {
-    const res = await itemsApi.list('mediafolder', { page: 0, rows: 500, sort: 'name', deep: ['parent'] })
+    const res = await itemsApi.list(MEDIA_FOLDER_COLLECTION, { page: 0, rows: 500, sort: 'name', deep: ['parent'] })
     folders.value = toFolderRows(res.data)
   } catch {
     // Folder loading is a progressive enhancement on top of the flat file list: if it fails,
@@ -269,7 +276,7 @@ async function onCreateFolder(name: string): Promise<void> {
   if (creatingFolder.value) return
   creatingFolder.value = true
   try {
-    await itemsApi.create('mediafolder', { name, parentId: currentFolderId.value })
+    await itemsApi.create(MEDIA_FOLDER_COLLECTION, { name, parentId: currentFolderId.value })
     await loadFolders()
   } catch (e) {
     toast.add({ severity: 'error', summary: e instanceof Error ? e.message : t('media.folderSaveFailed'), life: 3500 })
@@ -283,7 +290,7 @@ async function onRenameFolder(name: string): Promise<void> {
   renameTarget.value = null
   if (!target) return
   try {
-    await itemsApi.update('mediafolder', target.id,
+    await itemsApi.update(MEDIA_FOLDER_COLLECTION, target.id,
       target.version !== undefined ? { name, version: target.version } : { name })
     await loadFolders()
   } catch (e) {
@@ -299,7 +306,7 @@ async function onRemoveFolder(folder: FolderRow): Promise<void> {
   })
   if (!accepted) return
   try {
-    await itemsApi.remove('mediafolder', folder.id)
+    await itemsApi.remove(MEDIA_FOLDER_COLLECTION, folder.id)
     selection.value = removeFromSelection(selection.value, 'folder', folder.id)
     if (currentFolderId.value === folder.id) currentFolderId.value = folder.parentId
     await loadFolders()
@@ -483,7 +490,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
          double-gating convention for permission-sensitive UI. -->
     <MediaSelectionToolbar
       v-if="mode === 'active'"
-      :selection="selection" :can-move-files="canWrite" :can-move-folders="canManageFolders"
+      :selection="selection" :can-move-files="canMoveFiles" :can-move-folders="canManageFolders"
       @request-move="onRequestMove" @clear="clearSelection"
     />
 
@@ -562,7 +569,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
              (both v-if-ed on mode === 'active'), so there is never a drop target to receive one --
              same reasoning as why search mode needs no special-casing here either. -->
         <MediaGrid
-          v-if="view === 'grid'" :files="files" :can-move="canWrite" :can-delete="canDelete"
+          v-if="view === 'grid'" :files="files" :can-move="canMoveFiles" :can-delete="canDelete"
           :trash-mode="mode === 'trash'" :selection="selection"
           @open="openDetail" @request-move="onRequestMove" @remove="onRemoveFile"
           @toggle-select="onToggleSelect"
@@ -590,7 +597,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
           :files="files"
           :folders="mode === 'active' ? visibleFolders : []"
           :can-manage-folders="canManageFolders || canDeleteFolders"
-          :can-move-files="canWrite"
+          :can-move-files="canMoveFiles"
           :can-move-folders="canManageFolders"
           :can-rename-folders="canManageFolders"
           :can-delete-folders="canDeleteFolders"

@@ -13,6 +13,7 @@ namespace Struo.Infrastructure.Files;
 /// </summary>
 [SugarTable("files")]
 [SugarIndex("ix_{table}_folderid", nameof(FolderId), OrderByType.Asc)]
+[SugarIndex("ix_{table}_storagekey", nameof(StorageKey), OrderByType.Asc)]
 [CmsCollection("File", Group = "System", DefaultDisplayField = nameof(FileName), Hidden = true, Creatable = false)]
 public sealed class File : AuditableEntity, ISoftDeletable
 {

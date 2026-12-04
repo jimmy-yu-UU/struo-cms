@@ -36,7 +36,9 @@ Open `http://localhost:8080` and sign in with `STRUO_ADMIN_EMAIL` (`admin@admin.
 
 - **Host port overrides**: Default host ports are `8080` (admin), `8081` (API), `5432` (PostgreSQL), and `6379` (Redis). If any port is already taken, override `STRUO_ADMIN_PORT`, `STRUO_API_PORT`, `STRUO_PG_PORT`, or `STRUO_REDIS_PORT` in `.env`. Only the host-side bindings change; containers still reach one another by service name.
 - **One-time admin seeding**: The bootstrap admin account is seeded only once, on an empty database. To choose your own credentials, set `STRUO_ADMIN_EMAIL` and `STRUO_ADMIN_PASSWORD` in `.env` before the first start. The password must satisfy the password policy and may not be `admin`. Both this account and the container database credentials are for local development only.
-- **Keeping or wiping data**: `docker compose down` removes containers while keeping the database and upload volumes; `docker compose down -v` deletes the volumes as well so the next start begins from an empty database. Redis has no named volume in Compose, so `down` followed by `up` clears active sessions (requiring a fresh login), whereas restarting only the API (`docker compose restart api`) preserves your session.
+- **Keeping or wiping data**:
+  - **Database and uploads**: `docker compose down` removes containers while keeping the database and upload volumes; `docker compose down -v` deletes the volumes as well so the next start begins from an empty database.
+  - **Redis and sessions**: Redis has no named volume in Compose, so `down` followed by `up` clears active sessions (requiring a fresh login), whereas restarting only the API (`docker compose restart api`) preserves your session.
 
 ::: warning Caution: Network binding and `Secure` cookies
 - **Bound to `127.0.0.1` by default**: Ports accept local connections only. Setting `STRUO_BIND_ADDRESS=0.0.0.0` exposes the services to the network along with the fixed development passwords and password-less Redis instance.
@@ -65,7 +67,7 @@ docker compose ps
 
 Both services must show `healthy`—`running` alone is not enough.
 
-The containers use development credentials (`struo`/`struo`/`struo`), which match the example configuration file in step 2. Default host ports are `5432` (PostgreSQL) and `6379` (Redis); if either conflicts with a local service, copy `.env.example` to `.env` and override `STRUO_PG_PORT` and `STRUO_REDIS_PORT`. If you change `STRUO_PG_PORT`, update `Port=` in step 2's connection string to match.
+The containers use development credentials (`struo`/`struo`/`struo`), which match the example configuration file in step 2. If the default host ports (`5432` / `6379`) conflict with local services, override `STRUO_PG_PORT` and `STRUO_REDIS_PORT` in `.env` as described under Option 1, and update `Port=` in step 2's connection string to match.
 
 ### 2. Configure the API
 
@@ -73,9 +75,9 @@ The containers use development credentials (`struo`/`struo`/`struo`), which matc
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 ```
 
-Open the copied file, set `Auth:BootstrapAdmin:Password` to your chosen admin password (the seed in step 3 refuses to run without it), and replace the default `Auth:BootstrapAdmin:Email` (`admin@admin.com`). All other settings—including the database connection string and `Redis:ConnectionString`—already match step 1's container defaults. `appsettings.Development.json` is listed in `.gitignore` and will not be committed.
+Open the copied file, set `Auth:BootstrapAdmin:Password` (the seed in step 3 refuses to run without it), and replace the default `Auth:BootstrapAdmin:Email` (`admin@admin.com`). All other settings—including the database connection string and `Redis:ConnectionString`—already match step 1's container defaults. `appsettings.Development.json` is listed in `.gitignore` and will not be committed.
 
-Any configuration key can be overridden via an environment variable by replacing `:` with `__` (for example, `Database__ConnectionString`). The sole exception is the four test-only `Testing:*Connection` keys, each of which honors only its dedicated `STRUO_TEST_*_CONNECTION` variable; see the last section of [Chapter 4](04-configuration.md).
+Any configuration key can be overridden via an environment variable by replacing `:` with `__` (for example, `Database__ConnectionString`). The only exceptions are the four test-only `Testing:*Connection` keys, which read their dedicated `STRUO_TEST_*_CONNECTION` environment variables instead (see [Chapter 4](04-configuration.md)).
 
 ### 3. Create the tables and seed data
 
@@ -170,13 +172,15 @@ A successful start prints:
 
 The banner prints `127.0.0.1` (the dev server binds to IPv4), and `http://localhost:5173` reaches the same server.
 
-The dev server proxies `/api` to `http://localhost:5221`, so the browser sees the admin SPA and API as the same origin and Development requires no separate CORS configuration. It also proxies OIDC callback and sign-out paths for every provider. To test external login, register `http://localhost:5173` plus the provider's callback path—`http://localhost:5173/signin-oidc` for Entra and `http://localhost:5173/signin-oidc-google` for Google (see [Chapter 16](16-authentication.md)).
+The dev server proxies `/api` to `http://localhost:5221`, so the browser sees the admin SPA and API as the same origin and Development requires no separate CORS configuration.
+
+::: tip Testing external login (OIDC) locally
+The dev server also proxies OIDC callback and sign-out paths for every provider. To test external login locally, register `http://localhost:5173` plus the provider's callback path—`/signin-oidc` for Entra and `/signin-oidc-google` for Google (see [Chapter 16](16-authentication.md)).
+:::
 
 ### 6. First login
 
-Open `http://localhost:5173` and sign in as `admin@admin.com` (or the custom `Auth:BootstrapAdmin:Email` you chose) with the password set in step 2.
-
-Step 3's `migrate` seeds this account once on an empty database using `Auth__BootstrapAdmin__Email` and `Auth__BootstrapAdmin__Password` (or the matching settings file keys) and fails if no password is provided. After seeding, credentials can only be changed by signing into the admin UI.
+Open `http://localhost:5173` and sign in with the admin email (default `admin@admin.com`) and password you set in step 2 (environment variables `Auth__BootstrapAdmin__Email` and `Auth__BootstrapAdmin__Password`). This account is seeded once on an empty database during step 3; after seeding, credentials can only be changed inside the admin UI.
 
 ## What you'll see
 
@@ -203,4 +207,4 @@ Both `/scalar` and `/openapi/v1.json` publish the entire API specification witho
 
 ## What's next
 
-With the server running, your next step is defining your first content collection (covered in the upcoming chapters). For a complete catalog of every setting, default, and validation rule, continue to [Chapter 4: Configuration Reference](04-configuration.md).
+With the server running, you are ready to define your first content collection in [Chapter 5: Defining Collections](05-collections.md). For a complete catalog of every setting, default, and validation rule, read [Chapter 4: Configuration Reference](04-configuration.md) first.
