@@ -1,4 +1,5 @@
 // tests/Struo.Tests.Template/RootCommandWrapperConventionTests.cs
+using System.ComponentModel;
 using System.Diagnostics;
 using AwesomeAssertions;
 using Struo.Tests.Support;
@@ -45,26 +46,52 @@ public sealed class RootCommandWrapperConventionTests
     }
 
     [Fact]
+    public void The_shell_wrapper_is_executable_in_the_working_tree()
+    {
+        if (OperatingSystem.IsWindows()) return; // Windows file systems carry no execute bit
+
+        File.GetUnixFileMode(RootFile("struo")).HasFlag(UnixFileMode.UserExecute)
+            .Should().BeTrue("the wrapper must be runnable as ./struo");
+    }
+
+    [Fact]
     public void The_shell_wrapper_is_executable_in_the_git_index()
     {
         var root = RepoRoot.Find();
         if (!HasGitMetadata(root)) return; // a `git archive` copy carries no index
 
-        var entry = RunGit(root, "ls-files", "--stage", "--", "struo");
+        // xunit 2 has no runtime skip, so an unavailable git ends the assertion early.
+        if (!TryRunGit(root, out var exitCode, out var output, out var error, "ls-files", "--stage", "--", "struo")) return;
 
-        entry.Should().StartWith("100755 ", "the wrapper must be runnable as ./struo after a clone");
+        exitCode.Should().Be(0, $"git ls-files failed: {error}");
+        output.Should().StartWith("100755 ", "the wrapper must be runnable as ./struo after a clone");
     }
 
     private static bool HasGitMetadata(string root) =>
         Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git"));
 
-    private static string RunGit(string workingDirectory, params string[] args)
+    private static bool TryRunGit(string workingDirectory, out int exitCode, out string output, out string error, params string[] args)
     {
-        var info = new ProcessStartInfo("git") { WorkingDirectory = workingDirectory, RedirectStandardOutput = true };
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
         foreach (var arg in args) info.ArgumentList.Add(arg);
-        using var process = Process.Start(info)!;
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return output;
+
+        Process? process;
+        try { process = Process.Start(info); }
+        catch (Win32Exception) { (exitCode, output, error) = (0, "", ""); return false; }
+
+        using (process)
+        {
+            var stderr = process!.StandardError.ReadToEndAsync();
+            output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            error = stderr.GetAwaiter().GetResult();
+            exitCode = process.ExitCode;
+            return true;
+        }
     }
 }
