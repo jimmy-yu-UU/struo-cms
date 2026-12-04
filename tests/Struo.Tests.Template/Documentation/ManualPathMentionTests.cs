@@ -5,7 +5,7 @@ namespace Struo.Tests.Template.Documentation;
 
 /// <summary>
 /// The user manual is written in its own repository, so no file of this repository may name a path
-/// inside the manual's former in-repository directory. The two root changelogs are the only files
+/// inside an in-repository manual directory. The two root changelogs are the only files
 /// exempt: they describe past versions. The walk skips the directories the other documentation guards
 /// skip plus <c>.worktrees</c>, and every file that holds a NUL byte, so it works the same in a
 /// <c>git archive</c> copy with no <c>.git</c> directory.
@@ -21,7 +21,7 @@ public sealed class ManualPathMentionTests
     private const int BinarySniffBytes = 8000;
 
     [Fact]
-    public void No_file_names_a_path_inside_the_manuals_former_directory()
+    public void No_file_names_a_path_into_an_in_repository_manual()
     {
         var mentions = Find(RepoRoot.Find());
 
@@ -87,7 +87,7 @@ public sealed class ManualPathMentionTests
     }
 
     private static string BuildFailureMessage(IReadOnlyList<(string Path, int Line)> mentions) =>
-        $"{mentions.Count} mention(s) of the manual's former directory; the manual is written in its own " +
+        $"{mentions.Count} mention(s) of a path into an in-repository manual; the manual is written in its own " +
         $"repository and published at {ManualSite} (English chapters under guide/, Traditional Chinese under " +
         "zh-TW/guide/). Link the chapter's URL instead:\n" +
         string.Join("\n", mentions.Select(m => $"{m.Path}:{m.Line}"));
