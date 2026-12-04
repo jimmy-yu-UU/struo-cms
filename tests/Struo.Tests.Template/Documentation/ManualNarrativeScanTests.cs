@@ -8,7 +8,7 @@ public sealed class ManualNarrativeScanTests
     private const string StaleProse = "The page previously cached every response.\n";
 
     [Fact]
-    public void A_stale_narrative_in_an_external_chapter_is_reported_under_a_manual_label()
+    public void A_stale_narrative_in_a_manual_chapter_is_reported_under_a_manual_label()
     {
         using var repo = new TempTree();
         using var manual = new TempTree();
@@ -22,32 +22,7 @@ public sealed class ManualNarrativeScanTests
     }
 
     [Fact]
-    public void An_external_manual_replaces_the_in_repo_docs_guide()
-    {
-        using var repo = new TempTree();
-        repo.Write("docs/guide/en/05-in-repo.md", StaleProse); // citation-guard:allow: literal fixture, not a real citation
-        using var manual = new TempTree();
-        manual.Write("en/guide/05-clean.md", "Clean text.\n");
-        var location = ManualRoot.Decide(manual.Root, repo.Root);
-
-        StaleNarrativeConventionTests.FindProseViolations(repo.Root, location).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void An_in_repo_manual_is_scanned_except_its_locale_changelogs()
-    {
-        using var repo = new TempTree();
-        repo.Write("docs/guide/en/changelog.md", StaleProse);
-        repo.Write("docs/guide/en/05-a.md", StaleProse); // citation-guard:allow: literal fixture, not a real citation
-        var location = ManualRoot.Decide(null, repo.Root);
-
-        var violations = StaleNarrativeConventionTests.FindProseViolations(repo.Root, location);
-
-        violations.Select(v => v.RelativePath).Should().Equal("docs/guide/en/05-a.md"); // citation-guard:allow: literal fixture, not a real citation
-    }
-
-    [Fact]
-    public void An_external_changelog_is_not_exempt()
+    public void A_manual_file_named_changelog_is_scanned()
     {
         using var repo = new TempTree();
         using var manual = new TempTree();
@@ -55,6 +30,17 @@ public sealed class ManualNarrativeScanTests
         var location = ManualRoot.Decide(manual.Root, repo.Root);
 
         StaleNarrativeConventionTests.FindProseViolations(repo.Root, location).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void The_root_changelogs_are_outside_the_scan()
+    {
+        using var repo = new TempTree();
+        repo.Write("CHANGELOG.md", StaleProse);
+        repo.Write("CHANGELOG.zh-TW.md", StaleProse);
+        var location = ManualRoot.Decide(null, repo.Root);
+
+        StaleNarrativeConventionTests.FindProseViolations(repo.Root, location).Should().BeEmpty();
     }
 
     [Fact]

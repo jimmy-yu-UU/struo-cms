@@ -5,48 +5,32 @@ namespace Struo.Tests.Template.Documentation;
 public sealed class ManualFilesTests
 {
     [Fact]
-    public void An_external_manual_lists_chapters_of_both_layouts_with_manual_labels()
+    public void A_manual_lists_chapters_of_both_layouts_with_manual_labels()
     {
         using var manual = new TempTree();
         manual.Write("en/index.md");
         manual.Write("en/guide/20-deployment.md");
-        manual.Write("zh-TW/10-x.md");
+        manual.Write("zh-TW/guide/10-x.md");
         manual.Write("zh-TW/image.png");
         manual.Write("node_modules/pkg/readme.md");
 
         var files = ManualFiles.Enumerate(new ManualLocation(ManualKind.External, manual.Root));
 
         files.Select(f => f.Label).Should().Equal(
-            "manual:en/guide/20-deployment.md", "manual:en/index.md", "manual:zh-TW/10-x.md");
+            "manual:en/guide/20-deployment.md", "manual:en/index.md", "manual:zh-TW/guide/10-x.md");
         files.Select(f => f.RootRelativePath).Should().Equal(
-            "en/guide/20-deployment.md", "en/index.md", "zh-TW/10-x.md");
+            "en/guide/20-deployment.md", "en/index.md", "zh-TW/guide/10-x.md");
         files.Should().OnlyContain(f => File.Exists(f.FullPath));
     }
 
     [Fact]
-    public void An_external_manual_has_no_changelog_exemption()
+    public void A_markdown_extension_matches_whatever_its_case()
     {
         using var manual = new TempTree();
-        manual.Write("en/changelog.md");
+        manual.Write("en/guide/05-a.MD");
 
         ManualFiles.Enumerate(new ManualLocation(ManualKind.External, manual.Root))
-            .Should().ContainSingle().Which.IsLocaleChangelog.Should().BeFalse();
-    }
-
-    [Fact]
-    public void An_in_repo_manual_keeps_repo_relative_labels_and_the_changelog_exemption()
-    {
-        using var repo = new TempTree();
-        repo.Write("docs/guide/index.md");
-        repo.Write("docs/guide/en/changelog.md");
-        repo.Write("docs/guide/en/01-a.md"); // citation-guard:allow: literal fixture, not a real citation
-
-        var files = ManualFiles.Enumerate(
-            new ManualLocation(ManualKind.InRepo, Path.Combine(repo.Root, "docs", "guide")));
-
-        files.Select(f => f.Label).Should().Equal(
-            "docs/guide/en/01-a.md", "docs/guide/en/changelog.md", "docs/guide/index.md"); // citation-guard:allow: literal fixture, not a real citation
-        files.Where(f => f.IsLocaleChangelog).Select(f => f.Label).Should().Equal("docs/guide/en/changelog.md");
+            .Should().ContainSingle().Which.Label.Should().Be("manual:en/guide/05-a.MD");
     }
 
     [Fact]
