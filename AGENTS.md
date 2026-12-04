@@ -70,7 +70,8 @@ free `yyyyMMddHHmm` version, as `make:migration` does.
 | `frontend/` | The Vue 3 admin SPA, a separate pnpm workspace, on Tailwind v4 + shadcn-vue. |
 | `templates/samples/blog` | Uncompiled template files of the optional blog sample, copied into the host by `./struo sample:install` — not shipped capability, in no project. |
 | `schema/` | Committed snapshots the schema contract gate checks both stacks against: core-collection wire shape (`core-collections.json`), the declared interface enums (`interfaces.json`) and the core GraphQL SDL (`core-graphql.graphql`) — `schema/README.md`. |
-| `docs/` | The bilingual manual (`guide/en/`, `guide/zh-TW/`), this `ai/` reference set, and the VitePress site that renders the manual (`package.json`, `.vitepress/` — its own npm project, separate from `frontend/`). |
+| `docs/` | Only `ai/`: `architecture.md`, `conventions.md`, `task-playbooks.md` and `decisions/` — this reference set. |
+| `CHANGELOG.md`, `CHANGELOG.zh-TW.md` | The changelog, one file per language — `docs/ai/conventions.md`, "The changelog". |
 | `tests/Struo.Tests` | The backend xUnit suite (unit and integration). |
 | `tests/Struo.Tests.Fixtures` | Test-only content project (collections prefixed `fx`, tables `fx_*`) with two migrations; the core tests' content assembly. No host registers it. |
 | `tests/Struo.Tests.InvalidFixtures` | Test-only collections the scan rejects; no host uses it. |
@@ -311,8 +312,7 @@ free `yyyyMMddHHmm` version, as `make:migration` does.
    (`schema/README.md`; one command does both). A new `RelationInterface` member likewise needs
    an entry in `frontend/src/lib/relationInputKind.ts`, or the relation renders read-only at
    runtime — `pnpm test`'s schema-contract test (`frontend/tests/schemaContract.test.ts`) is what
-   catches the missing entry first. Gate: four of the five standing gates — see
-   `docs/ai/task-playbooks.md` Playbook 2b for when the fifth applies; a live run on each backend
+   catches the missing entry first. Gate: all four standing gates; a live run on each backend
    you verify against if you touched column mapping.
 3. **Add an endpoint** — new controller under `src/Struo.Api/Controllers/`, envelope-friendly return
    values, `[Authorize(AuthenticationSchemes = AuthSchemes.CookieOrBearer)]` on any action that must not
@@ -331,16 +331,9 @@ free `yyyyMMddHHmm` version, as `make:migration` does.
 
 ## Verification
 
-The **five standing gates** — the same ones CI runs on every push/PR — are `dotnet build`,
-`dotnet test`, `pnpm test` and `pnpm build` (the latter two from `frontend/`), and `pnpm build` from
-`docs/`, which resolves every cross-chapter link in the manual, fails on a dead one, checks that every
-chapter actually rendered — `vitepress build` alone exits 0 on a page whose body came out empty —
-fails any table wider than the site's content column (`docs/scripts/check-table-width.mjs`), and
-checks the manual's captured example blocks without touching the network
-(`docs/scripts/capture/capture.mjs --check`: markers intact, both languages byte-identical). CI's
-docs job also runs `pnpm test` from `docs/` first — the guard scripts' own unit tests — as a CI
-step, not a sixth gate. Run whichever apply to your change; run all five before anything touching
-more than one of the three.
+The **four standing gates** — the same ones CI runs on every push/PR — are `dotnet build`,
+`dotnet test`, `pnpm test` and `pnpm build` (the latter two from `frontend/`). Run whichever apply to
+your change; run all four before anything touching both the backend and the frontend.
 
 `dotnet test` includes `CoreSchemaSnapshotTests`, which fails when a core collection/field change has
 not been mirrored into `schema/core-collections.json`, an enum change into `schema/interfaces.json`,
@@ -351,10 +344,13 @@ frontend has no mirror for, whether or not any collection uses it.
 Regenerate with `UPDATE_SCHEMA_SNAPSHOT=1 dotnet test --filter CoreSchemaSnapshot` (bash) and commit the
 result — see `schema/README.md` for the full contract, including the PowerShell form of that command.
 
-The documentation guards in `tests/Struo.Tests.Template/Documentation/` read the user manual from
-the `.md` files under `docs/guide`, or, when `STRUO_MANUAL_ROOT` is set, under the directory it names,
-which lies outside this repository's own scanned directories; a set variable naming a missing path or a
-file fails them.
+The documentation guards in `tests/Struo.Tests.Template/Documentation/` scan this repository's agent
+documents and code. This repository holds no manual: it is written in its own repository. When
+`STRUO_MANUAL_ROOT` is set, the guards also read the `.md` files under the directory it names, which
+is how the manual's repository runs them over its text; a set variable naming a missing path or a
+file fails them, and an unset or blank one means no manual is scanned. `ManualPathMentionTests` fails
+when any file other than the two root changelogs holds a path into an in-repository manual, and its
+message says where the manual is.
 
 **Any change to DB behavior** (a migration, a `SqlSugarClientFactory` column-mapping change, a
 query-building change) **should be verified against a live instance of whichever database this
@@ -499,7 +495,7 @@ full write-up.
 to user-facing flows — locally it needs a live API and a migrated database (run
 `./struo migrate` once, or set `Database:MigrateOnStartup=true` in local
 configuration; a local database built by v0.8.x CodeFirst needs `migrate:baseline` once instead), and
-it is not one of the five standing gates. CI's `e2e` job runs the `core` project against the Compose
+it is not one of the four standing gates. CI's `e2e` job runs the `core` project against the Compose
 stack; the `sample` project is not run by CI.
 
 ## Prohibitions
@@ -509,7 +505,7 @@ stack; the `sample` project is not run by CI.
   `Directory.Packages.props`. A hand-written NuGet version that doesn't exist on nuget.org fails
   `dotnet restore`; a hand-written `package.json` version that `pnpm` didn't resolve itself won't match
   `pnpm-lock.yaml`, and CI's `pnpm install --frozen-lockfile` refuses to proceed. Exception:
-  `frontend/pnpm-workspace.yaml` and `docs/pnpm-workspace.yaml` hand-write bounded
+  `frontend/pnpm-workspace.yaml` hand-writes bounded
   transitive-dependency `overrides:` ranges for advisories a package hasn't picked up yet — that is the
   one place versions are legitimately hand-authored; see `frontend/pnpm-workspace.yaml` for why every
   entry there carries an upper bound.
@@ -534,10 +530,18 @@ stack; the `sample` project is not run by CI.
   unverified claim, a backend divergence, a security consequence, an honest "the mechanism is
   unknown") to make prose read cleaner — that is a correctness regression. The test is "would a
   reader act differently without this?", never "is this long?". `docs/ai/conventions.md`, "How
-  documentation is written", has the full rule for both audiences — the manual and this
-  reference set are written to different standards — and the anti-patterns.
+  documentation is written", has the full rule for each audience and the anti-patterns.
 
 ## Where to read more
 
-- `docs/guide/en/` — the twenty-five-chapter manual (zh-TW parallel at `docs/guide/zh-TW/`).
+- The user manual, in English and Traditional Chinese, is published at
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/`: English chapters at `https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/NN-name`, Traditional Chinese at
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/NN-name`. It is written in its own repository, `jimmy-yu-UU/struo-cms-official-site`,
+  not here. A snapshot of the manual for each released minor from 0.41 on is at
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/v<major>.<minor>/guide/NN-name`; a fork that has not merged the latest core reads the snapshot
+  of the minor it is on.
+- `https://jimmy-yu-uu.github.io/struo-cms-official-site/llms.txt` lists the English chapters for agents; `https://jimmy-yu-uu.github.io/struo-cms-official-site/llms-full.txt` holds their full text.
+- A change that alters behaviour the manual documents needs a manual fix list: the chapters (by title,
+  with the section) that are now wrong, what each should say, and the code that shows it. Hand the list
+  over with the change; the chapters are not edited here.
 - `docs/ai/architecture.md`, `docs/ai/conventions.md`, `docs/ai/task-playbooks.md` — this reference set.

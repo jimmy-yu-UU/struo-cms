@@ -7,7 +7,7 @@ StruoCMS is a forkable headless CMS template built on .NET 10 and SqlSugar, veri
 Your content model starts with you: a fresh install ships with zero business collections—Article, Tag, and Category are all yours to declare. `./struo sample:install` optionally copies a small blog sample (Article, Tag, Category and related entities, plus its migration) into the host project, showing how to define collections using the core primitives. The copied files are yours from then on: keep, edit or delete them.
 
 > [!NOTE]
-> **Project status**: StruoCMS is currently in active development and testing. Breaking changes—such as default configuration values, table schemas, or endpoint shapes—can occur between versions. The current version and every breaking change are tracked in the [changelog](docs/guide/en/changelog.md). Review each breaking entry against your fork before merging a newer core release.
+> **Project status**: StruoCMS is currently in active development and testing. Breaking changes—such as default configuration values, table schemas, or endpoint shapes—can occur between versions. The current version and every breaking change are tracked in the [changelog](CHANGELOG.md). Review each breaking entry against your fork before merging a newer core release.
 
 ## What it includes
 
@@ -75,26 +75,19 @@ pnpm dev
 
 Open `http://localhost:5173` to sign in. The `migrate` command seeds the bootstrap administrator account and requires `Auth__BootstrapAdmin__Password` (or the matching key in `appsettings.Development.json`); you should also set `Auth__BootstrapAdmin__Email` to replace the default. The API refuses to start until pending migrations have been applied.
 
-For full setup details—including port overrides and health checks—see [Chapter 3: Getting Started](docs/guide/en/03-getting-started.md).
+For full setup details—including port overrides and health checks—see [Chapter 3: Getting Started](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/03-getting-started).
 
 ## Architecture
 
-The backend consists of four projects with strict one-way dependencies (`Struo.Domain`, `Struo.Application`, `Struo.Infrastructure`, `Struo.Api`), paired with the standalone `frontend/` workspace and `schema/` contract snapshots. See [Chapter 2: Architecture](docs/guide/en/02-architecture.md) for the complete picture.
+The backend consists of four projects with strict one-way dependencies (`Struo.Domain`, `Struo.Application`, `Struo.Infrastructure`, `Struo.Api`), paired with the standalone `frontend/` workspace and `schema/` contract snapshots. See [Chapter 2: Architecture](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/02-architecture) for the complete picture.
 
 ## Documentation
 
-The complete manual lives under `docs/` in both English and Traditional Chinese, chapter for chapter:
+The complete manual is published on the [official site](https://jimmy-yu-uu.github.io/struo-cms-official-site/) in both English and Traditional Chinese, chapter for chapter:
 
-- **Start here**: Read [Chapter 1: What StruoCMS Is](docs/guide/en/01-what-is-struocms.md).
-- **After forking**: Walk through [Chapter 25: After Forking](docs/guide/en/25-after-forking.md).
+- **Start here**: Read [Chapter 1: What StruoCMS Is](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/01-what-is-struocms).
+- **After forking**: Walk through [Chapter 25: After Forking](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking).
 - **Working with AI coding agents**: Read [`AGENTS.md`](AGENTS.md) first.
-
-The documentation site is a standalone VitePress project. Install and run it locally with:
-
-```bash
-pnpm -C docs install
-pnpm -C docs dev
-```
 
 ## CI and SonarQube Cloud
 

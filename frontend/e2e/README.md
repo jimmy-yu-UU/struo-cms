@@ -47,7 +47,7 @@ Both suites need, at minimum:
 ## Running
 
 From `frontend/`, with the API and database already up (see
-[chapter 3](../../docs/guide/en/03-getting-started.md)'s quick start for the standard way to bring
+[chapter 3](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/03-getting-started)'s quick start for the standard way to bring
 those up):
 
 ```bash
@@ -81,7 +81,7 @@ and should not be committed.
 
 ## Further reading
 
-[Chapter 22](../../docs/guide/en/22-testing.md) covers all four test layers (backend, admin SPA
+[Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) covers all four test layers (backend, admin SPA
 unit, E2E, and the schema contract) and which of them CI runs. CI's `e2e` job runs the `core` project
 against the Compose stack; the `sample` project is not run by CI.
 A fork that deletes the installed sample files also deletes this directory's `sample/` specs.

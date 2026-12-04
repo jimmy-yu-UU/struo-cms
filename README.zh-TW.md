@@ -7,7 +7,7 @@ StruoCMS 是一個可直接 fork 的 headless CMS template，建構於 .NET 10 �
 內容模型完全由您定義：全新安裝的 StruoCMS 不包含任何預設內容集合，Article、Tag、Category 等集合皆由您自行宣告。可執行 `./struo sample:install`，選擇性地將一組小型部落格範例（Article、Tag、Category 等實體及其 migration）複製到主機專案，展示如何運用核心機制建立自訂集合；複製後的檔案即屬於您，可自行保留、修改或刪除。
 
 > [!NOTE]
-> **專案狀態**：StruoCMS 目前仍在開發與測試階段，版本間可能包含破壞性變更（例如設定鍵預設值、資料表結構或 API 端點格式異動）。現行版本與所有破壞性變更皆記錄於[版本紀錄](docs/guide/zh-TW/changelog.md)；將新版核心合併至您的 fork 前，請務必逐項核對影響範圍。
+> **專案狀態**：StruoCMS 目前仍在開發與測試階段，版本間可能包含破壞性變更（例如設定鍵預設值、資料表結構或 API 端點格式異動）。現行版本與所有破壞性變更皆記錄於[版本紀錄](CHANGELOG.zh-TW.md)；將新版核心合併至您的 fork 前，請務必逐項核對影響範圍。
 
 ## 核心功能
 
@@ -75,26 +75,19 @@ pnpm dev
 
 開啟 `http://localhost:5173` 登入管理後台。管理員帳號由 `migrate` 指令植入，執行前須設定 `Auth__BootstrapAdmin__Password`（或設定檔內的對應鍵），並建議一併設定 `Auth__BootstrapAdmin__Email` 以替換預設值；未執行 `migrate` 前，API 會拒絕啟動。
 
-完整操作步驟（包含連接埠覆寫與健康檢查確認）請參閱[第 3 章：快速開始](docs/guide/zh-TW/03-getting-started.md)。
+完整操作步驟（包含連接埠覆寫與健康檢查確認）請參閱[第 3 章：快速開始](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/03-getting-started)。
 
 ## 系統架構
 
-後端包含四個單向依賴的專案（`Struo.Domain`、`Struo.Application`、`Struo.Infrastructure`、`Struo.Api`），並搭配獨立的 `frontend/` workspace 與 `schema/` 契約快照。詳細分層與核心邊界說明請參閱[第 2 章：系統架構](docs/guide/zh-TW/02-architecture.md)。
+後端包含四個單向依賴的專案（`Struo.Domain`、`Struo.Application`、`Struo.Infrastructure`、`Struo.Api`），並搭配獨立的 `frontend/` workspace 與 `schema/` 契約快照。詳細分層與核心邊界說明請參閱[第 2 章：系統架構](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/02-architecture)。
 
 ## 文件
 
-完整技術手冊存放於 `docs/` 目錄，提供英文與繁體中文逐章對照：
+完整技術手冊發佈於[官方網站](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/)，提供英文與繁體中文逐章對照：
 
-- **初次認識**：從[第 1 章：StruoCMS 是什麼](docs/guide/zh-TW/01-what-is-struocms.md)開始閱讀。
-- **Fork 後初始化**：請依序完成[第 25 章：Fork 之後要做的事](docs/guide/zh-TW/25-after-forking.md)。
+- **初次認識**：從[第 1 章：StruoCMS 是什麼](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/01-what-is-struocms)開始閱讀。
+- **Fork 後初始化**：請依序完成[第 25 章：Fork 之後要做的事](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/25-after-forking)。
 - **AI 開發協作**：使用 AI coding agent 開發前，請先閱讀 [`AGENTS.md`](AGENTS.md)。
-
-文件站台為獨立的專案，可使用以下指令在本機預覽：
-
-```bash
-pnpm -C docs install
-pnpm -C docs dev
-```
 
 ## CI 與 SonarQube Cloud
 

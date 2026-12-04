@@ -1,8 +1,8 @@
 # StruoCMS Frontend (Vue 3 SPA)
 
 The admin single-page app: Vue 3 + TipTap, authenticating against the StruoCMS API (`Struo.Api`). Built
-with Vite, Pinia, Vue Router, and Tailwind v4 + shadcn-vue. See [chapter 3](../docs/guide/en/03-getting-started.md)
-for the full quick-start (starting the API alongside this SPA) and [chapter 19](../docs/guide/en/19-admin-customization.md)
+with Vite, Pinia, Vue Router, and Tailwind v4 + shadcn-vue. See [chapter 3](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/03-getting-started)
+for the full quick-start (starting the API alongside this SPA) and [chapter 19](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/19-admin-customization)
 for customizing the admin UI.
 
 ## Install
@@ -47,7 +47,7 @@ pnpm e2e:all     # both
 ```
 
 Needs a running API and database; see `e2e/README.md` for prerequisites and setup, and
-[chapter 22](../docs/guide/en/22-testing.md) for what the test layers cover and what CI does and
+[chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) for what the test layers cover and what CI does and
 does not run.
 
 ## Manually verifying sample-only flows (e.g. revision history)
