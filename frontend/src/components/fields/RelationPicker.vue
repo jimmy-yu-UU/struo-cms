@@ -16,6 +16,7 @@ import { resolveDisplayLabel } from '../../lib/resolveDisplayLabel'
 import { buildRelationTree, type TreeNode } from '../../lib/buildRelationTree'
 import { primitiveText } from '../../lib/primitiveText'
 import { debounce } from '../../lib/debounce'
+import { chunk, LABEL_BATCH_SIZE, TREE_NODE_CAP, TREE_PAGE_SIZE } from '../../lib/relationLoad'
 import { createLatestWins } from '../../lib/latestWins'
 import { ApiError } from '../../api/apiClient'
 import type { RelationMeta } from '../../types/schema'
@@ -59,6 +60,8 @@ const menuOpen = ref(false)
 const loading = ref(false)
 const loadError = ref('')
 const search = ref('')
+// True when a tree relation holds more rows than TREE_NODE_CAP, so the tree shows only the first ones.
+const treeTruncated = ref(false)
 
 const targetMeta = computed(() => schema.get(props.relation.targetCollection))
 
@@ -70,20 +73,50 @@ function toOption(row: Record<string, unknown>): Option {
 
 const optionsLoad = createLatestWins()
 
+// Every row of the target, page by page, up to TREE_NODE_CAP. Later pages use the size the server returned for the
+// first one, so a server that clamps the page size still yields contiguous offsets. Null when a newer load superseded this one.
+async function loadTreeRows(token: number): Promise<{ rows: Record<string, unknown>[]; truncated: boolean } | null> {
+  let rows: Record<string, unknown>[] = []
+  let size = TREE_PAGE_SIZE
+  let total = 0
+  let page = 0
+  while (rows.length < TREE_NODE_CAP) {
+    const res = await itemsApi.list(props.relation.targetCollection, {
+      page, rows: size, locale: langStore.defaultCode || undefined,
+    })
+    if (!optionsLoad.isCurrent(token)) return null
+    total = res.total
+    rows = [...rows, ...res.data]
+    if (res.data.length === 0 || rows.length >= total) break
+    if (page === 0) size = res.data.length
+    page++
+  }
+  return { rows: rows.slice(0, TREE_NODE_CAP), truncated: total > TREE_NODE_CAP && rows.length >= TREE_NODE_CAP }
+}
+
+async function fetchOptionRows(token: number): Promise<{ rows: Record<string, unknown>[]; truncated: boolean } | null> {
+  if (props.tree) return loadTreeRows(token)
+  const res = await itemsApi.list(props.relation.targetCollection, {
+    page: 0, rows: 25, search: search.value || undefined, locale: langStore.defaultCode || undefined,
+  })
+  return optionsLoad.isCurrent(token) ? { rows: res.data, truncated: false } : null
+}
+
+function rememberOptions(found: Option[]): void {
+  labelById.value = { ...labelById.value, ...Object.fromEntries(found.map((o) => [o.id, o.label])) }
+  rawById.value = { ...rawById.value, ...Object.fromEntries(found.map((o) => [o.id, o.raw])) }
+}
+
 async function loadOptions(): Promise<void> {
   const token = optionsLoad.next()
   loading.value = true
   loadError.value = ''
   try {
-    const res = await itemsApi.list(props.relation.targetCollection, {
-      page: 0, rows: 25, search: search.value || undefined, locale: langStore.defaultCode || undefined,
-    })
-    if (!optionsLoad.isCurrent(token)) return
-    options.value = res.data.map(toOption)
-    for (const o of options.value) {
-      labelById.value[o.id] = o.label
-      rawById.value[o.id] = o.raw
-    }
+    const loaded = await fetchOptionRows(token)
+    if (!loaded) return
+    options.value = loaded.rows.map(toOption)
+    treeTruncated.value = loaded.truncated
+    rememberOptions(options.value)
   } catch (e) {
     if (!optionsLoad.isCurrent(token)) return
     loadError.value = e instanceof ApiError && e.code === 'FORBIDDEN' ? t('fields.loadForbidden') : t('fields.loadOptionsFailed')
@@ -104,18 +137,66 @@ function selectedIds(): string[] {
   return singleSelected.value != null ? [singleSelected.value] : []
 }
 
+// The rows with these ids. When the server clamps the page size below what was asked for, the rest follows from the
+// next offset at the size the server returned.
+async function fetchRowsById(ids: string[]): Promise<Record<string, unknown>[]> {
+  let rows: Record<string, unknown>[] = []
+  let size = ids.length
+  for (let page = 0; ; page++) {
+    const res = await itemsApi.list(props.relation.targetCollection, {
+      page, rows: size, filter: { id: { op: '_in', value: ids.join(',') } },
+      locale: langStore.defaultCode || undefined,
+    })
+    rows = [...rows, ...res.data]
+    if (res.data.length === 0 || rows.length >= res.total) return rows
+    if (page === 0) size = res.data.length
+  }
+}
+
+// Ids whose lookup is in flight, so a value that arrives while the options load is not looked up twice.
+const pendingLookups = new Set<string>()
+
+// The server reports a too-long `_in` list as a 400 BAD_USER_INPUT whose only discriminator is its message, which names
+// the Query:MaxInValues setting and the maximum: "Too many values in _in/_nin filters (max 30, Query:MaxInValues)."
+const IN_LIMIT_TOKEN = 'Query:MaxInValues'
+
+// The list size to retry with after `e` refused `size` ids, or null when `e` is not the `_in` size limit. The size is
+// the maximum the message names when it is smaller than `size`, else half of `size`.
+function allowedListSize(e: unknown, size: number): number | null {
+  if (!(e instanceof ApiError) || e.status !== 400 || !e.message.includes(IN_LIMIT_TOKEN) || size < 2) return null
+  const named = Number(/max (\d+)/.exec(e.message)?.[1])
+  return Number.isInteger(named) && named >= 1 && named < size ? named : Math.ceil(size / 2)
+}
+
+// A row the server does not return is labelled with its id (deleted / inaccessible). A list refused for its size is
+// re-sent in lists of the allowed size; any other failure yields no label for those ids.
+async function lookupLabels(ids: string[]): Promise<Option[]> {
+  try {
+    const found = (await fetchRowsById(ids)).map(toOption)
+    const foundIds = new Set(found.map((o) => o.id))
+    return [...found, ...ids.filter((id) => !foundIds.has(id)).map((id) => ({ id, label: id, raw: {} }))]
+  } catch (e) {
+    const size = allowedListSize(e, ids.length)
+    if (size === null) return []
+    return (await Promise.all(chunk(ids, size).map(lookupLabels))).flat()
+  }
+}
+
+// The sets of missing ids whose lookup failed, so the same failed lookup is not sent again on every selection change.
+const failedLookups = new Set<string>()
+
 async function ensureSelectedLabels(): Promise<void> {
-  const missing = [...new Set(selectedIds())].filter((id) => !labelById.value[id])
-  await Promise.all(missing.map(async (id) => {
-    try {
-      const row = await itemsApi.get(props.relation.targetCollection, id, { locale: langStore.defaultCode })
-      const option = toOption(row)
-      labelById.value[id] = option.label
-      rawById.value[id] = option.raw
-    } catch {
-      labelById.value[id] = id // deleted / inaccessible -> show id
-    }
-  }))
+  const missing = [...new Set(selectedIds())].filter((id) => !labelById.value[id] && !pendingLookups.has(id))
+  const key = missing.join(',')
+  if (missing.length === 0 || failedLookups.has(key)) return
+  missing.forEach((id) => pendingLookups.add(id))
+  try {
+    const labelled = (await Promise.all(chunk(missing, LABEL_BATCH_SIZE).map(lookupLabels))).flat()
+    rememberOptions(labelled)
+    if (labelled.length < missing.length) failedLookups.add(key)
+  } finally {
+    missing.forEach((id) => pendingLookups.delete(id))
+  }
 }
 
 // Select/Combobox render labels from their options list only, so a preselected id that is not on
@@ -138,7 +219,7 @@ const treeNodes = computed<TreeNode[]>(() => {
     ? props.relation.foreignKey[0].toLowerCase() + props.relation.foreignKey.slice(1)
     : 'parentId'
   return buildRelationTree(
-    options.value.map((o) => ({ id: o.id, label: o.label, ...o.raw })),
+    displayOptions.value.map((o) => ({ id: o.id, label: o.label, ...o.raw })),
     parentKey,
     props.excludeId,
   )
@@ -225,6 +306,8 @@ function toggleValue(id: string): void {
 // Debounce only the search-driven reloads; the initial load must not wait 300ms.
 const debouncedLoad = debounce(loadOptions, 300)
 watch(search, debouncedLoad)
+// A value that arrives after mount (the record loaded or reloaded) needs its label too.
+watch(() => selectedIds().join(','), () => { void ensureSelectedLabels() })
 onMounted(async () => {
   await loadOptions()
   await ensureSelectedLabels()
@@ -242,14 +325,32 @@ defineExpose({ loadOptions, ensureSelectedLabels, onChange, options, displayOpti
          (FilePicker's folder filter, already width-constrained by its dialog) isn't affected —
          the 480px cap the other three branches below carry is applied here, at this consumer. -->
     <div v-if="tree" class="w-full max-w-[480px]">
-      <TreeSelect
-        v-bind="controlAttrs()"
-        :model-value="singleSelected"
-        :nodes="treeNodes"
-        :label="relation.label"
-        :disabled="disabled"
-        @update:model-value="onTreeChange"
-      />
+      <div class="flex items-center gap-1.5">
+        <TreeSelect
+          v-bind="controlAttrs()"
+          class="flex-1"
+          :model-value="singleSelected"
+          :nodes="treeNodes"
+          :label="relation.label"
+          :disabled="disabled"
+          @update:model-value="onTreeChange"
+        />
+        <Button
+          v-if="singleSelected != null"
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-testid="relation-clear"
+          :aria-label="t('fields.clear')"
+          :disabled="disabled"
+          @click="onChange(null)"
+        >
+          <X class="size-4" />
+        </Button>
+      </div>
+      <output v-if="treeTruncated" class="mt-1 block text-sm text-muted-foreground" data-testid="relation-tree-truncated">
+        {{ t('fields.treeTruncated', { n: TREE_NODE_CAP }) }}
+      </output>
     </div>
 
     <div v-else-if="multiple" class="w-full max-w-[480px]">

@@ -25,7 +25,7 @@ const { t } = useI18n()
 const count = computed(() => selectionCount(props.selection))
 
 // A user must not be able to move what they could not move individually: files need
-// canWrite('file'), folders need canWrite('mediafolder'). In practice the selection can only ever
+// canWrite('file'), folders need canWrite(MEDIA_FOLDER_COLLECTION). In practice the selection can only ever
 // contain ids the user was already allowed to check (each surface's own toggle handler refuses
 // otherwise -- see MediaGrid/MediaFolderCards/MediaFileList's own toggleBatchSelect/toggleFile
 // Select/toggleFolderSelect), so this is defence in depth, not the only line of defence -- same

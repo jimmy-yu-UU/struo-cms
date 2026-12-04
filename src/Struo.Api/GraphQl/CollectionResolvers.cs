@@ -19,6 +19,13 @@ internal static class CollectionResolvers
 {
     private const string LocaleArgument = "locale";
 
+    /// <summary>The scoped-context key under which a collection field passes its <c>locale</c> argument down to the fields beneath it.</summary>
+    internal const string LocaleScopeKey = "struo:locale";
+
+    // The locale argument of a collection field applies to every field resolved beneath it.
+    private static void ScopeLocale(IResolverContext ctx, string? locale) =>
+        ctx.ScopedContextData = ctx.ScopedContextData.SetItem(LocaleScopeKey, locale);
+
     internal static ObjectFieldConfiguration SingleField(string collection, IMetadataProvider metadata)
     {
         var config = new ObjectFieldConfiguration(
@@ -52,6 +59,7 @@ internal static class CollectionResolvers
     {
         var id = ctx.ArgumentValue<string>("id");
         var locale = ctx.ArgumentValue<string?>(LocaleArgument);
+        ScopeLocale(ctx, locale);
         var metadata = ctx.Service<IMetadataProvider>();
         var deep = SelectionDeepSpec(ctx, collection, metadata, elementIsDirect: true);
         var data = await ctx.Service<IGraphQlDataSource>().GetAsync(collection, id, deep, locale, ctx.RequestAborted);
@@ -67,6 +75,7 @@ internal static class CollectionResolvers
         var search = ctx.ArgumentValue<string?>("search");
         var locale = ctx.ArgumentValue<string?>(LocaleArgument);
         var deleted = ctx.ArgumentValue<DeletedFilter?>("deleted") ?? DeletedFilter.Exclude;
+        ScopeLocale(ctx, locale);
         var facets = ctx.ArgumentValue<IReadOnlyList<string>?>("facets");
         var aggregate = ctx.ArgumentValue<IReadOnlyDictionary<string, object?>?>("aggregate");
         // Checked here as well as behind IItemUseCases.QueryAsync so a denied soft-delete view fails before

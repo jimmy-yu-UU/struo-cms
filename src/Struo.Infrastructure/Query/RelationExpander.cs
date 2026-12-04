@@ -83,8 +83,9 @@ public sealed class RelationExpander(
                         .Where(v => v is not null)
                         .Distinct()
                         .ToList()!;
-                    var targets = await repository.QueryWhereInAsync(rel.TargetCollection, "id", fkValues!, ct);
-                    var byId = targets.ToDictionary(t => readProp(t, "id")!, t => t);
+                    var targetId = graph.IdProperty(rel.TargetCollection);
+                    var targets = await repository.QueryWhereInAsync(rel.TargetCollection, targetId, fkValues!, ct);
+                    var byId = targets.ToDictionary(t => readProp(t, targetId)!, t => t);
                     foreach (var p in parents)
                     {
                         var fk = readProp(p, rel.ForeignKey!);
@@ -101,7 +102,10 @@ public sealed class RelationExpander(
                 case RelationKind.OneToMany:
                 {
                     var ids = parents.Select(parentId).ToList();
+                    TranslatableSortGuard.EnsureLocale(rel.TargetCollection, graph.Translation(rel.TargetCollection), spec.Sort, locale);
                     var (children, windowed) = await FetchOneToManyAsync(relName, desc, spec, ids, locale, ct);
+                    var childId = graph.IdProperty(rel.TargetCollection);
+                    var sortRead = windowed ? readProp : await SortReaderAsync(rel.TargetCollection, spec, children, readProp, locale, ct);
                     var grouped = children
                         .GroupBy(ch => readProp(ch, desc.ReverseForeignKeyProperty!)!)
                         .ToDictionary(g => g.Key, g => g.ToList());
@@ -110,7 +114,7 @@ public sealed class RelationExpander(
                         var pid = parentId(p);
                         var rows = new List<IReadOnlyDictionary<string, object?>>();
                         if (grouped.TryGetValue(pid, out var lst))
-                            foreach (var ch in windowed ? lst : ApplyListArgs(lst, spec, readProp))
+                            foreach (var ch in windowed ? lst : ApplyListArgs(lst, spec, sortRead, ch => readProp(ch, childId), tieBreakOnId: true))
                             {
                                 var d = (Dictionary<string, object?>)projectTarget(rel.TargetCollection, ch, spec.Fields);
                                 rows.Add(d);
@@ -133,11 +137,13 @@ public sealed class RelationExpander(
             if (spec.Deep is not null && expanded.Count > 0)
             {
                 var distinct = expanded.Select(e => e.Entity).Distinct().ToList();
+                var targetIdProperty = graph.IdProperty(rel.TargetCollection);
                 var sub = await ExpandAsync(
-                    rel.TargetCollection, distinct, spec.Deep, accessors,
+                    rel.TargetCollection, distinct, spec.Deep,
+                    accessors with { ParentId = e => readProp(e, targetIdProperty)! },
                     locale, canReadJunction, ct);
                 foreach (var (entity, dict) in expanded)
-                    if (sub.TryGetValue(parentId(entity), out var subMap))
+                    if (sub.TryGetValue(readProp(entity, targetIdProperty)!, out var subMap))
                         foreach (var (k, v) in subMap) dict[k] = v;
             }
 
@@ -216,6 +222,8 @@ public sealed class RelationExpander(
         ExpandContext ctx, Dictionary<object, Dictionary<string, object?>> result, CancellationToken ct)
     {
         var rel = desc.Meta;
+        TranslatableSortGuard.EnsureLocale(rel.TargetCollection, graph.Translation(rel.TargetCollection), spec.Sort, ctx.Locale);
+        var targetIdProperty = graph.IdProperty(rel.TargetCollection);
         var expanded = new List<(object Entity, Dictionary<string, object?> Dict)>();
         var ids = parents.Select(ctx.ParentId).ToList();
         var junctions = EnsureWithinCap(relName, await repository.QueryEntityWhereInAsync(
@@ -226,8 +234,9 @@ public sealed class RelationExpander(
             .Distinct()
             .ToList();
         var targets = (await repository.QueryWhereInFilteredAsync(
-                rel.TargetCollection, "id", targetIds, spec.Filter, ctx.Locale, ct: ct))
-            .ToDictionary(t => ctx.ReadProp(t, "id")!, t => t);
+                rel.TargetCollection, targetIdProperty, targetIds, spec.Filter, ctx.Locale, ct: ct))
+            .ToDictionary(t => ctx.ReadProp(t, targetIdProperty)!, t => t);
+        var sortRead = await SortReaderAsync(rel.TargetCollection, spec, [.. targets.Values], ctx.ReadProp, ctx.Locale, ct);
         var includeJunction = desc.JunctionPayload is { Count: > 0 }
             && desc.JunctionCollection is not null
             && (ctx.CanReadJunction is null || ctx.CanReadJunction(desc.JunctionCollection));
@@ -241,7 +250,8 @@ public sealed class RelationExpander(
                 .Where(jt => targets.ContainsKey(jt.TargetId))
                 .Select(jt => (jt.Junction, Target: targets[jt.TargetId]))
                 .ToList();
-            foreach (var pair in ApplyListArgs(linkedPairs, spec, (jt, field) => ctx.ReadProp(jt.Target, field)))
+            foreach (var pair in ApplyListArgs(
+                         linkedPairs, spec, (jt, field) => sortRead(jt.Target, field), jt => ctx.ReadProp(jt.Target, targetIdProperty), tieBreakOnId: false))
             {
                 var d = (Dictionary<string, object?>)ctx.ProjectTarget(rel.TargetCollection, pair.Target, spec.Fields);
                 if (includeJunction)
@@ -275,7 +285,8 @@ public sealed class RelationExpander(
     /// Instance method: reads <c>options.MaxLimit</c> off the injected <see cref="StruoQueryOptions"/>.
     /// </summary>
     private IEnumerable<T> ApplyListArgs<T>(
-        List<T> entities, DeepRelationSpec spec, Func<T, string, object?> readField)
+        List<T> entities, DeepRelationSpec spec, Func<T, string, object?> readField, Func<T, object?> readId,
+        bool tieBreakOnId)
     {
         IEnumerable<T> seq = entities;
 
@@ -283,7 +294,11 @@ public sealed class RelationExpander(
         {
             IOrderedEnumerable<T>? ordered = null;
             foreach (var s in sorts)
-                ordered = ApplySortKey(seq, ordered, s, e => readField(e, s.Field));
+                ordered = ApplySortKey(seq, ordered, s, IsIdField(s.Field) ? readId : e => readField(e, s.Field));
+            // A one-to-many list breaks ties ascending by id, as the SQL window does; a many-to-many list
+            // keeps the junction order the editor arranged.
+            if (tieBreakOnId && !sorts.Any(s => IsIdField(s.Field)))
+                ordered = ordered!.ThenBy(readId, RelationSortComparer.Instance);
             seq = ordered!;
         }
 
@@ -291,6 +306,34 @@ public sealed class RelationExpander(
         if (offset > 0) seq = seq.Skip(offset);
         if (spec.Limit is > 0) seq = seq.Take(Math.Min(spec.Limit.Value, options.MaxLimit));
         return seq;
+    }
+
+    // The wire name of the primary key; the entity property it reads is the declared one.
+    private static bool IsIdField(string field) => string.Equals(field, "id", StringComparison.OrdinalIgnoreCase);
+
+    // The reader of the sort keys for one relation's candidate rows: a translatable key reads the sidecar
+    // value at the query locale (null when the row has no translation there), loaded for all candidates
+    // in one query; every other key reads the entity.
+    private async Task<Func<object, string, object?>> SortReaderAsync(
+        string target, DeepRelationSpec spec, IReadOnlyList<object> candidates,
+        Func<object, string, object?> readProp, string? locale, CancellationToken ct)
+    {
+        var translation = graph.Translation(target);
+        if (locale is null || candidates.Count == 0 || !TranslatableSortGuard.SortsTranslatable(translation, spec.Sort))
+            return readProp;
+
+        var idProperty = graph.IdProperty(target);
+        var ids = candidates.Select(c => readProp(c, idProperty)).Where(v => v is not null).Distinct().Select(v => v!).ToList();
+        var rows = await repository.LoadTranslationsAsync(
+            translation!.TranslationEntityType, translation.ForeignKeyProperty, translation.LocaleProperty, ids, locale, ct);
+        var byParent = rows
+            .GroupBy(r => readProp(r, translation.ForeignKeyProperty)!.ToString()!)
+            .ToDictionary(g => g.Key, g => g.First());
+        return (entity, field) =>
+        {
+            if (!TranslatableSortGuard.IsTranslatable(translation, field)) return readProp(entity, field);
+            return byParent.TryGetValue(readProp(entity, idProperty)!.ToString()!, out var row) ? readProp(row, field) : null;
+        };
     }
 
     // One step of ApplyListArgs multi-key sort ladder, extracted verbatim (same comparer, same

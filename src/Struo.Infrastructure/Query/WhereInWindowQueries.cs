@@ -25,7 +25,7 @@ internal sealed class WhereInWindowQueries(
     {
         var (collection, property, values, extraFilter, sort, offset, limit, queryLocale) = request;
         if (values.Count == 0) return [];
-        if (SortsTranslatableFieldWithoutLocale(collection, sort, queryLocale)) return null;
+        TranslatableSortGuard.EnsureLocale(collection, metadata.GetCollection(collection)?.Translation, sort, queryLocale);
 
         var (d, target) = WhereInQueries.ResolveColumn(db, registry, collection, property);
 
@@ -36,17 +36,6 @@ internal sealed class WhereInWindowQueries(
 
         var terms = orderBy.BuildOrderBy(sort, d, collection, queryLocale);
         return await WindowDispatcher.For(d.EntityType)(this, conditionals, terms, offset, limit, ct);
-    }
-
-    // A translatable sort key needs a locale to pick its sidecar row; without one the typed builder
-    // has no column to order by, so the caller keeps the in-memory path.
-    private bool SortsTranslatableFieldWithoutLocale(
-        string collection, IReadOnlyList<SortField> sort, string? queryLocale)
-    {
-        if (queryLocale is not null || sort.Count == 0) return false;
-        var fields = metadata.GetCollection(collection)?.Translation?.Fields;
-        return fields is not null
-            && sort.Any(s => fields.Any(f => string.Equals(f, s.Field, StringComparison.OrdinalIgnoreCase)));
     }
 
     private async Task<IReadOnlyList<object>> WindowGenericAsync<T>(

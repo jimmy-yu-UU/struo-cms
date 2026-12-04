@@ -31,13 +31,13 @@ Two entry files sit at the root (`App.vue` and `main.ts`), with everything else 
 - `layouts/`: `AppShell.vue`, the top bar, sidebar, and content frame shared across authenticated routes.
 - `lib/`: Framework-independent TypeScript helpers, including the field-interface registry (`fieldTypes/`) and icon map.
 - `locales/`: Admin UI message catalogs (`en.ts`, `zh-TW.ts`), completely separate from content locales.
-- `router/`: Route definitions, auth/permission navigation guards, chunk-404 reload recovery, and route meta types.
+- `router/`: Route definitions and the "Page not found" view (with a button back to the dashboard), auth/permission navigation guards, chunk-404 reload recovery, and route meta types.
 - `stores/`: Pinia stores (`authStore`, `appConfigStore`, `schemaStore`, `themeStore`, `uiLocaleStore`, `languageStore`, `confirmStore`).
 - `theme/`: Pre-mount bootstrap reading `localStorage` and media queries before Pinia or Vue initializes.
 - `types/`: TypeScript counterparts to backend DTOs and form-component types.
 - `views/`: One component per route (dashboard, collection list, form, media library, settings, login).
 
-The sections below cover `assets/`, the icon table in `lib/`, `components/ui/`, the rich-text editor under `components/fields/`, and `locales/`.
+The sections below cover theming, sidebar icons, `ui/` components, the rich-text editor, UI languages, branding, custom field editors, and the dev proxy.
 
 ## Design tokens and the theme
 
@@ -48,7 +48,11 @@ The sections below cover `assets/`, the icon table in `lib/`, `components/ui/`, 
 
 Both stylesheets are imported once in `main.ts` (`tokens.css` first, followed by `theme.css` and the toast library's stylesheet, which does not self-import). `themeStore` toggles `.app-dark` on the root element and persists `struo.theme` in `localStorage`. Before Vue mounts, initial theme resolution checks `localStorage` (`struo.theme`) → `prefers-color-scheme` → light.
 
-To re-theme colors, edit the semantic custom properties under `:root` and `.app-dark` in `tokens.css`; when customizing first-party shell chrome such as the sidebar or breadcrumbs, update the matching properties in `theme.css` as well. In dark mode, cards and page backgrounds converge to the same shade, so the recessed surface one step below cards has its own token in `tokens.css`. Note that `Branding:Name` and `Branding:LogoUrl` change only the name and logo; the color palette lives in source code, not runtime configuration.
+When re-theming colors, keep three things in mind:
+
+- **Where to edit**: Change the semantic custom properties under `:root` and `.app-dark` in `tokens.css`; when customizing first-party shell chrome such as the sidebar or breadcrumbs, update the matching properties in `theme.css` as well.
+- **Dark-mode recessed surfaces**: Because cards and page backgrounds converge to the same shade in dark mode, the recessed surface one step below cards has its own token in `tokens.css`.
+- **Palette is source code, not runtime config**: `Branding:Name` and `Branding:LogoUrl` change only the name and logo; colors live in the stylesheet source.
 
 ::: warning Caution: Unlayered styles beat Tailwind layers
 Because `theme.css` sits outside any CSS `@layer`, its declarations beat layered Tailwind utilities on the same element regardless of specificity (unless the layered rule adds `!important`). A hand-written CSS override that quietly does nothing is, nine times out of ten, this rule at work.
@@ -93,7 +97,8 @@ Commands live in `richTextCommands.ts` as `{ id, labelKey, group, icon, glyph, g
 
 - **Toolbar**: Renders the full registry plus three custom controls that do not fit a single command (heading level, color, size-picking table insert).
 - **Bubble menu**: Displays only the `inline` group when text is selected.
-- **Slash menu**: Assembled in four fixed segments — heading levels (`HEADING_LEVELS` in `richTextHeadings.ts`, H2–H6) → `block` entries → one hand-written 3×3 header-row table entry → `insert` entries. Adding a `block` or `insert` entry to the registry automatically surfaces it in both the toolbar and slash menu. Aliases must be **lowercase ASCII** (search terms are lowercased, while aliases are compared verbatim). `/` trigger and keyboard handling live in `richTextSlashExtension.ts`.
+- **Slash menu**: Assembled in four fixed segments — heading levels (`HEADING_LEVELS` in `richTextHeadings.ts`, H2–H6) → `block` entries → one hand-written 3×3 header-row table entry → `insert` entries. Adding a `block` or `insert` entry to the registry automatically surfaces it in both the toolbar and slash menu.
+  - Aliases must be **lowercase ASCII** (search terms are lowercased, while aliases are compared verbatim). `/` trigger and keyboard handling live in `richTextSlashExtension.ts`.
 
 ### File quick reference
 
@@ -129,7 +134,8 @@ The admin interface language is independent of content locales: it is never sent
 StruoCMS runs `vue-i18n` in non-legacy mode, registering catalogs centrally in the `catalogs` object of `frontend/src/locales/index.ts`. Two catalogs ship (`zh-TW.ts` and `en.ts`), structured into screen namespaces (`nav`, `login`, `itemForm`, `settings`, etc.) plus `fields.richtext`. The `UiLocale` type, i18n message table, switcher options, and key-symmetry test all derive from `catalogs`.
 
 - **Default and build-time override**: Defaults to `en`. Override at build time with `VITE_DEFAULT_UI_LOCALE` (dev server reads `frontend/.env`; image builds read committed `frontend/.env.production`). An unregistered value logs a console warning and falls back to `en`. Keep `en` registered as the fallback catalog — removing it breaks type checking.
-- **Initialization and switching**: Before mount, the app uses `struo.uiLocale` from `localStorage` when it names a registered catalog, otherwise the default; the i18n fallback points at the default, and `<html lang>` follows the locale in effect. `uiLocaleStore.set()` updates i18n, sets `<html lang>`, persists the choice, and rejects unregistered codes. `UiLanguageSwitcher` in the app shell is its sole caller and does not render when only one catalog is registered.
+- **Runtime initialization and switching**: Before mount, the app uses `struo.uiLocale` from `localStorage` when it names a registered catalog, otherwise the default; the i18n fallback points at the default, and `<html lang>` follows the locale in effect. `uiLocaleStore.set()` updates i18n, sets `<html lang>`, persists the choice, and rejects unregistered codes.
+- **Switcher visibility**: `UiLanguageSwitcher` in the app shell is the sole caller of `uiLocaleStore.set()` and hides itself automatically when only one catalog is registered.
 
 ### Adding a UI language
 
@@ -154,7 +160,8 @@ Names of core collections, field and relation labels, `file.status` options, and
 Brand name and logo follow two layers: values saved in **Site Settings** take precedence, while `Branding:Name` and `Branding:LogoUrl` serve as deployment-time defaults (see `Branding` in [Chapter 4: Configuration Reference](04-configuration.md)).
 
 - **In-app editor**: A super-admin-only form under Site Settings submitting the brand name and logo file id.
-- **Caching and validation**: Anonymous `GET /api/config` resolves effective values field by field, cached server-side for 30 seconds and evicted immediately on save. Saving rejects unpublished logo files, and every cache recomputation re-verifies that the logo file is still `published` — falling back to the deployment default if the file is later unpublished or trashed.
+- **Caching and immediate eviction**: Anonymous `GET /api/config` resolves effective values field by field and caches the response in memory per instance for 30 seconds. Saving settings — or any committed change to the logo file (trashed, purged, restored, edited, or swapped) — evicts the cache immediately on the handling instance (other replicas refresh when their 30-second TTL expires).
+- **Logo publish-status checks**: Saving rejects unpublished logo files, and every cache recomputation re-verifies that the logo file is still `published`, falling back to the deployment default only when the file is not `published` or does not exist (see [Chapter 15](15-files-and-media.md)).
 - **Live SPA updates**: The SPA fetches config once before mount into `appConfigStore` (rendering a single-letter mark when no logo URL resolves) and uses a watcher to keep the browser tab title synced live. In-app renames apply immediately; restarting the API is required only when changing deployment-time defaults.
 
 ## Custom field editors
@@ -178,7 +185,7 @@ In development, the `server` block in `frontend/vite.config.ts` (excerpt) govern
 - **Targeting another dev API**: Change `API_TARGET` in `frontend/vite.proxy.ts`. For a host-routed remote API, also set `changeOrigin: true` on `/api` (note that this shifts OIDC `redirect_uri` to the remote host, which must be registered with your provider).
 
 ::: warning Caution: Cross-origin deployment and `VITE_API_BASE_URL`
-Set `VITE_API_BASE_URL` in `frontend/.env` (copied from `frontend/.env.example`) only when hosting the SPA on a different origin from the API. It is a build-time variable read in `apiClient.ts` (falling back to `/api` when unset), requiring a dev-server restart or rebuild after changes.
+Set `VITE_API_BASE_URL` in `frontend/.env` (copied from `frontend/.env.example`) only when hosting the SPA on a different origin from the API. The value must include `/api` (for example, `https://api.example.com/api`); trailing slashes are ignored. It is a build-time variable read in `apiClient.ts` (falling back to `/api` when unset), requiring a dev-server restart or rebuild after changes.
 
 Cross-origin hosting also requires `Struo:Cors:AllowedOrigins` on the API, which forces `Secure` session cookies (HTTPS on both sides) and supports **only sibling subdomains of one registrable domain** (see [Chapter 4](04-configuration.md)). For full static-hosting setup and required response headers, see "Hosting the admin SPA on a static host" in [Chapter 20: Deployment](20-deployment.md).
 :::

@@ -47,21 +47,33 @@ public class DbReadinessCheckTests
     }
 
     [Fact]
-    public async Task Reports_unhealthy_within_the_timeout_when_the_probe_blocks()
+    public async Task Reports_unhealthy_by_its_timeout_while_the_probe_is_still_blocked()
     {
         using var release = new ManualResetEventSlim();
+        Task<bool>? probeTask = null;
         var check = new DbReadinessCheck(
             null!, Options.Create(new DatabaseOptions { ReadinessTimeoutSeconds = 1 }),
-            () => { release.Wait(); return true; });
+            () => { release.Wait(); return true; },
+            task => probeTask = task);
 
-        var watch = Stopwatch.StartNew();
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
-        watch.Stop();
-        release.Set();
+        try
+        {
+            var watch = Stopwatch.StartNew();
+            var result = await check.CheckHealthAsync(new HealthCheckContext());
+            watch.Stop();
 
-        result.Status.Should().Be(HealthStatus.Unhealthy);
-        result.Description.Should().Be("Database did not answer within the 1-second timeout.");
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+            probeTask.Should().NotBeNull();
+            probeTask!.IsCompleted.Should().BeFalse("the check must answer without waiting for the probe");
+            result.Status.Should().Be(HealthStatus.Unhealthy);
+            result.Description.Should().Be("Database did not answer within the 1-second timeout.");
+            result.Exception.Should().BeNull("a timeout is not a probe failure");
+            // A loose guard only: a check that waited for the probe would block until the finally below.
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            release.Set();
+        }
     }
 
     [Fact]
@@ -125,6 +137,163 @@ public class DbReadinessCheckTests
             GC.WaitForPendingFinalizers();
 
             result.Status.Should().Be(HealthStatus.Unhealthy);
+            unobserved.Should().BeEmpty();
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= OnUnobserved;
+        }
+    }
+
+    private static DbReadinessCheck CheckWith(Func<bool> probe, int timeoutSeconds = 30) =>
+        new(null!, Options.Create(new DatabaseOptions { ReadinessTimeoutSeconds = timeoutSeconds }), probe);
+
+    [Fact]
+    public async Task Concurrent_checks_share_one_in_flight_probe_and_a_later_check_starts_a_new_one()
+    {
+        var gate = new TaskCompletionSource();
+        var started = 0;
+        var check = CheckWith(() =>
+        {
+            Interlocked.Increment(ref started);
+            gate.Task.GetAwaiter().GetResult();
+            return true;
+        });
+
+        var concurrent = Enumerable.Range(0, 8).Select(_ => check.CheckHealthAsync(new HealthCheckContext())).ToArray();
+        gate.SetResult();
+        var results = await Task.WhenAll(concurrent);
+
+        results.Should().OnlyContain(r => r.Status == HealthStatus.Healthy);
+        started.Should().Be(1);
+
+        (await check.CheckHealthAsync(new HealthCheckContext())).Status.Should().Be(HealthStatus.Healthy);
+        started.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_failed_probe_is_not_reused_by_the_next_check()
+    {
+        var started = 0;
+        var check = CheckWith(() =>
+        {
+            if (Interlocked.Increment(ref started) == 1) throw new InvalidOperationException("down");
+            return true;
+        });
+
+        (await check.CheckHealthAsync(new HealthCheckContext())).Status.Should().Be(HealthStatus.Unhealthy);
+        (await check.CheckHealthAsync(new HealthCheckContext())).Status.Should().Be(HealthStatus.Healthy);
+        started.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Cancelling_one_waiting_check_leaves_the_others_waiting_on_the_shared_probe()
+    {
+        var gate = new TaskCompletionSource();
+        var started = 0;
+        var check = CheckWith(() =>
+        {
+            Interlocked.Increment(ref started);
+            gate.Task.GetAwaiter().GetResult();
+            return true;
+        });
+        using var cts = new CancellationTokenSource();
+
+        var cancelled = check.CheckHealthAsync(new HealthCheckContext(), cts.Token);
+        var other = check.CheckHealthAsync(new HealthCheckContext());
+        await cts.CancelAsync();
+        await cancelled.Invoking(t => t).Should().ThrowAsync<OperationCanceledException>();
+        other.IsCompleted.Should().BeFalse();
+
+        gate.SetResult();
+        (await other).Status.Should().Be(HealthStatus.Healthy);
+        started.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Each_waiting_check_applies_its_own_timeout_to_the_shared_probe()
+    {
+        using var release = new ManualResetEventSlim();
+        var check = CheckWith(() => { release.Wait(); return true; }, timeoutSeconds: 1);
+
+        var first = check.CheckHealthAsync(new HealthCheckContext());
+        var second = check.CheckHealthAsync(new HealthCheckContext());
+        var results = await Task.WhenAll(first, second);
+        release.Set();
+
+        results.Should().OnlyContain(r =>
+            r.Status == HealthStatus.Unhealthy && r.Description == "Database did not answer within the 1-second timeout.");
+    }
+
+    // A monotonic clock a test moves by hand; only GetTimestamp is read by the check.
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+    }
+
+    private sealed class HangingProbeFailure() : Exception("hung probe failed late");
+
+    [Fact]
+    public async Task A_hung_probe_is_joined_inside_the_window_and_replaced_after_it_and_its_late_failure_is_observed()
+    {
+        var unobserved = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        void OnUnobserved(object? s, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.Flatten().InnerExceptions.OfType<HangingProbeFailure>().Any()) unobserved.Enqueue(e.Exception);
+        }
+
+        TaskScheduler.UnobservedTaskException += OnUnobserved;
+        try
+        {
+            using var release = new ManualResetEventSlim();
+            using var hangingStarted = new ManualResetEventSlim();
+            var clock = new ManualClock();
+            // Armed once: the probe body that finds it set hangs, every later one answers at once.
+            var hangNext = 1;
+            var tasks = new System.Collections.Concurrent.ConcurrentQueue<Task<bool>>();
+            var check = new DbReadinessCheck(
+                null!, Options.Create(new DatabaseOptions { ReadinessTimeoutSeconds = 30 }),
+                () =>
+                {
+                    if (Interlocked.Exchange(ref hangNext, 0) != 1) return true;
+                    hangingStarted.Set();
+                    release.Wait();
+                    throw new HangingProbeFailure();
+                },
+                tasks.Enqueue, clock);
+            using var first = new CancellationTokenSource();
+            using var second = new CancellationTokenSource();
+
+            var waitingFirst = check.CheckHealthAsync(new HealthCheckContext(), first.Token);
+            hangingStarted.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue("the first probe body must be the one that hangs");
+            clock.Advance(TimeSpan.FromSeconds(30));
+            var waitingSecond = check.CheckHealthAsync(new HealthCheckContext(), second.Token);
+            tasks.Should().HaveCount(1, "a caller inside the window joins the running probe");
+
+            clock.Advance(TimeSpan.FromSeconds(30 * DbReadinessCheck.StaleProbeTimeoutMultiple));
+            var recovered = await check.CheckHealthAsync(new HealthCheckContext());
+
+            recovered.Status.Should().Be(HealthStatus.Healthy, "a caller past the window starts a fresh probe");
+            tasks.Should().HaveCount(2);
+
+            await first.CancelAsync();
+            await second.CancelAsync();
+            await waitingFirst.Invoking(t => t).Should().ThrowAsync<OperationCanceledException>();
+            await waitingSecond.Invoking(t => t).Should().ThrowAsync<OperationCanceledException>();
+
+            var abandoned = tasks.First();
+            release.Set();
+            SpinWait.SpinUntil(() => abandoned.IsFaulted, TimeSpan.FromSeconds(10)).Should().BeTrue();
+            abandoned = null!;
+            tasks.Clear();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
             unobserved.Should().BeEmpty();
         }
         finally

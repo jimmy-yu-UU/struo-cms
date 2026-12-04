@@ -51,7 +51,7 @@ RUN pnpm build
 # - No HEALTHCHECK: unlike the API image, static nginx here has no downstream
 #   dependency to probe (no database, no cache) -- an orchestrator supervising
 #   this container should probe `/` directly instead.
-FROM nginx:1.30.7-alpine AS runtime
+FROM nginx:1.30.8-alpine AS runtime
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 # The licenses of the bundled packages sit outside the web root, so nginx does not serve them.
 COPY THIRD-PARTY-NOTICES.md /usr/share/licenses/struo-admin/THIRD-PARTY-NOTICES.md

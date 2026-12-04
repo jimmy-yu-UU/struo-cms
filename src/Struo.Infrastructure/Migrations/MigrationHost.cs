@@ -295,6 +295,7 @@ public sealed class MigrationHost(MigrationHostOptions options, ILoggerFactory l
                 MigrationDialect.Register(rb, options.DbType);
                 rb.WithGlobalConnectionString(options.ConnectionString)
                   .WithVersionTable(new StruoVersionTableMetaData(options.TablePrefix))
+                  .WithGlobalCommandTimeout(TimeSpan.FromSeconds(options.CommandTimeoutSeconds))
                   .AsGlobalPreview(preview)
                   .ScanIn(options.Assemblies.ToArray()).For.Migrations();
             })

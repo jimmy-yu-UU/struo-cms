@@ -153,6 +153,17 @@ public sealed class ShippedConfigurationBindingTests
         bound.ConnectionString.Should().Be(shipped.GetProperty("ConnectionString").GetString());
         bound.MigrateOnStartup.Should().Be(shipped.GetProperty("MigrateOnStartup").GetBoolean());
         bound.TablePrefix.Should().Be(shipped.GetProperty("TablePrefix").GetString());
+        bound.MigrationCommandTimeoutSeconds.Should().Be(shipped.GetProperty("MigrationCommandTimeoutSeconds").GetInt32());
+    }
+
+    [Fact]
+    public void Shipped_allowed_content_types_pass_the_options_validation()
+    {
+        var bound = BindThroughProductionRegistration<FileStorageOptions>(
+            ShippedConfiguration(), (services, _) => services.AddStruoFiles());
+
+        bound.AllowedContentTypes.Should().NotBeEmpty();
+        bound.Invoking(x => x.Validate()).Should().NotThrow();
     }
 
     [Fact]
@@ -239,6 +250,8 @@ public sealed class ShippedConfigurationBindingTests
             provider.ClientId.Should().Be(file.GetProperty("ClientId").GetString());
             provider.Prompt.Should().Be(file.GetProperty("Prompt").GetString());
             provider.RequireEmailVerified.Should().Be(file.GetProperty("RequireEmailVerified").GetBoolean());
+            provider.AllowSuperAdminSignIn.Should().BeFalse("no shipped provider lets a super-admin sign in");
+            file.GetProperty("AllowSuperAdminSignIn").GetBoolean().Should().BeFalse();
             provider.AllowedEmailDomains.Should().Equal(StringArray(file.GetProperty("AllowedEmailDomains")));
             provider.Scopes.Should().Equal(StringArray(file.GetProperty("Scopes")));
             provider.ClientSecret.Should().BeNullOrEmpty("the shipped file never carries a client secret");
@@ -323,6 +336,28 @@ public sealed class ShippedConfigurationBindingTests
     [Fact]
     public void Shipped_appsettings_password_policy_keys_match_PasswordPolicyOptions() =>
         AssertShippedKeysMatchProperties<PasswordPolicyOptions>(PasswordPolicyOptions.SectionName);
+
+    /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
+    [Fact]
+    public void Shipped_appsettings_logging_keys_match_LoggingOptions() =>
+        AssertShippedKeysMatchProperties<LoggingOptions>(LoggingOptions.SectionName);
+
+    [Fact]
+    public void Shipped_appsettings_logging_values_bind_and_pass_their_range_rules()
+    {
+        var bound = ShippedConfiguration().GetSection(LoggingOptions.SectionName).Get<LoggingOptions>()!;
+
+        bound.FileSizeLimitBytes.Should().Be(1073741824L);
+        bound.RetainedFileCountLimit.Should().Be(31);
+        System.ComponentModel.DataAnnotations.Validator
+            .TryValidateObject(bound, new System.ComponentModel.DataAnnotations.ValidationContext(bound), null, validateAllProperties: true)
+            .Should().BeTrue();
+    }
+
+    /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
+    [Fact]
+    public void Shipped_appsettings_database_keys_match_DatabaseOptions() =>
+        AssertShippedKeysMatchProperties<DatabaseOptions>(DatabaseOptions.SectionName);
 
     private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName)
     {

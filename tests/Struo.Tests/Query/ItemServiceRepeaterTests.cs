@@ -34,6 +34,15 @@ public sealed class ItemServiceRepeaterTests : IDisposable
         public string? Category { get; set; }
     }
 
+    public sealed class Ref
+    {
+        [CmsField(Label = "Target", Interface = FieldInterface.Text, Required = true)]
+        public Guid? Target { get; set; }
+
+        [CmsField(Label = "Note", Interface = FieldInterface.Text)]
+        public string? Note { get; set; }
+    }
+
     [SugarTable("repeater_thing")]
     [CmsCollection("RepeaterThing")]
     public sealed class RepeaterThing : AuditableEntity
@@ -45,6 +54,9 @@ public sealed class ItemServiceRepeaterTests : IDisposable
 
         [CmsField(Label = "Required FAQs", Interface = FieldInterface.Repeater, Required = true)]
         public List<Faq> RequiredFaqs { get; set; } = new();
+
+        [CmsField(Label = "Refs", Interface = FieldInterface.Repeater)]
+        public List<Ref> Refs { get; set; } = new();
     }
 
     private readonly ITestDatabase _file = TestBackend.CreateUnitDatabase();
@@ -215,5 +227,37 @@ public sealed class ItemServiceRepeaterTests : IDisposable
         var act = () => _svc.UpdateAsync("repeaterthing", id, Body(new { requiredFaqs = Array.Empty<object>() }));
 
         await act.Should().ThrowAsync<QueryException>().WithMessage("Field 'requiredFaqs' is required.");
+    }
+
+    [Fact]
+    public async Task An_empty_guid_in_a_required_sub_field_is_missing()
+    {
+        var body = Body(new
+        {
+            refs = new[] { new { target = Guid.Empty, note = "has a note" } },
+            requiredFaqs = new[] { OneRequired },
+        });
+
+        var act = () => _svc.CreateAsync("repeaterthing", body);
+
+        await act.Should().ThrowAsync<QueryException>().WithMessage("Repeater field 'refs' row 1: 'target' is required.");
+    }
+
+    [Fact]
+    public async Task A_row_whose_only_value_is_an_empty_guid_is_dropped_as_blank()
+    {
+        var body = Body(new
+        {
+            refs = new[]
+            {
+                new { target = Guid.Empty, note = (string?)null },
+                new { target = Guid.NewGuid(), note = (string?)null },
+            },
+            requiredFaqs = new[] { OneRequired },
+        });
+        var created = await _svc.CreateAsync("repeaterthing", body);
+        var read = await _svc.GetAsync("repeaterthing", created["id"]!.ToString()!);
+
+        ((IEnumerable<Ref>)read!["refs"]!).Should().ContainSingle();
     }
 }

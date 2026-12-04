@@ -6,18 +6,13 @@ When adding a field to a collection, the `Interface` value on `[CmsField]` contr
 
 Built-in interfaces fall into seven functional groups. Relations are not field interfaces — they are declared with `[CmsRelation]` (see [Chapter 8: Relations](08-relations.md)). Always specify `Interface` explicitly; omitting it defaults to `Text` (see [Chapter 5: Defining Collections](05-collections.md)). For interfaces that cannot be translatable, see [Chapter 7: Multilingual Content](07-i18n.md).
 
-::: info Info: Column shorthand and terminology
-The tables in this chapter use the following terms:
+::: info Info: Column shorthand in tables
+The tables in this chapter use the following column shorthands:
 
 - **`varchar(255)`**: A `string` without an explicit length, emitted by `make:migration` as `AsString(255)` (`nvarchar(255)` on SQL Server).
 - **Long text**: The column produced by `ColumnShape.LongText`, mapped to each backend's native long-text type.
 - **JSON**: A long-text column holding JSON, where SqlSugar serializes and deserializes the entire CLR value directly.
 - **CLR default**: Numeric types, `bool`, and `Guid` use the standard FluentMigrator and SqlSugar mappings without width adjustments. For `DateTime` per backend, see "Date and time".
-- **`ColumnShape`**: Has exactly three members — `LongText`, `TimestampWithTimeZone`, and `Timestamp` (there is no numeric shape).
-- **Multi-value interfaces**: The six interfaces `MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, and `Repeater`, each stored as a single JSON column.
-- **Single-value types**: `string`, `bool`, `int`, `long`, `decimal`, `double`, `float`, `Guid`, `DateTime`, `byte[]`, and `Nullable<T>` of the value types among them.
-- **Structured types**: Any type other than primitives, enums, `string`, `decimal`, `Guid`, date/time types, or `byte[]` — such as `List<>`, `HashSet<>`, `Dictionary<,>`, arrays, custom classes, and structs.
-- **Single-value interfaces**: Every interface except the multi-value interfaces, `Hidden`, and `Json`.
 :::
 
 A property's CLR type must match its interface **exactly** — for example, `MultiSelect` requires `List<string>`, not `string[]` or `IList<string>`. Mismatched declarations stop startup with a `MetadataException` (see [Declarations rejected at startup](#declarations-rejected-at-startup)).
@@ -38,17 +33,25 @@ On MySQL/MariaDB, text columns inherit the database's default character set. Alw
 | `Slug` | `string` | `varchar(255)` | `TextField` |
 | `Email` | `string` | `varchar(255)` | `TextField` |
 | `Url` | `string` | `varchar(255)` | `TextField` |
-| `Password` | `string` | `varchar(255)` | `TextField` |
+| `Password` | `string` | `varchar(255)` | `PasswordField` |
 | `Color` | `string` | `varchar(255)` | `TextField` |
 | `Phone` | `string` | `varchar(255)` | `TextField` |
 
-The long-text interfaces are `Textarea`, `RichText`, `Markdown`, `Code`, and `Json`; every other `string` interface defaults to `varchar(255)` (see "How a property decides its column"). In the admin SPA, `Markdown` and `Code` render as plain textareas (no preview or syntax highlighting), `Color` renders as a plain text input (no swatch picker), and `Password` is unmasked and excluded from the GraphQL schema.
+- **Column widths**: The long-text interfaces are `Textarea`, `RichText`, `Markdown`, `Code`, and `Json`; every other `string` interface defaults to `varchar(255)` (see "How a property decides its column").
+- **Admin editor notes**: `Markdown` and `Code` render as plain textareas (no preview or syntax highlighting); `Color` renders as a plain text input (no swatch picker); `Password` renders as a masked input with a show/hide toggle and `autocomplete="new-password"` (and is excluded entirely from the GraphQL schema).
+
+::: warning Caution: `Password` only changes the admin input box
+The server neither hashes nor hides `Password` fields. Without `Hidden = true`, REST read endpoints return the stored value in plaintext to everyone with read permission on that collection (GraphQL never exposes `Password` fields). At startup, the host logs a warning for every `Password` field that does not set `Hidden = true`. Keep real credentials on dedicated write endpoints rather than ordinary content fields.
+:::
 
 Beyond `Required` and `MaxLength`, only `Email` and `Url` perform format validation; all other `string` interfaces (including `Phone`) accept any text:
 
 - **`Email`**: Must contain exactly one `@`, text before `@`, a `.` in the domain that is neither first nor last, and no whitespace anywhere. Failure returns `400 BAD_USER_INPUT`: `Field '{name}' must be a valid email address.`
 - **`Url`**: Must be an absolute `http` or `https` URL with a host and no whitespace. Failure returns `400 BAD_USER_INPUT`: `Field '{name}' must be a valid http or https URL.` Use `Text` instead if a field must accept relative paths.
-- **Blank handling and scope**: `null` and `""` skip format checks. Whitespace-only text on a `Required` field also skips format validation so `Required` reports it as missing; on non-required fields, whitespace-only text fails format validation. Stored values are never re-validated on read — only when sent on write. The same rules apply to translation values and `Repeater` sub-fields. Note that junction payload rows do not run `Required` checks, so empty or whitespace-only strings on a `Required` junction field are not rejected there, whereas sending `null` to a `NOT NULL` column is rejected (see [Chapter 8](08-relations.md)).
+- **Blank handling and scope**:
+  - **Null and whitespace**: `null` and `""` skip format checks. Whitespace-only text on a `Required` field also skips format validation so `Required` reports it as missing; on non-required fields, whitespace-only text fails format validation.
+  - **When and where it runs**: Stored values are never re-validated on read—only when sent on write. The same rules apply to translation values and `Repeater` sub-fields.
+  - **Junction payload exception**: Junction payload rows do not run `Required` checks, so empty or whitespace-only strings on a `Required` junction field are not rejected there, whereas sending `null` to a `NOT NULL` column is rejected (see [Chapter 8](08-relations.md)).
 
 ::: details Advanced details: Validation error precedence
 When a single value violates multiple rules, which error surfaces first depends on the write path:
@@ -78,7 +81,13 @@ Nullable numeric types (`int?`, `decimal?`, etc.) are supported. `short`, `byte`
 | `Time` | `DateTime`/`DateTime?` | CLR default | `DateField` |
 | `DateTime` | `DateTime`/`DateTime?` | CLR default | `DateField` |
 
-All three share `DateField`, differing only in whether the UI shows date, time, or both. For timezone-aware timestamps, also decorate the property with `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`.
+All three share `DateField`, with different storage and timezone handling:
+
+- **`Date`**: The admin SPA saves the chosen calendar day as UTC midnight (for example, `2026-05-10T00:00:00Z`) and reads the UTC year, month, and day when displaying it, so editors in every time zone see the same date.
+- **`Time`**: Saved as `1970-01-01THH:mm:00Z` and displayed using the UTC hour and minute.
+- **`DateTime`**: Represents an exact instant and displays in the editor's local time zone.
+
+Stored values are never rewritten. Any `Date` value stored at a timestamp other than UTC midnight (for example, May 10 stored at local midnight in UTC+8) displays according to its UTC calendar date (May 9); values at UTC midnight display the same calendar date in every time zone. For timezone-aware timestamps, also decorate the property with `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`.
 
 Column types generated for `DateTime` across backends:
 
@@ -127,6 +136,8 @@ The element type `TChild` of a `Repeater` must satisfy all of the following rule
 - `TChild` must be a class (not `string`) and declare at least one `[CmsField]`.
 - **Writable sub-fields**: Must have a `public` setter (`set` or `init`), or match a parameter (same name and type) on `TChild`'s single public constructor.
 - **Read-only sub-fields**: A sub-field marked `ReadOnly = true` must not be writable from a request body — no public setter, no matching constructor parameter, and no `[JsonInclude]`. Any read-only sub-field that a body could still populate is rejected at startup.
+- **Value-type sub-fields must be nullable**: Any value-type sub-field that a request can set (`int`, `long`, `decimal`, `double`, `float`, `bool`, `DateTime`, `Guid`) must be declared nullable (`int?`, `Guid?`, etc.), or startup fails with a `MetadataException` naming the repeater, sub-field, and type; `string` and getter-only computed properties are exempt. Otherwise, omitted values would deserialize to their type default, making `Required` impossible to trigger and preventing blank rows from being dropped.
+- **`Guid.Empty` on `Guid?` sub-fields**: A required `Guid?` sub-field holding `Guid.Empty` counts as missing and fails with `Repeater field '{field}' row {N}: '{sub}' is required.` A row whose only non-null value is `Guid.Empty` is dropped as blank.
 - **Non-translatable**: Sub-fields cannot be translatable, and their property types are validated against the interface tables.
 - **Allowed sub-field interfaces** (narrower than single-value interfaces): `Text`, `Textarea`, `Markdown`, `Code`, `Slug`, `Email`, `Url`, `Color`, `Phone`, `Number`, `Slider`, `Rating`, `Boolean`, `Checkbox`, `Date`, `Time`, `DateTime`, `Select`, `Radio`.
 - **Disallowed sub-field interfaces**: Nested `Repeater`, `RichText`, `Json`, `KeyValue`, `File`, `Image`, `Files`, `Password`, `Hidden`, `Uuid`, `Divider`.
@@ -162,6 +173,14 @@ A collection's admin list view displays at most six columns, selected from non-s
 
 ## How a property decides its column
 
+The column and validation rules below use five classification terms:
+
+- **`ColumnShape`**: Has exactly three members—`LongText`, `TimestampWithTimeZone`, and `Timestamp` (there is no numeric shape).
+- **Multi-value interfaces**: The six interfaces `MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`, and `Repeater`, each stored as a single JSON column.
+- **Single-value interfaces**: Every interface except the multi-value interfaces, `Hidden`, and `Json`.
+- **Single-value types**: `string`, `bool`, `int`, `long`, `decimal`, `double`, `float`, `Guid`, `DateTime`, `byte[]`, and `Nullable<T>` of the value types among them.
+- **Structured types**: Any type other than primitives, enums, `string`, `decimal`, `Guid`, date/time types, or `byte[]`—such as `List<>`, `HashSet<>`, `Dictionary<,>`, arrays, custom classes, and structs.
+
 The attributes on a property determine both its database column and its default `MaxLength` when unset:
 
 | Declaration | Column built | Default `MaxLength` |
@@ -178,7 +197,7 @@ The attributes on a property determine both its database column and its default 
 
 Notes on the table:
 
-- **Long-text interfaces**: `Textarea`, `RichText`, `Markdown`, `Code`, `Json` (see [Interface overview](#interface-overview) for multi-value interfaces and structured types).
+- **Long-text interfaces**: `Textarea`, `RichText`, `Markdown`, `Code`, `Json`.
 - **`varchar` on SQL Server**: Both `varchar(255)` and `varchar(n)` map to `nvarchar` on SQL Server.
 - **None vs. Not applicable**: "None" means no default cap; "Not applicable" means the property is not a `string` and cannot take `MaxLength` (the same declaration on a `string` means "None").
 - **`Length` on long-text interfaces**: Setting `Length` alone on a long-text interface has no effect; pair it with `ColumnDataType` (the `[SugarColumn(ColumnDataType = "t", Length = n)]` row).
@@ -190,28 +209,31 @@ When property declarations conflict or mismatch their interface or column shape,
 
 | Conflicting declaration | How to fix |
 |---|---|
-| Multi-value interface with `[ColumnShape]` / `ColumnDataType` | Remove `[ColumnShape]` or `ColumnDataType` |
-| `IsJson = true` with `[ColumnShape]` / `ColumnDataType` | Remove `[ColumnShape]` or `ColumnDataType` |
-| Structured type with `[ColumnShape]` / `ColumnDataType` | Remove `[ColumnShape]` or `ColumnDataType` |
+| Multi-value, `IsJson = true`, or structured with shape/type | Remove `[ColumnShape]` or `ColumnDataType` |
 | Structured type on a single-value interface | Use a multi-value interface or `Hidden` |
 | Non-`string` property on `Json` interface | Declare the property as `string` |
-| `object`, or type containing `object`/untyped elements | Declare a concrete type |
+| `object`, or types containing `object` or untyped collections | Declare a concrete type |
 | `[ColumnShape]` combined with `ColumnDataType` | Keep only one |
 | `Nullable<T>` or `string?` with `IsNullable = false` | Make non-nullable, or remove `IsNullable = false` |
 | Property type not accepted by its interface | Declare an accepted type or change interface |
-| Property type no interface accepts | See "Types no interface accepts" |
+| Property type no interface accepts | See "Unsupported property types" |
 | `ColumnDataType` contradicting the property type | See "Column types that contradict the property" |
 | `IsJson = true` on a single-value property | Remove `IsJson` |
 | `[ColumnShape(LongText)]` on a non-`string` property | Remove it, or declare `string` |
 | `Timestamp` / `TimestampWithTimeZone` on non-`DateTime` | Remove it, or declare `DateTime` |
 | `MultiSelect` / `CheckboxGroup` without `[CmsOptions]` | Add `[CmsOptions]` with allowed values |
 
-Key principles behind these checks:
+Additional notes:
 
-- **Framework-owned JSON columns**: Multi-value interfaces, `IsJson = true`, and structured-type properties always map to framework-managed JSON columns and cannot be overridden with `[ColumnShape]` or `ColumnDataType`.
-- **Single-value vs. structured boundary**: Structured-type properties on single-value interfaces are rejected whether or not `IsJson` is set; `Json` requires `string`; single-value types can never carry `IsJson` (and structured types on multi-value interfaces or `Hidden` need no `IsJson`).
-- **`[ColumnShape]` compatibility**: `LongText` applies only to `string`; `Timestamp` and `TimestampWithTimeZone` apply only to `DateTime` and `DateTime?`.
 - **Exact CLR type match**: `Tags` requires `List<TagItem>` (not `List<string>`), and `string[]` or `IList<string>` cannot replace `List<string>`. Error messages report the property type, what the interface accepts, and which interfaces accept that type.
+- **`IsJson` and structured types**: Structured-type properties on single-value interfaces are rejected whether or not `IsJson` is set; structured types on multi-value interfaces or `Hidden` are stored as JSON automatically with no `IsJson` needed.
+
+::: info Info: Scope of startup declaration checks
+- These checks (including the two sections below) run on `[CmsField]` properties across collections, translation entities, and junction payloads. `[ColumnShape]` on a long-text interface works as normal.
+- Nullability inference for `Nullable<T>` and `string?` is covered in [Chapter 5](05-collections.md); other nullable reference types such as `List<string>?` and `byte[]?` are outside this check.
+- `Repeater` sub-fields live inside the parent's JSON column and have no column of their own, so column-level checks (`[ColumnShape]`, `ColumnDataType`) skip them, while interface-type and `object`/untyped-collection checks still run.
+- Properties marked `[SugarColumn(IsIgnore = true)]` are exempt from these declaration checks (including sub-field types of an ignored `Repeater`), though GraphQL's rule requiring a writable sub-field on a `Repeater` still applies (see [Chapter 5](05-collections.md)).
+:::
 
 ### Column types that contradict the property
 
@@ -275,7 +297,7 @@ The `ColumnDataType` combinations below also abort startup (`Nullable<T>` counts
    Values store as `0`/`1` (`false`/`true` on PostgreSQL). Even where writes succeed, row reads and facets fail across SQLite, PostgreSQL, SQL Server, MySQL, and MariaDB, and filters also fail on PostgreSQL. Specify `boolean` (PostgreSQL/MySQL/MariaDB), `bit` (SQL Server), or omit `ColumnDataType` to let the framework choose.
 :::
 
-### Types no interface accepts
+### Unsupported property types
 
 No interface accepts the following CLR types (or their `Nullable<T>` counterparts); declaring a `[CmsField]` of any of these aborts startup:
 
@@ -291,13 +313,6 @@ In addition, `object` and untyped collections are rejected on **every** interfac
 
 - Rejects `object` directly, inside generic type arguments (`Dictionary<string, object>`, `List<object>`), as array element types, or on any public property of custom classes/structs (with or without `[CmsField]`, including `Repeater` child types, at any nesting depth).
 - Rejects non-generic collections (`ArrayList`, `Hashtable`, `IList`, and any type implementing `IEnumerable` without `IEnumerable<T>`); `string` and `byte[]` are exempt. The error identifies the exact location of the `object` or untyped collection.
-
-::: info Info: Scope of startup declaration checks
-- `Nullable<T>` (`Guid?`, `int?`, `DateTime?`) and `string?` always map to nullable columns; declare `Guid` or `string` for `NOT NULL`. Other nullable reference types such as `List<string>?` and `byte[]?` are outside this check.
-- These checks run on `[CmsField]` properties across collections, translation entities, and junction payloads. `[ColumnShape]` on a long-text interface works as normal.
-- `Repeater` sub-fields live inside the parent's JSON column and have no column of their own, so column-level checks (`[ColumnShape]`, `ColumnDataType`) skip them, while interface-type and `object`/untyped-collection checks still run.
-- Properties marked `[SugarColumn(IsIgnore = true)]` are exempt from these declaration checks (including sub-field types of an ignored `Repeater`), though GraphQL's rule requiring a writable sub-field on a `Repeater` still applies (see [Chapter 5](05-collections.md)).
-:::
 
 ### Storing long text and widening existing columns
 
@@ -322,22 +337,27 @@ To store longer values than the default width, see "Storing long text and wideni
 
 ### Required (`Required = true`)
 
-- Always required on create; on update, validated against the merged entity rather than the raw request body (see [Chapter 5: Defining Collections](05-collections.md)).
-- For array or object fields, `Required` checks presence only: empty `[]` and `{}` pass on both frontend and backend. Enforce a minimum entry count in a write interceptor if needed.
+- Always required on create (for non-nullable value-type fields, omitting the key on create also fails if the property still holds its type default after write interceptors run); on update, validated against the merged entity rather than the raw request body (see [Chapter 5: Defining Collections](05-collections.md)).
+- `MultiSelect`, `CheckboxGroup`, `Tags`, `Files`, `KeyValue`, and `Repeater` fail `Required` on both frontend and backend when empty after cleanup; only `Json` accepts an empty `[]` or `{}`.
 - `RichText` values that sanitize to visually blank HTML are coerced to `null` before `Required` runs, so seemingly non-empty markup can still fail; `<img>` and `<hr>` count as content.
 - On create, `Required` is reported first; on update, length or structural violations in the request body are reported first.
 
 ### Read-only (`ReadOnly = true`) and system fields
 
-- **`ReadOnly = true`**: Readable but never client-writable. Any key sent for a read-only field is ignored on create, update, and revert (including when it is a many-to-one foreign key), excluded from GraphQL create/update inputs, and disabled in the admin UI. On create, the stored value is the property's initializer (e.g., `public string Source { get; set; } = "import";` stores `import`) or type default unless set by a write interceptor.
+- **`ReadOnly = true`** (readable, never client-writable):
+  - **API and GraphQL**: Any key sent for a read-only field is ignored on create, update, and revert (including when it is a many-to-one foreign key), and GraphQL omits it from create/update inputs.
+  - **Initial value on create**: Stores the property's initializer (e.g., `public string Source { get; set; } = "import";` stores `import`) or type default unless set by a write interceptor.
+  - **Admin form behavior**: The input is disabled. Admin forms skip required and length checks (and omit the required asterisk) on non-editable fields (`ReadOnly = true`, `Hidden` interface, `Uuid` interface), so a `Required` + `ReadOnly` field saves normally once populated by an initializer or write interceptor.
 - **Audit system fields**: The scanner registers the four audit properties automatically as read-only system fields (`DateTime` for timestamps, `Text` for users). The framework stamps all four on create and updates `UpdatedAt`/`UpdatedBy` on update, ignoring client-supplied values. System fields appear in read responses but are omitted from admin forms and list columns.
 
 ### Hidden fields (`Hidden = true`)
 
 `[CmsField(Hidden = true)]` applies to any interface (for example, `Article.InternalNote` in the sample is a hidden `Text` field):
 
-- Removed from `GET /api/schema`, the GraphQL schema, item read responses, the query DSL's field allowlist and search whitelist, `translation.fields`, and external revision snapshots (the raw database snapshot still preserves the value for reverts).
-- When a hidden field is also a many-to-one foreign key, it cannot be referenced by field name: GraphQL create, update, and filter inputs omit it, and REST `filter`, `sort`, `fields`, `facets`, and `aggregate` return `Unknown field`. The relation itself continues to work (`deep`, `relation.field` filtering/sorting, relation facets), and `GET /api/schema` still exposes the `foreignKey` name on the relation.
+- **Excluded from reads and queries**: Removed from `GET /api/schema`, the GraphQL schema, item read responses, the query DSL's field allowlist and search whitelist, `translation.fields`, and external revision snapshots (the raw database snapshot still preserves the value for reverts).
+- **When also a many-to-one foreign key**:
+  - **Not addressable by field name**: GraphQL create, update, and filter inputs omit it, and REST `filter`, `sort`, `fields`, `facets`, and `aggregate` return `Unknown field`.
+  - **Relation still works normally**: `deep`, `relation.field` filtering/sorting, and relation facets all work as usual, and `GET /api/schema` still exposes the `foreignKey` name on the relation.
 
 ::: danger Security Warning
 `[CmsField(Hidden = true)]` is **not** a write-access boundary. REST create and update merge logic does not check `Hidden`, so a client that knows the field name can still write to it. Always pair `Hidden = true` with `ReadOnly = true` if clients must never modify the field.

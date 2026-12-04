@@ -57,6 +57,9 @@ public sealed partial class StruoCmsLoggingTests : IDisposable
         return captured.ToString();
     }
 
+    [GeneratedRegex(@"^struo-\d{8}_001\.log$")]
+    private static partial Regex RolledFile();
+
     [GeneratedRegex(@"^\[\d{2}:\d{2}:\d{2} INF\] .*hello-text.* <s:", RegexOptions.Multiline)]
     private static partial Regex TextLine();
 
@@ -195,6 +198,76 @@ public sealed partial class StruoCmsLoggingTests : IDisposable
 
         var text = File.ReadAllText(Directory.GetFiles(logs).Should().ContainSingle().Subject);
         text.Should().Contain("from-first").And.Contain("from-second");
+    }
+
+    private static string BigMessage => new('x', 1000);
+
+    private static void LogMany(IConfiguration configuration, string logDirectory, int count)
+    {
+        using var provider = new ServiceCollection().BuildServiceProvider();
+        using var logger = StruoCmsLogging.Configure(new LoggerConfiguration(), configuration, provider, logDirectory)
+            .CreateLogger();
+        for (var i = 0; i < count; i++) logger.Information("{Payload}", BigMessage);
+    }
+
+    [Fact]
+    public void The_file_sink_starts_a_new_file_when_the_size_limit_is_reached_and_keeps_writing()
+    {
+        var logs = Path.Combine(_root, "logs");
+
+        LogMany(Config(("Struo:Logging:ConsoleEnabled", "false"), ("Struo:Logging:FileSizeLimitBytes", "1048576")), logs, 2600);
+
+        var files = Directory.GetFiles(logs);
+        files.Should().HaveCountGreaterThan(1, "a file that reached the size limit rolls instead of ending the day's log");
+        files.Select(Path.GetFileName).Should().Contain(n => RolledFile().IsMatch(n!));
+    }
+
+    [Fact]
+    public void The_file_sink_keeps_at_most_RetainedFileCountLimit_files()
+    {
+        var logs = Path.Combine(_root, "logs");
+
+        LogMany(Config(
+            ("Struo:Logging:ConsoleEnabled", "false"),
+            ("Struo:Logging:FileSizeLimitBytes", "1048576"),
+            ("Struo:Logging:RetainedFileCountLimit", "2")), logs, 5200);
+
+        Directory.GetFiles(logs).Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("FileSizeLimitBytes", "1048575")]
+    [InlineData("FileSizeLimitBytes", "10737418241")]
+    [InlineData("RetainedFileCountLimit", "1")]
+    [InlineData("RetainedFileCountLimit", "3651")]
+    public void A_rolling_key_out_of_range_fails_startup_naming_the_key_and_its_env_var(string key, string value)
+    {
+        var act = () => LogOnce(Config(($"Struo:Logging:{key}", value)), Path.Combine(_root, "logs"), "x");
+
+        act.Should().Throw<InvalidOperationException>().Which.Message
+            .Should().Contain($"Struo:Logging:{key}").And.Contain($"Struo__Logging__{key}");
+    }
+
+    [Theory]
+    [InlineData("FileSizeLimitBytes", "1048576")]
+    [InlineData("FileSizeLimitBytes", "10737418240")]
+    [InlineData("RetainedFileCountLimit", "2")]
+    [InlineData("RetainedFileCountLimit", "3650")]
+    public void A_rolling_key_at_its_range_bounds_is_accepted(string key, string value)
+    {
+        var act = () => LogOnce(Config(($"Struo:Logging:{key}", value), ("Struo:Logging:FileEnabled", "false")),
+            Path.Combine(_root, "logs"), "x");
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void The_rolling_defaults_are_1_GiB_and_31_files()
+    {
+        var options = new Struo.Application.Configuration.LoggingOptions();
+
+        options.FileSizeLimitBytes.Should().Be(1024L * 1024 * 1024);
+        options.RetainedFileCountLimit.Should().Be(31);
     }
 
     // The text and file templates are documented output; a change to either is a change to every log line.

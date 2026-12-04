@@ -11,9 +11,9 @@
 `Database:MigrateOnStartup` 預設為 `false`。只要資料庫仍有待套用的 migration，API 就會拒絕啟動（詳見下方「啟動時會快速失敗的項目」）。標準部署流程應在新版 API 啟動前執行一次 `migrate`（透過一次性 job、init container，或 `docker run --rm … <image> migrate`）；若希望 API 啟動時自行套用，可將 `Database__MigrateOnStartup` 設為 `true`。
 
 ::: tip 多副本部署的建議做法
-- **獨立執行一次 `migrate`**：當系統有一個以上副本時，建議將 `migrate` 設為獨立的部署前置步驟，完成後再啟動新版 API，避免多個副本同時開啟 `MigrateOnStartup`。
+- **獨立執行一次 `migrate`**：當系統有一個以上副本時，建議將 `migrate` 設為獨立的部署前置步驟，完成後再啟動新版 API，避免多個副本同時開啟 `MigrateOnStartup`。開啟 `MigrateOnStartup` 時，Kestrel 要等到所有 migration 完成後才會開始監聽；若 migration 指令執行數分鐘，容器編排器的存活探測可能會在中途把容器重啟或殺掉，獨立執行會更安全。
 - **多副本同時開啟 `MigrateOnStartup` 的行為**：各副本會在 migration 鎖上排隊，由單一副本負責套用；等待超過 `Database:MigrationLockTimeoutSeconds` 的副本會啟動失敗。SQLite 與 Oracle 不支援 migration 鎖，務必確保同一時間只有單一處執行 `migrate`。
-- **PostgreSQL 直連資料庫**：PostgreSQL 的鎖屬於 session 層級的 advisory lock。若經過交易模式的連線池（例如 PgBouncer），取得鎖與釋放鎖可能被分配到不同的伺服器 session，因此 `migrate` 必須直接連線至資料庫。
+- **PostgreSQL 與 MySQL／MariaDB 的鎖範圍**：PostgreSQL 的鎖屬於 session 層級的 advisory lock；若經過交易模式的連線池（例如 PgBouncer），取得鎖與釋放鎖可能被分配到不同的伺服器 session，因此 `migrate` 必須直接連線至資料庫。MySQL／MariaDB 的遷移鎖在同一台伺服器上是以鎖名稱（含 `TablePrefix`）區分，因此同一台伺服器上使用相同前綴的不同資料庫若同時執行 `migrate`，彼此會互相等待。
 :::
 
 ::: danger Migration 無法自動回滾
@@ -56,10 +56,11 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
   - `SSL Mode=Require` 僅加密而不驗證憑證（即使加上 `Root Certificate` 亦然），無法防範中間人攻擊；未設定時預設為 `Prefer`，若伺服器未提供 TLS 會靜默降級為明文；`Disable` 則為純明文，僅限於私有網路且伺服器允許非 TLS 連線時使用。
   - 若未使用 Kerberos，建議加上 `GSS Encryption Mode=Disable`，避免驅動程式每次建立新實體連線時先嘗試 GSS 加密而增加延遲（migration 鎖的連線不經連線池，因此每次 `migrate` 都會重複承受此延遲）。
 - **SQL Server 補充說明**：`Encrypt=Mandatory` 為驅動程式預設值，搭配 `TrustServerCertificate=False` 可同時加密並驗證憑證；`Encrypt=Strict` 使用 TDS 8.0，效果相同並會忽略 `TrustServerCertificate`。
+- **MySQL／MariaDB 補充說明**：連線字串必須維持驅動程式的預設值 `UseAffectedRows=false`（讓資料庫回報符合 `WHERE` 條件的列數），不要改為 `true`，否則沒有版本欄位的軟刪除集合在無異動更新時會誤判為找不到資料。
 
 ::: danger 保護連線字串與驗證伺服器憑證
 - 連線字串包含資料庫密碼，請務必透過環境變數（`Database__ConnectionString`）或密鑰管理服務注入，切勿寫入容器映像或版控檔案中。
-- 在正式環境（Production）中，若 PostgreSQL、SQL Server 或 MySQL／MariaDB 的連線字串未啟用伺服器憑證驗證，主機啟動時會記錄一筆警告（指出設定名稱與建議值，不會印出連線字串、主機或帳密）。
+- 在正式環境中，若 PostgreSQL、SQL Server 或 MySQL／MariaDB 的連線字串未啟用伺服器憑證驗證，主機啟動時會記錄一筆警告（指出設定名稱與建議值，不會印出連線字串、主機或帳密）。
 - 每個 API 服務行程最多會開啟 `Maximum Pool Size` 條連線（Npgsql 預設 `100`）。部署前請確認 `Maximum Pool Size × 副本數` 低於資料庫伺服器的 `max_connections`，並為 `migrate` job 與維運工具預留連線空間。
 :::
 
@@ -77,7 +78,7 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 - 範本不內建預設密碼，也不會自動產生密碼。建立帳號時密碼不得為空，必須符合 `Auth:Password` 規則，且不可為 `admin`。
 - 當 seed 即將執行且 `Auth:BootstrapAdmin:Email` 有值時，若密碼為空或強度不足，`migrate`、`migrate:preview` 與開啟 `Database:MigrateOnStartup` 的啟動都會拒絕執行，錯誤訊息會指出 `Auth__BootstrapAdmin__Password`。
 - 若將 `Auth:BootstrapAdmin:Email` 清空，則不植入管理員帳號，也不檢查密碼。已完成植入的資料庫不受影響，帳號建立後即可移除密碼設定。
-- 請一併修改預設的 `admin@admin.com`。在正式環境（Production）中，若 seed 使用 `admin@admin.com` 建立帳號，或每次啟動時偵測到仍有啟用中的帳號使用此 email（包含先前已建立的帳號），都會記錄警告（僅顯示地址，不印出密碼）。請於後台修改該帳號的 email，或建立新管理員後停用此帳號。
+- 請一併修改預設的 `admin@admin.com`。在正式環境中，若 seed 使用 `admin@admin.com` 建立帳號，或每次啟動時偵測到仍有啟用中的帳號使用此 email（包含先前已建立的帳號），都會記錄警告（僅顯示地址，不印出密碼）。請於後台修改該帳號的 email，或建立新管理員後停用此帳號。
 - 根目錄的 Compose 檔會讀取 `STRUO_ADMIN_PASSWORD`，未設定時將拒絕啟動。
 :::
 
@@ -85,7 +86,7 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 
 - **帳號層節流（`RateLimiting:LoginAccount`）**：預設啟用，可直接阻擋針對單一帳號的暴力破解嘗試。
 - **IP 層節流（`RateLimiting:Login`）**：預設關閉。由於它以 `Connection.RemoteIpAddress` 分桶，若位於反向代理後方卻未正確設定 `ForwardedHeaders`，所有用戶端看起來都會是代理伺服器的 IP；即使代理設定正確，共用單一對外 NAT 的辦公室也會落入同一個限流桶。
-- **並行上限（`RateLimiting:LoginConcurrency`）**：屬於服務行程層級的 CPU 防護機制，用於負載卸載（load shedding）。在大量密碼登入請求湧入時，正常登入也可能收到 `429`（SSO 流程不受影響）。實務上應由前置反向代理或 WAF 攔截異常流量，並依主機規格調整 `PermitLimit` 與 `QueueLimit`。
+- **並行上限（`RateLimiting:LoginConcurrency`）**：屬於服務行程層級的 CPU 防護機制，用於過載保護（load shedding）。在大量密碼登入請求湧入時，正常登入也可能收到 `429`（SSO 流程不受影響）。實務上應由前置反向代理或 WAF 攔截異常流量，並依主機規格調整 `PermitLimit` 與 `QueueLimit`。
 
 各層節流的詳細行為見[第 16 章：認證與 SSO](16-authentication.md)的「登入速率限制」一節。
 
@@ -104,7 +105,10 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 
 ::: danger 避免標頭偽造與不當信任網段
 - **勿信任共用 Docker 網路與直接暴露 API 埠**：當後台映像位於 API 前方時，API 的代理即為該 nginx 容器。請僅列出該容器的 IP，或將兩者置於專屬網路後信任該專屬網段，切勿信任共用 Docker 網路（它包含 bridge 閘道，經由已發布埠口進來的請求會透過閘道到達 API，進而可偽造 `X-Forwarded-*`）。當 API 位於 nginx 後方時，完全不要對外發布 API 連接埠。
-- **當後台 nginx 直接面向用戶端（無前置 TLS 代理）**：後台映像的 nginx 預設僅轉送單一 `X-Forwarded-Proto`——若收到前置代理傳來的值就原樣轉發，未收到才使用自身連線的 `$scheme`。若無前置 TLS 代理而由用戶端直連此 nginx，用戶端可自行偽造 `X-Forwarded-Proto: https`。請修改 `frontend/nginx/default.conf.template`，將全部四處 `proxy_set_header X-Forwarded-Proto` 中的 `$struo_forwarded_proto` 改為 `$scheme`，如此才可安全地將此容器列入 `KnownProxies`／`KnownNetworks`。若未修改，切勿將其列入受信任代理（此時 API 會忽略 `X-Forwarded-For`，所有用戶端皆顯示為 nginx 容器 IP，若啟用 `RateLimiting:Login` 則所有用戶端會共用同一個限流桶）。
+- **當後台 nginx 直接面向用戶端（無前置 TLS 代理）**：
+  - **預設轉發行為與風險**：後台映像的 nginx 預設會原樣轉送前置代理傳來的 `X-Forwarded-Proto`，未收到時才改用自身連線的 `$scheme`。若無前置 TLS 代理而由用戶端直連此 nginx，用戶端就能自行偽造 `X-Forwarded-Proto: https`。
+  - **建議改法**：修改 `frontend/nginx/default.conf.template`，將全部四處 `proxy_set_header X-Forwarded-Proto` 中的 `$struo_forwarded_proto` 改為 `$scheme`，如此才可安全地將此容器列入 `KnownProxies`／`KnownNetworks`。
+  - **未修改時的後果**：請勿將此容器列入受信任代理；此時 API 會一併忽略 `X-Forwarded-For`，所有用戶端皆顯示為 nginx 容器 IP，若啟用 `RateLimiting:Login` 會全部共用同一個限流桶。
 :::
 
 ### `Redis:ConnectionString`：多副本或需保留 session 時必設
@@ -116,8 +120,13 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 - **多副本一致的 session 與登入節流**：設定 Redis 後，登入嘗試計數改由跨副本共用的 Redis 原子計數器維護（Redis 無法連線時，登入請求會回傳 `5xx`）。未設 Redis 時，各副本各自在帳號層級鎖內先計數再驗證密碼，單一副本不會漏算，但副本間彼此不可見。
 - **共用 DataProtection 金鑰圈**：設定 Redis 後，金鑰圈也會一併存入 Redis（詳見下方「DataProtection 金鑰」）。
 
-::: danger Redis 必須設定密碼並隔離網路
-啟用 Redis 後，所有使用者的 session ticket 與 DataProtection 金鑰圈都存放在其中。任何能連上無密碼 Redis 的人都能直接接管所有 session。請務必在連線字串中包含密碼，並將 Redis 限制於 API 所在的私有網路內。在正式環境（Production）中，若 `Redis:ConnectionString` 未包含密碼，啟動時會記錄警告（僅指出鍵名，不印出連線字串）。
+::: danger Redis 必須設定密碼、啟用 TLS 並隔離網路
+啟用 Redis 後，所有使用者的 session ticket 與 DataProtection 金鑰圈都存放在其中。任何能連上無密碼 Redis 的人都能直接接管所有 session。請務必在連線字串中包含密碼、在跨主機連線時啟用 TLS，並將 Redis 限制於 API 所在的私有網路內。
+
+啟動時會檢查三項設定並記錄警告（不印出連線字串、主機或密碼）：
+- **正式環境未設密碼**：在 Production 下若 `Redis:ConnectionString` 未包含密碼會記錄警告。
+- **正式環境跨主機未啟用 TLS**：在 Production 下若 Redis 不在本機且未加 `ssl=true` 會記錄警告（本機 Compose 中的 `redis:6379` 同樣會觸發，屬預期現象）。
+- **寫成 URI 形式**：若連線字串寫成 `redis://` 或 `rediss://`，**所有環境**都會記錄警告，提醒用戶端無法使用 URI 形式，應改寫為 `host:port,ssl=true`（不加密時為 `host:port`）。
 :::
 
 ### `Struo:Files:Backend`：多副本必須使用 `s3`
@@ -125,10 +134,12 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 預設的 `local` 後端會將上傳檔案寫入各副本本機磁碟（`Struo:Files:Local:RootPath`，預設 `App_Data/uploads`），僅適用於單一副本。
 
 ::: warning 多副本與單副本持久化注意事項
-- **多副本必用 `s3`**：API 無法自動偵測副本數量，多副本若誤用 `local`，檔案將只存在於接收上傳的那個副本，導向其他副本的請求會讀取失敗。使用 `s3` 時必須填齊 `Endpoint`、`Bucket`、`AccessKey`、`SecretKey` 四個鍵，缺一即啟動失敗。
+- **多副本必用 `s3`**：API 無法自動偵測副本數量，多副本若誤用 `local`，檔案只會存在接收上傳的那個副本，導向其他副本的請求會讀取失敗。
+- **`s3` 與 `PresignTtlSeconds` 啟動驗證**：使用 `s3` 時，`Endpoint`、`Bucket`、`AccessKey` 與 `SecretKey` 都必須填入實際值（留空或保留預設的 `REPLACE_ME` 佔位值皆會啟動失敗），且 `Endpoint` 須為絕對的 `http`／`https` URI 且不含帳密。`PresignTtlSeconds` 須介於 `1`–`604800` 秒（對 `s3` 與 `custom` 後端都會檢查）。
 - **單副本使用 `local` 須掛載具名 volume**：請將持久化的 volume 掛載於 `/app/App_Data`。雖然映像已宣告 `VOLUME`，但未明確掛載時只會配發匿名 volume；使用 `docker run` 重建容器時，新容器會取得全新的空匿名 volume，導致原本檔案遺留在舊容器的 volume 上。
-- **圖片變體快取與敏感檔案狀態**：圖片轉檔快取不會跟隨檔案後端存放，詳見[第 15 章](15-files-and-media.md)「變體快取」；存放敏感檔案的部署另須評估 `Struo:Files:DefaultStatus`，取捨同樣見[第 15 章](15-files-and-media.md)。
 :::
+
+另外，圖片變體快取不會跟隨檔案後端存放，詳見[第 15 章](15-files-and-media.md)「變體快取」；存放敏感檔案的部署另須評估 `Struo:Files:DefaultStatus`，取捨同樣見[第 15 章](15-files-and-media.md)。
 
 ### S3 相容儲存：`ChecksumMode` 與 `UseChunkEncoding`
 
@@ -147,36 +158,33 @@ ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMME
 
 ### Cookie 僅透過 HTTPS 傳送
 
-::: warning 缺少 TLS 終結會導致無限登入迴圈
-在開發環境（Development）以外的環境，認證 cookie 預設加上 `Secure` 屬性，僅透過 HTTPS 傳送（可透過 `Auth:Cookie:RequireSecure` 覆寫，僅應於無前置 TLS 的主機設為 `false`）。若未先終結 TLS，登入回應看似成功（附帶 `Set-Cookie`），但瀏覽器後續請求不會攜帶該 cookie，導致使用者陷入重複要求登入的迴圈。安全策略判斷與啟用 CORS 後的規則詳見[第 16 章](16-authentication.md)。
+在開發環境以外的環境，認證 cookie 預設加上 `Secure` 屬性，僅透過 HTTPS 傳送（可透過 `Auth:Cookie:RequireSecure` 覆寫，僅應於無前置 TLS 的主機設為 `false`）。唯一例外是 `http://localhost`，瀏覽器將其視為安全來源而正常送回 cookie，本章末尾的本機 Compose 環境正是依此運作。安全策略判斷與啟用 CORS 後的規則詳見[第 16 章](16-authentication.md)。
 
-唯一例外是 `http://localhost`，瀏覽器將其視為安全來源而正常送回 cookie，本章末尾的本機 Compose 環境正是依此運作。
+::: warning 缺少 TLS 終結會導致無限登入迴圈
+若在未終結 TLS 的情況下以純 HTTP 傳送流量，登入回應看似成功（附帶 `Set-Cookie`），但瀏覽器後續請求不會攜帶該 cookie，導致使用者陷入重複要求登入的迴圈。
 :::
 
 ### Scalar／OpenAPI 與 GraphQL Schema 在正式環境預設關閉
 
-::: info 預設僅於開發環境開放的診斷路由
-- `GET /scalar` 與 `/openapi/v1.json` 僅在開發環境（Development）註冊（除非明確將 `OpenApi:Enabled` 設為 `true`）；在正式環境（Production）中這兩個路由完全不存在。
+- `GET /scalar` 與 `/openapi/v1.json` 僅在開發環境註冊（除非明確將 `OpenApi:Enabled` 設為 `true`）；在正式環境中這兩個路由完全不存在。
 - GraphQL schema 揭露路由由 `GraphQl:ExposeSchema` 獨立控制，預設值為 `null`，同樣僅在開發環境開放。細節見[第 14 章：GraphQL API](14-graphql.md)。
-:::
 
-### 鎖定 OIDC 三項安全檢查
+### 鎖定 OIDC 安全檢查
 
-在 `Oidc:Providers:{id}` 底下，有三項依提供者個別設定的安全檢查：
+在 `Oidc:Providers:{id}` 底下，有幾項依提供者個別設定的安全檢查：
 
-- **`AllowedTenantId`**：隨附範例中的 `microsoft` 項目填入的是無法匹配任何 tenant 的佔位字串；在替換為真實 tenant ID 之前，所有透過它的外部登入都會失敗。
+- **`AllowedTenantId`**：隨附範例中的 `microsoft` 項目帶有 `REPLACE_TENANT_ID` 與 `REPLACE_ME` 佔位值；啟用前未替換會直接導致啟動失敗。
 - **`AllowedEmailDomains`**：預設為空清單（不限制）。`google` 項目沒有 tenant 可鎖定，隨附設定已開啟 `RequireEmailVerified`，啟用前必須填妥 `AllowedEmailDomains`；若啟用 Google 提供者卻留空清單，主機將拒絕啟動。
 - **`RequireEmailVerified`**：預設為 `false`（不強制要求）。
+- **`AllowSuperAdminSignIn`**：預設為 `false`。既有的超級管理員帳號預設不能透過外部提供者登入，僅在刻意允許時才對該提供者設為 `true`（詳見[第 16 章](16-authentication.md)）。
 
 ::: warning 正式環境務必鎖定所有適用的 OIDC 檢查
-`RequireEmailVerified` 與 `AllowedEmailDomains` 預設皆為放行。正式環境中，每個啟用的 OIDC 提供者都應鎖定所有適用的檢查（支援 tenant 的提供者鎖定 tenant，並搭配這兩項設定），否則系統將只剩 email 比對這一道防線。檢查執行順序見[第 16 章](16-authentication.md)。
+`RequireEmailVerified` 與 `AllowedEmailDomains` 預設皆為放行；若啟用中的提供者同時未開啟 `RequireEmailVerified`、未設定 `AllowedTenantId` 且未設定 `AllowedEmailDomains`，系統會在啟動時記錄一則警告。正式環境中，每個啟用的 OIDC 提供者都應鎖定所有適用的檢查（支援 tenant 的提供者鎖定 tenant，並搭配這兩項設定），否則系統將只剩 email 比對這一道防線。檢查執行順序見[第 16 章](16-authentication.md)。
 :::
 
 ### 安全回應標頭：API 僅輸出 `nosniff`
 
-::: info 職責邊界
 API 本身只負責在所有回應（包含錯誤回應、CORS 預檢與裸 404）加上 `X-Content-Type-Options: nosniff`。其餘安全標頭（`Strict-Transport-Security`、`X-Frame-Options`／CSP `frame-ancestors`、`Referrer-Policy`）應由反向代理負責。`frontend/nginx/default.conf.template` 提供了一份完整的參考設定，但並不強制要求使用 nginx。
-:::
 
 ## 啟動時會快速失敗的項目
 
@@ -184,13 +192,13 @@ API 本身只負責在所有回應（包含錯誤回應、CORS 預檢與裸 404�
 
 以下情形皆會在主機開始接受請求前立即中止啟動：
 
-1. **設定驗證失敗（`ValidateOnStart`）**：`Database`、`Struo:Files`、`Oidc`、`Query`、`Auth:Password` 五組設定均啟用啟動期驗證。例如缺少 `Database:ConnectionString`、啟用的 `Oidc:Providers:{id}` 缺少 `ClientId`，或 `Query:MaxLimit` 超出允許範圍，都會拋出 `OptionsValidationException`。
+1. **設定驗證失敗（`ValidateOnStart`，拋出 `OptionsValidationException`）**：`Database`、`Struo:Files`、`Oidc`、`Query`、`Auth:Password` 與 CORS 允許來源皆於啟動時驗證。例如缺少 `Database:ConnectionString`、啟用的 `Oidc:Providers:{id}` 缺少 `ClientId`、S3 或啟用中的 OIDC 提供者留著 `REPLACE_ME`／`REPLACE_TENANT_ID`、`S3:Endpoint` 非絕對 `http(s)` URI、`PresignTtlSeconds` 超出 `1`–`604800`、`AllowedOrigins` 含無效項目，或 `Query:MaxLimit` 超出允許範圍，都會立即中止啟動。
 2. **尚有待套用的 Migration**：當 `Database:MigrateOnStartup` 為 `false` 且資料庫仍有未套用的 migration 時，主機立即失敗並提示所需執行的命令與設定鍵。例如對空白 SQLite 資料庫啟動 API 映像時：
 
 ```
 …
 [03:59:46 FTL]  StruoCMS host terminated unexpectedly <s:>
-System.InvalidOperationException: 6 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
+System.InvalidOperationException: 7 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
 …
 ```
 
@@ -210,8 +218,8 @@ Convert tables of your own that do not default to utf8mb4 with ALTER TABLE ... C
 
 4. **DataProtection 憑證設定錯誤**：`DataProtection:RequireKeyProtection` 為 `true` 卻未設 `DataProtection:Certificate:Path`、憑證檔不存在或無法開啟，或僅設定 `Certificate:Previous` 而未設 `Certificate:Path`。
 
-::: info 行程文化特性固定為 Invariant
-應用程式在啟動最前端便會將整個服務行程的預設文化特性（culture）固定為 `InvariantCulture`，維運人員無須另外設定 `LANG` 或 `DOTNET_SYSTEM_GLOBALIZATION_*`。這可確保查詢篩選器產生的字面值與 SqlSugar 重新解析字面值時採用完全一致的文化特性。
+::: info 行程語系固定為 InvariantCulture
+應用程式在啟動最前端便會將整個服務行程的預設語系固定為 `InvariantCulture`，維運人員無須另外設定 `LANG` 或 `DOTNET_SYSTEM_GLOBALIZATION_*`。這可確保查詢篩選器產生的字面值與 SqlSugar 重新解析字面值時採用完全一致的格式規則。
 :::
 
 ## 日誌
@@ -223,10 +231,13 @@ Convert tables of your own that do not default to utf8mb4 with ALTER TABLE ... C
 | `Struo:Logging:ConsoleEnabled` | `true`、`false` | `true` |
 | `Struo:Logging:ConsoleFormat` | `Text`、`Json` | `Text` |
 | `Struo:Logging:FileEnabled` | `true`、`false` | `true` |
+| `Struo:Logging:FileSizeLimitBytes` | `1048576`–`10737418240` | `1073741824` |
+| `Struo:Logging:RetainedFileCountLimit` | `2`–`3650` | `31` |
 
 - **`Text` 格式**：每筆事件輸出一行可讀文字，並在訊息前置 trace id。
-- **`Json` 格式**：每筆事件輸出單行精簡 JSON 物件（包含 `@t` 時間戳、`@m` 格式化後的訊息、`@l` 等級〔`Information` 時省略〕、`@tr` trace id〔存在時輸出〕），便於日誌收集器直接解析。格式比對不分大小寫，任何未定義的值（包含未定義數字如 `5`）皆會使啟動失敗。
-- **`FileEnabled`**：開啟時寫入 `logs/struo-.log`，依日期滾動為 `struo-YYYYMMDD.log`（每日一份），並支援多行程共享讀寫；關閉時不加入 File sink，也不會建立 `logs/` 目錄。
+- **`Json` 格式**：每筆事件輸出單行精簡 JSON 物件（包含 `@t` 時間戳、`@m` 格式化後的訊息、非 `Information` 等級才輸出的 `@l`，以及存在時才輸出的 `@tr` trace id），便於日誌收集器直接解析。
+- **`ConsoleFormat` 驗證**：格式比對不分大小寫，填入 `Text`／`Json` 以外的任何值（包含未定義數字如 `5`）皆會使啟動失敗。
+- **`FileEnabled` 與滾動保留**：開啟時寫入位於應用程式 content root 底下的 `logs/struo-.log`，每日滾動為 `struo-YYYYMMDD.log`，並支援多行程共享讀寫。當單檔達到 `FileSizeLimitBytes`（預設 1 GiB）上限時，會在同一天內滾出 `struo-YYYYMMDD_001.log` 等檔名繼續寫入；`RetainedFileCountLimit`（預設 `31`）計算的是檔案總數，包含當日檔與依大小滾出的檔案。關閉 `FileEnabled` 時不加入 File sink，也不會建立 `logs/` 目錄。
 
 ::: tip 容器平台的建議日誌設定
 容器平台通常透過標準輸出收集日誌，正式環境建議改用 JSON Console 輸出並關閉檔案寫入：
@@ -253,8 +264,10 @@ docker build --tag struo-admin:local frontend
 
 根目錄的 `docker-compose.yml` 會透過這兩份 Dockerfile 啟動一套供本機快速試用的完整環境，但並非正式部署範本（詳見「本機的 Compose 環境」）。
 
-- **API 映像的建置上下文**：必須在儲存庫根目錄建置，而非僅 `src/Struo.Api/`。Fork 的內容專案透過 `ProjectReference` 加入，建置時需要所有相依專案以及根目錄的 `Directory.Build.props`／`Directory.Packages.props`。根目錄的 `.dockerignore` 已排除 `frontend/`、`docs/` 與一般建置產物。
-- **目標平台與原生相依檢查**：建置階段僅針對目標平台（`linux-x64` 或 `linux-arm64`）進行 framework-dependent 發布（架構取自 `TARGETARCH`，未提供時回退至 `uname -m`；不支援其他架構）。.NET 執行階段由基底映像提供，映像內僅包含目標平台的 SQLite 與 libvips 原生函式庫，直接置於 `/app` 組件旁，不含 Windows、macOS 或其他 CPU 架構檔案，也沒有 `/app/runtimes/` 目錄。Runtime 階段會自動檢查 `/app` 內所有原生函式庫是否皆能在基底映像上解析（例如誤換 musl 基底映像或架構不符時，建置會立即報錯停止）。同時支援 BuildKit 與傳統 builder（`DOCKER_BUILDKIT=0`）。
+- **API 映像的建置上下文**：必須在儲存庫根目錄建置，而非僅 `src/Struo.Api/`。Fork 的內容專案透過 `ProjectReference` 加入，建置時需要所有相依專案以及根目錄的 `Directory.Build.props`／`Directory.Packages.props`。
+- **`.dockerignore` 排除規則**：根目錄的 `.dockerignore` 除了排除 `frontend/`、`docs/` 與一般建置產物，也排除了 `appsettings.Production.json` 與 `*.db`、`*.db-shm`、`*.db-wal` 檔案——`appsettings.Production.json` 不會被包進映像，初始管理員密碼等設定請以環境變數（例如 `Auth__BootstrapAdmin__Password`）或密鑰管理服務提供（其他環境設定檔如 `appsettings.Staging.json` 不受影響）。
+- **目標平台發布**：建置階段僅針對目標平台（`linux-x64` 或 `linux-arm64`）進行 framework-dependent 發布（架構取自 `TARGETARCH`，未提供時回退至 `uname -m`；不支援其他架構），同時支援 BuildKit 與傳統 builder（`DOCKER_BUILDKIT=0`）。.NET 執行階段由基底映像提供，映像內僅包含目標平台的 SQLite 與 libvips 原生函式庫並置於 `/app` 組件旁，不含 Windows、macOS 或其他 CPU 架構檔案，也沒有 `/app/runtimes/` 目錄。
+- **原生相依檢查**：Runtime 階段會自動檢查 `/app` 內所有原生函式庫是否皆能在基底映像上解析（例如誤換 musl 基底映像或架構不符時，建置會立即報錯停止）。
 
 ### API 映像
 
@@ -262,7 +275,7 @@ API 映像監聽 `8080` 埠並以非 root 使用者 `app` 執行。
 
 - **進入點與 Migration**：進入點為 `dotnet Struo.Api.dll`，啟動時預設不套用 migration。可直接以 `docker run --rm … struo-api:local migrate` 執行 migration，或傳入 `Database__MigrateOnStartup=true`。由於進入點採用相對路徑，仰賴工作目錄 `/app` 定位組件與設定檔；若使用 `--workdir` 變更工作目錄，需改以絕對路徑執行 `dotnet /app/Struo.Api.dll` 並加上 `--contentRoot /app`。
 - **目錄權限與 Volume**：使用者 `app` 擁有三個可寫目錄，掛載具名 volume 後即可直接寫入：
-  - `/app/App_Data`：本機檔案後端的上傳檔案與圖片轉檔快取（唯一額外宣告為 `VOLUME` 的路徑，未掛載時會建立匿名 volume）。
+  - `/app/App_Data`：本機檔案後端的上傳檔案與圖片變體快取（唯一額外宣告為 `VOLUME` 的路徑，未掛載時會建立匿名 volume）。
   - `/app/logs`：Serilog File sink 輸出目錄。
   - `/home/app/.aspnet/DataProtection-Keys`：本機 DataProtection 金鑰圈目錄。
 - **內建 `HEALTHCHECK`**：每 30 秒呼叫一次 `localhost` 的 `/health/live`（逾時 5 秒、啟動寬限 30 秒、重試 3 次）。埠號讀取自 `ASPNETCORE_HTTP_PORTS`（若為 `;` 分隔清單則取第一個，預設 `8080`），不讀取 `ASPNETCORE_URLS`。請注意，此探測僅檢查 liveness（服務行程仍可回應），並非 `/health/ready`，因此 `docker ps`／`docker inspect` 顯示健康並不代表資料庫或快取可用。
@@ -289,7 +302,7 @@ DataProtection 金鑰圈用於簽章與加密認證 cookie 及 antiforgery token
 
 #### 使用憑證加密金鑰圈
 
-未設定憑證時，金鑰圈在 Redis 或檔案系統中均以明文靜態存放。在正式環境（Production）中，若已設 `Redis:ConnectionString` 但 `DataProtection:Certificate:Path` 為空，啟動時會記錄警告（僅列出鍵名，不印出連線字串）。
+未設定憑證時，金鑰圈在 Redis 或檔案系統中均以明文靜態存放。在正式環境中，若已設 `Redis:ConnectionString` 但 `DataProtection:Certificate:Path` 為空，啟動時會記錄警告（僅列出鍵名，不印出連線字串）。
 
 設定 `DataProtection:Certificate:Path` 與 `DataProtection:Certificate:Password` 指定 PFX 憑證與密碼後，所有新金鑰在寫出前都會先以該憑證加密（無論存放於 Redis 或本機目錄）。將 `DataProtection:RequireKeyProtection` 設為 `true` 可強制要求在任何環境下未設定憑證即啟動失敗。請透過 `DataProtection__Certificate__Password` 或密鑰管理系統注入密碼，並以唯讀方式將 PFX 檔案掛載進容器。
 
@@ -315,12 +328,10 @@ DataProtection 金鑰圈用於簽章與加密認證 cookie 及 antiforgery token
 
 後台映像監聽 `8080` 埠，以非 root 使用者 `nginx` 執行並提供 Vite 的 production build。由於無下游相依性可探測，映像未內建 `HEALTHCHECK`，探測時直接請求 `/` 即可。
 
-::: info 映像中繼資料、編譯期變數與授權檔案
 - **連接埠**：映像中繼資料同時列出 `80`（繼承自基底映像，無任何服務監聽）與 `8080`。若代理或編排系統依映像中繼資料自動偵測埠號，請明確指定 `8080`。
-- **編譯期環境變數**：SPA 的 API 位址與預設介面語言（`VITE_API_BASE_URL`、`VITE_DEFAULT_UI_LOCALE`）於建置期編譯寫入映像。`vite build` 在 production 模式會讀取 `frontend/.env.production`（若存在），`frontend/.dockerignore` 刻意保留此檔案並僅排除 `.env`／`.env.local`／`.env.*.local`。儲存庫本身僅附 `frontend/.env.example`。修改這些值必須重新建置映像。
+- **編譯期環境變數**：SPA 的 API 位址與預設介面語言（`VITE_API_BASE_URL`、`VITE_DEFAULT_UI_LOCALE`）於建置期編譯寫入映像。`vite build` 在 production 模式會讀取 `frontend/.env.production`（若存在），`frontend/.dockerignore` 刻意保留此檔案並僅排除 `.env`／`.env.local`／`.env.*.local`。儲存庫本身僅附 `frontend/.env.example`，修改這些值必須重新建置映像。若計畫將 SPA 部署在與 API 不同的來源，`VITE_API_BASE_URL` 的用法請見[第 19 章：後台客製化](19-admin-customization.md)與下方「後台放在靜態託管服務」。
 - **快取策略**：`/assets/` 輸出 `Cache-Control: public, max-age=31536000, immutable`（Vite 檔名含內容雜湊）；`index.html` 與其他檔案（如 `theme-init.js`、`favicon.svg`）輸出 `Cache-Control: no-cache`。
 - **第三方套件授權**：映像將 bundle 的第三方授權清單放在網頁根目錄之外的 `/usr/share/licenses/struo-admin/THIRD-PARTY-NOTICES.md`（nginx 不對外提供）。建置時會複製 `frontend/THIRD-PARTY-NOTICES.md`，若檔案不存在將導致建置失敗；fork 請保留該檔案或從 `frontend/Dockerfile` 移除對應指令。
-:::
 
 #### 反向代理路由與 `API_UPSTREAM`
 
@@ -336,7 +347,8 @@ DataProtection 金鑰圈用於簽章與加密認證 cookie 及 antiforgery token
 | `/signout-callback-oidc`、`/signout-callback-oidc-{id}` | API | OIDC 登出回呼 |
 | 其他路徑 | SPA 檔案 | 找不到實體檔案時回傳 `index.html` |
 
-- `/graphql` 相關路徑與 API 路由相同皆不分大小寫，保留查詢字串，並涵蓋結尾帶斜線的 `/graphql/` 與 `/graphql/schema/`。Schema 路由、`GET /graphql?sdl` 與 introspection 均受 `GraphQl:ExposeSchema` 控制（見[第 14 章](14-graphql.md)）；關閉時映像原樣回傳 API 的結果（schema 路由回 `404`，introspection 回錯誤）。其他以 `/graphql` 開頭的路徑會回傳 SPA 頁面。API 在開發環境於 `/graphql/` 提供的 GraphQL IDE 資源檔不經此映像轉送，請直接於 API 埠開啟。
+- `/graphql` 相關路徑與 API 路由相同皆不分大小寫，保留查詢字串，並涵蓋結尾帶斜線的 `/graphql/` 與 `/graphql/schema/`。Schema 路由、`GET /graphql?sdl` 與 introspection 均受 `GraphQl:ExposeSchema` 控制（見[第 14 章](14-graphql.md)）；關閉時映像原樣回傳 API 的結果（schema 路由回 `404`，introspection 回錯誤）。其他以 `/graphql` 開頭的路徑會回傳 SPA 頁面。
+- API 在開發環境於 `/graphql/` 提供的 GraphQL IDE 資源檔不經此映像轉送，請直接於 API 埠開啟。
 - 轉送請求時會將用戶端的 `Host` 標頭（含埠號）同時帶入 `Host` 與 `X-Forwarded-Host`，讓 API 取得瀏覽器實際存取的來源。若設定了位於 `/api/` 之外的自訂 OIDC `CallbackPath`，需於 nginx 範本另加 `location` 區塊（重新導向網址登記見[第 16 章](16-authentication.md)）。
 
 #### 安全標頭與 CSP 設定
@@ -372,7 +384,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
 ::: warning 同步調整上傳上限與容器 `/tmp` 空間
 - **`CLIENT_MAX_BODY_SIZE`** 使用 nginx 大小格式（如 `32m`、`128m`），僅套用於 `POST /api/files`（其他路徑維持固定 `32m`）。若為空或格式錯誤（例如 `32MB`），nginx 會拒絕啟動並輸出 `[emerg] "client_max_body_size" directive invalid value`。Compose 檔透過 `STRUO_CLIENT_MAX_BODY_SIZE`（預設 `32m`）傳入。
-- **同步調高兩處上限**：API 上傳端點允許 `Struo:Files:MaxUploadBytes` 加上 64 KiB 的 multipart 外框，超限時回傳 JSON 錯誤回應（`413`、`PAYLOAD_TOO_LARGE`，上限位於 `error.details[0].maxBytes`，見[第 15 章](15-files-and-media.md)）；超過 nginx 上限的請求則不會到達 API，直接由 nginx 回傳 HTML 格式的 `413` 頁面。例如將 `Struo__Files__MaxUploadBytes` 設為 `104857600`（100 MiB）時，應同步將 `CLIENT_MAX_BODY_SIZE` 設為 `128m`。若只調高 API 鍵，31,000,000 bytes 的上傳可以通過，40,000,000 bytes 的上傳則會被 nginx 擋下；若只調高 `CLIENT_MAX_BODY_SIZE`，超過 API 上限的檔案仍會由 API 拒絕。
+- **同步調高兩處上限**：API 上傳端點允許 `Struo:Files:MaxUploadBytes` 加上 64 KiB 的 multipart 外框，超限時回傳 JSON 錯誤回應（`413`、`PAYLOAD_TOO_LARGE`，上限位於 `error.details[0].maxBytes`，見[第 15 章](15-files-and-media.md)）；超過 nginx 上限的請求則不會到達 API，直接由 nginx 回傳 HTML 格式的 `413` 頁面。例如將 `Struo__Files__MaxUploadBytes` 設為 `104857600`（100 MiB）時，請同步將 `CLIENT_MAX_BODY_SIZE` 設為 `128m`。若只調高 API 的鍵，31,000,000 bytes 的上傳可以通過，40,000,000 bytes 的上傳則會被 nginx 以 `413` 擋下；若只調高 `CLIENT_MAX_BODY_SIZE`，超過 API 上限的檔案仍會由 API 拒絕。
 - **預留 `/tmp` 空間**：nginx 轉送前會先將整個請求 body 暫存於容器的 `/tmp/client_temp`。在上傳路徑上，無論用戶端是否已登入，nginx 都會先收完最多 `CLIENT_MAX_BODY_SIZE` 大小的 body，API 才有機會回傳 `401`、`403` 或 `413`。請依設定的上限為容器 `/tmp` 保留足夠磁碟空間。
 :::
 
@@ -386,13 +398,8 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
 #### DNS 解析器（`NGINX_RESOLVER`）
 
-::: warning Docker 預設 bridge 網路與 Kubernetes 設定
-`NGINX_RESOLVER` 預設為 `127.0.0.11`（Docker 內建 DNS，逾時 5 秒），僅在**使用者自訂的 Docker network** 上有效；若容器掛在預設 bridge network，所有 `/api/*` 請求都會在解析逾時後收到 `502`。
-
-部署於 Kubernetes 時，請設為叢集 DNS（例如 `NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local`），因為 Pod 內沒有服務監聽 `127.0.0.11`。此外，nginx 的 `resolver` 不會套用 Pod 的搜尋網域，因此 `API_UPSTREAM` 必須填寫完整的服務 FQDN，例如 `http://api.<namespace>.svc.cluster.local:8080`。
-:::
-
-若計畫將 SPA 部署在與 API 不同的來源，建置期變數 `VITE_API_BASE_URL` 的用法請見[第 19 章：後台客製化](19-admin-customization.md)（使用此映像時，請將該值寫入自建並納入版控的 `frontend/.env.production`，開發者的 `frontend/.env` 不會進入映像）。若改用靜態託管服務，請見下方「後台放在靜態託管服務」。
+- **Docker 網路**：`NGINX_RESOLVER` 預設為 `127.0.0.11`（Docker 內建 DNS，逾時 5 秒），僅在**使用者自訂的 Docker network** 上有效；若容器掛在預設 bridge network，所有 `/api/*` 請求都會在解析逾時後收到 `502`。
+- **Kubernetes**：請設為叢集 DNS（例如 `NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local`），因為 Pod 內沒有服務監聽 `127.0.0.11`。此外，nginx 的 `resolver` 不會套用 Pod 的搜尋網域，因此 `API_UPSTREAM` 必須填寫完整的服務 FQDN（例如 `http://api.<namespace>.svc.cluster.local:8080`）。
 
 ### 容器映像之外的維運責任
 
@@ -402,15 +409,16 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
 後台 SPA 建置後即為一組靜態檔案，可獨立部署至靜態託管服務（如 Cloudflare Pages），並將 API 部署於另一處。
 
-::: warning 同主網域前提（支援子網域，不支援跨主網域）
-- **支援**：後台與 API 位於相同主網域下、僅子網域不同，例如 `https://admin.example.com` 與 `https://api.example.com`。兩者屬同一個 site，`SameSite=Lax` 的 session cookie 會隨 SPA 請求正常送出。
-- **不支援**：跨主網域部署（例如後台使用託管服務配發的 `*.pages.dev`，API 位於 `example.com`）。此時請求屬跨站（cross-site），瀏覽器不會傳送 `SameSite=Lax` cookie，導致登入失敗且 `<img>` 載入的媒體與縮圖全部失效。請為後台綁定與 API 同主網域的自訂網域。
+::: warning 同主網域與根路徑前提
+- **僅支援部署在網域根目錄**：管理後台不支援子路徑部署（例如 `https://example.com/cms/`），請直接部署於網域根目錄（例如 `https://admin.example.com/`）。
+- **支援兄弟子網域**：後台與 API 位於相同主網域下、僅子網域不同，例如 `https://admin.example.com` 與 `https://api.example.com`。兩者屬同一個 site，`SameSite=Lax` 的 session cookie 會隨 SPA 請求正常送出。
+- **不支援跨主網域**：後台與 API 分屬不同主網域（例如後台使用託管服務配發的 `*.pages.dev`，API 位於 `example.com`）。此時請求屬跨站（cross-site），瀏覽器不會傳送 `SameSite=Lax` cookie，導致登入失敗且 `<img>` 載入的媒體與縮圖全部失效。請為後台綁定與 API 同主網域的自訂網域。
 :::
 
 設定步驟如下：
 
 1. **指定建置期 API 位址**：建置後台時設定 `VITE_API_BASE_URL=https://api.example.com/api`（API 路由位於 `/api` 下，因此結尾須包含 `/api`；詳見[第 19 章：後台客製化](19-admin-customization.md)）。
-2. **於 API 設定 CORS**：將後台來源加入 `Struo:Cors:AllowedOrigins`（例如 `["https://admin.example.com"]`）。每一項必須為精確來源（scheme、主機，非預設埠才加埠號），包含結尾斜線、路徑或萬用字元皆無法匹配。啟用此鍵後 cookie 一律強制 `Secure`，雙方皆須使用 HTTPS（見[第 4 章：設定參考](04-configuration.md)）。
+2. **於 API 設定 CORS**：將後台來源加入 `Struo:Cors:AllowedOrigins`（例如 `["https://admin.example.com"]`）。每一項必須為精確來源（scheme、主機，非預設埠才加埠號）；包含結尾斜線、路徑、萬用字元或明寫預設連接埠等無效項目會直接導致啟動失敗。啟用此鍵後 cookie 一律強制 `Secure`，雙方皆須使用 HTTPS（見[第 4 章：設定參考](04-configuration.md)）。
 3. **登記 OIDC 重新導向網址**：向 OIDC 提供者登記 API 網域加上回呼路徑（`CallbackPath`，預設為 `/signin-oidc-{id}`，例如 `https://api.example.com/signin-oidc-google`）。後台網域無須登記（詳見[第 16 章](16-authentication.md)）。
 4. **單一登入的 `returnUrl`**：只要來源列於 `Struo:Cors:AllowedOrigins`，`returnUrl` 即可為後台的完整網址。當 SPA 偵測到 API 與自身不同來源時會自動傳送此網址，登入失敗時也會導回後台的 `/login`。
 
@@ -431,7 +439,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
 - 上述標頭與 nginx 映像範本一致，差別在於 CSP 的 `img-src` 與 `connect-src` 加入了 API 來源。請將 `https://api.example.com` 換成實際 API 來源；若有 CDN 或 `Struo:Files:PresignedRedirect` 的 presigned URL，也請加入 `img-src`。HSTS 應在確認兩邊網域皆強制走 HTTPS 後再啟用。
 - `/assets/` 以外的檔案（HTML、`theme-init.js` 與 SPA 路由）在 Cloudflare Pages 預設會送出 `public, max-age=0, must-revalidate`（每次重新驗證，效果同 `no-cache`）；若使用其他託管服務，請務必確認 HTML 不會被長期快取。
-- 由於 SPA 採用前端路由，直接開啟 `/collections/posts` 等路徑時伺服器必須回傳 `index.html`。Cloudflare Pages 只要輸出目錄不含 `404.html` 就會自動啟用此行為；其他服務請依其單頁應用程式（SPA）設定調整。
+- 由於 SPA 採用前端路由，直接開啟 `/collections/posts` 等路徑時伺服器必須回傳 `index.html`。Cloudflare Pages 只要輸出目錄不含 `404.html` 就會自動啟用此行為；其他服務請依其 SPA 設定調整。
 
 ### 兩個映像一起驗證
 
@@ -445,7 +453,7 @@ docker run --detach --name api --network struo-verify --volume struo-verify-data
 docker run --detach --name admin --network struo-verify --publish 8081:8080 struo-admin:local
 ```
 
-- 第三道指令成功時會依序印出 `Applied 202610080000  CreateCoreSchema`、`Applied 202610080001  SeedCoreData`、`Applied 202611030000  AddLanguageCodeUniqueIndex`、`Applied 202611040000  CreateRoleCapabilities`、`Applied 202611060000  DropRoleCapabilities`、`Applied 202611170000  ConvertStringColumnsToUtf8Mb4` 與 `Bootstrap admin created: admin@admin.com.`。
+- 第三道指令成功時會依序套用 7 支核心 migration（從 `202610080000  CreateCoreSchema` 到 `202612030000  AddFileStorageKeyIndex`），最後印出 `Bootstrap admin created: admin@admin.com.`。
 - 若省略 bootstrap 密碼，植入 migration 會以 `Auth__BootstrapAdmin__Password is required` 失敗；若跳過 `migrate` 步驟，`api` 容器會以「啟動時會快速失敗的項目」所示訊息中止。
 - `admin` 容器預設的 `API_UPSTREAM=http://api:8080` 可直接解析，因為兩者同處使用者自訂網路且 API 容器名為 `api`。若 API 容器需連線至 Docker 主機上的資料庫，請使用 `host.docker.internal`（Docker Desktop 預設支援；Linux 需在 `docker run` 加上 `--add-host=host.docker.internal:host-gateway`）。
 
@@ -454,6 +462,7 @@ docker run --detach --name admin --network struo-verify --publish 8081:8080 stru
 - **`/health/live`（Liveness）**：不執行任何檢查（`Predicate = _ => false`），僅確認服務行程仍可接受請求。編排系統應於此端點無回應時重啟容器或 Pod。
 - **`/health/ready`（Readiness）**：執行兩項標記為 `ready` 的檢查——資料庫檢查會對資料庫發起實際查詢（讀取 `struo_languages` 資料表一筆資料），快取檢查則對設定的 `IDistributedCache`（Redis 或行程內快取）執行寫入並讀回。編排系統應等兩項均通過後才導入流量。
   - 資料庫檢查不會等待驅動程式的連線逾時。只要在 `Database:ReadinessTimeoutSeconds`（預設 `3`，範圍 `1` 到 `60`）內未獲回應即回傳 `503`；查詢指令逾時同樣使用此值。若資料庫停機或缺少 `struo_languages` 資料表，首次呼叫即回傳 `503`。
+  - 並行的就緒檢查請求會共用同一筆進行中的資料庫探測；若某次探測耗時超過 `ReadinessTimeoutSeconds` 的 4 倍仍未結束，系統會放棄該次探測並由後續請求另起新的探測。
 
 兩個端點的呼叫方式見[第 3 章：快速開始](03-getting-started.md)。以下為匿名呼叫 `/health/live` 的完整回應（`/health/ready` 通過時回傳完全相同的狀態碼、body 與標頭）：
 
@@ -497,10 +506,11 @@ Healthy
 - **重啟後首個請求**：PostgreSQL 驅動程式會將已被伺服器終止的池中連線發配給請求，因此重啟後（或伺服器清理閒置 session 後）的第一個請求會回 `503`，後續請求即恢復 `200`；其他驅動程式會自行替換失效連線。
 - **逾時分類**：僅 PostgreSQL 驅動程式將指令逾時標記為暫時性錯誤；在 MySQL／MariaDB 上，伺服器主動放棄的資料列鎖等待（錯誤 1205）會標記為暫時性而回 `503`，指令逾時則回 `500`。
 - **中途斷線不影響後續請求**：四種資料庫上，伺服器於單一請求執行途中終止 session 後，後續請求皆正常回傳 `200`。
+- **更新與軟刪除的併發競爭**：沒有版本欄位的軟刪除集合在更新時若遇上剛被移至垃圾桶的資料列，會回傳找不到（`404`）；在開啟 `innodb_snapshot_isolation` 的 MariaDB 上，同一種競爭會回傳可重試的 `409`。
 
 ::: details 進階細節：伺服器凍結等待時間、連線池行為與 SQLite 差異
 - **伺服器凍結（無回應但未關閉連線，如容器暫停或網路分區）**：
-  - 使用池中連線的請求會等待「`Database:CommandTimeoutSeconds` + 驅動程式餘裕」：PostgreSQL 餘裕為連線逾時（預設 15 秒）的兩倍（30 秒），若連線字串含 `GSS Encryption Mode=Disable`（本章建議的設定）或 `SSL Mode=Disable` 則為一倍（15 秒）；SQL Server 固定多 5 秒（與連線逾時無關）。
+  - 使用池中連線的請求會等待「`Database:CommandTimeoutSeconds` + 驅動程式額外等待時間」：PostgreSQL 為連線逾時（預設 15 秒）的兩倍（30 秒），若連線字串含 `GSS Encryption Mode=Disable`（本章建議的設定）或 `SSL Mode=Disable` 則為一倍（15 秒）；SQL Server 固定多 5 秒（與連線逾時無關）。
   - 開啟新連線的請求僅等待連線逾時（PostgreSQL `Timeout`、SQL Server `Connect Timeout`，預設 15 秒）；MySQL 與 MariaDB 上所有請求皆走此路徑。
   - 若 `Database:CommandTimeoutSeconds` 維持預設 `300`，凍結期間請求可能阻塞數分鐘；調低該值雖可縮短等待，但也會中斷原本合理執行較久的指令（[第 4 章](04-configuration.md)）。
 - **PostgreSQL 池中連線生命週期**：API 啟動完成後連線池內即持有一條連線，因此啟動後的第一個請求會使用池中連線。連線閒置超過 `Connection Idle Lifetime`（預設 300 秒）後會由驅動程式關閉，之後的第一個請求則會開啟新連線。
@@ -532,8 +542,10 @@ orphan 2026/10/00000000000000000000000000000001.png
 ```
 
 ::: warning 加上 `--apply` 前，務必核對兩個目標
-此命令會直接操作目前設定指向的儲存後端與資料庫，包括可能遺忘仍生效的 `appsettings.Development.json` 或環境變數。請仔細檢查最前面印出的 `storage:` 與 `database:` 兩行，確認為預期清理的組合。相對路徑的 `Local:RootPath` 會以目前執行目錄為基準解析，`storage:` 會顯示完整路徑；自訂儲存則顯示該實作提供的描述。憑證與連線字串一律不會印出。
+此命令會直接操作目前設定指向的儲存後端與資料庫，包括可能遺忘仍生效的 `appsettings.Development.json` 或環境變數。請仔細檢查最前面印出的 `storage:` 與 `database:` 兩行，確認為預期清理的組合。自訂儲存會顯示該實作提供的描述；憑證與連線字串一律不會印出。
 :::
+
+若 `Local:RootPath` 採用相對路徑，會以應用程式的 content root 為基準解析；當部署環境的 content root 與工作目錄不同時，可對照主機啟動日誌中的 `Content root path:` 與 `files:sweep` 印出的 `storage: local, root <絕對路徑>` 確認實際目錄。
 
 預設不加 `--apply` 為試跑模式（dry run）：逐行列出 `orphan <key>` 與摘要，不刪除任何資料。確認清單無誤後再加上 `--apply` 執行刪除。
 
@@ -563,8 +575,9 @@ orphan 2026/10/00000000000000000000000000000001.png
 - `api` 服務預設開出 `STRUO_API_PORT`（預設 `8081`）僅供本機除錯。若將 `STRUO_BIND_ADDRESS` 改為非 loopback 位址，請一併移除 `docker-compose.yml` 中 `api` 的 `ports` 對應，改由後台 nginx 的 `/api/` 轉送。
 :::
 
-- **健康檢查端點**：`/health/live` 與 `/health/ready` 位於 API 埠（預設 `http://localhost:8081/health/live`，可由 `STRUO_API_PORT` 調整）；從後台埠存取 `/health/...` 會得到 SPA 頁面（因 nginx 僅轉發前述清單的路徑）。Compose 為 `api` 額外設定了每 5 秒一次的健康檢查，讓 `docker compose up --wait` 無須等待映像預設的 30 秒間隔；兩者皆從 `ASPNETCORE_HTTP_PORTS` 讀取埠號（預設 `8080`，`;` 清單時取第一個）。
-- **Redis、金鑰圈與預期警告**：此環境已設 `Redis__ConnectionString`，因此 DataProtection 金鑰圈以未加密方式存於 `redis` 服務中（掛載給檔案路徑的 `struo-dpkeys` volume 不會被使用）。由於 `redis` 服務未掛載 volume，重建它會遺失金鑰圈與所有 session。`api` 每次啟動皆會記下兩則 Redis 警告（金鑰未加密、Redis 無密碼）與一則資料庫 TLS 警告，這在本機快速試用環境中屬預期現象。
+- **健康檢查端點**：`/health/live` 與 `/health/ready` 位於 API 埠（預設 `http://localhost:8081/health/live`，可由 `STRUO_API_PORT` 調整）；從後台埠存取 `/health/...` 會得到 SPA 頁面（因 nginx 僅轉發前述清單的路徑）。Compose 為 `api` 額外設定了每 5 秒一次的健康檢查（埠號讀取方式同上方 API 映像說明），讓 `docker compose up --wait` 無須等待映像預設的 30 秒間隔。
+- **Redis 與暫時性金鑰圈**：此環境已設 `Redis__ConnectionString`，因此 DataProtection 金鑰圈以未加密方式存於 `redis` 服務中（掛載給檔案路徑的 `struo-dpkeys` volume 不會被使用）。由於 `redis` 服務未掛載 volume，重建它會遺失金鑰圈與所有 session。
+- **預期啟動警告**：`api` 每次啟動皆會記下三則 Redis 警告（金鑰未加密、Redis 無密碼、非本機 Redis 未啟用 TLS）與一則資料庫 TLS 警告，這在本機快速試用環境中屬預期現象。
 
 ### 本機 S3 相容儲存（MinIO）
 

@@ -16,7 +16,8 @@ import type { Router } from 'vue-router'
 // infinite reload loop and lets the failure surface as an error instead. Any navigation that
 // completes successfully clears the guard, so the *next* redeploy in this tab can recover again
 // instead of being silently blocked by a stale guard entry from an earlier, already-resolved
-// failure.
+// failure. When sessionStorage is unavailable the guard cannot be kept, so no reload is attempted
+// at all and the failure surfaces as an error.
 
 const CHUNK_LOAD_ERROR = /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i
 const RELOAD_GUARD_KEY = 'struo.chunkReload'
@@ -64,7 +65,8 @@ function armReload(host: RecoveryHost, key: string): boolean {
     host.sessionStorage.setItem(RELOAD_GUARD_KEY, key)
     return true
   } catch {
-    return true
+    // Without a working guard a missing chunk would reload forever, so no reload is attempted.
+    return false
   }
 }
 

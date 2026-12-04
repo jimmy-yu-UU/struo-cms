@@ -1,3 +1,4 @@
+import { MEDIA_FOLDER_COLLECTION } from './frameworkCollections'
 import { itemsApi } from '../api/itemsApi'
 import { canMoveFolder, type MovePayload } from './mediaMove'
 import type { FolderRow } from './folderTree'
@@ -22,7 +23,7 @@ export async function performMove(
 
   const writes: Promise<unknown>[] = [
     ...payload.files.map((id) => itemsApi.update('file', id, { folderId: targetFolderId })),
-    ...movableFolders.map((id) => itemsApi.update('mediafolder', id, { parentId: targetFolderId })),
+    ...movableFolders.map((id) => itemsApi.update(MEDIA_FOLDER_COLLECTION, id, { parentId: targetFolderId })),
   ]
 
   const settled = await Promise.allSettled(writes)

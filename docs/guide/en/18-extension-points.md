@@ -6,7 +6,18 @@ For `search=` syntax and the built-in `LIKE` scan, see [Chapter 10: Querying: Fi
 
 ## Where extension interfaces sit in the architecture
 
-`ISearchProvider`, `IItemChangeListener`, and `IFileStorage` belong to the replaceable layer outlined in "What can be swapped, what can't" in [Chapter 2: Architecture](02-architecture.md). Out of the box, the core registers only a `NullSearchProvider` (which never handles searches) and an `ItemChangeNotifier` with no listeners. To take over any seam, implement the interface and register it in DI.
+The seams covered in this chapter belong to the replaceable layer outlined in "What can be swapped, what can't" in [Chapter 2: Architecture](02-architecture.md). Out of the box, the core registers only a `NullSearchProvider` (which never handles searches) and an `ItemChangeNotifier` with no listeners. To take over any seam, implement the interface and register it in DI (or configure the builder callback) without editing core code.
+
+| Extension point | Purpose | Registration |
+|---|---|---|
+| `ISearchProvider` | Handle `search=` queries | Single override (`TryAdd`) |
+| `IItemChangeListener` | Post-write downstream notifications | Additive (multiple) |
+| `IItemWriteInterceptor` | Business rules on generic writes | Additive (multiple) |
+| `ICollectionDeleteHandler` | Replace a collection's delete flow | First match wins |
+| `IFileStorage` | Custom file byte storage backend | Single override (`TryAdd`; required for `custom`) |
+| `IXmlEncryptor` | Custom DataProtection key encryption | `KeyManagementOptions` |
+| `StruoDomainException` | Custom 4xx domain errors | Subclass and throw |
+| `ConfigureGraphQl` | Extend GraphQL queries and mutations | `AddStruoCms` callback |
 
 ## Where your registrations go
 
@@ -82,10 +93,14 @@ builder.Services.AddScoped<ISearchProvider, MySearchProvider>();
   - Called once per list request when `search=` is non-blank; never called on single-item `GET` or relation expansion.
   - Candidate ids are ANDed with `filter` and constrained by the active `deleted=` mode (trashed rows cannot leak through). Candidate order is ignored; `sort=` (or default ordering) determines result order.
   - Collection-level read authorization runs before the provider is invoked (there is no per-row authorization here, and `Hidden` is field-level). The list, facets, and aggregates all share the single resolved candidate set (see [Chapter 11](11-query-advanced.md)).
-- **Registration and lifetime**: Core uses `TryAdd`, so fork registrations win whether added before or after `AddStruoCms()`. Place the class in any assembly referenced by `Struo.Api` — do not add it to `Struo:ContentAssemblies` (which scans `[CmsCollection]` types only). Use `Scoped` or `Transient` lifetime (never `Singleton` unless completely stateless, to avoid capturing scoped dependencies). Only one provider is resolved. Keep indexes up to date using `IItemChangeListener` below.
+- **Registration and overrides**: Core uses `TryAdd`, so fork registrations win whether added before or after `AddStruoCms()`. Place the class in any assembly referenced by `Struo.Api` — do not add it to `Struo:ContentAssemblies` (which scans `[CmsCollection]` types only).
+- **Lifetime**: Only one provider is resolved. Use `Scoped` or `Transient` lifetime (never `Singleton` unless completely stateless, to avoid capturing scoped dependencies). Keep indexes up to date using `IItemChangeListener` below.
 
 ::: warning Caution: Candidate ids as a trust boundary and engine outages
-- **Trust boundary**: Candidate ids become typed SQL literals in `id IN (…)` (not parameterized). Only `Guid` and integer primary keys (`long`, `int`, `short`) are supported, and counts are capped by `Query:MaxSearchCandidates` (see [Chapter 4](04-configuration.md)). Unparseable ids, unsupported key types, or exceeding the cap are provider contract violations that return `500` `INTERNAL_SERVER_ERROR` (not `400`), logged at Error level server-side while exposing only a generic message to callers. Duplicates are silently removed. Candidate ids bypass the query validator, which also clears any external candidate field at request start.
+- **Trust boundary**:
+  - **Supported keys and cap**: Candidate ids become typed SQL literals in `id IN (…)` (not parameterized). Only `Guid` and integer primary keys (`long`, `int`, `short`) are supported, and counts are capped by `Query:MaxSearchCandidates` (see [Chapter 4](04-configuration.md)).
+  - **Contract-violation errors**: Unparseable ids, unsupported key types, or exceeding the cap are provider contract violations that return `500` `INTERNAL_SERVER_ERROR` (not `400`), logged at Error level server-side while exposing only a generic message to callers.
+  - **Deduplication and input guard**: Duplicates are silently removed. Candidate ids bypass the query validator, which also clears any external candidate field at request start.
 - **Engine outages**: When the search backend is unreachable, times out, or misses an index, throw `SearchUnavailableException` — REST returns `503` `SEARCH_UNAVAILABLE` ([Chapter 12](12-rest-conventions.md)), GraphQL returns HTTP `200` with the same error code ([Chapter 14](14-graphql.md)), and the raw exception message (which may contain internal hostnames) is logged server-side only. Alternatively, catch the error and return `NotHandled` to degrade gracefully to the built-in `LIKE` scan.
 :::
 
@@ -137,10 +152,14 @@ builder.Services.AddScoped<IItemChangeListener, MyChangeListener>();
 - **No-op suppression**: Trashing an already-trashed item or restoring a live item affects zero SQL rows and emits no notification.
 - **Purge fan-out**: Beyond the target and cascaded rows (`Purged`), every live row whose foreign key is set to `null` and every live parent losing a many-to-many junction row receives `Updated` (for example, purging a tag emits `Updated` for every live article referencing it). Already-trashed children whose foreign key is nulled are skipped (they receive `Restored` if later restored). If the same row is both nulled and purged in one purge, it appears once as `Purged`.
 - **Protocol and file parity**: REST and GraphQL run identical core logic and emit identical notifications. File upload, trash, restore, and purge emit `Created`, `Trashed`, `Restored`, and `Purged` respectively (see [Chapter 15](15-files-and-media.md)).
-- **Not covered**: Dedicated store endpoints (account, credentials, tokens, passwords, login, site settings), the passive side of many-to-many writes, and external/ETL direct database writes do not notify listeners. Writing `user`, `role`, `permission`, or `userRole` through the generic items API *does* notify — coverage depends on the API path, not the collection.
+- **Not covered**:
+  - Dedicated store endpoints (account, credentials, tokens, passwords, login, site settings) do not notify listeners. Writing `user`, `role`, `permission`, or `userRole` through the generic items API *does* notify — coverage depends on the API path, not the collection.
+  - Many-to-many writes notify only the side being actively edited.
+  - External/ETL direct database writes outside the API do not notify.
 
 ::: warning Caution: Timing, failure semantics, cost, and recursion
-- **Post-commit synchronous dispatch**: Listeners run only after the transaction commits. `ItemChangeNotifier` invokes each listener in registration order inside its own `try/catch` and **awaits all of them before returning the HTTP response**. A thrown exception is logged at Error level (type name, batch size, per-kind breakdown) without stopping later listeners, rethrowing, or retrying. Dispatch uses `CancellationToken.None` so client disconnects do not cancel notifications. Queue slow or durability-critical downstream work inside your listener.
+- **Post-commit synchronous dispatch**: Listeners run only after the transaction commits, and `ItemChangeNotifier` **awaits every listener in registration order before returning the HTTP response**. Dispatch uses `CancellationToken.None` so client disconnects do not cancel notifications. Queue slow or durability-critical downstream work inside your listener.
+- **Error isolation**: Each listener runs inside its own `try/catch`; a thrown exception is logged at Error level (type name, batch size, per-kind breakdown) without stopping later listeners, rethrowing, or retrying.
 - **Post-notification steps can still fail**: Listeners succeeding does not guarantee a `2xx` response (for example, deleting a `user` revokes sessions afterward, and restore re-reads the row afterward).
 - **Overhead**: With zero listeners registered, create, update, trash, and restore incur no extra work. Purge still runs its own relation lookups (one typed read per inbound SetNull relation, two per inbound many-to-many junction) regardless of listeners.
 - **No recursion guard**: A listener that writes back through the generic path triggers a fresh notification cycle — design listeners to avoid loops.
@@ -203,8 +222,13 @@ For trash, restore, and purge: nonexistent ids never reach interceptors; `Before
 
 ::: details Advanced details: Execution order, validation pipeline, errors, and exclusions
 - **Execution order**: Matching interceptors execute in registration order (core's first). Within one write: all `BeforeWriteAsync` → transaction (all `InTransactionAsync`) → all `AfterCommitAsync` → `IItemChangeListener` (on the delete-handler path, the handler notifies listeners first, then `AfterCommitAsync` runs).
-- **Error mapping**: Throwing `StruoDomainException` or `QueryException` from `BeforeWriteAsync` or `InTransactionAsync` returns its 4xx status (`ConflictException` → `409`, `PermissionDeniedException` → `401`/`403`, `QueryException` → `400`; unmapped exceptions return `500`). Throwing in `InTransactionAsync` rolls back the transaction. In `AfterCommitAsync`, the write is already committed: throwing skips remaining `AfterCommitAsync` hooks, still notifies listeners, and propagates an error to the caller. Its `CancellationToken` is decoupled from the HTTP request; use it for cache invalidation and avoid throwing.
-- **Validation order on Create**: permission → `Creatable` → body shape → `MaxLength` and per-field validators → `BeforeWriteAsync` → scalar `Required` check. Scalar `Required` fields can be populated by `BeforeWriteAsync` (list-type `Required` fields are checked before the hook and cannot be filled there). `ReadOnly` fields hold their class defaults and can be set by the hook. **Values assigned by your hook are not re-checked by `MaxLength` or field validators** — produce valid values directly.
+- **Error mapping**:
+  - `BeforeWriteAsync` and `InTransactionAsync`: Throwing `StruoDomainException` or `QueryException` returns its 4xx status (`ConflictException` → `409`, `PermissionDeniedException` → `401`/`403`, `QueryException` → `400`; unmapped exceptions return `500`). Throwing in `InTransactionAsync` rolls back the transaction.
+  - `AfterCommitAsync`: The write is already committed; throwing skips remaining `AfterCommitAsync` hooks, still notifies listeners, and propagates an error to the caller. Its `CancellationToken` is decoupled from the HTTP request — use it for cache invalidation and avoid throwing.
+- **Validation order on Create**: permission → `Creatable` → body shape → `MaxLength` and per-field validators → `BeforeWriteAsync` → scalar `Required` check.
+  - `BeforeWriteAsync` can populate scalar `Required` fields (list-type `Required` fields are checked before the hook and cannot be filled there).
+  - `ReadOnly` fields hold their class defaults and can be set by the hook.
+  - **Values assigned by your hook are not re-checked by `MaxLength` or field validators** — produce valid values directly.
 - **Exclusions**: Dedicated endpoints (`POST /api/files`, `POST /api/users`) bypass `ItemService` and run no interceptors. Children removed by a cascaded purge do not trigger interceptors (react to them via `IItemChangeListener`).
 :::
 
@@ -258,7 +282,7 @@ builder.Services.AddScoped<ICollectionDeleteHandler, AttachmentDeleteHandler>();
 
 ## Collections that cannot be created
 
-Adding `[CmsCollection(Creatable = false)]` causes the generic items API to refuse create requests with `400` before inspecting the body. The core applies it to `file` (created via `POST /api/files`) and `user` (created via `POST /api/users`). See [Chapter 5: Defining Collections](05-collections.md) and `/api/schema`'s `creatable` field in [Chapter 13](13-rest-endpoints.md).
+When a collection should only be created through your fork's own dedicated endpoint rather than the generic items API, mark it `[CmsCollection(Creatable = false)]`. Generic create requests are then refused with `400` before inspecting the body. The core applies it to `file` (created via `POST /api/files`) and `user` (created via `POST /api/users`). See [Chapter 5: Defining Collections](05-collections.md) and `/api/schema`'s `creatable` field in [Chapter 13](13-rest-endpoints.md).
 
 ## File storage: `IFileStorage`
 
@@ -383,7 +407,7 @@ public sealed class BuildInfoMutation
 }
 ```
 
-Custom names must not collide with the generated schema, or startup fails with `GraphQL name collision`. Heavier fork queries may need higher limits on `GraphQl:MaxExecutionDepth`, `GraphQl:MaxFieldCost`, `GraphQl:MaxTypeCost`, or `GraphQl:MaxFieldCycleDepth` (max occurrences of one field along a path); see [Chapter 14: GraphQL API](14-graphql.md).
+Custom names must not collide with the generated schema, or startup fails with `GraphQL name collision`. Heavier fork queries may need higher limits on `GraphQl:MaxExecutionDepth`, `GraphQl:MaxFieldCost`, `GraphQl:MaxTypeCost`, `GraphQl:MaxFieldCycleDepth` (max occurrences of one field along a path), or `GraphQl:MaxBatchSize` (max variable sets per request); see [Chapter 14: GraphQL API](14-graphql.md).
 
 ## What's next
 

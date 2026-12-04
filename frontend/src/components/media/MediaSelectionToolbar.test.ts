@@ -40,7 +40,7 @@ describe('MediaSelectionToolbar', () => {
   })
 
   // Permissions: a selection containing files needs canWrite('file'); one containing folders
-  // needs canWrite('mediafolder'). Disabling the button alone would already stop VTU's
+  // needs canWrite('mediaFolder'). Disabling the button alone would already stop VTU's
   // trigger('click') on a native <button>, so also prove the handler itself refuses -- the real
   // guard -- by calling it directly, the same way MediaMoveDialog's own `choose()` test does.
   it('disables Move to… when the selection has files but the user lacks file-write', () => {

@@ -5,7 +5,14 @@
 The default item order is `CreatedAt DESC, Id ASC`, and a client sort gets `Id ASC` appended
 (`OrderByExpressionBuilder`). `Id ASC` is the order the database itself gives the id column. The
 product does not re-sort ids in .NET, and tests that check the tie-break compare against the
-database's own `ORDER BY id`, not against `Guid.CompareTo`.
+database's own `ORDER BY id`, not against `Guid.CompareTo`, with one exception.
+
+The exception: a one-to-many nested list expanded for several parents is windowed in memory
+(`RelationExpander.ApplyListArgs`), and its sort breaks ties ascending by id with `Guid.CompareTo`
+through `IComparable`. That agrees with the database on PostgreSQL, MySQL, MariaDB and SQLite and
+differs on SQL Server, so on SQL Server the same list can order tied rows differently for one parent
+(the SQL window) and for several (in memory). A many-to-many nested list takes no id tie-break; tied
+rows keep the junction order.
 
 ## Why
 
@@ -35,6 +42,9 @@ The databases do not agree on that order:
 - Measured 2026-10-12 on MySQL 8.4 (`utf8mb4_0900_ai_ci`) and MariaDB 11.8 (`utf8mb4_uca1400_ai_ci`),
   the default collations of a test database: 300 mixed v4/v7 ids in a `varchar(36)` primary key,
   sorted by the database, matched both `Guid.CompareTo` order and ordinal string order.
+- `DeclaredPrimaryKeyExpansionTests.A_nested_sort_by_id_orders_by_the_declared_key` and
+  `NestedTranslatableSortTests` assert the in-memory order only against the other path or its own
+  reverse. Nothing asserts it against `ORDER BY id` on SQL Server, where the two differ.
 
 ## Unknowns
 
@@ -45,4 +55,5 @@ order of that column, which this record does not measure.
 
 - `tests/Struo.Tests/Query/DefaultOrderingTests.cs`
 - `src/Struo.Infrastructure/Query/OrderByExpressionBuilder.cs`
+- `src/Struo.Infrastructure/Query/RelationExpander.cs`
 - `AGENTS.md` ("Verification")

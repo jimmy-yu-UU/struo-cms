@@ -155,4 +155,32 @@ describe('installChunkLoadRecovery', () => {
     expect(host.location.assign).toHaveBeenCalledTimes(1)
     expect(host.location.assign).toHaveBeenCalledWith('/media')
   })
+
+  describe('with sessionStorage unavailable', () => {
+    function throwingHost() {
+      const made = fakeHost('/media', '?q=1')
+      const boom = () => { throw new Error('SecurityError') }
+      made.host.sessionStorage = { getItem: boom, setItem: boom, removeItem: boom }
+      return made
+    }
+
+    it('router.onError never assigns, on two consecutive failures', () => {
+      const { router, callbacks } = fakeRouter()
+      const { host } = throwingHost()
+      installChunkLoadRecovery(router, host)
+      const err = new Error('Failed to fetch dynamically imported module')
+      callbacks.onError!(err, { fullPath: '/media' })
+      callbacks.onError!(err, { fullPath: '/media' })
+      expect(host.location.assign).not.toHaveBeenCalled()
+    })
+
+    it('vite:preloadError never reloads, on two consecutive failures', () => {
+      const { router } = fakeRouter()
+      const { host, listeners } = throwingHost()
+      installChunkLoadRecovery(router, host)
+      listeners.get('vite:preloadError')!()
+      listeners.get('vite:preloadError')!()
+      expect(host.location.reload).not.toHaveBeenCalled()
+    })
+  })
 })
