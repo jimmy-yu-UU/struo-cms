@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,7 +20,7 @@ public static class MigrationCli
     /// <summary>Lets tests adjust the host options, for example to restrict the scanned namespace.</summary>
     internal static Func<MigrationHostOptions, MigrationHostOptions> OptionsOverride { get; set; } = o => o;
 
-    /// <summary>Lets tests fix the version stamp that <c>make:migration</c> derives from the UTC time.</summary>
+    /// <summary>Lets tests fix the version stamp that <c>make:migration</c> and <c>sample:install</c> derive from the UTC time.</summary>
     internal static TimeProvider Clock { get; set; } = TimeProvider.System;
 
     /// <summary>
@@ -95,10 +94,14 @@ public static class MigrationCli
                 Environment.GetEnvironmentVariable(InvocationDirectoryVariable));
 
         if (command == SampleInstallCommand.Name)
+        {
+            // The application name is the host assembly name, which is the root namespace of its sources.
+            var environment = services.GetService<IHostEnvironment>();
             return await SampleInstallCommand.RunAsync(
                 invocation.CommandArgs, services, stdout, stderr, Clock,
-                services.GetService<IHostEnvironment>()?.ContentRootPath ?? Directory.GetCurrentDirectory(),
-                Assembly.GetEntryAssembly()?.GetName().Name ?? "");
+                environment?.ContentRootPath ?? Directory.GetCurrentDirectory(),
+                environment?.ApplicationName ?? "");
+        }
 
         if (command == FilesSweepCommand.Name)
             return await FilesSweepCommand.RunAsync(invocation.CommandArgs, services, stdout, stderr, Clock, ct);

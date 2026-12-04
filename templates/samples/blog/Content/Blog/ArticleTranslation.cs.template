@@ -1,11 +1,12 @@
 using SqlSugar;
 using Struo.Domain.Metadata.Attributes;
 using Struo.Domain.Metadata.Enums;
+using Struo.Domain.Seo;
 
 namespace {{RootNamespace}}.Content.Blog;
 
 [SugarTable("article_translations")]
-public sealed class ArticleTranslation : Struo.Domain.Seo.SeoTranslation
+public sealed class ArticleTranslation : SeoTranslation
 {
     [SugarColumn(IsPrimaryKey = true, IsIdentity = true)] public long Id { get; set; }
     // ArticleId/Locale carry no unique attribute here: SqlSugarClientFactory's EntityService hook reads

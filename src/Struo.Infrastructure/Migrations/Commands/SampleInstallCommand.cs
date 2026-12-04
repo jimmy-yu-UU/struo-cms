@@ -1,7 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
-using Microsoft.Extensions.DependencyInjection;
-using Struo.Application.Metadata;
 using Struo.Infrastructure.Migrations.Schema;
 
 namespace Struo.Infrastructure.Migrations.Commands;
@@ -10,7 +7,7 @@ namespace Struo.Infrastructure.Migrations.Commands;
 /// Copies a sample from the repository's template directory into the host project as ordinary source files.
 /// It reads entity metadata and the file system only and never touches the database.
 /// </summary>
-internal static partial class SampleInstallCommand
+internal static class SampleInstallCommand
 {
     internal const string Name = "sample:install";
     internal const string UsageText = "Usage: sample:install [<name>]";
@@ -23,12 +20,15 @@ internal static partial class SampleInstallCommand
     private const string NamespacePlaceholder = "{{RootNamespace}}";
     private const string VersionPlaceholder = "{{MigrationVersion}}";
 
-    [GeneratedRegex("""^public\s+(?:sealed\s+)?(?:class|record|struct|enum)\s+(\w+)""", RegexOptions.Multiline)]
-    private static partial Regex DeclarationPattern();
-
     private sealed record Planned(string Path, string Content);
 
     private sealed record Failed(int Code, string Message);
+
+    /// <summary>Lets tests act at the file-system steps of an install.</summary>
+    internal sealed record Seams(Action<string>? BeforeWrite = null, Action<string>? DeleteFile = null);
+
+    /// <summary>What an install created, so a failed one can undo exactly that.</summary>
+    private sealed record Created(List<string> Files, List<string> Directories);
 
     /// <summary>
     /// Installs the sample named by <paramref name="args"/> (default <c>blog</c>) under
@@ -36,7 +36,7 @@ internal static partial class SampleInstallCommand
     /// </summary>
     public static async Task<int> RunAsync(
         IReadOnlyList<string> args, IServiceProvider services, TextWriter stdout, TextWriter stderr,
-        TimeProvider clock, string hostDirectory, string rootNamespace)
+        TimeProvider clock, string hostDirectory, string rootNamespace, Seams? seams = null)
     {
         var (planned, failure) = Plan(args, services, clock, hostDirectory, rootNamespace);
         if (failure is not null)
@@ -46,17 +46,19 @@ internal static partial class SampleInstallCommand
             return failure.Code;
         }
 
-        var written = new List<string>();
+        var created = new Created([], []);
         foreach (var file in planned!)
         {
-            var error = await WriteNewFileAsync(file, written);
+            seams?.BeforeWrite?.Invoke(file.Path);
+            var error = await WriteNewFileAsync(file, created);
             if (error is null) continue;
-            foreach (var path in written) TryDelete(path);
             await stderr.WriteLineAsync($"{Name} failed: {error}");
+            foreach (var left in Rollback(created, seams?.DeleteFile ?? (Action<string>)File.Delete))
+                await stderr.WriteLineAsync($"could not remove {left}");
             return MigrationCli.Failure;
         }
 
-        foreach (var path in written) await stdout.WriteLineAsync($"Created {path}");
+        foreach (var path in created.Files) await stdout.WriteLineAsync($"Created {path}");
         await stdout.WriteLineAsync("Next step: ./struo migrate");
         return MigrationCli.Success;
     }
@@ -68,11 +70,14 @@ internal static partial class SampleInstallCommand
         if (args.Count == 1 && args[0].StartsWith('-')) return (null, new Failed(MigrationCli.Usage, $"Unknown option '{args[0]}'."));
         if (!MigrationGenerator.IsValidNamespace(rootNamespace))
             return (null, new Failed(MigrationCli.Failure, $"{Name} failed: '{rootNamespace}' is not a valid namespace for the host project."));
+        if (!Directory.Exists(hostDirectory) || Directory.EnumerateFiles(hostDirectory, "*.csproj").FirstOrDefault() is null)
+            return (null, new Failed(MigrationCli.Failure,
+                $"{Name} failed: '{hostDirectory}' holds no project file; the command runs from a source tree."));
 
         var templates = FindTemplatesDirectory(hostDirectory);
         if (templates is null)
             return (null, new Failed(MigrationCli.Failure,
-                $"{Name} failed: no '{TemplatesPath}' directory above '{hostDirectory}'; the command runs from a source checkout."));
+                $"{Name} failed: no '{TemplatesPath}' directory at or above '{hostDirectory}' up to the repository or solution root."));
 
         var available = Directory.GetDirectories(templates).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
         var sample = args.Count == 1 ? args[0] : DefaultSample;
@@ -120,41 +125,38 @@ internal static partial class SampleInstallCommand
             clashes.AddRange(Directory.EnumerateFiles(migrations, $"*_{MigrationName}.cs")
                 .Where(f => planned.All(p => p.Path != f)).Select(f => $"file {f}"));
 
-        // A collection is named after its entity type (case-insensitively), so the declared type names
-        // stand for the sample's collection names too.
-        var declared = templateFiles.SelectMany(f => DeclarationPattern().Matches(File.ReadAllText(f)))
-            .Select(m => m.Groups[1].Value).Distinct().ToList();
-
-        var metadata = services.GetRequiredService<IMetadataProvider>();
-        clashes.AddRange(declared.Where(name => metadata.GetCollection(name) is not null)
-            .Select(name => $"collection '{name}'"));
-
-        var typeNames = services.GetRequiredService<IEntityTypeCollector>().CollectForInitTables()
-            .Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        clashes.AddRange(declared.Where(typeNames.Contains).Select(name => $"type '{name}'"));
-
+        clashes.AddRange(SampleInstallCollisions.Find(SampleInstallCollisions.Read(templateFiles), MigrationName, services));
         return clashes;
     }
 
-    /// <summary>The nearest <c>templates/samples</c> directory at or above <paramref name="start"/>, or null.</summary>
+    /// <summary>
+    /// The <c>templates/samples</c> directory at or above <paramref name="start"/>, or null. The walk ends
+    /// at the first directory that holds <c>.git</c> (file or directory), a <c>*.slnx</c> or a <c>*.sln</c>:
+    /// that directory is the last one examined, so a <c>templates/samples</c> outside the solution is never reached.
+    /// </summary>
     internal static string? FindTemplatesDirectory(string start)
     {
         for (var dir = new DirectoryInfo(Path.GetFullPath(start)); dir is not null; dir = dir.Parent)
         {
             var candidate = Path.Combine(dir.FullName, "templates", "samples");
             if (Directory.Exists(candidate)) return candidate;
+            if (IsSolutionRoot(dir)) return null;
         }
         return null;
     }
 
+    private static bool IsSolutionRoot(DirectoryInfo dir) =>
+        Directory.Exists(Path.Combine(dir.FullName, ".git")) || File.Exists(Path.Combine(dir.FullName, ".git"))
+        || dir.EnumerateFiles("*.slnx").Any() || dir.EnumerateFiles("*.sln").Any();
+
     /// <summary>Creates the file without overwriting; returns the one-line failure message, or null on success.</summary>
-    private static async Task<string?> WriteNewFileAsync(Planned file, List<string> written)
+    private static async Task<string?> WriteNewFileAsync(Planned file, Created created)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+            created.Directories.AddRange(CreateDirectory(Path.GetDirectoryName(file.Path)!));
             await using var stream = new FileStream(file.Path, FileMode.CreateNew, FileAccess.Write);
-            written.Add(file.Path);
+            created.Files.Add(file.Path);
             await stream.WriteAsync(new UTF8Encoding(false).GetBytes(file.Content));
             return null;
         }
@@ -164,9 +166,37 @@ internal static partial class SampleInstallCommand
         }
     }
 
-    private static void TryDelete(string path)
+    /// <summary>Creates the directory and returns the ones that did not exist, outermost first.</summary>
+    private static List<string> CreateDirectory(string directory)
     {
-        try { File.Delete(path); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* nothing more can be done */ }
+        var missing = new List<string>();
+        for (var dir = directory; !string.IsNullOrEmpty(dir) && !Directory.Exists(dir); dir = Path.GetDirectoryName(dir))
+            missing.Insert(0, dir);
+        Directory.CreateDirectory(directory);
+        return missing;
+    }
+
+    /// <summary>
+    /// Deletes the created files, then the created directories that are empty, innermost first. Returns the
+    /// files that could not be deleted.
+    /// </summary>
+    private static List<string> Rollback(Created created, Action<string> deleteFile)
+    {
+        var left = new List<string>();
+        foreach (var path in created.Files)
+        {
+            try { deleteFile(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left.Add(path); }
+        }
+
+        foreach (var directory in Enumerable.Reverse(created.Directories))
+        {
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a directory that stays is harmless */ }
+        }
+        return left;
     }
 }

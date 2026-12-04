@@ -33,6 +33,29 @@ public sealed partial class SampleTemplateTests
     [GeneratedRegex("""\{\{(\w+)\}\}""")]
     private static partial Regex Placeholder();
 
+    [GeneratedRegex(@"(?<![\w.:])Struo\.[A-Za-z]")]
+    private static partial Regex StruoQualifiedName();
+
+    // With a root namespace such as MyCompany.Struo.Api, `Struo` inside the namespace block binds to
+    // MyCompany.Struo, so a name written `Struo.Domain.X` there fails to resolve. Usings above the
+    // namespace declaration bind from the global namespace, and `global::Struo.` is explicit.
+    [Fact]
+    public void No_template_body_names_a_Struo_type_through_a_name_that_starts_with_Struo()
+    {
+        var offenders = Directory.EnumerateFiles(BlogDirectory, "*.cs.template", SearchOption.AllDirectories)
+            .SelectMany(file =>
+            {
+                var text = Text(file);
+                var body = text[Math.Max(text.IndexOf("\nnamespace ", StringComparison.Ordinal), 0)..];
+                return body.Split('\n').Select((line, index) => (file, line, number: index + 1))
+                    .Where(x => StruoQualifiedName().IsMatch(x.line));
+            })
+            .Select(x => $"{Path.GetFileName(x.file)}: {x.line.Trim()}")
+            .ToList();
+
+        offenders.Should().BeEmpty("a using directive above the namespace or a global:: prefix binds whatever the root namespace is");
+    }
+
     private static IEnumerable<string> TemplateFiles(string subdirectory) =>
         Directory.EnumerateFiles(Path.Combine(BlogDirectory, subdirectory), "*.cs.template", SearchOption.AllDirectories);
 
@@ -100,6 +123,7 @@ public sealed partial class SampleTemplateTests
         // The command finds the template directory by walking up from the host directory, so the host
         // directory sits inside the repository.
         var host = Directory.CreateDirectory(Path.Combine(RepoRoot.Find(), "tests", "Struo.Tests", "obj", "sample-template-" + Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(Path.Combine(host, "Acme.Host.csproj"), "<Project />");
         try
         {
             var code = await SampleInstallCommand.RunAsync([], sp, o, e, TimeProvider.System, host, "Acme.Host");
