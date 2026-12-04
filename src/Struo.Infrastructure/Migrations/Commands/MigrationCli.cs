@@ -58,6 +58,12 @@ public static class MigrationCli
         return slash || arg.Contains('=');
     }
 
+    /// <summary>
+    /// Names the directory the command was started from. The root wrappers <c>struo</c> and <c>struo.cmd</c>
+    /// set it, so a relative path argument means what the user typed rather than a path under the host project.
+    /// </summary>
+    public const string InvocationDirectoryVariable = "STRUO_INVOCATION_DIRECTORY";
+
     public static async Task<int> RunAsync(
         MigrationCliInvocation invocation, IServiceProvider services,
         TextWriter stdout, TextWriter stderr, CancellationToken ct)
@@ -70,7 +76,9 @@ public static class MigrationCli
         }
 
         if (command == "make:migration")
-            return await MakeMigrationCommand.RunAsync(invocation.CommandArgs, services, stdout, stderr, Clock);
+            return await MakeMigrationCommand.RunAsync(
+                invocation.CommandArgs, services, stdout, stderr, Clock,
+                Environment.GetEnvironmentVariable(InvocationDirectoryVariable));
 
         if (command == FilesSweepCommand.Name)
             return await FilesSweepCommand.RunAsync(invocation.CommandArgs, services, stdout, stderr, Clock, ct);

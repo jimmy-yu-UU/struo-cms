@@ -22,13 +22,14 @@ internal static class MakeMigrationCommand
 
     public static async Task<int> RunAsync(
         IReadOnlyList<string> args, IServiceProvider services,
-        TextWriter stdout, TextWriter stderr, TimeProvider clock)
+        TextWriter stdout, TextWriter stderr, TimeProvider clock, string? invocationDirectory = null)
     {
         var (parsed, error) = Parse(args);
         if (parsed is null) return await UsageError(stderr, error!.Message);
 
+        parsed = parsed with { Output = ResolveOutput(parsed.Output, invocationDirectory) };
         if (!Directory.Exists(parsed.Output))
-            return await UsageError(stderr, $"Output directory '{parsed.Output}' does not exist.");
+            return await UsageError(stderr, $"Output directory '{Path.GetFullPath(parsed.Output)}' does not exist.");
 
         using var scope = services.CreateScope();
         ExpectedTable? table = null;
@@ -66,6 +67,16 @@ internal static class MakeMigrationCommand
         await stdout.WriteLineAsync($"Created {path}");
         return MigrationCli.Success;
     }
+
+    /// <summary>
+    /// The path to write to. A relative <paramref name="output"/> resolves against
+    /// <paramref name="invocationDirectory"/> when that is non-empty; otherwise it is returned as given and
+    /// the file system resolves it against the process working directory.
+    /// </summary>
+    internal static string ResolveOutput(string output, string? invocationDirectory) =>
+        string.IsNullOrEmpty(invocationDirectory)
+            ? output
+            : Path.GetFullPath(output, Path.GetFullPath(invocationDirectory));
 
     private const string VersionFormat = "yyyyMMddHHmm";
 
