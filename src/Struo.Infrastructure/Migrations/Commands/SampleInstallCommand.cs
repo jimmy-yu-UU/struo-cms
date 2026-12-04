@@ -23,7 +23,7 @@ internal static partial class SampleInstallCommand
     private const string NamespacePlaceholder = "{{RootNamespace}}";
     private const string VersionPlaceholder = "{{MigrationVersion}}";
 
-    [GeneratedRegex("""\[CmsCollection\(\s*"([^"]+)"|^public\s+(?:sealed\s+)?(?:class|record|struct|enum)\s+(\w+)""", RegexOptions.Multiline)]
+    [GeneratedRegex("""^public\s+(?:sealed\s+)?(?:class|record|struct|enum)\s+(\w+)""", RegexOptions.Multiline)]
     private static partial Regex DeclarationPattern();
 
     private sealed record Planned(string Path, string Content);
@@ -120,17 +120,18 @@ internal static partial class SampleInstallCommand
             clashes.AddRange(Directory.EnumerateFiles(migrations, $"*_{MigrationName}.cs")
                 .Where(f => planned.All(p => p.Path != f)).Select(f => $"file {f}"));
 
+        // A collection is named after its entity type (case-insensitively), so the declared type names
+        // stand for the sample's collection names too.
         var declared = templateFiles.SelectMany(f => DeclarationPattern().Matches(File.ReadAllText(f)))
-            .Select(m => (Collection: m.Groups[1].Value, Type: m.Groups[2].Value)).ToList();
+            .Select(m => m.Groups[1].Value).Distinct().ToList();
 
         var metadata = services.GetRequiredService<IMetadataProvider>();
-        clashes.AddRange(declared.Where(d => d.Collection.Length > 0 && metadata.GetCollection(d.Collection) is not null)
-            .Select(d => $"collection '{d.Collection}'"));
+        clashes.AddRange(declared.Where(name => metadata.GetCollection(name) is not null)
+            .Select(name => $"collection '{name}'"));
 
         var typeNames = services.GetRequiredService<IEntityTypeCollector>().CollectForInitTables()
             .Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        clashes.AddRange(declared.Where(d => d.Type.Length > 0 && typeNames.Contains(d.Type))
-            .Select(d => $"type '{d.Type}'").Distinct());
+        clashes.AddRange(declared.Where(typeNames.Contains).Select(name => $"type '{name}'"));
 
         return clashes;
     }
