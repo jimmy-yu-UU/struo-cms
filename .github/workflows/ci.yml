@@ -31,6 +31,7 @@ jobs:
           Database__DbType: Sqlite
           Redis__ConnectionString: ''
           Struo__Files__Backend: local
+        shell: bash
         run: |
           scratch="$(mktemp -d)"
           trap 'rm -rf "$scratch"' EXIT
