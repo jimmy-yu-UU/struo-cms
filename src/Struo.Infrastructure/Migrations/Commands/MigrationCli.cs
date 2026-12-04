@@ -22,9 +22,15 @@ public static class MigrationCli
     /// <summary>Lets tests fix the version stamp that <c>make:migration</c> derives from the UTC time.</summary>
     internal static TimeProvider Clock { get; set; } = TimeProvider.System;
 
+    /// <summary>
+    /// Splits the command line into the command, its own arguments and the host configuration arguments.
+    /// A first argument that is non-empty, starts with neither <c>-</c> nor <c>/</c> and has no <c>=</c> names a
+    /// command, known or not; any other first argument (<c>--urls</c>, <c>--Key:Sub=v</c>, <c>Key:Sub=v</c>) is
+    /// host configuration and no command is run.
+    /// </summary>
     public static MigrationCliInvocation Parse(string[] args)
     {
-        if (args.Length == 0 || !IsCommand(args[0])) return new MigrationCliInvocation(null, [], args);
+        if (args.Length == 0 || !IsCommandToken(args[0])) return new MigrationCliInvocation(null, [], args);
 
         List<string> commandArgs = [], hostArgs = [];
         var i = 1;
@@ -39,8 +45,15 @@ public static class MigrationCli
         return new MigrationCliInvocation(args[0], commandArgs, [.. hostArgs]);
     }
 
-    private static bool IsCommand(string arg) =>
-        arg == MigrateCommand || arg.StartsWith("migrate:", StringComparison.Ordinal) || arg == "make:migration" || arg == FilesSweepCommand.Name || arg == AuthUnlockCommand.Name;
+    private static bool IsCommandToken(string arg) =>
+        arg.Length > 0 && arg[0] is not ('-' or '/') && !arg.Contains('=');
+
+    /// <summary>Whether <paramref name="command"/> is one of the commands <see cref="RunAsync"/> runs.</summary>
+    public static bool IsKnownCommand(string? command) => command is not null && Runnable.Contains(command);
+
+    /// <summary>The line printed, with exit code <see cref="Usage"/>, for a command that does not exist.</summary>
+    public static string UnknownCommandMessage(string? command) =>
+        $"Unknown command '{command}'. Available: {string.Join(", ", Runnable)}.";
 
     private static readonly string[] HostSwitches = ["--environment", "--contentRoot", "--applicationName", "--urls"];
 
@@ -68,10 +81,9 @@ public static class MigrationCli
         MigrationCliInvocation invocation, IServiceProvider services,
         TextWriter stdout, TextWriter stderr, CancellationToken ct)
     {
-        if (invocation.Command is not { } command || !Runnable.Contains(command))
+        if (invocation.Command is not { } command || !IsKnownCommand(command))
         {
-            await stderr.WriteLineAsync(
-                $"Unknown command '{invocation.Command}'. Available: {string.Join(", ", Runnable)}.");
+            await stderr.WriteLineAsync(UnknownCommandMessage(invocation.Command));
             return Usage;
         }
 

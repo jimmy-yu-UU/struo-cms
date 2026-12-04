@@ -165,6 +165,9 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
   `dotnet Struo.Api.dll <command>`; for a renamed or moved host project set `STRUO_HOST_PROJECT`.
   `STRUO_RUN_OPTIONS` adds `dotnet run` options (`--no-build`, `--no-launch-profile`),
   and a relative `--output` of `make:migration` resolves against the directory the wrapper was started from.
+  A first argument that is non-empty, does not start with `-` or `/` and has no `=` is a command name: one
+  that does not exist prints `Unknown command` to stderr and exits 2 without starting the host. Any other
+  first argument (`--urls`, `--Key:Sub=v`, `Key:Sub=v`) is host configuration.
   `make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]` writes a new migration
   class; with `--entity` it holds a `Create.Table` built from that entity's metadata. It never
   overwrites a file. `migrate:check` compares the live schema with entity metadata, writes nothing and
