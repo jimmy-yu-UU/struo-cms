@@ -283,10 +283,10 @@ public sealed partial class CodeCitationConventionTests
     /// to the index that decides whether an extension-anchored citation names an own-repo file or an
     /// upstream one. The two root sets overlap (<c>src/**/*.cs</c> and <c>tests/**/*.cs</c> are both
     /// scanned AND resolved against) but neither is a subset of the other (<c>schema/</c>, <c>db/</c>,
-    /// <c>docs/</c> and <c>templates/</c> resolve but are not scanned; <c>docs/ai/**</c> and
-    /// <c>docs/guide/**</c> scan but resolving against only their own two subdirectories would miss e.g.
-    /// a stray citation into <c>docs/README.md</c>, so all of <c>docs/</c> resolves), so both checks are
-    /// evaluated independently per file rather than one being derived from the other.
+    /// <c>docs/</c> and <c>templates/</c> resolve but are not scanned; <c>docs/ai/**</c> scans but
+    /// resolving against only that subdirectory would miss e.g. a stray citation into <c>docs/README.md</c>,
+    /// so all of <c>docs/</c> resolves), so both checks are evaluated independently per file rather than
+    /// one being derived from the other. The manual is not scanned here; <see cref="CollectScanSet"/> adds it.
     /// </summary>
     private static (List<string> ScanFiles, Dictionary<string, List<string>> RepoFilesByBasename) WalkRepositoryOnce(
         string repoRoot)

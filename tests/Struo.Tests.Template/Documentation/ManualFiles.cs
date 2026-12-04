@@ -16,9 +16,11 @@ internal static class ManualFiles
 {
     private const string ExternalLabelPrefix = "manual:";
     private const string InRepoLabelPrefix = "docs/guide/";
+    // The extension matches whatever its case, on every platform.
+    private static readonly EnumerationOptions MarkdownMatching = new() { MatchCasing = MatchCasing.CaseInsensitive };
     private static readonly string[] ExcludedDirNames = ["obj", "bin", "node_modules", ".git"];
 
-    /// <summary>Throws one line naming <c>STRUO_MANUAL_ROOT</c> and the path when the location is missing.</summary>
+    /// <summary>Throws one line naming <c>STRUO_MANUAL_ROOT</c> and the path when the location is missing or not a directory.</summary>
     public static IReadOnlyList<ManualFile> Enumerate(ManualLocation location)
     {
         if (location.Kind == ManualKind.Missing)
@@ -34,7 +36,7 @@ internal static class ManualFiles
 
     private static void Walk(DirectoryInfo dir, string root, string labelPrefix, List<ManualFile> files)
     {
-        foreach (var file in dir.EnumerateFiles("*.md"))
+        foreach (var file in dir.EnumerateFiles("*.md", MarkdownMatching))
         {
             var relative = Path.GetRelativePath(root, file.FullName).Replace('\\', '/');
             files.Add(new ManualFile(labelPrefix + relative, file.FullName, relative));

@@ -71,4 +71,54 @@ public sealed class ManualRootTests
             new ManualLocation(ManualKind.External, site));
         ManualRoot.Decide("nope", repo.Root).Kind.Should().Be(ManualKind.Missing);
     }
+
+    [Fact]
+    public void A_root_that_is_a_file_is_reported_as_not_a_directory_in_one_line()
+    {
+        using var repo = new TempTree();
+        var file = repo.Write("manual.md");
+
+        var location = ManualRoot.Decide(file, repo.Root);
+
+        location.Kind.Should().Be(ManualKind.Missing);
+        location.Problem.Should().Contain("STRUO_MANUAL_ROOT").And.Contain("not a directory").And.Contain(file);
+        location.Problem.Should().NotContain("\n");
+    }
+
+    [Theory]
+    [InlineData("docs/guide")]
+    [InlineData("docs/guide/")]
+    [InlineData("./docs/guide")]
+    [InlineData("docs/ai/../guide")]
+    public void A_relative_value_naming_the_in_repo_manual_is_the_in_repo_manual(string value)
+    {
+        using var repo = new TempTree();
+        var guide = repo.Dir("docs/guide");
+
+        var location = ManualRoot.Decide(value, repo.Root);
+
+        location.Kind.Should().Be(ManualKind.InRepo);
+        location.Directory.Should().Be(guide);
+        location.IsExternal.Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_absolute_value_naming_the_in_repo_manual_is_the_in_repo_manual_with_or_without_a_trailing_separator()
+    {
+        using var repo = new TempTree();
+        var guide = repo.Dir("docs/guide");
+
+        ManualRoot.Decide(guide, repo.Root).Kind.Should().Be(ManualKind.InRepo);
+        ManualRoot.Decide(guide + Path.DirectorySeparatorChar, repo.Root).Kind.Should().Be(ManualKind.InRepo);
+    }
+
+    [Fact]
+    public void A_sibling_directory_with_a_matching_prefix_is_external()
+    {
+        using var repo = new TempTree();
+        repo.Dir("docs/guide");
+        var other = repo.Dir("docs/guide-other"); // citation-guard:allow: literal fixture, not a real citation
+
+        ManualRoot.Decide(other, repo.Root).Kind.Should().Be(ManualKind.External);
+    }
 }

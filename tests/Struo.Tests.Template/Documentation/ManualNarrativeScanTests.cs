@@ -37,7 +37,7 @@ public sealed class ManualNarrativeScanTests
     public void An_in_repo_manual_is_scanned_except_its_locale_changelogs()
     {
         using var repo = new TempTree();
-        repo.Write("docs/guide/en/changelog.md", StaleProse); // citation-guard:allow: literal fixture, not a real citation
+        repo.Write("docs/guide/en/changelog.md", StaleProse);
         repo.Write("docs/guide/en/05-a.md", StaleProse); // citation-guard:allow: literal fixture, not a real citation
         var location = ManualRoot.Decide(null, repo.Root);
 

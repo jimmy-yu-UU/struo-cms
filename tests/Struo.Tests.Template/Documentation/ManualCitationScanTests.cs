@@ -26,7 +26,7 @@ public sealed class ManualCitationScanTests
     {
         using var repo = new TempTree();
         repo.Write("docs/guide/en/01-in-repo.md"); // citation-guard:allow: literal fixture, not a real citation
-        repo.Write("docs/guide/en/changelog.md"); // citation-guard:allow: literal fixture, not a real citation
+        repo.Write("docs/guide/en/changelog.md");
         var location = ManualRoot.Decide(null, repo.Root);
 
         var (files, _) = CodeCitationConventionTests.CollectScanSet(repo.Root, location);

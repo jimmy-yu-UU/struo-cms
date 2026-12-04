@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 using Struo.Tests.Support;
 using Xunit;
 
@@ -49,54 +50,93 @@ public sealed partial class StaticHostHeadersGuideTests
     }
 
     [Fact]
-    public void Example_security_headers_match_the_nginx_page_headers()
+    public void Example_security_headers_match_the_nginx_page_headers() => CheckHeaders(CurrentChapters());
+
+    [Fact]
+    public void Example_csp_has_the_template_directives_plus_the_api_origin() => CheckCsp(CurrentChapters());
+
+    [Fact]
+    public void Example_cache_rules_match_the_nginx_cache_rules() => CheckCache(CurrentChapters());
+
+    // Each check covers every chapter inside one assertion scope, so one run reports every failing chapter.
+    internal static void CheckHeaders(IEnumerable<Chapter> chapters)
     {
         var template = NginxPageHeaders();
-        foreach (var chapter in CurrentChapters())
+        using var scope = new AssertionScope();
+        foreach (var chapter in chapters)
         {
-            var rules = ReadExample(chapter);
+            if (!TryGetStarRule(chapter, out var star))
+                continue;
 
-            var star = rules.Should().ContainKey("/*", $"{chapter.Label} carries the /* rule").WhoseValue;
             star.Keys.Should().BeEquivalentTo(
                 template.Keys, $"the /* rule in {chapter.Label} must send the template's page headers");
 
             foreach (var name in template.Keys.Where(n => n is not Csp and not Hsts))
-                star[name].Should().Be(template[name], $"{name} in {chapter.Label} is copied from the template");
-            star[Hsts].Should().NotBeNullOrWhiteSpace($"{chapter.Label} sets {Hsts}");
+            {
+                star.TryGetValue(name, out var value);
+                value.Should().Be(template[name], $"{name} in {chapter.Label} is copied from the template");
+            }
+
+            star.TryGetValue(Hsts, out var hsts);
+            hsts.Should().NotBeNullOrWhiteSpace($"{chapter.Label} sets {Hsts}");
         }
     }
 
-    [Fact]
-    public void Example_csp_has_the_template_directives_plus_the_api_origin()
+    internal static void CheckCsp(IEnumerable<Chapter> chapters)
     {
         var expected = ParseCsp(NginxPageHeaders()[Csp]);
-        foreach (var chapter in CurrentChapters())
+        using var scope = new AssertionScope();
+        foreach (var chapter in chapters)
         {
-            var actual = ParseCsp(ReadExample(chapter)["/*"][Csp]);
+            if (!TryGetStarRule(chapter, out var star))
+                continue;
+            if (!star.TryGetValue(Csp, out var policy))
+            {
+                $"the /* rule in {chapter.Label}".Should().BeNull($"{chapter.Label} sets {Csp} in its /* rule");
+                continue;
+            }
 
+            var actual = ParseCsp(policy);
             actual.Keys.Should().BeEquivalentTo(expected.Keys, $"the CSP directives in {chapter.Label}");
             foreach (var (directive, sources) in expected)
             {
                 var allowed = ApiOriginDirectives.Contains(directive)
                     ? sources.Append(ApiOrigin).ToArray()
                     : sources;
-                actual[directive].Should().BeEquivalentTo(allowed, $"CSP directive {directive} in {chapter.Label}");
+                actual.TryGetValue(directive, out var actualSources);
+                actualSources.Should().BeEquivalentTo(allowed, $"CSP directive {directive} in {chapter.Label}");
             }
         }
     }
 
-    [Fact]
-    public void Example_cache_rules_match_the_nginx_cache_rules()
+    internal static void CheckCache(IEnumerable<Chapter> chapters)
     {
-        foreach (var chapter in CurrentChapters())
+        var template = NginxCacheValue(NginxText(), "location /assets/ {");
+        using var scope = new AssertionScope();
+        foreach (var chapter in chapters)
         {
             var rules = ReadExample(chapter);
 
             rules.Keys.Should().BeEquivalentTo(
                 ["/*", "/assets/*"], $"{chapter.Label} must not document a rule the host never applies");
-            rules["/assets/*"][CacheControl]
-                .Should().Be(NginxCacheValue(NginxText(), "location /assets/ {"), $"the cache rule in {chapter.Label}");
+            string? value = null;
+            rules.TryGetValue("/assets/*", out var assets);
+            assets?.TryGetValue(CacheControl, out value);
+            value.Should().Be(template, $"the cache rule in {chapter.Label}");
         }
+    }
+
+    private static bool TryGetStarRule(Chapter chapter, out Dictionary<string, string> star)
+    {
+        if (ReadExample(chapter).TryGetValue("/*", out var found))
+        {
+            star = found;
+            return true;
+        }
+
+        star = [];
+        $"the example in {chapter.Label}".Should().BeNull($"{chapter.Label} carries the /* rule");
+        return false;
     }
 
     [Fact]
@@ -185,10 +225,11 @@ public sealed partial class StaticHostHeadersGuideTests
                 continue;
             }
 
-            current.Should().NotBeNull("a header line follows a path line");
             var colon = line.IndexOf(':');
-            colon.Should().BeGreaterThan(0, $"'{line}' is a 'Name: value' line");
-            current![line[..colon].Trim()] = line[(colon + 1)..].Trim();
+            (current is not null && colon > 0).Should().BeTrue(
+                $"'{line}' in {chapter.Label} is a 'Name: value' line after a path line");
+            if (current is not null && colon > 0)
+                current[line[..colon].Trim()] = line[(colon + 1)..].Trim();
         }
 
         return rules;

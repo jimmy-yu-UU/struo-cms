@@ -352,8 +352,9 @@ Regenerate with `UPDATE_SCHEMA_SNAPSHOT=1 dotnet test --filter CoreSchemaSnapsho
 result — see `schema/README.md` for the full contract, including the PowerShell form of that command.
 
 The documentation guards in `tests/Struo.Tests.Template/Documentation/` read the user manual from
-`docs/guide`, or, when `STRUO_MANUAL_ROOT` is set, from the directory it names; a set variable naming a
-missing directory fails them.
+the `.md` files under `docs/guide`, or, when `STRUO_MANUAL_ROOT` is set, under the directory it names,
+which lies outside this repository's own scanned directories; a set variable naming a missing path or a
+file fails them.
 
 **Any change to DB behavior** (a migration, a `SqlSugarClientFactory` column-mapping change, a
 query-building change) **should be verified against a live instance of whichever database this

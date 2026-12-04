@@ -37,8 +37,8 @@ public sealed class ManualFilesTests
     public void An_in_repo_manual_keeps_repo_relative_labels_and_the_changelog_exemption()
     {
         using var repo = new TempTree();
-        repo.Write("docs/guide/index.md"); // citation-guard:allow: literal fixture, not a real citation
-        repo.Write("docs/guide/en/changelog.md"); // citation-guard:allow: literal fixture, not a real citation
+        repo.Write("docs/guide/index.md");
+        repo.Write("docs/guide/en/changelog.md");
         repo.Write("docs/guide/en/01-a.md"); // citation-guard:allow: literal fixture, not a real citation
 
         var files = ManualFiles.Enumerate(
@@ -46,7 +46,7 @@ public sealed class ManualFilesTests
 
         files.Select(f => f.Label).Should().Equal(
             "docs/guide/en/01-a.md", "docs/guide/en/changelog.md", "docs/guide/index.md"); // citation-guard:allow: literal fixture, not a real citation
-        files.Where(f => f.IsLocaleChangelog).Select(f => f.Label).Should().Equal("docs/guide/en/changelog.md"); // citation-guard:allow: literal fixture, not a real citation
+        files.Where(f => f.IsLocaleChangelog).Select(f => f.Label).Should().Equal("docs/guide/en/changelog.md");
     }
 
     [Fact]
