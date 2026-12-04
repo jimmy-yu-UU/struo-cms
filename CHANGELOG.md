@@ -25,8 +25,15 @@
 - The manual is not part of this repository. `docs/guide/`, `docs/scripts/`, `docs/.vitepress/` and
   the `docs/` package files are removed; `docs/` holds `ai/` only. The manual is published at
   <https://jimmy-yu-uu.github.io/struo-cms-official-site/> and written in the repository
-  `struo-cms-official-site`, which also holds the capture tool and the manual's build checks. A fork
-  that kept `docs/guide/` for its own manual keeps those files when it merges this release.
+  `struo-cms-official-site`, which also holds the capture tool and the manual's build checks.
+  Merging this release deletes the files a fork left unchanged; a file the fork edited comes up as
+  a modify/delete conflict, where the fork chooses to keep it.
+- A fork that keeps its own manual: the documentation guards read a manual only from the directory
+  `STRUO_MANUAL_ROOT` names, so without the variable `docs/guide/` is not checked. Set
+  `STRUO_MANUAL_ROOT=docs/guide` where `dotnet test` runs. Every `.md` file under that directory is
+  then checked, a `changelog.md` among them.
+- `.github/dependabot.yml` has no entry for `/docs`. A fork that keeps the VitePress project there
+  adds the entry back to keep its dependency updates.
 - The `docs` job is removed from `.github/workflows/ci.yml`. A fork whose branch protection
   requires a check named `docs` removes that requirement, or keeps its own job.
 - The changelog files are `CHANGELOG.md` and `CHANGELOG.zh-TW.md` at the repository root.
@@ -57,9 +64,10 @@
   an agent needs themselves, so they read the same in a fork without the manual. `AGENTS.md`,
   "Where to read more", gives the manual's address, the form of a snapshot address for a fork on an
   older core, and `llms.txt`.
-- The documentation guards read a manual only from the directory `STRUO_MANUAL_ROOT` names; a value
-  that is not a directory fails them. Without the variable they check `AGENTS.md`, `CLAUDE.md`,
-  `docs/ai/` and the code. A new guard fails on a `docs/guide` path anywhere in the repository.
+- A `STRUO_MANUAL_ROOT` value that is not a directory fails the documentation guards. Without the
+  variable they check `AGENTS.md`, `CLAUDE.md`, `docs/ai/` and the code.
+- A step of the CI `backend` job that runs in the template repository only fails when a tracked
+  file other than the two changelogs names a `docs/guide` path.
 - The startup messages of `DatabaseTlsWarnings` and `ColumnDeclarationCheck` name the manual
   chapter by title.
 - `make:migration` names the full path in the message for an output directory that does not exist.
