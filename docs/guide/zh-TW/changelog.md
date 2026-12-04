@@ -59,7 +59,7 @@
   `Database:MigrationCommandTimeoutSeconds`、`Struo:Logging:FileSizeLimitBytes`、
   `Struo:Logging:RetainedFileCountLimit`（[第 4 章](04-configuration.md)）。
 - 啟動時的警告：啟用的 OIDC 提供者不要求已驗證的 email、也沒有限制租戶或網域；Production 下
-  `Redis:ConnectionString` 連到非本機的伺服器卻沒有 TLS，或寫成 URI 形式；`Password` 介面的欄位沒有
+  `Redis:ConnectionString` 連到非本機的伺服器卻沒有 TLS；任何環境下 `Redis:ConnectionString` 寫成 URI 形式；`Password` 介面的欄位沒有
   標 `Hidden`。
 - 後台的 `Password` 介面顯示遮罩的輸入框。
 - 後台對不存在的網址顯示「找不到頁面」。

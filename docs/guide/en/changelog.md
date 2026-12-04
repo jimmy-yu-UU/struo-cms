@@ -75,7 +75,8 @@
   `Struo:Logging:RetainedFileCountLimit` ([Chapter 4](04-configuration.md)).
 - Startup warnings: an enabled OIDC provider that neither requires a verified email nor restricts
   the tenant or domain; in Production, a `Redis:ConnectionString` that reaches a non-local server
-  without TLS or is written as a URI; a `Password`-interface field that is not `Hidden`.
+  without TLS; in every environment, a `Redis:ConnectionString` written as a URI; a
+  `Password`-interface field that is not `Hidden`.
 - The admin's `Password` interface renders a masked input.
 - The admin shows a not-found page for an unknown address.
 
