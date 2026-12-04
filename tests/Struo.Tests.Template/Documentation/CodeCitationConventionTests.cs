@@ -59,7 +59,7 @@ public sealed partial class CodeCitationConventionTests
     private static partial Regex ConstructWithRangeCitation();
 
     private static readonly string[] ScanRootFiles = ["AGENTS.md", "CLAUDE.md"];
-    private static readonly string[] ScanRootDirs = ["docs/ai", "docs/guide", "frontend/src"];
+    private static readonly string[] ScanRootDirs = ["docs/ai", "frontend/src"];
     private static readonly string[] CsOnlyScanRootDirs = ["src", "tests", "templates"];
     internal static readonly string[] ResolutionRootFiles = ["AGENTS.md", "CLAUDE.md"];
     internal static readonly string[] ResolutionRootDirs =
@@ -78,26 +78,83 @@ public sealed partial class CodeCitationConventionTests
     public void No_line_number_citations_into_files_that_exist_in_this_repository()
     {
         var repoRoot = RepoRoot.Find();
-        var (scanFiles, repoFilesByBasename) = WalkRepositoryOnce(repoRoot);
+        var (scanFiles, repoFilesByBasename) = CollectScanSet(repoRoot, ManualRoot.Current(repoRoot));
 
-        var violations = new List<Violation>();
-        foreach (var relativePath in scanFiles)
-        {
-            var lines = File.ReadAllLines(Path.Combine(repoRoot, relativePath));
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Contains(AllowMarker, StringComparison.Ordinal))
-                    continue;
-
-                CollectExtensionAnchoredViolations(relativePath, i + 1, lines[i], repoFilesByBasename, violations);
-                CollectConstructWithRangeViolations(relativePath, i + 1, lines[i], violations);
-            }
-        }
+        var violations = LineNumberFindings(scanFiles, repoFilesByBasename);
 
         violations.Should().BeEmpty(
             "a citation into a file that exists in this repository must name a construct, not a line " +
             "number (docs/ai/conventions.md, \"Citing code from docs and comments\") — violations:\n" +
             string.Join("\n", violations));
+    }
+
+    /// <summary>A file the guard reads. <see cref="Label"/> names it in failure messages.</summary>
+    internal sealed record ScanFile(string Label, string FullPath, bool ExemptFromBarePaths);
+
+    /// <summary>
+    /// The files to scan and the resolution index. The manual comes from <paramref name="manual"/>: an
+    /// external manual replaces <c>docs/guide</c> as the scanned manual, and its files also resolve
+    /// citations, so a chapter naming a sibling chapter's file name resolves.
+    /// </summary>
+    internal static (IReadOnlyList<ScanFile> Files, Dictionary<string, List<string>> Index) CollectScanSet(
+        string repoRoot, ManualLocation manual)
+    {
+        var manualFiles = ManualFiles.Enumerate(manual);
+        var (repoFiles, index) = WalkRepositoryOnce(repoRoot);
+
+        var files = repoFiles
+            .Select(path => new ScanFile(path, Path.Combine(repoRoot, path), false))
+            .Concat(manualFiles.Select(f => new ScanFile(f.Label, f.FullPath, f.IsLocaleChangelog)))
+            .OrderBy(f => f.Label, StringComparer.Ordinal)
+            .ToList();
+
+        if (manual.IsExternal)
+        {
+            foreach (var file in manualFiles)
+                AddBasename(index, Path.GetFileName(file.FullPath), file.RootRelativePath);
+        }
+
+        return (files, index);
+    }
+
+    internal static IReadOnlyList<string> LineNumberFindings(
+        IEnumerable<ScanFile> files, Dictionary<string, List<string>> repoFilesByBasename)
+    {
+        var violations = new List<Violation>();
+        foreach (var file in files)
+        {
+            var lines = File.ReadAllLines(file.FullPath);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains(AllowMarker, StringComparison.Ordinal))
+                    continue;
+
+                CollectExtensionAnchoredViolations(file.Label, i + 1, lines[i], repoFilesByBasename, violations);
+                CollectConstructWithRangeViolations(file.Label, i + 1, lines[i], violations);
+            }
+        }
+
+        return violations.Select(v => v.ToString()).ToList();
+    }
+
+    internal static IReadOnlyList<string> BarePathFindings(IEnumerable<ScanFile> files, string repoRoot)
+    {
+        var violations = new List<string>();
+        foreach (var file in files.Where(f => !f.ExemptFromBarePaths)) // a changelog names paths absent from the current tree.
+        {
+            var lines = File.ReadAllLines(file.FullPath);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains(AllowMarker, StringComparison.Ordinal))
+                    continue;
+
+                violations.AddRange(BarePathCitations
+                    .FindUnresolved(lines[i], path => BarePathCitations.Exists(repoRoot, path))
+                    .Select(path => $"{file.Label}:{i + 1} → {path}"));
+            }
+        }
+
+        return violations;
     }
 
     // Exercises the four separator spellings the class doc claims Form 1 accepts, and the "violation
@@ -146,25 +203,9 @@ public sealed partial class CodeCitationConventionTests
     public void No_bare_path_citations_into_files_or_directories_that_do_not_exist()
     {
         var repoRoot = RepoRoot.Find();
-        var (scanFiles, _) = WalkRepositoryOnce(repoRoot);
+        var (scanFiles, _) = CollectScanSet(repoRoot, ManualRoot.Current(repoRoot));
 
-        var violations = new List<string>();
-        foreach (var relativePath in scanFiles)
-        {
-            if (NarrativeScanScope.IsLocaleChangelog(relativePath))
-                continue; // a changelog is exempt; it names paths absent from the current tree.
-
-            var lines = File.ReadAllLines(Path.Combine(repoRoot, relativePath));
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Contains(AllowMarker, StringComparison.Ordinal))
-                    continue;
-
-                violations.AddRange(BarePathCitations
-                    .FindUnresolved(lines[i], path => BarePathCitations.Exists(repoRoot, path))
-                    .Select(path => $"{relativePath}:{i + 1} → {path}"));
-            }
-        }
+        var violations = BarePathFindings(scanFiles, repoRoot);
 
         violations.Should().BeEmpty(
             "a repo-relative path cited without a line number must name a file or directory that exists " +
@@ -242,10 +283,10 @@ public sealed partial class CodeCitationConventionTests
     /// to the index that decides whether an extension-anchored citation names an own-repo file or an
     /// upstream one. The two root sets overlap (<c>src/**/*.cs</c> and <c>tests/**/*.cs</c> are both
     /// scanned AND resolved against) but neither is a subset of the other (<c>schema/</c>, <c>db/</c>,
-    /// <c>docs/</c> and <c>templates/</c> resolve but are not scanned; <c>docs/ai/**</c> and
-    /// <c>docs/guide/**</c> scan but resolving against only their own two subdirectories would miss e.g.
-    /// a stray citation into <c>docs/README.md</c>, so all of <c>docs/</c> resolves), so both checks are
-    /// evaluated independently per file rather than one being derived from the other.
+    /// <c>docs/</c> and <c>templates/</c> resolve but are not scanned; <c>docs/ai/**</c> scans but
+    /// resolving against only that subdirectory would miss e.g. a stray citation into <c>docs/README.md</c>,
+    /// so all of <c>docs/</c> resolves), so both checks are evaluated independently per file rather than
+    /// one being derived from the other. The manual is not scanned here; <see cref="CollectScanSet"/> adds it.
     /// </summary>
     private static (List<string> ScanFiles, Dictionary<string, List<string>> RepoFilesByBasename) WalkRepositoryOnce(
         string repoRoot)

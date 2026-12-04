@@ -351,6 +351,11 @@ frontend has no mirror for, whether or not any collection uses it.
 Regenerate with `UPDATE_SCHEMA_SNAPSHOT=1 dotnet test --filter CoreSchemaSnapshot` (bash) and commit the
 result — see `schema/README.md` for the full contract, including the PowerShell form of that command.
 
+The documentation guards in `tests/Struo.Tests.Template/Documentation/` read the user manual from
+the `.md` files under `docs/guide`, or, when `STRUO_MANUAL_ROOT` is set, under the directory it names,
+which lies outside this repository's own scanned directories; a set variable naming a missing path or a
+file fails them.
+
 **Any change to DB behavior** (a migration, a `SqlSugarClientFactory` column-mapping change, a
 query-building change) **should be verified against a live instance of whichever database this
 deployment is actually configured for** — SQLite passing is not evidence of correctness on any other

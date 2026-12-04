@@ -132,7 +132,12 @@ sentence that describes it.
 without a marker, and on any PR/issue reference, in a comment or in prose across `AGENTS.md`,
 `CLAUDE.md`, `docs/ai/**`, `docs/guide/**`, `src/**`, `tests/**`, `frontend/src/**`, and
 `frontend/e2e/**`. The two changelog files, `docs/guide/<locale>/changelog.md`, are outside the scan
-(`NarrativeScanScope` decides); everything else under `docs/guide/` is read. The guard reads comment
+(`NarrativeScanScope` decides); everything else under `docs/guide/` is read. The manual files the guards
+read are the `.md` files under the manual root (the extension matches in any case): `docs/guide`, or,
+when `STRUO_MANUAL_ROOT` is set, the directory it names, which lies outside this repository's own
+scanned directories. A value that resolves to `docs/guide` is the in-repo manual. An external manual is
+scanned instead of `docs/guide` and has no changelog exemption; a set variable naming a missing path or
+a file fails the guards. The guard reads comment
 bodies and markdown prose only. A quote-parity heuristic locates each comment start (`//`, `/*`,
 `<!--`), and code outside comments — including string literals — is skipped by that heuristic; a
 date in test data normally needs no marker. In markdown, fenced code blocks and inline code spans
@@ -224,7 +229,11 @@ Not checked: globs; `<placeholder>` and `{placeholder}` segments; paths with a p
 `MyFork`, `MyApp`, `MyProject` or `Acme`, or starting with that name and a dot (the fork example
 names); anything under `docs/_archive-local/`; a path with a `:line` suffix (owned by the check
 above); and the two `docs/guide/<locale>/changelog.md` files, which name paths that do not exist in
-the current tree (the same exemption `NarrativeScanScope` gives them).
+the current tree (the same exemption `NarrativeScanScope` gives them). The manual files scanned are
+the `.md` files under the manual root (`docs/guide`, or the directory `STRUO_MANUAL_ROOT` names, which
+lies outside this repository's own scanned directories); a chapter's citation of a sibling chapter's
+file name resolves against those files. A cited path that does not exist is reported wherever it sits,
+including a `docs/guide/...` path in a tree that has no `docs/guide`.
 
 Every file under `docs/_archive-local/` — including this repository's own specs and audit
 records — is excluded from the walk entirely (`CodeCitationConventionTests`'s
