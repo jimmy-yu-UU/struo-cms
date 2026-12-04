@@ -36,7 +36,7 @@ workflow configuration — both halves ride inside the existing `dotnet test` an
 The **core** collection metadata, captured verbatim in wire shape (camelCase keys, camelCase enum
 strings, `Hidden` fields already stripped by `SchemaService`). It covers only the seven
 `FrameworkEntityTypes` that carry `[CmsCollection]` (`file`, `language`, `mediaFolder`, `permission`,
-`role`, `user`, `userRole`) — never the `samples/Blog` collections, which a fork deletes.
+`role`, `user`, `userRole`) — never the blog sample's collections, which `sample:install` copies into the host project.
 
 The assertions driven by this file are **collection-scoped**: that every collection yields at least one
 admin list column, that each `defaultDisplayField` survives into those columns, and that every DTO key

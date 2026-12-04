@@ -49,13 +49,13 @@ lists (checked directly: `Struo.Domain.csproj` has none at all; `Struo.Applicati
 only `Struo.Domain`; `Struo.Infrastructure.csproj` references `Struo.Application` and `Struo.Domain`;
 `Struo.Api.csproj` references `Struo.Application` and `Struo.Infrastructure`) — nothing scans or asserts
 it automatically. The one edge that **is** guarded by an automated test is framework code never
-referencing `samples/*`: `tests/Struo.Tests.Template/TemplateInvariantsTests.cs`'s
-`Host_project_has_no_project_reference_into_samples` reads `Struo.Api.csproj` directly and fails if any
-`<ProjectReference>` line mentions `samples`; its sibling
+referencing the sample content in `templates/*`: `tests/Struo.Tests.Template/TemplateInvariantsTests.cs`'s
+`Host_project_has_no_project_reference_into_templates` reads `Struo.Api.csproj` directly and fails if any
+`<ProjectReference>` line mentions `templates`; its sibling
 `Shipped_appsettings_declares_no_content_assemblies` asserts the shipped `appsettings.json`'s
-`Struo:ContentAssemblies` is empty. Only `samples/Struo.Sample.Blog.Tests` references the sample
-project; `Core_test_project_has_no_project_reference_into_samples` fails if `tests/Struo.Tests` references `samples/` — that is
-what makes `samples/Struo.Sample.Blog` truly optional and deletable.
+`Struo:ContentAssemblies` is empty. The blog sample is not a project: `templates/samples/blog/` holds
+uncompiled files that `sample:install` copies into `src/Struo.Api/`, and
+`No_test_project_has_a_project_reference_into_templates` fails if a test project references `templates/`.
 `tests/Struo.Tests.Fixtures` is a test-only content project (collections prefixed `fx`) with two
 migrations; no host registers it. `tests/Struo.Tests.InvalidFixtures` holds collections the metadata
 scan rejects, for the startup-failure tests.
@@ -70,7 +70,7 @@ See `docs/guide/en/02-architecture.md` for the conceptual introduction to this l
 MySQL and MariaDB are verified and Oracle is not (`AGENTS.md`'s "Hard constraints" has the full
 backend list and verification status). The
 ORM itself is not swappable at the content-project level — every content entity (`using SqlSugar;`,
-e.g. `samples/Struo.Sample.Blog/Article.cs`) carries SqlSugar's own
+e.g. `templates/samples/blog/Content/Blog/Article.cs.template`) carries SqlSugar's own
 `[SugarTable]`/`[SugarColumn]`/`[SugarIndex]`/`[Navigate]` attributes directly alongside StruoCMS's
 `[CmsCollection]`/`[CmsField]`, and CodeFirst's DDL rules (`IsPrimaryKey`, `IsJson` (hook-widened),
 `[ColumnShape]` — see `docs/guide/en/05-collections.md`, `docs/guide/en/06-field-types.md`) are

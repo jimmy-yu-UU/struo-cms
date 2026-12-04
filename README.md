@@ -4,7 +4,7 @@
 
 StruoCMS is a forkable headless CMS template built on .NET 10 and SqlSugar, verified on PostgreSQL, SQL Server, MySQL, and MariaDB, with a Vue 3 single-page application as its admin UI. After forking, you declare content collections in your own project, and StruoCMS turns them into database tables, APIs, and admin screens.
 
-Your content model starts with you: a fresh install ships with zero business collections—Article, Tag, and Category are all yours to declare. `samples/Struo.Sample.Blog` is an optional demo project showing how to define collections using the core primitives. Once you have reviewed it, you can delete it; full removal steps are covered in the sample project walkthrough chapter.
+Your content model starts with you: a fresh install ships with zero business collections—Article, Tag, and Category are all yours to declare. `./struo sample:install` optionally copies a small blog sample (Article, Tag, Category and related entities, plus its migration) into the host project, showing how to define collections using the core primitives. The copied files are yours from then on: keep, edit or delete them.
 
 > [!NOTE]
 > **Project status**: StruoCMS is currently in active development and testing. Breaking changes—such as default configuration values, table schemas, or endpoint shapes—can occur between versions. The current version and every breaking change are tracked in the [changelog](docs/guide/en/changelog.md). Review each breaking entry against your fork before merging a newer core release.

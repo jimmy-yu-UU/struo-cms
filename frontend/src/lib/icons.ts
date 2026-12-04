@@ -18,7 +18,7 @@ import {
 // Every key here is required by one of three things: a literal `pi-*` token still present in
 // shipped (non-test) source under src/ (enforced by frontend/tests/iconCoverage.test.ts); a
 // semantic name a [CmsCollection(Icon = "...")] attribute actually emits (article/folder/tag from
-// samples/Struo.Sample.Blog, megaphone from docs/guide/*/05-collections.md); or, for the
+// the blog sample, megaphone from docs/guide/*/05-collections.md); or, for the
 // four `align-*` keys, a runtime class a dynamic template literal actually builds even though no
 // literal token for it exists in source (see the comment above those keys). There are no other
 // speculative entries.

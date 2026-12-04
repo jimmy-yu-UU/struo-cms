@@ -25,13 +25,24 @@ committed snapshots of these seven collections' wire metadata, of the declared i
 the core GraphQL schema (`schema/README.md`), and a fork keeps
 it alongside `src/Struo.*`.
 
-`samples/Struo.Sample.Blog` (Article/Tag/Category/…) is an optional, detachable **demo** — it shows how
-to define collections using the same primitives a fork would use. It is not shipped capability: the
-host has no `ProjectReference` to it, `Struo:ContentAssemblies` ships as `[]`, and framework code never
-references it. It is listed as a solution member in `StruoCMS.slnx` together with its own test project
-`samples/Struo.Sample.Blog.Tests`; nothing under `tests/` references either, which is what makes it
-truly deletable (delete `samples/`, its `StruoCMS.slnx` block and `frontend/e2e/sample/`). The core
-tests run on `tests/Struo.Tests.Fixtures` instead.
+The blog sample (Article/Tag/Category/…) is optional **starter content** — it shows how to define
+collections using the same primitives a fork would use. It is not shipped capability: it exists as
+uncompiled template files in `templates/samples/blog/`, which belong to no project, and `./struo
+sample:install` copies them into the host project (its `Content/Blog/` and
+`Migrations/` directories) with the host's root namespace. From then on the copies are the fork's own
+source: it may keep, edit or delete them, and nothing else references them. The host has no
+`ProjectReference` into `templates/`, `Struo:ContentAssemblies` ships as `[]`, and framework code never
+references the sample. `frontend/e2e/sample/` holds the specs that need it installed. The core tests run
+on `tests/Struo.Tests.Fixtures` instead. A separate content class library listed in
+`Struo:ContentAssemblies` stays supported for content that should not live in the host project.
+
+`sample:install [<name>]` (`blog` is the only name and the default) finds the template directory by
+walking up from the host project's content root to the nearest directory that contains
+`templates/samples`; a published build or container has none, so it fails there with one line and exit 1.
+It writes source files only and does not connect to the database. It never overwrites: when a destination
+file exists, or a collection or entity type with a sample name is already registered, it writes nothing,
+names what is in the way and exits 2. The migration gets the next free `yyyyMMddHHmm` version, as
+`make:migration` does.
 
 ## Repo map
 
@@ -42,8 +53,7 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
 | `src/Struo.Infrastructure` | SqlSugar wiring, identity, files, health checks, the general-purpose `AddStruoXxx` DI registration (the host-specific ones — auth, CORS, OIDC, GraphQL — live in `src/Struo.Api`). |
 | `src/Struo.Api` | The ASP.NET Core host: controllers, GraphQL, Scalar, Serilog, the host composition (`Hosting/`: `AddStruoCms`, `UseStruoCmsAsync`) and the fork-owned `Program.cs`. |
 | `frontend/` | The Vue 3 admin SPA, a separate pnpm workspace, on Tailwind v4 + shadcn-vue. |
-| `samples/Struo.Sample.Blog` | Optional, detachable demo content project — not shipped capability. |
-| `samples/Struo.Sample.Blog.Tests` | The sample's own tests; deleted together with the sample. |
+| `templates/samples/blog` | Uncompiled template files of the optional blog sample, copied into the host by `./struo sample:install` — not shipped capability, in no project. |
 | `schema/` | Committed snapshots the schema contract gate checks both stacks against: core-collection wire shape (`core-collections.json`), the declared interface enums (`interfaces.json`) and the core GraphQL SDL (`core-graphql.graphql`) — `schema/README.md`. |
 | `docs/` | The bilingual manual (`guide/en/`, `guide/zh-TW/`), this `ai/` reference set, and the VitePress site that renders the manual (`package.json`, `.vitepress/` — its own npm project, separate from `frontend/`). |
 | `tests/Struo.Tests` | The backend xUnit suite (unit and integration). |
@@ -60,10 +70,10 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
   skip-layer project reference: reversing an edge creates a circular project reference and fails the
   build outright, while a skip-layer reference (e.g. `Struo.Api` referencing `Struo.Domain` directly)
   compiles cleanly, so nothing but this rule and code review catches it. Framework code never
-  references `samples/*` — this one edge **is** test-enforced:
+  references `templates/*` — this one edge **is** test-enforced:
   `tests/Struo.Tests.Template/TemplateInvariantsTests.cs`'s
-  `Host_project_has_no_project_reference_into_samples` fails if `Struo.Api.csproj` ever gains a
-  `ProjectReference` into `samples/`.
+  `Host_project_has_no_project_reference_into_templates` fails if `Struo.Api.csproj` ever gains a
+  `ProjectReference` into `templates/`.
 - `Struo.Domain` stays free of external packages — `Struo.Domain.csproj` declares zero
   `PackageReference`/`ProjectReference` entries; this is a convention checked by reading the file, not
   by an automated test. A package reference here puts an external type in the one assembly every other
@@ -158,8 +168,8 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
   See `docs/ai/decisions/sqlsugarscope-per-request-cost.md`.
 - **Schema changes are FluentMigrator migrations** (`src/Struo.Infrastructure/Migrations/`).
   `MigrationHost` runs them and records them in `{TablePrefix}schema_versions`. The commands are
-  `migrate`, `migrate:status`, `migrate:preview`, `migrate:baseline`, `make:migration` and
-  `migrate:check`, each the first argument to `Struo.Api`. From the repository root run one as
+  `migrate`, `migrate:status`, `migrate:preview`, `migrate:baseline`, `make:migration`,
+  `sample:install` and `migrate:check`, each the first argument to `Struo.Api`. From the repository root run one as
   `./struo <command>` (`.\struo <command>` on Windows); the wrapper runs
   `dotnet run --project src/Struo.Api -- <command>`. A published build or container runs
   `dotnet Struo.Api.dll <command>`; for a renamed or moved host project set `STRUO_HOST_PROJECT`.
@@ -226,8 +236,8 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
   would be visible to every subsequent caller.
 - **Migrations are the only schema source.** The core migrations
   (`src/Struo.Infrastructure/Migrations/Core/`) create the framework tables and seed the languages,
-  RBAC and the bootstrap admin; a fork's own migrations create its collections' tables (the sample Blog
-  ships its own in `samples/Struo.Sample.Blog/Migrations/`). The host never creates or alters a table
+  RBAC and the bootstrap admin; a fork's own migrations create its collections' tables (the blog sample's
+  template carries its own, which `sample:install` copies into the host project's `Migrations/` directory). The host never creates or alters a table
   itself. `StartupMigrationGate` runs before the host serves: with `Database:MigrateOnStartup` set it
   applies pending migrations under the migration lock; otherwise it refuses to start while migrations
   are pending (the message says to run `migrate`) or while the framework tables exist without a
@@ -462,8 +472,8 @@ against a real PostgreSQL. Two things worth knowing before you touch it:
 `PgTestConnectionString`'s class doc points to `docs/ai/decisions/pg-test-connection-pooling.md` for the
 full write-up.
 
-**E2E** (`pnpm e2e` for the `core` Playwright project; `pnpm e2e:sample` needs the sample opted in;
-the `sample` project exists only while `frontend/e2e/sample/` does) is a further check for changes
+**E2E** (`pnpm e2e` for the `core` Playwright project; `pnpm e2e:sample` needs the sample installed with
+`./struo sample:install` and migrated; the `sample` project exists only while `frontend/e2e/sample/` does) is a further check for changes
 to user-facing flows — locally it needs a live API and a migrated database (run
 `./struo migrate` once, or set `Database:MigrateOnStartup=true` in local
 configuration; a local database built by v0.8.x CodeFirst needs `migrate:baseline` once instead), and
@@ -484,12 +494,12 @@ stack; the `sample` project is not run by CI.
 - While the project targets .NET 10, never move `Microsoft.OpenApi` to 3.x.
   `docs/ai/decisions/microsoft-openapi-stays-on-2x.md` has the evidence and when to revisit.
 - Never add a business collection to `src/Struo.*` — new content belongs in a fork's own project (or,
-  for learning/demo purposes only, the existing sample). Nothing mechanically stops this; the cost
+  for learning/demo purposes only, the blog sample installed by `sample:install`). Nothing mechanically stops this; the cost
   lands on every fork that pulls an upstream update, since it inherits business content mixed into what
   is supposed to be reusable core.
 - Never reintroduce a sample reference into `Struo.Api` (no `ProjectReference` from
-  `Struo.Api.csproj` into `samples/`, no default `Struo:ContentAssemblies` entry for it) — the first is
-  caught by `TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples` (Hard
+  `Struo.Api.csproj` into `templates/`, no default `Struo:ContentAssemblies` entry for it) — the first is
+  caught by `TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates` (Hard
   constraints), the second by `Shipped_appsettings_declares_no_content_assemblies`.
 - Never commit `src/Struo.Api/appsettings.Development.json` — it is gitignored and holds local secrets.
 - **Never add documentation the reader does not need in order to act.** `docs/ai/conventions.md`,

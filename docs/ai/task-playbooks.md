@@ -27,9 +27,9 @@ Background: `docs/guide/en/05-collections.md` (full checklist and rationale),
 Adding a collection is purely additive to a fork's own content project — it never touches
 `src/Struo.*`.
 
-1. **Create or reuse a content class library** outside `src/Struo.*` (the shipped
-   `samples/Struo.Sample.Blog` is the worked example — do not add new collections there or in
-   `src/Struo.*`; those are core/demo, not your fork's content). Reference `Struo.Domain` for the
+1. **Create or reuse a content class library** outside `src/Struo.*` (the blog sample
+   in `templates/samples/blog/`, installed by `./struo sample:install`, is the worked example — do not
+   add new collections to the template or to `src/Struo.*`; those are core/demo, not your fork's content). Reference `Struo.Domain` for the
    metadata attributes/enums, plus enough of SqlSugar (directly, or transitively via
    `Struo.Infrastructure`) for `[SugarTable]`/`[SugarColumn]`.
 2. **Write the entity**: inherit `Struo.Domain.Auditing.AuditableEntity`; override `Id` with
@@ -333,7 +333,7 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    this playbook also edits a manual chapter (e.g. `docs/guide/en/19-admin-customization.md` itself),
    add `pnpm build` from `docs/` too. Run `pnpm e2e` (the `core` Playwright project) as a further check
    for any change touching a critical flow; `pnpm e2e:sample` runs the sample specs and needs the Blog
-   sample opted in first. Locally, E2E needs a live API and database reachable at the dev proxy
+   sample installed (`./struo sample:install`) and migrated first. Locally, E2E needs a live API and database reachable at the dev proxy
    target; it is not one of the standing gates. CI's `e2e` job runs the `core` project against the
    Compose stack, and the `sample` project is not run by CI.
 
@@ -350,8 +350,7 @@ Tutorials data set, then chapters 7, 8 and 9. The order is the order the shared 
 
 **What the tool needs**
 
-- A host with the Blog sample opted in (`docs/guide/en/23-sample-walkthrough.md`, "Opting the
-  sample in") on a freshly migrated database that holds only the bootstrap admin. Keep every
+- A host with the Blog sample installed (`./struo sample:install`) on a freshly migrated database that holds only the bootstrap admin. Keep every
   other shipped default: no public read grants, login rate limit off. Over plain HTTP the session
   cookie needs `Auth__Cookie__RequireSecure=false`.
 - **Isolation is the operator's job.** Start the host with explicit `Database__*` settings that
