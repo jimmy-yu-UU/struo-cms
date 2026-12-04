@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.40.0
+## 0.40.0 — 2026-12-04
 
 ::: danger Breaking
 - An existing local account in a super-admin role does not sign in through an external (OIDC)
