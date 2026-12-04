@@ -10,7 +10,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
 
 host=${STRUO_HOST_PROJECT:-src/Struo.Api}
 case $host in
-  /* | \* | [A-Za-z]:*) ;;
+  /* | "\\"* | [A-Za-z]:*) ;;
   *) host=$root/$host ;;
 esac
 
