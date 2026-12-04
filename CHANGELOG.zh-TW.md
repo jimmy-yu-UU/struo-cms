@@ -18,6 +18,15 @@
   `sample:install`。
 - 範本守門測試 `Host_project_has_no_project_reference_into_samples` 與測試專案的對應測試改名為
   `…_into_templates`，檢查的是 `templates/`。
+- 手冊不再放在這個 repo。`docs/guide/`、`docs/scripts/`、`docs/.vitepress/` 與 `docs/` 的套件檔都已移除，
+  `docs/` 只剩 `ai/`。手冊發佈在 <https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/>，
+  在 `struo-cms-official-site` 這個 repo 撰寫，擷取工具與手冊的建置檢查也在那裡。fork 若把自己的手冊
+  放在 `docs/guide/`，合併這個版本時保留那些檔案即可。
+- `.github/workflows/ci.yml` 的 `docs` job 已移除。fork 的分支保護若要求名為 `docs` 的檢查，
+  請拿掉這項要求，或保留自己的 job。
+- 版本紀錄檔是 repo 根目錄的 `CHANGELOG.md` 與 `CHANGELOG.zh-TW.md`。
+- 常設關卡是四道：`dotnet build`、`dotnet test`，以及 `frontend/` 的 `pnpm test` 與 `pnpm build`。
+  `docs/` 的 `pnpm build` 不在其中。
 :::
 
 ### 新增
@@ -37,6 +46,13 @@
 
 ### 變更
 
+- `AGENTS.md`、`docs/ai/` 與程式註解以章節標題稱呼手冊章節，agent 需要的規則直接寫在這些文件裡，
+  所以在沒有手冊的 fork 裡讀起來一樣完整。`AGENTS.md` 的「Where to read more」列出手冊網址、
+  停在較舊核心的 fork 該用的快照網址格式，以及 `llms.txt`。
+- 文件守門測試只從 `STRUO_MANUAL_ROOT` 指定的目錄讀取手冊；指定的值不是目錄時測試失敗。沒有設定
+  這個變數時，檢查的是 `AGENTS.md`、`CLAUDE.md`、`docs/ai/` 與程式碼。新增一道守門測試：repo 內任何
+  地方出現 `docs/guide` 路徑即失敗。
+- `DatabaseTlsWarnings` 與 `ColumnDeclarationCheck` 的啟動訊息以章節標題稱呼手冊章節。
 - `make:migration` 的輸出目錄不存在時，訊息會寫出完整路徑。
 
 ### 修正

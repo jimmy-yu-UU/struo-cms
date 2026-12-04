@@ -22,6 +22,16 @@
   a database that already holds the sample's tables.
 - The template guards `Host_project_has_no_project_reference_into_samples` and its test-project
   counterpart are named `…_into_templates` and check `templates/`.
+- The manual is not part of this repository. `docs/guide/`, `docs/scripts/`, `docs/.vitepress/` and
+  the `docs/` package files are removed; `docs/` holds `ai/` only. The manual is published at
+  <https://jimmy-yu-uu.github.io/struo-cms-official-site/> and written in the repository
+  `struo-cms-official-site`, which also holds the capture tool and the manual's build checks. A fork
+  that kept `docs/guide/` for its own manual keeps those files when it merges this release.
+- The `docs` job is removed from `.github/workflows/ci.yml`. A fork whose branch protection
+  requires a check named `docs` removes that requirement, or keeps its own job.
+- The changelog files are `CHANGELOG.md` and `CHANGELOG.zh-TW.md` at the repository root.
+- The standing gates are four: `dotnet build`, `dotnet test`, and `pnpm test` and `pnpm build` in
+  `frontend/`. `pnpm build` in `docs/` is not one of them.
 :::
 
 ### Added
@@ -43,6 +53,15 @@
 
 ### Changed
 
+- `AGENTS.md`, `docs/ai/` and comments in the code name manual chapters by title and state the rules
+  an agent needs themselves, so they read the same in a fork without the manual. `AGENTS.md`,
+  "Where to read more", gives the manual's address, the form of a snapshot address for a fork on an
+  older core, and `llms.txt`.
+- The documentation guards read a manual only from the directory `STRUO_MANUAL_ROOT` names; a value
+  that is not a directory fails them. Without the variable they check `AGENTS.md`, `CLAUDE.md`,
+  `docs/ai/` and the code. A new guard fails on a `docs/guide` path anywhere in the repository.
+- The startup messages of `DatabaseTlsWarnings` and `ColumnDeclarationCheck` name the manual
+  chapter by title.
 - `make:migration` names the full path in the message for an output directory that does not exist.
 
 ### Fixed
