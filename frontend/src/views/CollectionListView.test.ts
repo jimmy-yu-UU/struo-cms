@@ -814,8 +814,8 @@ describe('CollectionListView', () => {
     expect(vm.isSelectField('title')).toBe(false)
   })
 
-  // Searchable adds a field to the backend's `search=` whitelist, per chapter 5
-  // (`docs/guide/en/05-collections.md`); FilterBuilder's own filters are a separate mechanism.
+  // Searchable adds a field to the backend's `search=` whitelist;
+  // FilterBuilder's own filters are a separate mechanism.
   // selectListColumns caps the list at 6 display-eligible columns, so a searchable RichText body
   // has no list column of its own — FilterBuilder's second field group is where the list
   // offers it.

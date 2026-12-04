@@ -30,7 +30,7 @@ export type BuildItemPayloadOptions = {
   baselineTranslations?: Record<string, Record<string, unknown>>
 }
 
-// Mixed-array write shape (chapter 12, `docs/guide/en/12-rest-conventions.md`): an object element
+// Mixed-array write shape: an object element
 // `{id, ...payload}` merges the named payload fields into the junction row and needs the junction
 // collection's write grant; a bare id only manages membership/order. Bare ids are therefore the
 // fallback whenever payload cannot or need not be sent — no grant, no visible payload fields (a

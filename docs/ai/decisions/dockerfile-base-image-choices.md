@@ -80,8 +80,8 @@ image. Both builders (BuildKit and `DOCKER_BUILDKIT=0`) built the shipped Docker
 `Publishing for runtime identifier linux-x64`.
 
 The Dependabot settings are in `.github/dependabot.yml` (the `docker` entry for `directory: "/"`). The
-anonymous-volume behaviour is described in `docs/guide/en/20-deployment.md`, section "`Struo:Files:Backend`:
-more than one replica needs `s3`".
+anonymous-volume behaviour is described in the manual's chapter "Deployment", section
+"`Struo:Files:Backend`: multiple replicas require `s3`".
 
 ## Unknowns
 

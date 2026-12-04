@@ -40,7 +40,7 @@ public sealed class OidcProviderOptions
 
     // An external identity links to a local account by email equality, so these guards pin trust.
     // They default to off, except that an enabled multi-tenant Authority needs a tenant or domain pin
-    // (see IsUnpinnedMultiTenant) and an enabled Google Authority needs a domain pin (see IsUnpinnedGoogle). See docs/guide/en/16-authentication.md.
+    // (see IsUnpinnedMultiTenant) and an enabled Google Authority needs a domain pin (see IsUnpinnedGoogle).
     public bool RequireEmailVerified { get; set; }
     public string? AllowedTenantId { get; set; }
     public string[] AllowedEmailDomains { get; set; } = [];

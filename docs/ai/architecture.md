@@ -2,8 +2,8 @@
 
 This document maps the four backend layers plus the frontend workspace, and describes every
 extension point an agent is likely to need when working in a fork of this template. It expands on the
-condensed version in `AGENTS.md`. For conceptual background, each section links the manual chapter that
-covers it in full.
+condensed version in `AGENTS.md`. For conceptual background, sections name the manual chapter that
+covers it in full, by title; `AGENTS.md`, "Where to read more", says where the manual is.
 
 ## Layer map
 
@@ -65,7 +65,7 @@ runs their migration and schema check; its project file is the only one that nam
 migrations; no host registers it. `tests/Struo.Tests.InvalidFixtures` holds collections the metadata
 scan rejects, for the startup-failure tests.
 
-See `docs/guide/en/02-architecture.md` for the conceptual introduction to this layering.
+The manual's chapter "Architecture" is the conceptual introduction to this layering.
 
 ### ORM coupling
 
@@ -78,15 +78,15 @@ ORM itself is not swappable at the content-project level — every content entit
 e.g. `templates/samples/blog/Content/Blog/Article.cs.template`) carries SqlSugar's own
 `[SugarTable]`/`[SugarColumn]`/`[SugarIndex]`/`[Navigate]` attributes directly alongside StruoCMS's
 `[CmsCollection]`/`[CmsField]`, and CodeFirst's DDL rules (`IsPrimaryKey`, `IsJson` (hook-widened),
-`[ColumnShape]` — see `docs/guide/en/05-collections.md`, `docs/guide/en/06-field-types.md`) are
+`[ColumnShape]` — see the manual's chapters "Defining Collections" and "Field Types and Editors") are
 SqlSugar semantics, not a StruoCMS abstraction over them. The sidecar `(fk, locale)` unique is the
 exception, not SqlSugar semantics but a StruoCMS abstraction derived from `[CmsTranslations]`
-metadata — see the next paragraph. `docs/guide/en/09-revisions-and-trash.md` is a different kind of
+metadata — see the next paragraph. Revisions and soft delete are a different kind of
 SqlSugar coupling, not a DDL one: revisions need no extra column and `ISoftDeletable` is a
 package-free marker interface, but the soft-delete floor itself is
 `db.QueryFilter.AddTableFilter<ISoftDeletable>(e => e.DeletedAt == null)`, registered against the
-SqlSugar client in `SqlSugarClientFactory.Create` (see that chapter's
-"Soft delete: `ISoftDeletable`" section) — a SqlSugar API dependency, just not a DDL attribute one.
+SqlSugar client in `SqlSugarClientFactory.Create` (see the manual's chapter "Revisions and Soft Delete",
+section "Soft delete: `ISoftDeletable`") — a SqlSugar API dependency, just not a DDL attribute one.
 `IItemRepository` (`src/Struo.Application/Query/IItemRepository.cs`, sole implementation
 `SqlSugarItemRepository`) is an internal seam inside core, not an ORM-abstraction layer forks are
 meant to reimplement to swap ORMs — an entity's SqlSugar attributes stay bound to SqlSugar
@@ -116,8 +116,8 @@ one `CollectionMetadata` record per attributed class
 (`src/Struo.Domain/Metadata/Models/CollectionMetadata.cs`). That record is the one thing the database
 table, REST endpoints, GraphQL schema, and admin SPA form/list all derive from — there is no second
 place to declare a route, a GraphQL type, or an admin screen. The scan is eager, happens once, and is
-cached in a singleton — nothing about it re-runs per request. See
-`docs/guide/en/05-collections.md`.
+cached in a singleton — nothing about it re-runs per request. See the manual's chapter
+"Defining Collections".
 
 ## Extension points
 
@@ -162,8 +162,8 @@ container: `services.AddSingleton<IEntityTypeCollector, EntityTypeCollector>()`
 (`MetadataServiceCollectionExtensions.cs`). Consumed by `StruoCmsStartupChecks`, which hands it to
 `StartupMigrationGate` for the Development schema check, and by `make:migration`/`migrate:check` — the
 "Migrations are the only schema source" invariant in `AGENTS.md`'s "Invariants" section has the full
-rule, and `docs/guide/en/21-schema-and-upgrades.md`, "Migrations are the only schema source", the
-concepts.
+rule, and the manual's chapter "Schema Management and Upgrades", section "Migrations are the only
+schema source", the concepts.
 
 ### `IRelationshipGraph`
 
@@ -231,7 +231,8 @@ its permission rows), `UserRoleWriteInterceptor` and `PermissionWriteInterceptor
 `AddStruoData`, so a fork's own interceptors run after them. `FileDeleteHandler` is the one
 `ICollectionDeleteHandler`. `ItemService` takes both as trailing optional
 `IEnumerable<…>` constructor parameters and creating in a collection with `Creatable = false` is
-refused from metadata. Hooks, order and failure semantics: `docs/guide/en/18-extension-points.md`.
+refused from metadata. Hooks, order and failure semantics: the manual's chapter "Extension Points", sections "Write
+interceptors: `IItemWriteInterceptor`" and "Delete handlers: `ICollectionDeleteHandler`".
 
 ### `IItemRepository`
 
@@ -250,7 +251,7 @@ exactly the defect classes the defaults exist to prevent. A wrapper around anoth
 must forward all seven. `GetByIdLockedAsync` needs an open transaction and throws
 `InvalidOperationException` without one.
 `FacetAsync` and `AggregateAsync` (the facet-bucket and aggregate-value computation behind
-`docs/guide/en/11-query-advanced.md`'s "Facet counting" and "Aggregates `aggregate[<op>]`" sections)
+the manual's chapter "Querying: Projection, Deep Expansion, Facets and Aggregates", sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)")
 follow the identical default-throw pattern for the identical reason — a fork with its own
 `IItemRepository` implementation that doesn't override them gets a clear `NotSupportedException` the
 moment a caller requests `facets=`/`aggregate[<op>]=`, not a silently empty or wrong result. Sole
@@ -394,9 +395,9 @@ construction) together turn a validated `FilterNode` tree into SqlSugar conditio
 queryable over `collection`:
 `Translate(collection, filter, search, searchCandidates, searchableFields, queryLocale, rootDescriptor?)`
 — the trailing descriptor is optional and lets a caller that already resolved the collection's
-`EntityDescriptor` reuse it — reads the `FilterNode` tree (the grammar in
-`docs/guide/en/10-query-basics.md`'s
-"Relation paths: matched per segment vs. `_some`/`_none` on the same row", including `_some`/`_none`
+`EntityDescriptor` reuse it — reads the `FilterNode` tree (the grammar in the manual's chapter
+"Querying: Filters, Sorting and Pagination", section
+"Relation paths: per-segment vs. `_some` / `_none`", including `_some`/`_none`
 relation quantifiers and `_junction`) and returns a `List<IConditionalModel>` — a dotted
 (cross-relation) condition, a relation quantifier, and a translatable-field condition
 (own-collection or reached across a hop) all become a nested `IN (SELECT …)` subquery
@@ -444,8 +445,8 @@ descriptors for its relation-name facet form) — see the next subsection.
 `src/Struo.Infrastructure/Query/FacetQueries.cs` + `FacetQueries.Leaf.cs` and
 `src/Struo.Infrastructure/Query/AggregateQueries.cs` back
 `IItemRepository.FacetAsync`/`AggregateAsync` — the value/count-bucket and sum/min/max/avg/count
-computation behind `docs/guide/en/11-query-advanced.md`'s "Facet counting" and
-"Aggregates `aggregate[<op>]`" sections. Both are `internal`, constructed directly by
+computation behind the manual's chapter "Querying: Projection, Deep Expansion, Facets and Aggregates",
+sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)". Both are `internal`, constructed directly by
 `SqlSugarItemRepository` in a field initializer exactly like `FilterTranslator` above, not
 registered in DI. `FacetQueries` additionally needs the **concrete** `RelationshipGraph` (its
 `Graph` property casts `IRelationshipGraph` and throws `InvalidOperationException` otherwise) — a
@@ -475,7 +476,8 @@ SqlSugar's typed `In(Expression, ISugarQueryable)` overload — for the same rea
 `FilterTranslator.Subquery.cs`'s relation-quantifier pushdown uses the same wrapper;
 `SubQueryConditional`'s own class comment has the parameter-renaming reason.
 
-See `docs/guide/en/10-query-basics.md` and `docs/guide/en/11-query-advanced.md` for the query DSL
+See the manual's chapters "Querying: Filters, Sorting and Pagination" and
+"Querying: Projection, Deep Expansion, Facets and Aggregates" for the query DSL
 these three query-layer seams (`IItemRepository`, `IRelationshipGraph`, `IRelationExpander`) — plus
 the non-DI-registered `FilterTranslator`/`FacetQueries`/`AggregateQueries` above — jointly
 implement.
@@ -598,7 +600,7 @@ share, so all three report against the same candidate set. `QueryValidator.Valid
 inbound `SearchCandidates` on the way in (defence in depth — no parser sets it today), so
 `SearchCandidateResolver` stays the field's only writer, which is what lets `FilterTranslator` trust
 its contents as already-parsed PK-typed values rather than arbitrary caller input. See
-`docs/guide/en/18-extension-points.md`'s "The search provider: `ISearchProvider`" for the full
+the manual's chapter "Extension Points", section "Search provider: `ISearchProvider`", for the full
 contract, composition rules, and a worked provider example.
 
 ### Change notifications (`IItemChangeListener` / `IItemChangeNotifier`)
@@ -685,8 +687,8 @@ else — including the default — selects `LocalFileStorage`), registered with 
 local/s3 validation in `FileStorageOptions.Validate`; the fork registers its `IFileStorage` after
 `AddStruoCms()`, and `StruoCmsStartupChecks.VerifyCustomFileStorage` resolves it at startup so a missing
 registration fails with the factory's message naming `Struo:Files:Backend`. A third backend therefore needs
-no change in the core. See
-`docs/guide/en/15-files-and-media.md`.
+no change in the core. See the manual's chapter
+"Files, Media, and Image Transforms".
 
 ### The GraphQL type module
 
@@ -722,8 +724,7 @@ outside its range. The field-repetition rule replaces the HotChocolate default (
 a second rule would sit next to the default 3). Variable batching (an array under `variables`) is enabled:
 HotChocolate sums the field and type cost over the variable sets, and `MaxBatchSize` (default 50, applied to
 `GraphQLServerOptions.MaxBatchSize` in `MapStruoGraphQl`) bounds the sets per request; an array of operations
-is not enabled. See
-`docs/guide/en/14-graphql.md`.
+is not enabled. See the manual's chapter "GraphQL API".
 
 ### The frontend field-type registry
 
@@ -743,7 +744,7 @@ that union or from the registry (see `schema/README.md`). Two distinct extension
 - **Add a genuinely new interface value** — requires the backend `FieldInterface` enum, `MetadataScanner`,
   and (if the value needs JSON/text column widening) `SqlSugarClientFactory`'s CodeFirst hook, in
   addition to `types.ts` and `registry.ts`. See `docs/ai/task-playbooks.md`,
-  "Playbook 2: Add a field type", and `docs/guide/en/06-field-types.md`.
+  "Playbook 2: Add a field type", and the manual's chapter "Field Types and Editors".
 
 ## Backend request flow (REST)
 
@@ -766,11 +767,12 @@ before `IItemRepository` commits inside a transaction (`InTransactionAsync`), af
 `IItemChangeNotifier` fans the write's `ItemChange`(s) out to every registered `IItemChangeListener`
 (see "Change notifications" above). Every response — success or error — passes through
 `EnvelopeResultFilter`/`StruoExceptionHandler` (`src/Struo.Api/Http/`) so the wire shape is uniform.
-See `docs/guide/en/10-query-basics.md` and `docs/guide/en/12-rest-conventions.md`.
+See the manual's chapters "Querying: Filters, Sorting and Pagination" and "REST API Conventions".
 
 ## Next steps
 
 - `docs/ai/conventions.md` for naming, file organization, error handling, validation, configuration,
   and test conventions that apply across all of the above.
 - `docs/ai/task-playbooks.md` for the five step-by-step recipes that put these extension points to use.
-- The manual chapters cited throughout this document for full conceptual background.
+- The manual chapters named throughout this document, for full conceptual background; `AGENTS.md`,
+  "Where to read more", says where the manual is.

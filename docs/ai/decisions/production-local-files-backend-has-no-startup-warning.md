@@ -8,8 +8,8 @@ The host does not log a warning when it starts in Production with `Struo:Files:B
 `LocalFileStorage` for `local`, the default (unknown values fail options validation at startup).
 
 The requirement that more than one replica uses `s3` is written in
-`docs/guide/en/20-deployment.md`, section "`Struo:Files:Backend`: more than one replica needs `s3`", and
-in the matching section of `docs/guide/zh-TW/20-deployment.md`.
+the manual's chapter "Deployment", section "`Struo:Files:Backend`: multiple replicas require `s3`", in
+both locales.
 
 ## Why
 
