@@ -63,7 +63,7 @@ public sealed partial class CodeCitationConventionTests
     private static readonly string[] CsOnlyScanRootDirs = ["src", "tests", "templates"];
     internal static readonly string[] ResolutionRootFiles = ["AGENTS.md", "CLAUDE.md"];
     internal static readonly string[] ResolutionRootDirs =
-        ["src", "tests", "frontend/src", "schema", "docs", "templates"];
+        ["src", "tests", "frontend/src", "schema", "docs", "templates", "samples"];
     private static readonly string[] ExcludedDirNames = ["obj", "bin", "node_modules", ".git"];
     internal const string ExcludedRelativePrefix = "docs/_archive-local";
 

@@ -42,7 +42,7 @@ Updates that would introduce a cycle fail with `400` (creates are exempt). If tw
 
 ### One-to-many: `Category.Articles` and `Category.Children`
 
-From the sample project:
+From the blog sample:
 
 ```csharp
 [Navigate(NavigateType.OneToMany, nameof(ParentId))]

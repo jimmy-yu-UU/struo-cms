@@ -12,7 +12,7 @@ API 主機本身不會依類別自動建表，而是由 `make:migration` 從類�
 2. 唯一一個標註 `[SugarColumn(IsPrimaryKey = true)]` 的主鍵屬性。
 3. 至少一個標註 `[CmsField]` 的公開實例屬性。
 
-建議繼承 `AuditableEntity`，但並非強制要求——框架內建的 `Language` 是直接實作 `IAuditable` 並搭配 `long` 自增主鍵，而範例專案的 `ArticleTag` 則沒有任何基底類別。
+建議繼承 `AuditableEntity`，但並非強制要求——框架內建的 `Language` 是直接實作 `IAuditable` 並搭配 `long` 自增主鍵，而部落格範例的 `ArticleTag` 則沒有任何基底類別。
 
 以下範例 `Announcement` 放在一個名為 `Acme.Content` 的內容專案中（專案名稱可自訂，所需專案參照見〈內容專案的位置與載入方式〉），並示範了幾項常用設定：
 
@@ -243,23 +243,24 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 - `CheckboxGroup`
 - `Tags`
 
-實務上，前四種介面需要透過選項清單提供可選值（其中 `MultiSelect` 與 `CheckboxGroup` 為強制要求）；`Tags` 則多半保留為自由輸入。例如範例專案的 `Article.Keywords` 是未設選項清單的 `Tags`，而 `Article.Regions` 與 `Article.Audiences` 則皆有宣告選項。
+實務上，前四種介面需要透過選項清單提供可選值（其中 `MultiSelect` 與 `CheckboxGroup` 為強制要求）；`Tags` 則多半保留為自由輸入。例如部落格範例的 `Article.Keywords` 是未設選項清單的 `Tags`，而 `Article.Regions` 與 `Article.Audiences` 則皆有宣告選項。
 
 ## 內容專案的位置與載入方式
 
-掃描器預設會自動涵蓋 API 主機專案（`Struo.Api`）與框架組件，無需額外設定——你可以直接將內容類別寫在 `Struo.Api` 裡。
+Fork 自己的集合與 migration 有兩種放法，兩者都支援：
 
-若希望將內容模型抽離至獨立的類別庫，則必須同時完成兩項設定（缺一不可，僅將 DLL 放在輸出目錄旁不會被載入）：
+- **直接放在主機專案**：將集合類別放在 `src/Struo.Api` 底下的 `Content/`、migration 放在 `Migrations/`。掃描器預設會涵蓋 API 主機專案（`Struo.Api`）與框架組件，不需要任何設定或額外參照。`src/Struo.Api` 內的 `Program.cs`、`Content/` 與 `Migrations/` 屬於 fork，上游範本會讓 `Content/` 與 `Migrations/` 保持空白（並以守門測試保護），因此合併上游更新時不會動到這兩個目錄。
+- **獨立為內容類別庫**：若希望將內容模型抽離至獨立的類別庫，則必須同時完成兩項設定（缺一不可，僅將 DLL 放在輸出目錄旁不會被載入）：
 
 1. 在 `Struo.Api` 加入指向該類別庫的 `ProjectReference`。
 2. 在設定檔的 `Struo:ContentAssemblies` 陣列中加入該組件名稱。
 
-內容類別放在主機專案或獨立類別庫皆可，視團隊結構決定。若 `Struo:ContentAssemblies` 列出了無法解析的組件，啟動時會中止並指出該項目名稱（見[第 4 章：設定參考](04-configuration.md)）。
+兩種放法視團隊結構自由選擇。若 `Struo:ContentAssemblies` 列出了無法解析的組件，啟動時會中止並指出該項目名稱（見[第 4 章：設定參考](04-configuration.md)）。
 
 獨立內容專案是一般的 .NET 類別庫，所需相依性如下：
 
 - **僅宣告 entity**：最少需參照 `Struo.Domain`（取得 attribute 與列舉）與 `SqlSugarCore` 套件（使用 `[SugarTable]` 與 `[SugarColumn]`）。
-- **同時包含 migration**：需額外參照 `Struo.Infrastructure`，因為自訂 migration 須繼承其中的 `StruoMigration`（範例專案即採用此結構）。
+- **同時包含 migration**：需額外參照 `Struo.Infrastructure`，因為自訂 migration 須繼承其中的 `StruoMigration`。
 
 ::: info 說明
 Metadata 掃描僅在應用程式啟動時執行一次，新增內容專案或類別後必須重啟服務才會生效。任何被掃描的組件只要有型別載入失敗，啟動就會中止，錯誤訊息會列出組件名稱、失敗的型別數量與載入錯誤（見[第 4 章](04-configuration.md#struo-contentassemblies)）。
@@ -270,15 +271,15 @@ Metadata 掃描僅在應用程式啟動時執行一次，新增內容專案或�
 StruoCMS 中的每一張資料表都來自一支 migration。一個集合可能對應多張資料表，包括主集合資料表、翻譯 sidecar 資料表，以及各個多對多關聯的 junction 資料表。請為每一張新表分別執行一次 `make:migration`，並在 `--entity` 指定該表的 entity 型別名稱：
 
 ```bash
-dotnet run --project src/Struo.Api -- make:migration CreateAnnouncements --entity Announcement --output <目錄>
+./struo make:migration CreateAnnouncements --entity Announcement --output src/Acme.Content/Migrations
 ```
 
-`--output` 指定的目錄必須事先建立，相對路徑以 `src/Struo.Api` 為起點。產生的 migration 必須位於會被掃描的組件內（`Struo.Api` 本身，或列在 `Struo:ContentAssemblies` 的類別庫）。
+`--output` 指定的目錄必須事先建立（若集合直接放在主機專案 `src/Struo.Api`，則先建立其下的 `Migrations/` 目錄並指定該路徑）。透過 `./struo` 執行時，相對路徑以**下指令時所在的目錄**為基準（改用長寫法 `dotnet run --project src/Struo.Api` 時則以 `src/Struo.Api` 為基準）。產生的 migration 必須位於會被掃描的組件內（`Struo.Api` 本身，或列在 `Struo:ContentAssemblies` 的類別庫）。
 
 接著檢視產生的檔案，可先執行 `migrate:preview` 檢視預計執行的 SQL，確認無誤後再執行 `migrate`：
 
 ```bash
-dotnet run --project src/Struo.Api -- migrate
+./struo migrate
 ```
 
 ::: warning 注意
@@ -289,12 +290,12 @@ dotnet run --project src/Struo.Api -- migrate
 
 新增一個集合時，可依以下步驟逐項確認：
 
-1. 決定內容類別存放位置：直接放在 `Struo.Api`，或獨立為 `Struo.Api` 參照的類別庫。
+1. 決定內容類別存放位置：直接放在主機專案 `src/Struo.Api` 的 `Content/`（migration 放 `Migrations/`），或獨立為 `Struo.Api` 參照的類別庫。
 2. 在 entity 類別上標註 `[SugarTable]`、`[CmsCollection]`（建議明確設定 `Name`），並宣告唯一一個帶 `[SugarColumn(IsPrimaryKey = true)]` 的主鍵屬性。
 3. 為每個要對外公開的屬性標註 `[CmsField]`，並確認各 GraphQL 輸入型別皆至少有一個可寫項目；需要選項的介面加上 `[CmsOptions]`（`MultiSelect` 與 `CheckboxGroup` 為必填）。
 4. 視需求實作 `ISoftDeletable`（軟刪除）或設定 `Revisions = true`（版本紀錄）。
 5. 若有關聯，加上 `[CmsRelation]` 與 `[Navigate]`（見[第 8 章：關聯](08-relations.md)）。
-6. 若使用獨立類別庫，加入 `ProjectReference` 並將組件名稱寫入 `Struo:ContentAssemblies`。
+6. 若直接放在主機專案則不需額外接線；若使用獨立類別庫，加入 `ProjectReference` 並將組件名稱寫入 `Struo:ContentAssemblies`。
 7. 為每張新表各執行一次 `make:migration --entity`，檢視產生的檔案後執行 `migrate`。
 8. 重新啟動應用程式，讓掃描器載入新集合。
 9. 設定 RBAC 權限，否則一開始只有 super-admin 能夠存取。

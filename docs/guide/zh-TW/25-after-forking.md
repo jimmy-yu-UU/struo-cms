@@ -26,9 +26,9 @@ dotnet user-secrets init --project src/Struo.Api
 
 此指令會寫入一組全新的 GUID。先前存於舊識別碼底下的密鑰不會自動搬移，請重新設定。
 
-### `samples/Struo.Sample.Blog`：移除範例專案
+### 部落格範例與範本檔：按需清理
 
-`samples/Struo.Sample.Blog` 僅供學習參考，非正式專案成員。閱讀完畢後，請依[第 23 章：範例專案導覽](23-sample-walkthrough.md)的「完全移除範例」步驟一併清理其測試專案、方案檔區塊與 `frontend/e2e/sample/`（核心 `tests/` 無須更動）。
+範本預設不含任何範例程式碼，只有在你執行過 `./struo sample:install` 時才會在主機專案 `src/Struo.Api` 中產生範例檔案；若需要移除，請依[第 23 章：部落格範例導覽](23-sample-walkthrough.md)的「移除範例」步驟清理。確定不需參考部落格範例的 fork，也可直接刪除 `templates/` 與 `frontend/e2e/sample/`（`tests/Struo.Tests.SampleTemplate` 在刪掉 `templates/` 後仍可建置，核心 `tests/` 亦不受影響）。
 
 ### SonarQube Cloud：設定專屬變數與 Secret
 

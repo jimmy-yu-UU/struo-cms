@@ -30,7 +30,7 @@ Fork StruoCMS 之後，你會陸續加入業務內容模型，甚至替換部分
 
 核心範圍涵蓋 `src/Struo.*` 底下的所有程式碼，以及框架自身持久化管理的十一個 entity（集中列於 `FrameworkEntityTypes.All`）。
 
-框架資料表的實際名稱為 `Database:TablePrefix` 加上基底名稱。`TablePrefix` 預設為 `struo_`，因此 `User` 對應的資料表為 `struo_users`；若將前綴設為空字串，則直接使用基底名稱。範例專案與你的自訂集合不套用此前綴。
+框架資料表的實際名稱為 `Database:TablePrefix` 加上基底名稱。`TablePrefix` 預設為 `struo_`，因此 `User` 對應的資料表為 `struo_users`；若將前綴設為空字串，則直接使用基底名稱。部落格範例與你的自訂集合不套用此前綴。
 
 | Entity | 基底名稱 | 是否為集合 |
 |---|---|---|
@@ -62,7 +62,7 @@ Fork StruoCMS 之後，你會陸續加入業務內容模型，甚至替換部分
 - `ConvertStringColumnsToUtf8Mb4`：於 MySQL／MariaDB 將核心資料表的字串欄位轉換為 `utf8mb4`（在其他資料庫後端不執行任何操作）。
 - `AddFileStorageKeyIndex`：為 `files` 表的 `storagekey` 欄位加上索引，供 `files:sweep` 查詢檔案參照。
 
-上述 migration 均透過 `migrate` 命令或 `Database:MigrateOnStartup` 套用；API 服務不會依 entity 類別自動建表。Fork 為自訂集合撰寫的 migration 則歸屬於該 fork。核心框架程式碼絕不參照 `samples/` 下的任何內容，此邊界受自動化測試保護。
+上述 migration 均透過 `migrate` 命令或 `Database:MigrateOnStartup` 套用；API 服務不會依 entity 類別自動建表。Fork 為自訂集合撰寫的 migration 歸屬於該 fork；選用的部落格範例以範本檔形式放在 `templates/samples/blog/`，執行 `./struo sample:install` 後才會將實體與 migration 複製進主機專案 `src/Struo.Api`。核心框架程式碼絕不參照 `templates/` 下的任何內容，此邊界受自動化測試保護。
 
 ## 單一宣告驅動全站介面
 

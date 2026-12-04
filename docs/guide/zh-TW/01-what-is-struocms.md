@@ -30,10 +30,8 @@ Fork 之後，你只需在自己的專案中宣告內容集合，StruoCMS 便會
 
 核心僅負責框架層，不介入業務領域。
 
-::: tip 選用的範例專案：`samples/Struo.Sample.Blog`
-`samples/Struo.Sample.Blog` 是一個選用的示範專案，透過 Article、Category 等集合展示如何運用核心工具定義內容模型。API 主機專案完全不參照它，熟悉用法後即可刪除。
-
-請注意，該範例專案已註冊於 solution 檔中，僅刪除資料夾會導致 solution 層級的建置失敗。完整的移除步驟請參閱[第 23 章：範例專案導覽](23-sample-walkthrough.md)。
+::: tip 選用的部落格範例：`./struo sample:install`
+`templates/samples/blog/` 內附一套選用的部落格範例範本，透過 Article、Category 等集合展示如何運用核心工具定義內容模型。執行 `./struo sample:install`（Windows 為 `.\struo sample:install`）後，檔案會複製進主機專案 `src/Struo.Api`，成為專案本身的原始碼，你可以保留、修改或直接刪除。安裝、導覽與移除方式請參閱[第 23 章：部落格範例導覽](23-sample-walkthrough.md)。
 :::
 
 ## 全新安裝的預設狀態

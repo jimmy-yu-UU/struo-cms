@@ -4,10 +4,10 @@
 
 ## 後端測試
 
-後端測試採 xUnit 架構，分佈於 `tests/` 與 `samples/` 底下的專案，在儲存庫根目錄執行 `dotnet test` 即可一次跑完：
+後端測試採 xUnit 架構，皆位於 `tests/` 底下，在儲存庫根目錄執行 `dotnet test` 即可一次跑完：
 
 - **`tests/Struo.Tests`**：核心的單元測試與整合測試。
-- **`samples/Struo.Sample.Blog.Tests`**：範例專屬測試，移除範例時一併刪除。
+- **`tests/Struo.Tests.SampleTemplate`**：在建置時將 `templates/samples/blog/` 的範本轉成程式碼編譯，並執行範例的 migration 與 schema 檢查。Fork 刪掉 `templates/` 之後此專案仍可建置，僅剩一個不檢查任何東西的測試。
 - **`tests/Struo.Tests.Template`**：範本本身的儲存庫守衛測試（涵蓋文件慣例、範本不變式，以及 CI、Docker 與健康檢查規範）。Fork 後可整包刪除（見[第 25 章](25-after-forking.md)）。
 - **`tests/Struo.Tests.Fixtures`**：僅供測試使用的內容專案（見下文）。
 - **`tests/Struo.Tests.InvalidFixtures`**：僅供測試使用的無效集合專案，用於驗證 metadata 掃描會在啟動期拒絕錯誤宣告。
@@ -94,7 +94,7 @@ STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "Fu
 - 在翻譯 sidecar 上宣告 `Hidden` 清單欄位的詞彙表
 - 兩個純類別（分別作為 `Repeater` 子型別與 stash 自訂類別）
 
-此專案附帶兩支 migration，並由 `tests/Struo.Tests` 透過 `ContentAssemblyEnvBootstrap` 固定指定為內容組件。其集合帶有 `fx` 前綴、資料表命名為 `fx_*`，不會出現在任何正式發布主機中，也絕不與 fork 的業務集合撞名。核心測試完全不參照 `samples/`（`tests/Struo.Tests.Template` 有對應守衛測試），因此移除範例無須更動 `tests/`（步驟見[第 23 章：範例專案導覽](23-sample-walkthrough.md)）。
+此專案附帶兩支 migration，並由 `tests/Struo.Tests` 透過 `ContentAssemblyEnvBootstrap` 固定指定為內容組件。其集合帶有 `fx` 前綴、資料表命名為 `fx_*`，不會出現在任何正式發布主機中，也絕不與 fork 的業務集合撞名。核心測試完全不參照 `templates/`（`tests/Struo.Tests.Template` 有對應守衛測試），因此移除範例無須更動 `tests/`（步驟見[第 23 章：部落格範例導覽](23-sample-walkthrough.md)）。
 
 ### 規則守衛測試
 
@@ -102,7 +102,7 @@ STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "Fu
 
 - **`SqliteTestDatabaseUsageTests`**：確保所有單元測試都透過 `TestBackend.CreateUnitDatabase()` 取得資料庫以支援後端切換，攔截直接使用 `SqliteTestDatabase` 的測試（僅允許 `Struo.Tests.Support` 與各專案頂層 `Support/` 目錄使用）。
 - **`CodeCitationConventionTests`**（`tests/Struo.Tests.Template`）：確保手冊與程式碼中的引用皆指向程式建構，而非行號。
-- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples`**（`tests/Struo.Tests.Template`）：確認 `Struo.Api` 未直接參照任何範例專案。
+- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates`**（`tests/Struo.Tests.Template`）：確認 `Struo.Api` 未參照 `templates/` 底下的任何專案。安裝部落格範例不會讓這個或任何其他守衛測試失敗。
 - **`OptionsValidationTests`**：啟動真實主機流程，驗證設定錯誤（缺少連線字串、`Query:MaxLimit` 為 `0`、啟用 OIDC 但缺 `ClientId`）會在啟動當下即失敗，而非延至第一個請求。
 - **`CoreSchemaSnapshotTests`**：將核心 schema 鎖定於版控快照（詳見下方「Schema 契約」）。
 
@@ -136,7 +136,7 @@ STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "Fu
 端到端測試使用 Playwright（設定於 `frontend/playwright.config.ts`，`workers: 1`），分為兩個專案：
 
 - **`core`（`pnpm e2e`）**：`testDir` 為 `./e2e` 並透過 `testIgnore: '**/e2e/sample/**'` 排除範例，在未啟用任何內容集合的狀態下執行。
-- **`sample`（`pnpm e2e:sample`）**：`testDir` 為 `./e2e/sample`，需先依[第 23 章](23-sample-walkthrough.md)啟用範例集合（以 `--list` 檢視共 9 個 spec 檔、16 項測試）。設定檔僅在 `e2e/sample/` 存在時註冊此專案；刪除 `e2e/sample/` 後僅剩 `core`。
+- **`sample`（`pnpm e2e:sample`）**：`testDir` 為 `./e2e/sample`，需先依[第 23 章](23-sample-walkthrough.md)執行 `./struo sample:install`、`./struo migrate` 並啟動主機（以 `--list` 檢視共 9 個 spec 檔、16 項測試）。設定檔僅在 `e2e/sample/` 存在時註冊此專案；刪除 `e2e/sample/` 後僅剩 `core`。
 - **`pnpm e2e:all`**：同時執行兩個專案。
 
 執行環境說明：
@@ -200,7 +200,7 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 
 各工作實際執行的指令與流程如下：
 
-- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`（因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試）。
+- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`（因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試）；最後一步會實際執行 `./struo sample:install`、建置主機，以及 `migrate`、`migrate:status` 與 `migrate:check`。
 - **`frontend`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`、`pnpm build`（`vue-tsc -b && vite build`，於建置階段完成 TypeScript 型別檢查）。
 - **`docs`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`，接著執行四段式的 `pnpm build`。
 - **`docker`**（不需任何 secret，fork PR 與 Dependabot 皆可完整執行）：
@@ -235,10 +235,10 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 
 ## CI 刻意不執行的項目
 
-- **`pnpm e2e:sample` 與 `pnpm e2e:all`**：CI 的 `e2e` job 僅執行核心的 `pnpm e2e`，因為 `sample` 專案需先啟用 Blog 範例，而出廠範本預設未啟用。凡涉及範例流程的修改，合併前請於本機手動驗證。
+- **`pnpm e2e:sample` 與 `pnpm e2e:all`**：CI 的 `e2e` job 僅執行核心的 `pnpm e2e`，因為 `sample` 專案需先執行 `./struo sample:install` 與 `./struo migrate` 安裝部落格範例，而出廠範本預設不含範例程式碼（後端 `backend` job 則已在最後一步驗證範例的安裝、建置與 migration 檢查）。凡涉及範例前端流程的修改，合併前請於本機手動驗證。
 - **實機資料庫測試**：CI 未設定任何 `STRUO_TEST_*` 連線，因此實機測試在 CI 中一律顯示為略過。
 - **獨立 Schema 契約 Job**：不需額外建立 job，前後端契約驗證已分別內建於 `backend`（`dotnet test`）與 `frontend`（`pnpm test`）之中。
 
 ## 接下來
 
-測試與 CI 說明到此結束。接下來請參閱[第 23 章：範例專案導覽](23-sample-walkthrough.md)，逐一檢視範例專案如何運用各項核心機制。
+測試與 CI 說明到此結束。接下來請參閱[第 23 章：部落格範例導覽](23-sample-walkthrough.md)，逐一檢視部落格範例如何運用各項核心機制。

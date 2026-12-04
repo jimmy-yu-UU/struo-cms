@@ -15,7 +15,7 @@ Migration 分佈於三個位置：
   - `CreateRoleCapabilities` 與 `DropRoleCapabilities`：建立並於後續版本移除角色系統權限表。
   - `ConvertStringColumnsToUtf8Mb4`：將 MySQL／MariaDB 上核心資料表的字串欄位轉為 `utf8mb4`（在其他資料庫後端不執行任何操作）。
   - `AddFileStorageKeyIndex`：在檔案表的 `storagekey` 欄位建立非唯一索引（資料表很大時，建索引期間寫入可能被擋住）。
-- **範例（`samples/Struo.Sample.Blog/Migrations/`）**：`CreateBlogSchema`，僅在範例專案列於 `Struo:ContentAssemblies` 時才會被掃描。
+- **部落格範例（執行 `./struo sample:install` 後位於主機專案 `src/Struo.Api` 的 `Migrations/`）**：`CreateBlogSchema`，安裝後隨主機組件一併掃描；未安裝則不存在。
 - **你的 fork**：放於 API 主機專案中，或放於列在 `Struo:ContentAssemblies` 且參照 `Struo.Infrastructure` 的內容專案中。
 
 執行命令時，系統會掃描 `Struo.Infrastructure`、API 主機專案，以及 `Struo:ContentAssemblies` 中的所有組件，並依版本號由小到大執行。資料植入（seeding）亦屬於 migration，因此只會在執行 `migrate` 或開啟 `MigrateOnStartup` 時發生。
@@ -43,9 +43,13 @@ Migration 分佈於三個位置：
 - **`files:sweep`**：預設為試跑模式，加 `--apply` 才會刪除，`--force` 允許孤兒比例超過 50% 時強制刪除，`--min-age-hours N` 設定寬限期（預設 `24`）；除標準結束代碼外，另以 `3` 表示被 50% 防呆機制拒絕（詳見[清除孤兒 blob](20-deployment.md#清除孤兒-blob)）。
 - **`auth:unlock`**：供所有管理員都無法登入時應急使用，需要設定 `Redis:ConnectionString`（未設 Redis 時計數存於 API 應用程式行程的記憶體中，命令會說明此事並以 `1` 結束，須重啟 API 才能清除）；`--email` 缺失或無效時以 `2` 結束（詳見[帳號被鎖住時怎麼恢復](16-authentication.md#帳號被鎖住時怎麼恢復)）。
 
+若第一個參數是單純的字詞（不以 `-` 或 `/` 開頭且不含 `=`），但不符合任何已知命令（例如 `migrat`、`migrate-status`、`bogus:cmd`），程式會在 stderr 印出 `Unknown command '<字詞>'. Available: …` 並以代碼 `2` 結束，不會啟動主機。以 `-` 或 `/` 開頭、或含有 `=` 的參數（如 `--urls …`、`--Key:Sub=v`、`Key:Sub=v`）則視為一般主機設定，會照常啟動主機。
+
 ### 執行方式與共用規則
 
-- **開發儲存庫中**：使用 `dotnet run --project src/Struo.Api -- <命令>`。這會套用 `http` 啟動設定檔（環境為 `Development`，自動讀取 `appsettings.Development.json`）。
+- **開發儲存庫中**：在 repo 根目錄執行 `./struo <命令>`（Windows 的 cmd 與 PowerShell 寫 `.\struo <命令>`；不帶參數執行 `./struo` 即啟動主機）。腳本實際執行 `dotnet run --project src/Struo.Api -- <命令>`，長寫法照常可用，兩者皆套用 `http` 啟動設定檔（環境為 `Development`，自動讀取 `appsettings.Development.json`）。在 Windows 上，參數含有 `& ^ | < >` 時請加上引號。另支援兩個環境變數：
+  - `STRUO_HOST_PROJECT`：主機專案改過名稱或位置時指定（絕對路徑或相對於 repo 根目錄，預設 `src/Struo.Api`）。
+  - `STRUO_RUN_OPTIONS`：附加在 `dotnet run` 上的選項（例如 `--no-build`、`--configuration Release`）。
 - **已發布成品與容器映像**：使用 `dotnet Struo.Api.dll <命令>`，或直接以 API 映像執行 `docker run --rm … <image> <命令>`。
 - **設定載入**：命令讀取與 API 相同的設定來源（`appsettings.*`、`Section__Key` 環境變數，以及命令後的 `--Section:Key=value` 參數）。設定檔從 content root 讀取（預設為目前工作目錄，可用 `--contentRoot <目錄>` 指定）。
 - **結束代碼**：`0` 成功、`1` 失敗、`2` 用法錯誤（`files:sweep` 另以 `3` 表示觸發 50% 防呆拒絕）。
@@ -61,21 +65,21 @@ Migration 分佈於三個位置：
 逐行列出每支 migration 的狀態：
 
 ```
-$ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-12-04 01:32:16Z  CreateCoreSchema
-202610080001   Applied   2026-12-04 01:32:16Z  SeedCoreData
-202610080100   Applied   2026-12-04 01:32:16Z  CreateBlogSchema
-202611030000   Applied   2026-12-04 01:32:16Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-12-04 01:32:16Z  CreateRoleCapabilities
-202611060000   Applied   2026-12-04 01:32:16Z  DropRoleCapabilities
-202611170000   Applied   2026-12-04 01:32:16Z  ConvertStringColumnsToUtf8Mb4
-202612030000   Applied   2026-12-04 01:32:16Z  AddFileStorageKeyIndex
+$ ./struo migrate:status
+202610080000   Applied   2026-12-04 13:38:33Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 13:38:33Z  SeedCoreData
+202611030000   Applied   2026-12-04 13:38:33Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 13:38:33Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 13:38:33Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 13:38:33Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 13:38:33Z  AddFileStorageKeyIndex
+202612041338   Applied   2026-12-04 13:38:58Z  CreateBlogSchema
 8 applied, 0 pending, 0 orphaned
 ```
 
-`CreateBlogSchema` 只有在 `Struo:ContentAssemblies` 列入範例組件時才會出現；預設設定下共七支核心 migration（第七支為 `AddFileStorageKeyIndex`），結尾為 `7 applied, 0 pending, 0 orphaned`。
+`CreateBlogSchema` 只有在安裝了部落格範例（`./struo sample:install`）時才會出現；預設設定下共七支核心 migration（第七支為 `AddFileStorageKeyIndex`），結尾為 `7 applied, 0 pending, 0 orphaned`。
 
-其中 `Pending` 表示尚未套用；`Orphaned` 表示版本表中有紀錄，但目前掃描的組件已找不到該支 migration（例如將範例從 `Struo:ContentAssemblies` 移除後）。孤兒紀錄不會阻止系統啟動。
+其中 `Pending` 表示尚未套用；`Orphaned` 表示版本表中有紀錄，但目前掃描的組件已找不到該支 migration（例如刪掉已套用過的 migration 檔之後）。孤兒紀錄不會阻止系統啟動。
 
 #### `migrate:preview`
 
@@ -141,7 +145,7 @@ make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]
 
 - **版本號**：自動取 UTC 時間至分鐘（`yyyyMMddHHmm`）；若目錄中已有同版本檔案，會自動遞增一分鐘。
 - **`--entity`**：指定集合、翻譯 sidecar 或 junction 的型別名稱，自動依 metadata 產生 `Create.Table`；省略時則產生空白骨架。
-- **`--output`**：目標目錄必須已存在。相對路徑以目前工作目錄為基準——透過 `dotnet run --project src/Struo.Api` 執行時工作目錄為 `src/Struo.Api`，因此需寫 `../../<你的專案>/Migrations` 或直接給絕對路徑。
+- **`--output`**：目標目錄必須已存在。透過 `./struo` 執行時，相對路徑以**下指令時所在的目錄**為基準；改用長寫法 `dotnet run --project src/Struo.Api` 執行時，相對路徑仍以 `src/Struo.Api` 為基準（需寫 `../../<你的專案>/Migrations` 或直接給絕對路徑）。目標目錄不存在時會輸出完整路徑並以代碼 `2` 結束（`Output directory '<完整路徑>' does not exist.`）；傳入空值 `--output ""` 同樣為用法錯誤，輸出 `Option '--output' needs a value.` 並以代碼 `2` 結束。
 
 以下為針對範例的 `Tag` 所產生的片段（省略開頭 `using`、`namespace`、後續欄位與 `Down()`）：
 
@@ -220,15 +224,15 @@ StruoCMS 仍會套用此類亂序（out-of-order）migration，並清楚標示�
 以下為先在未啟用範例的情況下完成 migration、日後再啟用範例時的狀態輸出：
 
 ```
-$ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-12-04 01:30:59Z  CreateCoreSchema
-202610080001   Applied   2026-12-04 01:30:59Z  SeedCoreData
-202610080100   Pending   -                     CreateBlogSchema  (out of order)
-202611030000   Applied   2026-12-04 01:30:59Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-12-04 01:30:59Z  CreateRoleCapabilities
-202611060000   Applied   2026-12-04 01:30:59Z  DropRoleCapabilities
-202611170000   Applied   2026-12-04 01:30:59Z  ConvertStringColumnsToUtf8Mb4
-202612030000   Applied   2026-12-04 01:30:59Z  AddFileStorageKeyIndex
+$ ./struo migrate:status
+202610080000   Applied   2026-12-04 13:38:33Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 13:38:33Z  SeedCoreData
+202611030000   Applied   2026-12-04 13:38:33Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 13:38:33Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 13:38:33Z  DropRoleCapabilities
+202611100000   Pending   -                     CreateNotes  (out of order)
+202611170000   Applied   2026-12-04 13:38:33Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 13:38:33Z  AddFileStorageKeyIndex
 7 applied, 1 pending, 0 orphaned
 ```
 

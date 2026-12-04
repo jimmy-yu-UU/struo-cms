@@ -12,7 +12,7 @@ A collection is a C# class marked with `[CmsCollection]` (from `Struo.Domain.Met
 2. Exactly one primary-key property carrying `[SugarColumn(IsPrimaryKey = true)]`.
 3. At least one public instance property carrying `[CmsField]`.
 
-Inheriting from `AuditableEntity` is recommended, though not required — the framework's `Language` implements `IAuditable` directly with a `long` auto-increment primary key, while the sample's `ArticleTag` has no base class at all.
+Inheriting from `AuditableEntity` is recommended, though not required — the framework's `Language` implements `IAuditable` directly with a `long` auto-increment primary key, while the blog sample's `ArticleTag` has no base class at all.
 
 The `Announcement` example below lives in a content project named `Acme.Content` (you choose the name; see "Where content projects live and how they are found" below) and includes several commonly used options:
 
@@ -243,13 +243,14 @@ Field groups are exposed to REST and GraphQL clients in schema metadata, but the
 - `CheckboxGroup`
 - `Tags`
 
-In practice, the first four require options to offer selectable choices (`MultiSelect` and `CheckboxGroup` enforce this at startup), whereas `Tags` is typically left free-form. In the sample, `Article.Keywords` is a free-form `Tags` field without options, while `Article.Regions` and `Article.Audiences` declare explicit option lists.
+In practice, the first four require options to offer selectable choices (`MultiSelect` and `CheckboxGroup` enforce this at startup), whereas `Tags` is typically left free-form. In the blog sample, `Article.Keywords` is a free-form `Tags` field without options, while `Article.Regions` and `Article.Audiences` declare explicit option lists.
 
 ## Where content projects live and how they are found
 
-The metadata scanner always covers the API host project (`Struo.Api`) and the framework assembly automatically — content classes can live directly inside `Struo.Api` with no configuration.
+A fork can place its collections and migrations in either of two supported layouts:
 
-To keep content models in a separate class library, both of the following are required (simply placing a DLL alongside the host will not load it):
+- **Directly in the host project**: Put collection classes in `Content/` and migrations in `Migrations/` inside `src/Struo.Api`. The metadata scanner always covers the host project (`Struo.Api`) and the framework assembly automatically, so no configuration or extra references are needed. `Program.cs`, `Content/`, and `Migrations/` in `src/Struo.Api` belong to the fork; the upstream template keeps `Content/` and `Migrations/` empty (enforced by a guard test) so merging upstream updates does not touch them.
+- **In a separate content class library**: To keep content models in their own project, both of the following are required (simply placing a DLL alongside the host will not load it):
 
 1. Add a `ProjectReference` from `Struo.Api` to your class library.
 2. Add the library's assembly name to `Struo:ContentAssemblies`.
@@ -259,7 +260,7 @@ Either layout works; choose whichever fits your codebase. If an assembly listed 
 A separate content project is a standard .NET class library:
 
 - **Entities only**: Reference `Struo.Domain` (for attributes and enums) and the `SqlSugarCore` package (for `[SugarTable]` and `[SugarColumn]`).
-- **Entities plus migrations**: Also reference `Struo.Infrastructure`, because custom migrations derive from `StruoMigration` (the sample project follows this setup).
+- **Entities plus migrations**: Also reference `Struo.Infrastructure`, because custom migrations derive from `StruoMigration`.
 
 ::: info Info
 Metadata scanning runs once at startup, so adding a new content project or collection requires a restart. If any type in a scanned assembly fails to load, startup aborts and reports the assembly name, failed type count, and loader errors (see [Chapter 4](04-configuration.md#struo-contentassemblies)).
@@ -270,15 +271,15 @@ Metadata scanning runs once at startup, so adding a new content project or colle
 Every table is created through a migration. A single collection may need several tables: its own table, its translation sidecar table, and one table per many-to-many junction. Run `make:migration` once per table, passing that table's entity type name to `--entity`:
 
 ```bash
-dotnet run --project src/Struo.Api -- make:migration CreateAnnouncements --entity Announcement --output <dir>
+./struo make:migration CreateAnnouncements --entity Announcement --output src/Acme.Content/Migrations
 ```
 
-The `--output` directory must already exist, and relative paths resolve from `src/Struo.Api`. Place migrations inside a scanned assembly (`Struo.Api` or a class library listed in `Struo:ContentAssemblies`).
+The `--output` directory must already exist (if the collection lives in `src/Struo.Api`, create its `Migrations/` directory first and point `--output` there). When invoked via `./struo`, relative paths resolve against the **directory where the command was started** (when using the long form `dotnet run --project src/Struo.Api`, they resolve from `src/Struo.Api`). Place migrations inside a scanned assembly (`Struo.Api` or a class library listed in `Struo:ContentAssemblies`).
 
 Review the generated migration, inspect the SQL with `migrate:preview`, and apply it with `migrate`:
 
 ```bash
-dotnet run --project src/Struo.Api -- migrate
+./struo migrate
 ```
 
 ::: warning Caution
@@ -289,12 +290,12 @@ To alter a table that already contains data, write a new migration rather than e
 
 To add a new collection, work through these steps in order:
 
-1. Choose where the content classes live: directly in `Struo.Api`, or in a referenced class library.
+1. Choose where the content classes live: directly in `src/Struo.Api` (`Content/` for entities and `Migrations/` for migrations), or in a referenced class library.
 2. Decorate the entity with `[SugarTable]` and `[CmsCollection]` (setting `Name` explicitly), and declare exactly one primary key with `[SugarColumn(IsPrimaryKey = true)]`.
 3. Add `[CmsField]` to every exposed property, ensure each GraphQL input type has at least one writable item, and add `[CmsOptions]` where needed (`MultiSelect` and `CheckboxGroup` require it).
 4. Implement `ISoftDeletable` or set `Revisions = true` if required.
 5. Add `[CmsRelation]` and `[Navigate]` for any relations (see [Chapter 8: Relations](08-relations.md)).
-6. If using a separate class library, add the `ProjectReference` and register its assembly name in `Struo:ContentAssemblies`.
+6. No extra wiring is needed if the classes live in the host project; if using a separate class library, add the `ProjectReference` and register its assembly name in `Struo:ContentAssemblies`.
 7. Run `make:migration --entity` once per new table, review the generated files, and run `migrate`.
 8. Restart the application so the metadata scanner picks up the new collection.
 9. Grant RBAC permissions; otherwise, only a super-admin can access it.

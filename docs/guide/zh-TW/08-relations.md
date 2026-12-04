@@ -42,7 +42,7 @@ public MediaFolder? Folder { get; set; }
 
 ### 一對多（One-to-Many）——`Category.Articles` 與 `Category.Children`
 
-以下為範例專案中的 `Category.Children` 與 `Category.Articles`：
+以下為部落格範例中的 `Category.Children` 與 `Category.Articles`：
 
 ```csharp
 [Navigate(NavigateType.OneToMany, nameof(ParentId))]
@@ -155,7 +155,7 @@ junction collection 的兩個外鍵都必須宣告為**可寫的** `[CmsField]`�
 
 junction collection 可加上 `Hidden = true`（僅從後台側欄隱藏，仍完整出現在 `/api/schema`、RBAC 權限表與 GraphQL schema 中，見[第 5 章：定義集合](05-collections.md)）。框架內建的 `UserRole` 是權限表例外——它沿用 `user` 的授權（見[第 17 章](17-roles-and-permissions.md)）；範例的 `ArticleTag` 則如一般集合獨立授權。關聯的 schema 資訊會列出 junction collection 名稱、payload 欄位與排序欄位，讓用戶端得知還需要該 junction collection 的寫入授權。
 
-以下是範例專案的 `ArticleTag`：
+以下是部落格範例的 `ArticleTag`：
 
 ```csharp
 [CmsCollection("Article tag", Icon = "tag", Group = "Content", Hidden = true)]

@@ -33,7 +33,7 @@ For the first four, even deleting the entire section restores their built-in def
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | env var | `Production` when unset |
 
-Both profiles in `launchSettings.json` set this variable to `Development`, so `dotnet run` in Chapter 3 runs in Development.
+Both profiles in `launchSettings.json` set this variable to `Development`, so `./struo` in Chapter 3 (which runs `dotnet run` with the same launch profile) runs in Development by default.
 
 Beyond choosing which `appsettings.{Environment}.json` file is loaded, `ASPNETCORE_ENVIRONMENT` gates the following behaviors:
 
@@ -111,7 +111,7 @@ Database initialization runs in this order:
 |---|---|---|
 | `Struo:ContentAssemblies` | string array | `[]` |
 
-Every assembly name listed must resolve via `Assembly.Load` (meaning `Struo.Api` normally references it directly). An unresolvable name fails startup immediately rather than being skipped.
+Content classes placed directly in `Content/` inside `src/Struo.Api` are scanned automatically with the host assembly and do not need this setting; you only need it when content models live in a separate class library (such as `Acme.Content`). Every assembly name listed must resolve via `Assembly.Load` (meaning `Struo.Api` normally references it directly). An unresolvable name fails startup immediately rather than being skipped.
 
 For every scanned assembly—content assemblies, framework assemblies, and the host—any type that fails to load (for example, due to a missing dependency) also fails startup, reporting the assembly name, failed type count, and loader errors so a `[CmsCollection]` type is never silently dropped.
 
