@@ -814,11 +814,10 @@ describe('CollectionListView', () => {
     expect(vm.isSelectField('title')).toBe(false)
   })
 
-  // Searchable adds a field to the backend's `search=` whitelist;
-  // FilterBuilder's own filters are a separate mechanism.
-  // selectListColumns caps the list at 6 display-eligible columns, so a searchable RichText body
-  // has no list column of its own — FilterBuilder's second field group is where the list
-  // offers it.
+  // Searchable adds a field to the backend's `search=` whitelist; FilterBuilder's own filters are a
+  // separate mechanism. selectListColumns caps the list at 6 display-eligible columns, so a
+  // searchable RichText body has no list column of its own — FilterBuilder's second field group is
+  // where the list offers it.
   it('offers searchable fields that did not make the display-column cut to FilterBuilder', async () => {
     const article = {
       name: 'article',

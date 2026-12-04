@@ -698,15 +698,16 @@ none is ever surfaced client-side.
   (keyed off `CSharpTypeName`), so the two sides must agree or a decimal/DateTime literal silently
   comes out wrong under a non-invariant culture; a headless JSON API has no culture-formatted
   output of its own to lose by running invariant — see the manual's chapter
-  "Querying: Filters, Sorting and Pagination", section "Field allowlist and path validation", for whitelisting
-  and unknown paths, and its chapter "Querying: Projection, Deep Expansion, Facets and Aggregates", section "Deep expansion (`deep=`)", for the
-  depth cap. `facets=`/`aggregate[<op>]=` (the sections "Facet counting (`facets=`)"
-  and "Aggregates (`aggregate[<op>]`)" of that chapter) are validated the same way, by the same `QueryValidator`,
-  with their own whitelist: a facet path is at most one relation hop, never a quantifier or
-  `_junction` segment, its own/leaf field's interface must be in `FacetPathResolver.Facetable`
-  (excludes long-form text, every multi-value interface, structured payloads, and `Hidden`), and a
-  relation hop's target collection needs its own read grant, checked before the path's shape is
-  resolved — same permission-first ordering `DenyUnreadableHops` uses for a dotted filter path.
+  "Querying: Filters, Sorting and Pagination", section "Field allowlist and path validation", for
+  whitelisting and unknown paths, and its chapter "Querying: Projection, Deep Expansion, Facets and
+  Aggregates", section "Deep expansion (`deep=`)", for the depth cap. `facets=`/`aggregate[<op>]=`
+  (the sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)" of that chapter)
+  are validated the same way, by the same `QueryValidator`, with their own whitelist: a facet path is
+  at most one relation hop, never a quantifier or `_junction` segment, its own/leaf field's interface
+  must be in `FacetPathResolver.Facetable` (excludes long-form text, every multi-value interface,
+  structured payloads, and `Hidden`), and a relation hop's target collection needs its own read grant,
+  checked before the path's shape is resolved — same permission-first ordering `DenyUnreadableHops`
+  uses for a dotted filter path.
   `FacetFilterPruner.Prune` (`src/Struo.Application/Query/FacetFilterPruner.cs`) then removes
   every filter condition on a facet's own field/relation family (the FK column, any
   `<relation>.`-dotted path, and a `_some`/`_none` predicate against that relation all count as
@@ -779,7 +780,9 @@ none is ever surfaced client-side.
 Every deployment-tunable value is bound through the `IOptions<T>` pattern from `appsettings.json` /
 environment-variable overrides (`Section__Key`), never hardcoded in source — `DatabaseOptions`,
 `FileStorageOptions`, `OidcOptions`, `StruoQueryOptions`, `RateLimiting:Login`, `Serilog:*`, and so on
-(the manual's chapter "Configuration Reference" is the full reference). A relative filesystem path in
+(the options classes, such as those in `src/Struo.Application/Configuration/`, define each key and its
+validation, and `src/Struo.Api/appsettings.json` ships the defaults with a `// Key` comment beside each
+section). A relative filesystem path in
 configuration must be resolved against the correct root explicitly —
 `Struo:Files:ImageTransform:CachePath` is resolved against `IHostEnvironment.ContentRootPath`
 (`FileStorageServiceCollectionExtensions.cs`), which is the pattern to copy. New tunables that name a

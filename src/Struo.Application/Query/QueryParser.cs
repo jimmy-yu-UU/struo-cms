@@ -113,9 +113,8 @@ public static class QueryParser
 
     // Unlike SplitList above, this deliberately KEEPS a blank entry (e.g. "status,,tags" ->
     // ["status", "", "tags"]) so QueryValidator's per-entry "Facet path must not be empty." check can
-    // reject it with a 400 — matching DSL
-    // spec §6. SplitList itself stays RemoveEmptyEntries-tolerant for the aggregate field lists (e.g.
-    // "aggregate[sum]=price,"), which is intentionally more forgiving and must not change here.
+    // reject it with a 400. SplitList itself stays RemoveEmptyEntries-tolerant for the aggregate field
+    // lists (e.g. "aggregate[sum]=price,"), which is intentionally more forgiving and must not change here.
     private static string[] SplitFacetsList(string value) =>
         value.Split(',', StringSplitOptions.TrimEntries);
 

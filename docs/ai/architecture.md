@@ -85,8 +85,9 @@ metadata — see the next paragraph. Revisions and soft delete are a different k
 SqlSugar coupling, not a DDL one: revisions need no extra column and `ISoftDeletable` is a
 package-free marker interface, but the soft-delete floor itself is
 `db.QueryFilter.AddTableFilter<ISoftDeletable>(e => e.DeletedAt == null)`, registered against the
-SqlSugar client in `SqlSugarClientFactory.Create` (see the manual's chapter "Revisions and Soft Delete",
-section "Soft delete: `ISoftDeletable`") — a SqlSugar API dependency, just not a DDL attribute one.
+SqlSugar client in `SqlSugarClientFactory.Create` (see the manual's chapter "Revisions and Soft
+Delete", section "Soft delete: `ISoftDeletable`") — a SqlSugar API dependency, just not a DDL
+attribute one.
 `IItemRepository` (`src/Struo.Application/Query/IItemRepository.cs`, sole implementation
 `SqlSugarItemRepository`) is an internal seam inside core, not an ORM-abstraction layer forks are
 meant to reimplement to swap ORMs — an entity's SqlSugar attributes stay bound to SqlSugar
@@ -231,8 +232,11 @@ its permission rows), `UserRoleWriteInterceptor` and `PermissionWriteInterceptor
 `AddStruoData`, so a fork's own interceptors run after them. `FileDeleteHandler` is the one
 `ICollectionDeleteHandler`. `ItemService` takes both as trailing optional
 `IEnumerable<…>` constructor parameters and creating in a collection with `Creatable = false` is
-refused from metadata. Hooks, order and failure semantics: the manual's chapter "Extension Points", sections "Write
-interceptors: `IItemWriteInterceptor`" and "Delete handlers: `ICollectionDeleteHandler`".
+refused from metadata. The XML docs of `src/Struo.Application/Query/Write/IItemWriteInterceptor.cs` and
+`src/Struo.Application/Query/Write/ICollectionDeleteHandler.cs` state when each hook runs, what a throw
+rolls back, what runs after commit and the registration order. One rule they leave out: `MaxLength`
+and the field validators run on the request body before `BeforeWriteAsync`, so a value a hook assigns
+is not checked by them (only the scalar `Required` check runs after it).
 
 ### `IItemRepository`
 
@@ -251,7 +255,8 @@ exactly the defect classes the defaults exist to prevent. A wrapper around anoth
 must forward all seven. `GetByIdLockedAsync` needs an open transaction and throws
 `InvalidOperationException` without one.
 `FacetAsync` and `AggregateAsync` (the facet-bucket and aggregate-value computation behind
-the manual's chapter "Querying: Projection, Deep Expansion, Facets and Aggregates", sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)")
+the manual's chapter "Querying: Projection, Deep Expansion, Facets and Aggregates", sections
+"Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)")
 follow the identical default-throw pattern for the identical reason — a fork with its own
 `IItemRepository` implementation that doesn't override them gets a clear `NotSupportedException` the
 moment a caller requests `facets=`/`aggregate[<op>]=`, not a silently empty or wrong result. Sole
@@ -446,13 +451,13 @@ descriptors for its relation-name facet form) — see the next subsection.
 `src/Struo.Infrastructure/Query/AggregateQueries.cs` back
 `IItemRepository.FacetAsync`/`AggregateAsync` — the value/count-bucket and sum/min/max/avg/count
 computation behind the manual's chapter "Querying: Projection, Deep Expansion, Facets and Aggregates",
-sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)". Both are `internal`, constructed directly by
-`SqlSugarItemRepository` in a field initializer exactly like `FilterTranslator` above, not
-registered in DI. `FacetQueries` additionally needs the **concrete** `RelationshipGraph` (its
-`Graph` property casts `IRelationshipGraph` and throws `InvalidOperationException` otherwise) — a
-facet on a relation name needs the same junction/reverse-FK descriptor information
-`FilterTranslator`'s subquery construction does, to know whether to group by the junction's target
-FK (M2M) or the child's own reverse FK (O2M).
+sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)". Both are `internal`,
+constructed directly by `SqlSugarItemRepository` in a field initializer exactly like
+`FilterTranslator` above, not registered in DI. `FacetQueries` additionally needs the **concrete**
+`RelationshipGraph` (its `Graph` property casts `IRelationshipGraph` and throws
+`InvalidOperationException` otherwise) — a facet on a relation name needs the same junction/reverse-FK
+descriptor information `FilterTranslator`'s subquery construction does, to know whether to group by
+the junction's target FK (M2M) or the child's own reverse FK (O2M).
 
 Both hold to the same typed-API-only constraint the rest of the query layer does — no
 `Select<T>(string)`/`GroupBy(string)`/`OrderBy(string)` or other string-accepting SqlSugar overload,

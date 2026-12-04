@@ -84,7 +84,7 @@ public static class DatabaseTlsWarnings
     private static string Message(string backend, string condition, string recommended) =>
         $"Database:ConnectionString connects to a non-local {backend} server without verifying its " +
         $"certificate ({condition}), so a man-in-the-middle can intercept the traffic. Set {recommended}. " +
-        "See chapter 20 of the guide.";
+        "See the manual's chapter \"Deployment\".";
 
     private static string[] SplitHosts(string hosts) =>
         hosts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

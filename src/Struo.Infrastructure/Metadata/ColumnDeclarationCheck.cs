@@ -98,7 +98,7 @@ internal static class ColumnDeclarationCheck
             ? InterfacePropertyTypes.JoinOr(interfaces.Select(i => i.ToString()))
             : string.Join(", ", interfaces.Take(OfferedInterfaces)) +
               $" or another interface that holds {InterfacePropertyTypes.Display(type)} " +
-              "(the field types chapter of the manual lists them)";
+              "(the manual's chapter \"Field Types and Editors\" lists them)";
 
     // Reached only by a single-value type that no interface holds: an enum, a date or time type other than
     // DateTime, char, or a primitive other than the table's numbers and bool.

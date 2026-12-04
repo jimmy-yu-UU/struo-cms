@@ -219,8 +219,7 @@ public class QueryParserTests
 
     // Finding C: unlike the aggregate field-list split (which stays RemoveEmptyEntries-tolerant, see
     // Query_string_aggregate_field_list_tolerates_a_trailing_comma below), the facets comma list must
-    // KEEP a blank entry so QueryValidator's "Facet path must not be empty." rejects it with a 400 —
-    // matching DSL spec §6.
+    // KEEP a blank entry so QueryValidator's "Facet path must not be empty." rejects it with a 400.
     [Fact]
     public void Query_string_facets_keeps_a_blank_entry_in_the_comma_list()
     {
