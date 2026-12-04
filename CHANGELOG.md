@@ -61,7 +61,7 @@
   counts as a verified email. A provider with `RequireEmailVerified` set to `true` no longer maps
   such a sign-in to an existing local account.
 - These settings used to start the host and now stop it at startup, with a message naming the key
-  ([Chapter 4](04-configuration.md)):
+  ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)):
   - A `REPLACE_ME` placeholder from the shipped settings left in place.
   - A `Struo:Cors:AllowedOrigins` entry that is not an explicit origin: the wildcard `*`, a path,
     an empty or zero-padded port, or the scheme's default port written out
@@ -80,22 +80,22 @@
 - A `[CmsField]` property of a Repeater sub-type declared as a non-nullable value type (`int`,
   `bool`, `DateTime`, `Guid`, …) stops the host at startup with a message naming the property.
   Make it nullable (`int?`); a Repeater is stored as JSON, so no migration is needed
-  ([Chapter 5](05-collections.md)).
+  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - A create that does not send the key of a `Required` field of a non-nullable value type answers
   `400`. It used to store the type's default (`0`, `false`). Server-filled and read-only fields are
-  not checked. Send the key from the client ([Chapter 5](05-collections.md)).
+  not checked. Send the key from the client ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - A filter, sort or aggregate on a many-to-one foreign key needs read permission on the target
   collection, and answers `403` without it. Only the permission on the collection holding the key
   was checked. Grant the roles that need such queries read on the target
-  ([Chapter 17](17-roles-and-permissions.md)).
+  ([Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions)).
 - A `permission` row written through the item API must name a known collection, or the write
   answers `400`; the name is stored in the collection's declared casing.
 - An upload whose `Content-Type` cannot be parsed answers `400`; the stored type is the bare media
   type. A download whose stored type is not a valid media type is sent as
-  `application/octet-stream` ([Chapter 15](15-files-and-media.md)).
+  `application/octet-stream` ([Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media)).
 - The number of variable sets one GraphQL request carries is bounded by `GraphQl:MaxBatchSize`
   (default 50). A larger request is refused; a fork that needs larger batches raises the key
-  ([Chapter 14](14-graphql.md)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
 - The admin's `Date` interface stores the calendar day (`YYYY-MM-DDT00:00:00Z`) and the `Time`
   interface the clock time (`1970-01-01THH:mm:00Z`), both independent of the editor's time zone.
   The stored value used to depend on the editor's time zone. Existing values are not rewritten; a
@@ -103,10 +103,10 @@
 - The Docker build context excludes `appsettings.Production.json` and SQLite database files. A
   deployment that baked production settings into the image through that file uses environment
   variables or a mounted settings file; the bootstrap admin password comes from
-  `Auth__BootstrapAdmin__Password` or a secret manager ([Chapter 20](20-deployment.md)).
+  `Auth__BootstrapAdmin__Password` or a secret manager ([Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment)).
 - The new migration `AddFileStorageKeyIndex` creates an index on the `storagekey` column of
   `files`. On a large table writes can be blocked while the index builds; upgrade off-peak
-  ([Chapter 21](21-schema-and-upgrades.md)).
+  ([Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades)).
 - Every command of a migration runs under `Database:MigrationCommandTimeoutSeconds` (default 300
   seconds, `0` for no limit), which takes precedence over a command timeout written in the
   connection string. Raise the key for a migration that needs longer.
@@ -121,7 +121,7 @@
 
 - `Oidc:Providers:{id}:AllowSuperAdminSignIn`, `GraphQl:MaxBatchSize`,
   `Database:MigrationCommandTimeoutSeconds`, `Struo:Logging:FileSizeLimitBytes` and
-  `Struo:Logging:RetainedFileCountLimit` ([Chapter 4](04-configuration.md)).
+  `Struo:Logging:RetainedFileCountLimit` ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)).
 - Startup warnings: an enabled OIDC provider that neither requires a verified email nor restricts
   the tenant or domain; in Production, a `Redis:ConnectionString` that reaches a non-local server
   without TLS; in every environment, a `Redis:ConnectionString` written as a URI; a
@@ -173,21 +173,21 @@
 ### Changed
 
 - The manual matches the code in the places a review found it did not. No behavior changed.
-  - [Chapter 20](20-deployment.md#when-the-database-is-unavailable): on a frozen PostgreSQL
+  - [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#when-the-database-is-unavailable): on a frozen PostgreSQL
     server a request on a pooled connection waits the command timeout plus the connect timeout
     once when the connection string carries `GSS Encryption Mode=Disable` or `SSL Mode=Disable`,
     and twice otherwise. The chapter named only the first key. Measured with the server's SSL on
     and off; whether the connection uses SSL does not change it.
-  - [Chapter 20](20-deployment.md): the nginx template sets `X-Forwarded-Proto` in four places,
+  - [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment): the nginx template sets `X-Forwarded-Proto` in four places,
     and all four take `$scheme` when the admin nginx faces clients directly. The chapter said two.
-  - [Chapter 4](04-configuration.md): the shipped `appsettings.json` has a `Query` section with
+  - [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration): the shipped `appsettings.json` has a `Query` section with
     `MaxOffset`, and lists 18 types under `Struo:Files:AllowedContentTypes` where the code
     default is empty. A request on a database that stopped responding waits
     `Database:CommandTimeoutSeconds` plus the driver's margin of Chapter 20, not that key alone.
-  - [Chapter 17](17-roles-and-permissions.md): the revision history of an item in the trash also
+  - [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions): the revision history of an item in the trash also
     needs `canDelete`.
-  - [Chapter 19](19-admin-customization.md): `VITE_API_BASE_URL` is read in `apiClient.ts` only.
-  - [Chapter 21](21-schema-and-upgrades.md): `migrate:status` lists six migrations on the shipped
+  - [Chapter 19](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/19-admin-customization): `VITE_API_BASE_URL` is read in `apiClient.ts` only.
+  - [Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades): `migrate:status` lists six migrations on the shipped
     configuration; `CreateBlogSchema` is there when the sample assembly is listed.
 
 ## 0.38.0 — 2026-12-01
@@ -208,19 +208,19 @@
 - The request log line of a `503` that reports an unavailable database or search provider is a
   Warning. It was an Error, written next to the Warning the failure itself writes. An alert on
   Error-level lines no longer counts these; the `503` of `/health/ready` and every other `5xx`
-  stay an Error ([Chapter 20](20-deployment.md#when-the-database-is-unavailable)).
+  stay an Error ([Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#when-the-database-is-unavailable)).
 - `/graphql` answers a request no GraphQL handler takes with `404` and one error with `NOT_FOUND`
   in the `errors` shape: a `POST` of a media type the GraphQL server does not read, such as
   `text/plain`, a `GET` without `query`, the schema route while the schema is closed. The `404`
   had no body
-  ([Chapter 14](14-graphql.md#error-shapes)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 - `POST /api/items/{collection}` answers a field that has no column
   (`[SugarColumn(IsIgnore = true)]`) with what the property itself yields, as a read and an update
   do. It answered with the value sent, which is not stored
-  ([Chapter 5](05-collections.md)).
+  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - An upload whose `folderId` is the all-zero GUID lands in the root, as an upload without
   `folderId` does. It was refused with `400` and `Folder '{id}' does not exist.` The read grant on
-  `mediaFolder` is still asked first ([Chapter 15](15-files-and-media.md)).
+  `mediaFolder` is still asked first ([Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media)).
 - In the admin UI, the pages the item form shows in place of a form (an unknown collection, an item
   that is not found, an address whose id the collection cannot hold, no permission to create) have a
   page heading. The page for an id the collection cannot hold folds the server's sentence under
@@ -279,7 +279,7 @@
   child types and their base classes are all checked. A non-public property was not read, so its
   field silently did not exist; a static property made creating an item throw. Both were measured
   on SQLite below the HTTP layer. Make it a public instance property, or remove `[CmsField]`
-  ([Chapter 5](05-collections.md)).
+  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - A fork's own options validation registered with `ValidateOnStart()` runs before the startup
   migration. A validator that reads the database must not depend on migrated tables.
 - The admin SPA's `DataTablePagination` component requires its `ready` prop. A fork whose own views
@@ -288,7 +288,7 @@
 - A fork that added its own interface-language catalog adds the `core` namespace to it (the labels
   of the core collections, fields, relations, options and groups), with the key structure of
   `en.ts`. Without it, the type check of `pnpm build` and the key-symmetry test both fail
-  ([Chapter 19](19-admin-customization.md#ui-language)).
+  ([Chapter 19](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/19-admin-customization#ui-language)).
 - An override of a base class property stops the host at start when the base declaration carries
   `[SugarColumn]` and the override does not repeat it; the `MetadataException` names the override
   and the base declaration that carries the attribute. Collection classes, translation classes and
@@ -296,13 +296,13 @@
   so the two sides disagreed about the column: with `IsNullable = true` on the base the column was
   `NOT NULL` and a create with `null` failed in the database; with `IsIgnore = true` on the base
   the ORM created a column the API treated as absent. Repeat `[SugarColumn(...)]` on the override.
-  A property declared again with `new` is not an override ([Chapter 5](05-collections.md)).
+  A property declared again with `new` is not an override ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - A `[CmsField]` property of a base class that a derived class overrides without repeating
   `[CmsField]`, or hides with a `new` member that carries none, stops the host at start.
   `[CmsField]` is not inherited, so the field silently did not exist and a value sent for it was
   ignored. Repeat `[CmsField(...)]` on the override or the `new` member; a collection that does
   not want the field must not inherit the base class that declares it
-  ([Chapter 5](05-collections.md)).
+  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - A writable `[CmsField]` (one without `ReadOnly = true`) that a write cannot bind stops the host
   at start. A field of a collection class needs a public setter (`set` or `init`), or a
   non-public setter with `[JsonInclude]`; a field of a Repeater child type needs a public setter,
@@ -310,26 +310,26 @@
   translation class needs a setter. Such a field was listed as writable and the value sent for it
   was not stored; a translation field with no setter made the write throw. Add a public setter, or,
   outside a translation class, declare `[CmsField(ReadOnly = true)]` when the server computes the
-  value ([Chapter 5](05-collections.md)).
+  value ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - A navigation property of a base class that a derived class overrides without repeating
   `[CmsRelation]`, or hides with a `new` member that carries none, stops the host at start.
   `[CmsRelation]` is not inherited, so the relation silently did not exist: the schema did not list
   it, a write did not link it, and a read that named it failed (measured on SQLite below the HTTP
   layer). Repeat `[CmsRelation(...)]`, `[Navigate(...)]` and `[SugarColumn(IsIgnore = true)]` on the
   override or the `new` member; a collection that does not want the relation must not inherit the
-  base class that declares it ([Chapter 8](08-relations.md)).
+  base class that declares it ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - `[CmsField(ReadOnly = true)]` on a field of a translation class stops the host at start. A
   `translations` payload wrote the field on create and on update all the same, and only the GraphQL
   input type left it out (measured on SQLite below the HTTP layer). Remove `ReadOnly = true`, or
   declare the property on the parent entity when server code owns the value
-  ([Chapter 7](07-i18n.md)).
+  ([Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n)).
 - On create, a `ReadOnly` field of a collection class stores the value the class gives the
   property: `public string Source { get; set; } = "import";` stores `import`. The value was replaced
   with `null` whenever the type can hold `null`, and a non-nullable `string` column then failed the
   create in the database (measured on SQLite below the HTTP layer). A value a write interceptor sets
   still wins. An interceptor that tests such a field for `null` to decide whether to fill it sees
   the initial value: test for that value, or remove the initializer
-  ([Chapter 6](06-field-types.md)).
+  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
 - A property with `[CmsField(ReadOnly = true)]` that is also the foreign key of a many-to-one
   relation is not changed by an update or a revert, and the GraphQL create and update inputs do not
   list the key. An
@@ -337,23 +337,23 @@
   into one that cannot be `null`; a revert to an earlier revision cleared a nullable foreign key to
   `NULL` too (measured on SQLite below the HTTP layer). Remove `ReadOnly = true` when clients are
   meant to set the key; set it in a write interceptor when the server owns the value
-  ([Chapter 6](06-field-types.md)). The same holds for a relation whose foreign key is an audit
+  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)). The same holds for a relation whose foreign key is an audit
   field such as `CreatedBy`: an update and a revert cleared it to `NULL`. Both kinds of relation
   are reported as not editable in the schema, so the admin relation picker is disabled
-  ([Chapter 8](08-relations.md)).
+  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - `[CmsField(ReadOnly = true)]` on a Repeater sub-field that a request body can still set stops the
   host at start: one with a public setter (`set` or `init`), a matching constructor parameter, or
   `[JsonInclude]`. A REST create and update stored the value sent for it, while the GraphQL item
   input left the sub-field out (measured on SQLite below the HTTP layer). Remove `ReadOnly = true`,
   or make the property get-only when the type computes the value
-  ([Chapter 6](06-field-types.md)).
+  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
 - A junction collection whose key is `ReadOnly`, an audit field or a soft-delete column stops the
   host at start. Such a key passed the startup check when a many-to-one relation of the junction
   named it, although a request body never sets it. Use properties a body can set as the two keys,
-  declared as writable `[CmsField]`s ([Chapter 8](08-relations.md)).
+  declared as writable `[CmsField]`s ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - A `[CmsField]` on `DeletedAt` or `DeletedBy` of a soft-deletable class stops the host at start:
   the delete and restore operations own those columns. Remove `[CmsField]`
-  ([Chapter 9](09-revisions-and-trash.md)).
+  ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
 - A create or an update that names a link needs a read grant on the collection the link points at:
   a many-to-many relation (an empty `[]` included), a many-to-one foreign key (`null` included),
   either key of a junction row, a `File`, `Image` or `Files` field (inside `translations` too), and
@@ -366,41 +366,41 @@
   leaves out the links the caller could not write and applies the rest; the admin's confirmation
   lists the fields that are left out. Give read on the target to a
   role that writes such links; assigning roles to a user needs read on `role`
-  ([Chapter 8](08-relations.md#what-a-link-write-requires)).
+  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)).
 - A many-to-one foreign key, a junction key or a file id that names no row, or a row in the trash,
   is refused with `400` `BAD_USER_INPUT`: `The id in '{key}' does not exist in '{target}'.` Such an
   id was stored. On update only an id the stored value does not already hold is checked, and a
   revert is not checked. An all-zero GUID in a GUID key, an empty string in a string key and `0` in
   a number key that cannot hold `null` mean "no link" and are not checked. A client that writes the
   id of a row it creates afterwards creates that row first
-  ([Chapter 8](08-relations.md#what-a-link-write-requires)).
+  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)).
 - `GET /api/items/{collection}/{id}/revisions/{n}` and the GraphQL revision query show no more links
   than an item read shows the caller: a many-to-many relation, and a many-to-one foreign key that is
   not a declared field, are left out when the caller cannot read the target, and a payload-carrying
   relation is reduced to ids when the caller cannot read the junction collection. The snapshot was
   returned whole. Give read on the target to a role that reviews revisions
-  ([Chapter 9](09-revisions-and-trash.md)).
+  ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
 - A foreign key whose field is `[CmsField(Hidden = true)]` cannot be named by a reader: `filter`,
   `sort`, `fields`, `facets` and `aggregate` answer `400` `Unknown field '{key}' on collection
   '{collection}'.`, and the GraphQL create, update and filter inputs do not list it. It was accepted
   everywhere, unlike a hidden field that is not a key (measured on SQLite through the HTTP
   pipeline). A collection whose only GraphQL input was such a key does not start. Query through the
   relation (`filter[relation.field]`, `facets=relation`), or remove `Hidden = true`
-  ([Chapter 6](06-field-types.md)).
+  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
 - A one-to-many relation whose child key field is `Hidden = true` stops the host at start unless
   the child collection declares a many-to-one relation back to the parent on that key: the admin
   list of the relation cannot filter by a hidden key. Declare the relation on the child, or remove
-  `Hidden = true` ([Chapter 8](08-relations.md)).
+  `Hidden = true` ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - A junction collection key whose field is `Hidden = true` stops the host at start. The GraphQL
   inputs did not list such a key, and a row created through GraphQL stored an empty key (measured
   on SQLite). Remove `Hidden = true` from the key; the collection-level `Hidden` takes the junction
-  out of the sidebar ([Chapter 8](08-relations.md)).
+  out of the sidebar ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - A `File` or `Image` field that is also the key of a relation stops the host at start with a
   `MetadataException` that names the relation and the key. A relation named like the field without
   its `Id` suffix already stopped the host, with the GraphQL library's
   `The following field ... is declared multiple times`; under another name, or with `Hidden = true`
   on the field, the host started (measured on SQLite). Remove the relation, since the field already
-  resolves to the file, or give the key a non-file interface ([Chapter 8](08-relations.md)).
+  resolves to the file, or give the key a non-file interface ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - The response of `POST`, `PUT`, `restore` and `revert` on `api/items/{collection}` carries the
   item only for a caller who can read the collection. A caller with the write grant (the delete
   grant for a restore) and no read grant gets `{ id, version }`, or `{ id }` on a collection with
@@ -409,8 +409,8 @@
   read any item of the collection. The GraphQL mutations `create<X>`, `update<X>`, `restore<X>`
   and `revert<X>` answer that caller `id` and `version`, and `null` for every other field, with no
   `errors`; they answered the item's scalar fields. A client that reads fields from the response of
-  a write needs the read grant ([Chapter 13](13-rest-endpoints.md),
-  [Chapter 14](14-graphql.md)).
+  a write needs the read grant ([Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints),
+  [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
 - A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE`, the
   message `The database is temporarily unavailable.` and a `Retry-After` header, on REST and on
   `/graphql`. These requests answered `500` with `INTERNAL_SERVER_ERROR`. It covers a connection
@@ -419,8 +419,8 @@
   command that reaches the command timeout still answers `500`. An alert that counts `500` no
   longer sees the others, so count `503` as well. A client that retries on `503` should wait for
   `Retry-After`, and a write that answered `503` may have been applied
-  ([Chapter 12](12-rest-conventions.md),
-  [Chapter 20](20-deployment.md#when-the-database-is-unavailable)).
+  ([Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions),
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#when-the-database-is-unavailable)).
 - The constructor of `StruoExceptionHandler` takes an `IOptions<DatabaseOptions>`. A fork that
   constructs the handler itself passes it; the container registration needs no change.
 :::
@@ -433,7 +433,7 @@
   two keys of a junction collection and the collection each one points at. The interface member has
   a default implementation that returns no keys.
 - `RelationTargetReadGuard` (`Require`, `ReadDenied`), the read check a link write goes through
-  ([Chapter 8](08-relations.md#what-a-link-write-requires)), and the constant
+  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)), and the constant
   `FileCollection.FolderName`.
 - `CollectionMetadata.OffersForeignKey(relation)`: whether a reader may name the foreign key of a
   many-to-one relation, which is not the case when a `Hidden = true` field carries that name.
@@ -444,7 +444,7 @@
 - `Database:CommandTimeoutSeconds` (default `300`, 1 to 86400), how long one database command may
   run, and `Database:UnavailableRetryAfterSeconds` (default `5`, 1 to 3600), the `Retry-After` of
   a `503` `DATABASE_UNAVAILABLE` response. A value outside the range fails startup
-  ([Chapter 4](04-configuration.md)).
+  ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)).
 - `DatabaseUnavailableException`, `DatabaseUnavailable.IsMatch(exception)`,
   `ErrorCodes.DatabaseUnavailable`, `DomainErrorMap.DatabaseUnavailableMessage` and
   `DomainErrorMap.IsDatabaseUnavailable(exception)`.
@@ -455,7 +455,7 @@
   example, the credential store cannot be reached during authentication) answers HTTP `500` in the
   GraphQL `errors` shape, with `INTERNAL_SERVER_ERROR` and the masked message; it answered in the
   REST error envelope. The status, code, message and the error-level log entry are unchanged
-  ([Chapter 14](14-graphql.md#error-shapes)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 - A related list in a form shows no range before its first total arrives; when the parent item
   changes, the list is cleared and loaded again.
 - With the admin UI in `zh-TW`, the names of the seven core collections (`file`, `language`,
@@ -464,13 +464,13 @@
   are the four audit fields of every collection; they were always shown in the English the server
   sends. A label the fork changed and the other labels of the fork's own collections are shown as
   the server sends them. API responses are unchanged
-  ([Chapter 19](19-admin-customization.md#ui-language)).
+  ([Chapter 19](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/19-admin-customization#ui-language)).
 - The item form shows a relation or file field whose target the signed-in user cannot read as a
   disabled input with a note, and leaves it out of what it saves.
 - A field name declared twice in one GraphQL type of a collection stops the host at start with a
   `MetadataException` that names the collection, the type, the field and both declarations. The
   host stopped with the GraphQL library's `The following field ... is declared multiple times`
-  ([Chapter 14](14-graphql.md)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
 - The admin list of a one-to-many relation filters through the child collection's many-to-one
   relation back to the parent when it declares one, and by the child key otherwise.
 
@@ -480,22 +480,22 @@
   collection that declared a many-to-one relation on `DeletedBy` let a create or an update store
   the value sent for it (measured on SQLite through the HTTP pipeline). Such a relation is reported
   as not editable, and the GraphQL inputs do not list the key
-  ([Chapter 9](09-revisions-and-trash.md)).
+  ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
 - A many-to-one foreign key that also carries a writable `[CmsField]` without `Hidden = true` is
   listed once in the GraphQL create, update and filter inputs, with the type the field gives it. The
   key was declared twice and the host failed to start with
   `The following field ... is declared multiple times`; measured for `Guid?`, `int?`, `long?` and
-  `string?` keys ([Chapter 8](08-relations.md)).
+  `string?` keys ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
 - With `Database:MigrateOnStartup` set to `true` and an invalid value in a setting bound with
   `ValidateOnStart`, the host fails to start before it connects to the database and applies no
   migration. It applied the migrations first and then failed on that value; measured for
   `RateLimiting:Login:PermitLimit`, `RateLimiting:LoginConcurrency:PermitLimit`, `Query:MaxLimit`
-  and `Api:MaxJsonBodyBytes` ([Chapter 4](04-configuration.md)).
+  and `Api:MaxJsonBodyBytes` ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)).
 - A cookie-authenticated `POST /graphql` without the `X-Struo-CSRF` header is answered in the
   GraphQL `errors` shape:
   `{"errors":[{"message":…,"extensions":{"code":"FORBIDDEN","traceId":…}}]}`.
   It was answered in the REST error envelope. The status `403`, the code and the message are
-  unchanged ([Chapter 14](14-graphql.md#error-shapes)).
+  unchanged ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 - On the role form, the reason a disabled Delete button is disabled is shown as a note on the page,
   and the button points at it with `aria-describedby`. The reason was only in the button's `title`,
   and a disabled button receives no pointer events, so it never showed.
@@ -511,7 +511,7 @@
   the server's message and a button back to the list. It showed the "Edit" header and the server's
   sentence. The collection-not-found and item-not-found pages each have a button back as well.
 - The token section of the user form and its messages say "API access token" throughout, as the
-  password section does ([Chapter 16](16-authentication.md)).
+  password section does ([Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication)).
 - While the media library loads, its results are marked `aria-busy`, and the first load shows a
   loading text.
 - A media thumbnail that has the file name next to it has an empty alternative text, so the name is
@@ -528,7 +528,7 @@
 - The scanner stops the host at start, with a `MetadataException` that names the relation and what
   to declare, for relation declarations that started the host and then failed, were ignored or
   damaged data; each was measured on SQLite below the HTTP layer, so the HTTP answers were not
-  observed ([Chapter 8](08-relations.md)):
+  observed ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)):
   - `[CmsRelation]` on a property with no `[Navigate]`, or on a property that is static or not
     public: the relation was not served, and expanding or filtering by its name answered "Unknown
     relation". Add the `[Navigate]`, make it a public instance property, or remove `[CmsRelation]`.
@@ -567,7 +567,7 @@
 - A `/graphql` request whose body read fails without a client-error status from the server, a
   cancellation aside, answers `500` in the GraphQL `errors` shape, with `INTERNAL_SERVER_ERROR` and
   the masked message. It answered `500` in the REST envelope
-  ([Chapter 14](14-graphql.md#error-shapes)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 
 ## 0.33.0 — 2026-11-24
 
@@ -575,7 +575,7 @@
 - The scanner stops the host at start, with a `MetadataException` that names the class or the
   relation and what to declare, for three declarations that started the host and failed later;
   each was measured on SQLite below the HTTP layer, so the HTTP answers were not observed
-  ([Chapter 5](05-collections.md), [Chapter 8](08-relations.md)):
+  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections), [Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)):
   - A collection that does not have exactly one property marked
     `[SugarColumn(IsPrimaryKey = true)]`. With no marked property and no `Id`, creating, reading
     and updating an item threw `NullReferenceException`. With an `Id` that is not marked, including
@@ -598,21 +598,21 @@
   `500` (`200` under `Accept: application/json`) with no code for a string, a number or a Boolean;
   both wrote an error-level log entry. A `variables` array whose elements are not objects or `null`
   is refused the same way; it answered `INTERNAL_SERVER_ERROR` when the query used a variable and
-  was executed when the query used none ([Chapter 14](14-graphql.md#error-shapes)).
+  was executed when the query used none ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 - A `POST /graphql` body with a declared length that the server cannot read answers with
   `BAD_USER_INPUT` and the message `The request body could not be read.`, as a body without a
   declared length does: `408` when the client stops sending and the read times out. It answered
   `400` with `INTERNAL_SERVER_ERROR` and wrote an error-level log entry
-  ([Chapter 14](14-graphql.md#error-shapes)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 - A `multipart/form-data` request to `/graphql` answers `415` with `BAD_USER_INPUT` and a message
   that points at the upload endpoint. It answered `400` with the GraphQL server's code `HC0077`
   without a `GraphQL-Preflight` header; with the header, a request with no boundary or a truncated
   body answered `400` with `INTERNAL_SERVER_ERROR` and a well-formed one answered `500`
-  ([Chapter 14](14-graphql.md#error-shapes)).
+  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql#error-shapes)).
 - A REST request body the server cannot read answers `408` when the read times out and `400` when
   the body arrives broken, such as a chunk with a bad size, with `BAD_USER_INPUT` and the message
   `The request body could not be read.`, and one warning-level log entry. Both answered `500` and
-  wrote an error-level log entry ([Chapter 12](12-rest-conventions.md#json-body-size)).
+  wrote an error-level log entry ([Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions#json-body-size)).
 
 ## 0.32.0 — 2026-11-24
 
@@ -622,7 +622,7 @@
   binary floating-point type, a `decimal` on `decimal`, `numeric`, `dec` or `fixed` with no
   precision, or a `bool` on a string type; each combination used to start the host and then return
   rounded values or fail on read
-  ([Chapter 6](06-field-types.md#column-types-that-contradict-the-property) has the table):
+  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#column-types-that-contradict-the-property) has the table):
   - A `decimal` or `decimal?` with `real`, `float`, `float4`, `float8`, `double` or
     `double precision`, with or without a length or precision such as `float(53)`. The column
     rounds the value. Measured on PostgreSQL 17, SQL Server 2022, MySQL 8.4 and MariaDB 11.8: a
@@ -655,12 +655,12 @@
   `[SugarColumn(IsIgnore = true)]`. Such a property has no column; the host used to start, and a
   request that filtered or sorted by it answered `500`. Remove `Searchable` or `Sortable` from the
   property, or remove `IsIgnore` so it is stored in a column; a table that exists needs a migration
-  when a column is added ([Chapter 5](05-collections.md)).
+  when a column is added ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - The scanner stops the host at start, with a `MetadataException`, when the key of a `[CmsRelation]`
   has a type other than the primary key it points at, each compared without `?`, so `int` against
   `long` is refused too; the message names the relation as "Class.Property", the key and the
   primary key each with its class and type, and the type to declare
-  ([Chapter 8](08-relations.md)). The keys are the many-to-one foreign key, the one-to-many child
+  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)). The keys are the many-to-one foreign key, the one-to-many child
   key, and the parent key and the target key of a many-to-many junction. Declare the key with the
   type of the primary key (`long` or `long?` for a `long` primary key); a table that exists needs a
   migration when the column type changes. These pairings started the host and went wrong later;
@@ -686,17 +686,17 @@
 - `GraphQl:MaxFieldCycleDepth` sets how many times one field (a type and a field name) may appear
   along one path of an operation; the default is `3`, the value the GraphQL server applied before,
   and a value below `1` or above `65535` stops the host at start, with the key in the message
-  ([Chapter 4](04-configuration.md), [Chapter 14](14-graphql.md)).
+  ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration), [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
 - `migrate` and a `Database:MigrateOnStartup` start say whether the run that applied the core seed
   created the bootstrap admin. `migrate` prints one more line after the `Applied` lines: the admin's
   email, or that `Auth:BootstrapAdmin:Email` is not set and which directory the configuration files
   were read from. The start writes the same text to the log, at `Information` when the admin was
   created and at `Warning` when it was not. Exit codes are unchanged, and
   `--contentRoot <directory>` reads the configuration files from another directory
-  ([Chapter 20](20-deployment.md)).
+  ([Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment)).
 - `FieldMetadata.Ignored` is `true` for a `[CmsField]` on a property with
   `[SugarColumn(IsIgnore = true)]`, and `GET /api/schema` lists it as `ignored` on every field
-  ([Chapter 5](05-collections.md)).
+  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
 - New public members: `GraphQlOptions.MaxFieldCycleDepth`, `FieldMetadata.Ignored`,
   `CoreSeedData.ContentRootPath`.
 
@@ -715,17 +715,17 @@
   `An internal error occurred.`, code `INTERNAL_SERVER_ERROR`, and the API wrote an error-level log
   entry for it. The status is the same `400`, and the error now has the code `BAD_USER_INPUT` and
   the GraphQL server's own message, such as `Request must contain either a query or a document id.`,
-  with no `data` key; nothing is logged at error level ([Chapter 14](14-graphql.md)).
+  with no `data` key; nothing is logged at error level ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
 - In 0.31.0, an upload whose request body timed out while the server read the multipart form was
   answered with `500` `INTERNAL_SERVER_ERROR`. It is `408` with `BAD_USER_INPUT` and the message
   `The request body could not be read.`, and the server logs a warning
-  ([Chapter 15](15-files-and-media.md)).
+  ([Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media)).
 - In 0.31.0, filtering, sorting, faceting or aggregating by a `[CmsField]` on a property with
   `[SugarColumn(IsIgnore = true)]`, or ending a relation path in one, answered `500`
   `INTERNAL_SERVER_ERROR`, and the same filter in GraphQL answered `INTERNAL_SERVER_ERROR`. REST now
   answers `400` with the message of an unknown field, and the GraphQL filter input type has no
   entry for the field, so the request is rejected before it runs and the answer has no `data` key;
-  `fields=` selects it ([Chapter 10](10-query-basics.md)).
+  `fields=` selects it ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)).
 
 ## 0.31.0 — 2026-11-23
 
@@ -746,7 +746,7 @@
 - The eight numeric keys of `RateLimiting:Login`, `RateLimiting:LoginAccount`,
   `RateLimiting:LoginConcurrency` and `RateLimiting:Password` are validated at start whatever
   `Enabled` says; a value out of range stops the host, with the full key and the allowed range in the
-  message (ranges in [Chapter 4](04-configuration.md)). Such values used to let the host start. While
+  message (ranges in [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)). Such values used to let the host start. While
   `Enabled` was true, an invalid value of `Login` or `LoginConcurrency` made every login request answer
   `500`, and one of `Password` did the same to every password-change request; nothing was limited
   while `Enabled=false`. A `LoginAccount` `PermitLimit` of `0` or below let the first attempt of a
@@ -810,7 +810,7 @@
   field nor the Blog sample is affected.
 - The query DSL and the metadata scan are stricter about what a request or a declaration may
   hold, so each case below answers `400`, stops the host at start, or compares differently, and a
-  client, a fork or a stored query changes what the case names ([Chapter 10](10-query-basics.md)
+  client, a fork or a stored query changes what the case names ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)
   lists the operators each field takes):
   - `_contains`, `_starts_with` and `_ends_with` on a field that is not text answer `400` in REST,
     `POST /query` and GraphQL, date-time fields included. A text field is a `string` property; a
@@ -830,7 +830,7 @@
     client that relied on them sends `_null` or `_nnull`.
   - The value of `_contains`, `_starts_with` and `_ends_with`, and the term of `search=` when the
     database runs it, is matched as plain text on SQLite, PostgreSQL, MySQL, MariaDB and SQL Server:
-    `%`, `_`, `[` and a backslash in it stand for themselves ([Chapter 10](10-query-basics.md)).
+    `%`, `_`, `[` and a backslash in it stand for themselves ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)).
     They used to be read as pattern characters: `%` and `_` were wildcards on all five, `[` opened a
     character class on SQL Server, and a backslash escaped the next character on PostgreSQL, MySQL
     and MariaDB. Upper and lower case compare as before, and no operator reads a pattern. A client
@@ -872,7 +872,7 @@
   translation entities and junction payloads in every environment (a `Repeater` sub-field and a
   property with `[SugarColumn(IsIgnore = true)]` are not checked, except that an `object` inside a
   Repeater child type is rejected), so a fork that declares one of these combinations can no longer
-  start the host; [Chapter 6](06-field-types.md#declarations-rejected-at-startup) has the rules and
+  start the host; [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#declarations-rejected-at-startup) has the rules and
   defines the terms multi-value interface, single-value interface and structured type used below:
   - A multi-value interface (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`,
     `Repeater`) with `[ColumnShape]`. The column is the framework's JSON long-text type either way,
@@ -939,7 +939,7 @@
 - The scanner checks the type of each `[CmsField]` property, its column shape, and its `IsJson` and
   `[CmsOptions]` declarations, and throws a `MetadataException` that names "Class.Property" when one
   does not fit; each declaration below used to start the host and then fail later or store a wrong
-  value, so a fork that has one can no longer start the host, and [Chapter 6](06-field-types.md) has
+  value, so a fork that has one can no longer start the host, and [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types) has
   the type each interface accepts.
   - A property type the interface does not accept; the match is on the exact type (the check covers
     the properties of collections, translation entities and junction payloads, and `Repeater`
@@ -965,7 +965,7 @@
 - The scanner stops the host at start, with a `MetadataException` that names "Class.Property", the
   property type and the declared type, when an explicit `ColumnDataType` contradicts the property's
   CLR type in one of the combinations below; each combination used to start the host and then
-  misbehave ([Chapter 6](06-field-types.md#column-types-that-contradict-the-property) has the
+  misbehave ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#column-types-that-contradict-the-property) has the
   table):
   - A `DateTime` or `DateTime?` with `timestamptz`, `timestamp with time zone` or `datetimeoffset`
     and no `[ColumnShape]`. Only the shape makes the framework read and write the column as a UTC
@@ -1149,7 +1149,7 @@ transformed again on the first request.
     store a full-width letter or a zero-width space. Converting from `utf8mb3_uca1400_ai_ci` (the
     MariaDB 11.8 default) changes none of them. Whether each pair of values is equal before and
     after is in the tables in
-    [Chapter 24](24-upgrading-from-0-8.md#comparison-after-the-conversion). Before you convert, look
+    [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#comparison-after-the-conversion). Before you convert, look
     in the unique columns for pairs of values that become equal, and check the code that relies on
     those comparisons.
   - Duplicate values: if `migrate` or a `CONVERT TO` statement stops with
@@ -1197,7 +1197,7 @@ transformed again on the first request.
     `ALTER TABLE` statement for tables of your own that do not default to utf8mb4, with the same
     `COLLATE` as the table statements, and say that `migrate:check` lists their columns. Run the
     statements the message prints, as
-    [Chapter 24](24-upgrading-from-0-8.md#mysql-mariadb-character-set-to-utf8mb4) explains, read the
+    [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#mysql-mariadb-character-set-to-utf8mb4) explains, read the
     collation and duplicate-value items above first, then run `migrate`.
   - Your fork's own tables are not converted by `migrate`, and the refusal looks only at the
     database and the core tables. Its migrations that call `AsString` create utf8mb4 columns from
@@ -1206,7 +1206,7 @@ transformed again on the first request.
     column is converted, a supplementary-plane character such as an emoji cannot be stored in it or
     compared with it. List the columns with `migrate:check`, read the collation item above, then
     convert each table with the statement in
-    [Chapter 24](24-upgrading-from-0-8.md#mysql-mariadb-character-set-to-utf8mb4).
+    [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#mysql-mariadb-character-set-to-utf8mb4).
 - A test host built on `Struo.Tests.Support` does not read the user secrets of the developer's
   machine. `TestHostEnvironment.Pin` points `APPDATA` of the test process and of the processes it
   starts at a directory that holds no file, and `StruoApiFactory` removes the user-secrets source
@@ -1270,7 +1270,7 @@ transformed again on the first request.
   logs one start-up warning naming the provider id, never the domains; the host still starts.
 - `PUT api/roles/{id}/permissions` takes an optional `version` query parameter: a role that has
   moved on answers `409` `VERSION_CONFLICT`, and the response carries the role's new `version` as
-  `meta.version` ([Chapter 13](13-rest-endpoints.md)). In the admin UI the role form and the
+  `meta.version` ([Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints)). In the admin UI the role form and the
   permission matrix share one version and do not conflict with each other; when another
   administrator has saved the role in between, the save shows the form's conflict notice.
 - New public members:
@@ -1307,7 +1307,7 @@ transformed again on the first request.
   `client_max_body_size` for the upload path `POST /api/files` only; every other path keeps the
   fixed `32m` it had. Its default in `frontend/Dockerfile` is `32m`. `docker-compose.yml` passes it
   from the new `STRUO_CLIENT_MAX_BODY_SIZE` (also in `.env.example`, default `32m`). Raise it
-  together with `Struo:Files:MaxUploadBytes` (see [Chapter 20](20-deployment.md)).
+  together with `Struo:Files:MaxUploadBytes` (see [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment)).
 - Both images carry the licenses of their third-party components whose declared license is not MIT,
   ISC, BSD or 0BSD, with the license terms and no version numbers: the API image at
   `/app/THIRD-PARTY-NOTICES.md` (the repository's `THIRD-PARTY-NOTICES.md`), the admin image at
@@ -1470,7 +1470,7 @@ transformed again on the first request.
   (OIDC) login has no password to compare and gets only the revocation fix.
 - A facet, or a `count` aggregate, over an own translatable field answered `500`; the facet and
   every aggregate op now answer `400` with a message naming the field and the collection, see
-  [Chapter 11](11-query-advanced.md). A facet over a translatable leaf field reached through a
+  [Chapter 11](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/11-query-advanced). A facet over a translatable leaf field reached through a
   relation (`articles.title`) is unaffected.
 - On SQL Server, a facet over a `datetime` column followed, in the same process, by a facet over a
   zone-aware `datetimeoffset` column of another collection (or the other way round) answered `500`
@@ -1487,7 +1487,7 @@ transformed again on the first request.
   NOT NULL got `null` on create, was left out on create with no initial value, or got `null` on
   update; the database's NOT NULL error appeared only in the server log. It answers `400`
   `BAD_USER_INPUT` with the message `Field '{name}' is required.`; the rule is in
-  [Chapter 5](05-collections.md).
+  [Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections).
   GraphQL create and update, revert, structured-type fields, translation fields and many-to-many
   payload fields do the same; the message for a translation field is
   `Required translation field '{name}' is missing for locale '{locale}'.` and for a payload field
@@ -1536,7 +1536,7 @@ transformed again on the first request.
   while the grants load.
 - In 0.30.1, the admin image's nginx forwarded only `/api/*` and the OIDC callback paths, so
   `POST /graphql` through the image answered `405` and `GET /graphql` answered the SPA page: the
-  API's GraphQL endpoint was out of reach for a deployment that, as [Chapter 20](20-deployment.md)
+  API's GraphQL endpoint was out of reach for a deployment that, as [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment)
   advises, does not publish the API port. The image forwards what the API serves under `/graphql`:
   `/graphql` with its query string, and `/graphql/schema` and `/graphql/schema.graphql` when
   `GraphQl:ExposeSchema` is on, in any letter case, exactly as it forwards `/api/*`. Any other path
@@ -1812,7 +1812,7 @@ transformed again on the first request.
   on `role`). `userRole` follows the grant of `user` and `permission` that of `role`; neither has a
   matrix row, and a grant stored under either name is ignored. A caller who is not a super-admin gets
   `403` for a super-admin account or role, and for assigning a super-admin role. See
-  [Chapter 17](17-roles-and-permissions.md) and [Chapter 13](13-rest-endpoints.md).
+  [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions) and [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints).
 - `Role.IsSuperAdmin` is read-only. No request can set or clear it: a body that carries it is accepted
   and the field ignored. The seeded `admin` role is the super-admin role, and a role created through the
   API never is one.
@@ -1847,7 +1847,7 @@ transformed again on the first request.
 
 A role that held `login.unlock` loses it with the table. To keep the same people able to clear login
 locks, give their role read and write on `user` in the permission matrix; that also lets them manage
-ordinary accounts, as [Chapter 17](17-roles-and-permissions.md) describes. The lock on a super-admin
+ordinary accounts, as [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions) describes. The lock on a super-admin
 account stays a super-admin's to clear.
 
 ## 0.27.0 — 2026-11-06
@@ -1856,8 +1856,8 @@ account stays a super-admin's to clear.
 - A JSON request body over `Api:MaxJsonBodyBytes` (default 4 MB) is answered with `413` and the error
   code `PAYLOAD_TOO_LARGE`. It applies to every REST endpoint that takes JSON and to `POST /graphql`;
   file uploads keep `Struo:Files:MaxUploadBytes`. A client that sends JSON bodies over 4 MB must raise
-  the key (`Api__MaxJsonBodyBytes`). See [Chapter 4](04-configuration.md) and
-  [Chapter 12](12-rest-conventions.md).
+  the key (`Api__MaxJsonBodyBytes`). See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+  [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions).
 :::
 
 ### Added
@@ -1866,7 +1866,7 @@ account stays a super-admin's to clear.
   `extensions.traceId`: the request's trace id, which the request log and the error entries logged for
   that request record too. The console and file log sinks print it before each message. The admin UI
   shows it on a server fault (`5xx`), in the error message and in the detail line of an error toast.
-  See [Chapter 12](12-rest-conventions.md) and [Chapter 14](14-graphql.md).
+  See [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions) and [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
 - `Api:MaxJsonBodyBytes`, the JSON body cap above. It must be greater than 0, or startup fails.
 
 ### Fixed
@@ -1886,11 +1886,11 @@ account stays a super-admin's to clear.
 
 ### Added
 
-- [Chapter 24](24-upgrading-from-0-8.md) says what to do when a fork has more than one database
+- [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8) says what to do when a fork has more than one database
   built before migrations: baseline all of them before adding fork migrations beyond the ones step 4
   writes for existing tables, because a migration added afterwards is recorded as applied, without
   running, on any database baselined later.
-- [Chapter 20](20-deployment.md) says how to keep trusting a directly exposed admin container: change
+- [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment) says how to keep trusting a directly exposed admin container: change
   its nginx to forward `$scheme`. Without that change, do not list it as a trusted proxy, because its
   nginx passes on a client's `X-Forwarded-Proto`; the API then sees the nginx address for every
   client, and the per-IP login limit is shared by all of them.
@@ -1900,8 +1900,8 @@ account stays a super-admin's to clear.
 - A translatable field over its `MaxLength` answers `400` with `error.details` carrying `field` and
   `locale`, as the other translation errors do; the message text is unchanged. In the admin item
   editor, once a non-default locale tab holds content, its required fields show the asterisk, which the
-  server requires of any locale that is sent. See [Chapter 7](07-i18n.md) and
-  [Chapter 12](12-rest-conventions.md).
+  server requires of any locale that is sent. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n) and
+  [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions).
 
 ### Fixed
 
@@ -1934,7 +1934,7 @@ account stays a super-admin's to clear.
   part, a dotted domain and no whitespace; a URL must be an absolute `http` or `https` address with
   a host and no whitespace; a `Select` or `Radio` value must equal one of its options. `null` and
   the empty string skip the check, and so does whitespace-only text in a `Required` field, which
-  `Required` reports. See [Chapter 6](06-field-types.md) and [Chapter 7](07-i18n.md).
+  `Required` reports. See [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types) and [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
 
 ## 0.24.0 — 2026-11-05
 
@@ -1949,7 +1949,7 @@ account stays a super-admin's to clear.
 
 ### Added
 
-- [Chapter 15](15-files-and-media.md) and [Chapter 20](20-deployment.md) cover the
+- [Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media) and [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment) cover the
   `Struo:Files:DefaultStatus` trade-off: with `published`, anyone who holds a file's id can read it;
   a deployment that stores sensitive files should set `draft`. Chapter 15 also says the `nosniff`
   header belongs to the API's own responses, not to the storage service's response behind a
@@ -1962,36 +1962,36 @@ account stays a super-admin's to clear.
   `GET`/`PUT api/roles/{id}/capabilities` and lists the available ones with `GET api/capabilities`;
   `GET api/auth/me` carries the caller's `capabilities`. A super-admin holds every capability; the
   `public` role cannot hold any. See
-  [Chapter 13](13-rest-endpoints.md) and [Chapter 17](17-roles-and-permissions.md).
+  [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints) and [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions).
 - `GET`/`DELETE api/login-locks?email=…` read and clear an account's login lock, for a super-admin
   or a caller whose role holds `login.unlock`; the `email` is at most 255 characters, the length of
   the users table's `email` column. The answer is the same whether or not the email has an account,
   except that only a super-admin can clear the lock on a super-admin account (any other caller gets
   `403`). Each clear writes a log line naming the caller and target by id, never the email. The
   email is part of the URL, so access logs in front of the API record it. See
-  [Chapter 13](13-rest-endpoints.md) and [Chapter 16](16-authentication.md).
+  [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints) and [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication).
 - The admin UI sets a role's system capabilities in a System capabilities section on the role form
   (a new role asks to be saved first, the `public` role cannot hold any, and a super-admin role has
   no section), and has a Login locks page, in the System group of the sidebar for a super-admin or a
   holder of `login.unlock`, that looks up an email's lock and clears it. A user's edit page has the
-  same lock panel for a super-admin. See [Chapter 16](16-authentication.md) and
-  [Chapter 17](17-roles-and-permissions.md).
+  same lock panel for a super-admin. See [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication) and
+  [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions).
 - `auth:unlock --email <email>` clears an account's login lock from the server when no administrator
   can sign in. With `Redis:ConnectionString` set it resets the count and exits `0`; without Redis the
   count lives in the API process, so the command says a restart clears it and exits `1`. A missing or
-  over-long (more than 255 characters) `--email` exits `2`. [Chapter 16](16-authentication.md) lists
-  the three ways to recover a locked account, and [Chapter 21](21-schema-and-upgrades.md) lists the
+  over-long (more than 255 characters) `--email` exits `2`. [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication) lists
+  the three ways to recover a locked account, and [Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades) lists the
   command.
 - In Production, startup logs a warning while an active user has the default bootstrap email
   `admin@admin.com`, and the seed logs one when it creates the bootstrap admin with that email. Both
-  name the address and never a password. See [Chapter 16](16-authentication.md) and
-  [Chapter 20](20-deployment.md).
+  name the address and never a password. See [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication) and
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 - In Production, startup logs one warning when a PostgreSQL, SQL Server or MySQL/MariaDB connection
   string does not validate the server's certificate (`SSL Mode` below `VerifyCA` on PostgreSQL and
   MySQL/MariaDB; `Encrypt` below `Mandatory`, or `TrustServerCertificate=True` unless `Encrypt=Strict`,
   which ignores it, on SQL Server) and the server is not local. The warning names the setting and never
   prints the connection string or a credential. The root `docker-compose.yml` triggers it. See
-  [Chapter 20](20-deployment.md).
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 
 ## 0.23.0 — 2026-11-04
 
@@ -2000,26 +2000,26 @@ account stays a super-admin's to clear.
   returns `400` `INVALID_VERSION` and writes nothing; it applies to a collection that carries a `version`. GraphQL
   rejects such a value at the type layer. A client that sends one drops it or sends the integer it
   read. An integer string such as `"3"`, `null` and an absent `version` are accepted. See
-  [Chapter 12](12-rest-conventions.md), [Chapter 13](13-rest-endpoints.md) and
-  [Chapter 14](14-graphql.md).
+  [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions), [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints) and
+  [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
 - A translation field value of the wrong shape for its sidecar property (a number, object or array
   sent to a string field, a non-GUID string to a `Guid?` field) returns `400` `BAD_USER_INPUT` naming
   the field and the locale, by the same rules as a root field. `null` clears the field. See
-  [Chapter 7](07-i18n.md).
+  [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
 - A locale named twice in one `translations` payload returns `400` and writes nothing, whether the
   keys are identical, differ only in case, or one is `null`; GraphQL rejects an identical repeat the
   same way. A client that repeats a locale sends it once. See
-  [Chapter 7](07-i18n.md) and [Chapter 14](14-graphql.md).
+  [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n) and [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
 - A list request whose `offset` is above `Query:MaxOffset` (default `100000`) returns `400` naming the
   cap, in REST, `POST .../query` and GraphQL alike; a nested list's `offset` inside `deep` has the
   same cap and the `400` names the relation. A client that pages deeper narrows the result set
-  with `filter`, or the operator raises `Query:MaxOffset`. See [Chapter 4](04-configuration.md) and
-  [Chapter 10](10-query-basics.md).
+  with `filter`, or the operator raises `Query:MaxOffset`. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+  [Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics).
 - `migrate:baseline` records the core migrations only up to and including `SeedCoreData`
   (`202610080001`), the last one that matches the schema v0.8.x built; the sample's and a fork's
   migrations are all recorded as before. A core migration newer than `SeedCoreData`, such as
   `AddLanguageCodeUniqueIndex`, stays pending after the baseline and the next `migrate` applies it. A
-  database baselined by an earlier release is unaffected. See [Chapter 24](24-upgrading-from-0-8.md).
+  database baselined by an earlier release is unaffected. See [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8).
 :::
 
 ### Added
@@ -2027,7 +2027,7 @@ account stays a super-admin's to clear.
 - `Struo:Files:S3:UseChunkEncoding` (default `true`): whether an S3 upload is signed as an `aws-chunked`
   stream. Set `false` for an S3-compatible service that rejects chunked uploads; the upload is then
   signed with the SHA-256 of the whole payload. `ChecksumMode` governs checksums only. See
-  [Chapter 4](04-configuration.md) and [Chapter 15](15-files-and-media.md).
+  [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and [Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media).
 - The core migration `AddLanguageCodeUniqueIndex` adds a unique index on `code` in `struo_languages`.
   Whether the database treats codes that differ only in case as equal follows the column's collation:
   PostgreSQL and SQLite compare them as different, while the default collations of SQL Server, MySQL
@@ -2038,16 +2038,16 @@ account stays a super-admin's to clear.
   REST API and look for such pairs; on SQL Server, MySQL and MariaDB that includes codes that differ
   only in case. Delete the extra row instead of renaming it, because translation rows refer to the
   code and keep pointing at the old one. Keep the row that is enabled or default, then run `migrate`
-  again. See [Chapter 7](07-i18n.md) and [Chapter 21](21-schema-and-upgrades.md).
+  again. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n) and [Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades).
 
 ### Fixed
 
 - `/health/ready` reads one row of the `struo_languages` table, with a command timeout equal to
   `Database:ReadinessTimeoutSeconds`, instead of checking the connection state. A stopped database
   or a missing `struo_languages` table answers 503 on the first call, not after the pooled
-  connections are gone. See [Chapter 20](20-deployment.md).
+  connections are gone. See [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 - A presigned file URL uses the scheme of the configured `Struo:Files:S3:Endpoint`: an `http://`
-  endpoint yields `http://` URLs, any other endpoint `https://`. See [Chapter 15](15-files-and-media.md).
+  endpoint yields `http://` URLs, any other endpoint `https://`. See [Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media).
 
 ## 0.22.0 — 2026-11-03
 
@@ -2055,11 +2055,11 @@ account stays a super-admin's to clear.
 - A password change, by the user or by a super-admin, revokes that user's API access token. An
   integration that authenticates with the token needs a newly issued one. A fork that implements
   `IUserAccountStore` makes `SetPasswordAsync` clear the token in the same write. See
-  [Chapter 16](16-authentication.md).
+  [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication).
 - In Production and every other environment where the cookie is always `Secure`, the default session
   cookie name is `__Host-struo.session` (it was `struo.session`). Users sign in once more after the
   upgrade; a deployment that sets `Auth:Cookie:Name` is unaffected. See
-  [Chapter 25](25-after-forking.md).
+  [Chapter 25](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking).
 :::
 
 ### Added
@@ -2067,27 +2067,27 @@ account stays a super-admin's to clear.
 - `DataProtection:Certificate:Path` and `Password` encrypt the DataProtection key ring with a PFX
   certificate, in Redis and in the key-ring directory alike. `Certificate:Previous` lists earlier
   certificates that only decrypt, and `DataProtection:RequireKeyProtection` stops startup in every
-  environment when no certificate is configured. See [Chapter 4](04-configuration.md) and
-  [Chapter 20](20-deployment.md).
+  environment when no certificate is configured. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 - In Production with `Redis:ConnectionString` set, startup logs one warning when
   `DataProtection:Certificate:Path` is empty and one when the connection string has no password.
-  See [Chapter 20](20-deployment.md).
+  See [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 
 ### Changed
 
 - `Struo.Api`'s `AssemblyVersion` is fixed at `1.0.0.0` because certificate-encrypted keys record it;
   the product and file versions follow `Version` as before. A fork keeps the assembly name,
   `Struo.Api.Auth.CertificateKeyDecryptor` and that line unchanged. See
-  [Chapter 20](20-deployment.md).
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 
 ## 0.21.0 — 2026-11-03
 
 ::: danger Breaking
 - A revert deletes the enabled non-default locales the item has but the snapshot lacks, so the
   translations match the snapshot. A client that relied on a revert leaving such a locale in place
-  loses its translation row. See [Chapter 9](09-revisions-and-trash.md).
+  loses its translation row. See [Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash).
 - A cleared rich text field is saved as `null`. A fork whose rich text column is `NOT NULL` fails
-  that save. See [Chapter 6](06-field-types.md).
+  that save. See [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types).
 - `IItemRepository.SyncTranslationsAsync` takes a `TranslationSyncRequest`, which also carries the
   locales to delete, in place of the separate arguments. A fork that implements `IItemRepository`
   updates its implementation.
@@ -2097,29 +2097,29 @@ account stays a super-admin's to clear.
 
 - CI has a new `e2e` job that starts the Compose stack and runs the Playwright `core` project against
   it; the `sample` project is not run by CI. The specs take `E2E_BASE_URL` to target an already
-  deployed stack. See [Chapter 22](22-testing.md).
+  deployed stack. See [Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing).
 - An item update deletes a whole locale's translation when the locale's value in `translations` is
   `null`. The default locale cannot be deleted and fails with a `400`; a locale with no stored row
-  is skipped. See [Chapter 7](07-i18n.md).
+  is skipped. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
 - In GraphQL, `fields: null` on a translation input entry deletes the locale on update, with the
-  same rules; `fields` is nullable on that input. See [Chapter 14](14-graphql.md).
+  same rules; `fields` is nullable on that input. See [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
 
 ### Fixed
 
 - A locale whose only values are empty lists, empty objects or empty rich text is not counted as
   filled. One content rule decides locale completeness and which locales a save sends. See
-  [Chapter 7](07-i18n.md).
+  [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
 - A cleared rich text field is saved as `null`; see Breaking above.
 - Clearing a non-default locale that had content deletes it on save in the admin SPA. The default
-  locale is never sent as `null`. See [Chapter 7](07-i18n.md).
+  locale is never sent as `null`. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
 - A revert that fails with a `409` shows a dedicated notice with a reload action only, and leaves the
-  form's contents and version untouched. See [Chapter 9](09-revisions-and-trash.md).
+  form's contents and version untouched. See [Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash).
 
 ## 0.20.1 — 2026-11-02
 
 ### Added
 
-- [Chapter 20](20-deployment.md) and [Chapter 15](15-files-and-media.md) cover multi-replica
+- [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment) and [Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media) cover multi-replica
   deployments: more than one replica must use the `s3` files backend, and the image-transform cache
   is kept once per replica on its local disk, so total disk use is `CacheMaxBytes` times the number
   of replicas.
@@ -2133,17 +2133,17 @@ account stays a super-admin's to clear.
   once after issuing, with a copy button; regenerating and revoking ask for confirmation first.
   `GET /api/users/{id}/access-token` is new, readable by a super-admin only, and its
   response never contains the token or its hash. The last-used time is written at most once a
-  minute. See [Chapter 16](16-authentication.md) and [Chapter 13](13-rest-endpoints.md).
-- [Chapter 16](16-authentication.md) recommends a dedicated account with a least-permission role for
+  minute. See [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication) and [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints).
+- [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication) recommends a dedicated account with a least-permission role for
   an automation's token.
 
 ## 0.19.1 — 2026-10-30
 
 ### Added
 
-- [Chapter 20](20-deployment.md) explains that `SSL Mode` defaults to `Prefer` when unset: the connection
+- [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment) explains that `SSL Mode` defaults to `Prefer` when unset: the connection
   is encrypted without certificate validation if the server offers TLS, and falls back to plaintext if not.
-- [Chapter 22](22-testing.md) recommends `GSS Encryption Mode=Disable` on the PostgreSQL test connection,
+- [Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) recommends `GSS Encryption Mode=Disable` on the PostgreSQL test connection,
   so tests that wait under a timeout do not time out when many connections are opened.
 
 ## 0.19.0 — 2026-10-30
@@ -2154,8 +2154,8 @@ account stays a super-admin's to clear.
   are on the same site, such as sibling subdomains of one registrable domain (`admin.example.com` and
   `api.example.com`), keeps working.
   A deployment on different registrable domains, which relied on `SameSite=None`, can no longer
-  sign in; that setup is not supported. See [Chapter 4](04-configuration.md) and
-  [Chapter 20](20-deployment.md).
+  sign in; that setup is not supported. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 - `Oidc:ReturnUrlDefault` must be a site-relative path starting with `/`, or an absolute URL whose
   origin is listed in `Struo:Cors:AllowedOrigins`. Any other value stops startup with an error naming
   the key, whether or not CORS is configured.
@@ -2171,7 +2171,7 @@ account stays a super-admin's to clear.
   `/login`. Without CORS origins the redirect stays relative.
 - When the API base URL points at another origin than the page, the SPA sends its own full URL as the
   SSO `returnUrl`.
-- [Chapter 20](20-deployment.md) has a section on hosting the admin SPA on a static host, with a
+- [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment) has a section on hosting the admin SPA on a static host, with a
   `_headers` example that mirrors the headers of the nginx image.
 
 ## 0.18.0 — 2026-10-30
@@ -2183,14 +2183,14 @@ account stays a super-admin's to clear.
   turn validation back on under `Require`. A deployment that relied on `Require` for certificate
   validation must switch to `SSL Mode=VerifyFull`, plus `Root Certificate=/path/to/ca.crt` when the
   server's certificate comes from a private CA or the hosting provider's own CA. See
-  [Chapter 20](20-deployment.md).
+  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 :::
 
 ### Changed
 
 - Without Kerberos, `GSS Encryption Mode=Disable` is recommended in the PostgreSQL connection
   string. Otherwise the driver tries GSS encryption first on every new physical connection, which
-  adds latency. See [Chapter 20](20-deployment.md).
+  adds latency. See [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 
 ## 0.17.0 — 2026-10-29
 
@@ -2200,7 +2200,7 @@ account stays a super-admin's to clear.
   client that cleared a field by omitting it must send an explicit `null`. This applies to
   `PUT /api/items/{collection}/{id}` and to the GraphQL `update<X>` mutation. A required
   translatable field is judged on the stored and sent values together, so an update no longer has to
-  resend it for a locale that already holds it. See [Chapter 7](07-i18n.md).
+  resend it for a locale that already holds it. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
 - `IItemUseCases.RevertAsync` gains `long? expectedVersion = null` before `CancellationToken ct`, and
   `IGraphQlDataSource.RevertAsync` gains a required `long? expectedVersion` before `ct`. A fork that
   implements either interface must add the parameter (a custom `IItemUseCases` can ignore it or pass it
@@ -2214,7 +2214,7 @@ account stays a super-admin's to clear.
   seed has yet to run. `docker-compose.yml` now requires `STRUO_ADMIN_PASSWORD` and refuses to start
   without it. Set the password before the next `migrate` or `docker compose up`. A fork's own test
   hosts that run the core migrations need to supply one too. The default email `admin@admin.com` is
-  kept; change it. See [Chapter 4](04-configuration.md) and [Chapter 20](20-deployment.md).
+  kept; change it. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 :::
 
 ### Added
@@ -2222,25 +2222,25 @@ account stays a super-admin's to clear.
 - A revert accepts the item version the caller last saw: `POST /api/items/{collection}/{id}/revisions/{n}/revert?version=<n>`
   over REST, and an optional `version: Long` argument on the `revert<X>` GraphQL mutation. A stale version
   returns `409 VERSION_CONFLICT` and writes nothing; without a version the revert behaves as before. See
-  [Chapter 9](09-revisions-and-trash.md).
+  [Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash).
 - A missing required translation carries `error.details`, one `{ field, message, locale }` entry per
   missing field per locale (`extensions.details` over GraphQL). The `message` text and the
-  `BAD_USER_INPUT` code are unchanged. See [Chapter 12](12-rest-conventions.md).
+  `BAD_USER_INPUT` code are unchanged. See [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions).
 - `DataProtection:ApplicationName` (default `StruoCMS`, must not be blank). With `Redis:ConnectionString`
   set, the DataProtection key ring (authentication cookie, antiforgery tokens, OpenID Connect
   correlation cookies) is stored in Redis under the key `DataProtection-Keys`, so a request that lands
   on another replica no longer signs the user out. Without Redis the key ring stays in the default file
-  location. See [Chapter 4](04-configuration.md).
+  location. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration).
 - `Database:ReadinessTimeoutSeconds` (default `3`, range 1-60): `/health/ready` reports the database
   unhealthy (503) when the probe has not answered in that time, instead of waiting for the driver
-  connect timeout. See [Chapter 4](04-configuration.md).
+  connect timeout. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration).
 - `Struo:Files:S3:ChecksumMode` (`WhenRequired` default, or `WhenSupported`): whether the S3 client adds a
   checksum to every request and checks one on every response, or only where the operation demands it.
   Some S3-compatible services reject the checksums the client would otherwise send. Any other value stops
-  startup when `Backend=s3`. See [Chapter 4](04-configuration.md) and [Chapter 15](15-files-and-media.md).
+  startup when `Backend=s3`. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and [Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media).
 - `ForwardedHeaders:ForwardLimit` (default `1`, at least 1): the number of proxies between the client and
   the API. Behind a load balancer and nginx set `2`, so the API sees the client instead of the load
-  balancer. See [Chapter 4](04-configuration.md).
+  balancer. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration).
 
 ### Changed
 
@@ -2276,7 +2276,7 @@ account stays a super-admin's to clear.
   health conventions, and a fork can delete it. `tests/Struo.Tests` keeps the core tests. Each test
   project that hosts the API pins its content assemblies from a `[ModuleInitializer]` that calls
   `TestHostEnvironment.Pin`; see
-  [Chapter 22](22-testing.md) and [Chapter 25](25-after-forking.md). A fork that edited files under
+  [Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) and [Chapter 25](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking). A fork that edited files under
   `tests/Struo.Tests/Support`, `Documentation` or `Template` gets a one-time merge conflict on the
   moved files: apply the edit to the file's new location. The Support library's public API is what a
   fork's tests depend on, and later changes to it are listed here.
@@ -2284,15 +2284,15 @@ account stays a super-admin's to clear.
   declares them with an `fx` prefix (`fxArticle`, tables `fx_*`) and its own migration, and no shipped
   host registers it. The sample's own tests moved to `samples/Struo.Sample.Blog.Tests`, next to the
   sample. Removing the sample no longer touches `tests/`: follow
-  [Chapter 23](23-sample-walkthrough.md). The Playwright config adds the `sample` project only while
+  [Chapter 23](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/23-sample-walkthrough). The Playwright config adds the `sample` project only while
   `frontend/e2e/sample/` exists. A fork that already deleted or edited the sample's tests under
   `tests/Struo.Tests` gets a one-time merge conflict. On a conflict this change causes (a file under
   `tests/Struo.Tests` that your fork deleted or edited because of the sample), take upstream's
   version: those files now run on the fixtures, and the pin in `Support/ContentAssemblyEnvBootstrap.cs`
   and the `Struo.Tests.Fixtures` `ProjectReference` in `Struo.Tests.csproj` must stay, or the suite
   fails and its tests reach your development Redis and OIDC providers. Only the sample's own tests,
-  which moved to `samples/Struo.Sample.Blog.Tests`, may stay deleted. See [Chapter 22](22-testing.md) and
-  [Chapter 23](23-sample-walkthrough.md).
+  which moved to `samples/Struo.Sample.Blog.Tests`, may stay deleted. See [Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) and
+  [Chapter 23](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/23-sample-walkthrough).
 
 ## 0.15.0 — 2026-10-28
 
@@ -2304,7 +2304,7 @@ account stays a super-admin's to clear.
   `file`, `user` and `language` collections moved into registered interceptors and a delete handler.
   DI builds `ItemService` for you, so a fork only notices if it constructs `ItemService` itself, for
   example in tests: pass the interceptors and handlers it needs (or none) instead of the removed
-  services. See [Chapter 18](18-extension-points.md).
+  services. See [Chapter 18](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/18-extension-points).
 - Creating an item in a collection that is not creatable now answers `400` `BAD_USER_INPUT` with
   `Items cannot be created in collection '<name>' through the generic items API.` The messages that
   named `POST /api/files` and `POST /api/users` are gone, so a client that matched on them must match
@@ -2326,12 +2326,12 @@ account stays a super-admin's to clear.
   it, a throw rolls back) and `AfterCommitAsync` (after the commit, before listeners are notified). It
   sees create, update, revert, trash, restore and purge through an `ItemWriteContext`. Interceptors run
   in registration order, core ones first. The dedicated endpoints and the children of a cascaded purge do
-  not run them. See [Chapter 18](18-extension-points.md).
+  not run them. See [Chapter 18](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/18-extension-points).
 - `ICollectionDeleteHandler` replaces the generic trash and purge of a collection, for deletes with side
   effects of their own. The core's `file` collection uses one.
 - `[CmsCollection(Creatable = false)]` makes the generic items API refuse to create rows of a collection.
   The core sets it on `file` and `user`. The admin UI reads `creatable` from `/api/schema` to hide the
-  New button. See [Chapter 5](05-collections.md).
+  New button. See [Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections).
 
 ### Changed
 
@@ -2407,27 +2407,27 @@ account stays a super-admin's to clear.
   naming the key. The defaults are unchanged.
 - `ConfigureGraphQl` on the `AddStruoCms()` callback gives a fork HotChocolate's builder to add its
   own types and root fields. A name that clashes with the generated schema fails startup with a
-  `GraphQL name collision` message. See [Chapter 18](18-extension-points.md).
+  `GraphQL name collision` message. See [Chapter 18](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/18-extension-points).
 - `Struo:Files:Backend=custom` lets a fork supply its own `IFileStorage`, registered after
   `AddStruoCms()`. The core builds no storage in that mode and skips the Local and S3 validation;
   startup fails with a message naming the key when no `IFileStorage` is registered. A fork may also
   replace the `local` or `s3` storage, since the core now registers its default with `TryAdd`.
 - `IFileStorage.Describe()` has a default (the type name) and is implemented by the local and S3
   backends. `files:sweep` prints it after `storage:`: the root path for local, the bucket and endpoint
-  host for S3, never a credential. See [Chapter 18](18-extension-points.md).
+  host for S3, never a credential. See [Chapter 18](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/18-extension-points).
 - `StruoDomainException` (in `Struo.Domain`) is a base class for a fork's own client-facing errors: a
   code, a 400 to 499 status and a message. REST and GraphQL return them unchanged. A status outside 400
   to 499 throws when the exception is constructed. See [Chapter
-  12](12-rest-conventions.md#your-own-error-codes).
+  12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions#your-own-error-codes).
 - A pending migration older than the highest applied one (a branch merged late) is flagged: `migrate`
   and a startup that applies migrations log a warning, `migrate:status` marks the row `(out of order)`,
   and a startup with `MigrateOnStartup` off logs the warning before it refuses on the pending migration.
-  The migration is still applied; exit codes are unchanged. See [Chapter 21](21-schema-and-upgrades.md).
+  The migration is still applied; exit codes are unchanged. See [Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades).
 - `Auth:Cookie:Name` sets the session cookie's name (default `struo.session`); the CSRF guard and
   session rotation follow it. Startup fails, naming the key, for a name that is not a valid cookie name,
   a `__Secure-` or `__Host-` name on a cookie that is not always `Secure`, or a `__Host-` name on a
-  cookie with a `Domain` or a `Path` other than `/`. See [Chapter 4](04-configuration.md) and [Chapter
-  25](25-after-forking.md).
+  cookie with a `Domain` or a `Path` other than `/`. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and [Chapter
+  25](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking).
 
 ### Security
 
@@ -2450,7 +2450,7 @@ account stays a super-admin's to clear.
   `ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE` once, with
   no other connection open to the database; Azure SQL Database has it on by default. When it is off,
   startup logs one warning that names the database and the statement to run. Startup still
-  succeeds. See [Chapter 20](20-deployment.md#sql-server-turn-on-read-committed-snapshot).
+  succeeds. See [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#sql-server-turn-on-read-committed-snapshot).
 
 ### Fixed
 
@@ -2637,8 +2637,8 @@ account stays a super-admin's to clear.
   blob referenced by a trashed `files` row as in use. It first prints its storage and database targets
   (never credentials), and `--apply` refuses with exit code `3` when more than 50% of the eligible
   blobs are orphans, unless `--force` is given. See
-  [Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs).
-- [Chapter 25: After Forking](25-after-forking.md) lists what a fork changes first: the license
+  [Removing orphaned blobs](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#removing-orphaned-blobs).
+- [Chapter 25: After Forking](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking) lists what a fork changes first: the license
   line, `UserSecretsId`, the Sonar variables, the sample, the admin-UI language, the `__Host-` cookie
   prefix, the CSP and forwarded-header settings. A root `SECURITY.md` describes private vulnerability
   reporting for this template; a fork replaces it with its own.
@@ -3115,7 +3115,7 @@ SQL Server, MySQL, MariaDB and SQLite need no action.
 - A database built by v0.8.x makes startup, `migrate` and `MigrateOnStartup` refuse and ask for
   `migrate:baseline`. Generate migrations for the fork's own existing tables first, run
   `migrate:baseline` once, then use `migrate`. The full procedure is in
-  [chapter 24](24-upgrading-from-0-8.md).
+  [chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8).
 - `Database:MigrationsPath`, `Database:AutoSyncSchema` and `db/migrations/` are removed, and `.sql`
   scripts are not run; startup logs a warning while either key is still set. Express future schema
   changes as FluentMigrator migrations deriving `StruoMigration`. The `{prefix}schema_migrations` table

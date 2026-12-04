@@ -51,7 +51,7 @@
   `Oidc__Providers__<id>__AllowSuperAdminSignIn=true`，或先替這個帳號設好密碼。
 - 從 `preferred_username` claim 取得的位址（沒有 `email` claim 時）一律不算已驗證的 email。
   `RequireEmailVerified` 為 `true` 的提供者不再讓這種登入對應到既有的本機帳號。
-- 下列設定原本能啟動主機，現在讓主機在啟動時失敗，訊息點名設定鍵（[第 4 章](04-configuration.md)）：
+- 下列設定原本能啟動主機，現在讓主機在啟動時失敗，訊息點名設定鍵（[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)）：
   - 出貨設定裡的 `REPLACE_ME` 佔位值沒有換掉。
   - `Struo:Cors:AllowedOrigins` 的項目不是明確的來源：萬用字元 `*`、帶路徑、連接埠是空的、
     補零的，或寫出該協定的預設連接埠（`https://example.com:443`）。改成瀏覽器送出的 `Origin` 的
@@ -67,27 +67,27 @@
   底下。
 - Repeater 子型別的 `[CmsField]` 屬性宣告成不可為 null 的值型別（`int`、`bool`、`DateTime`、
   `Guid`⋯⋯），主機在啟動時失敗，訊息點名那個屬性。改成可為 null 的型別（`int?`）；Repeater 存成
-  JSON，不需要 migration（[第 5 章](05-collections.md)）。
+  JSON，不需要 migration（[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 建立項目時，`Required` 而且是不可為 null 的值型別的欄位，請求沒有送這個鍵就回 `400`。原本存下
   型別的預設值（`0`、`false`）。由伺服器填的欄位與唯讀欄位不檢查。用戶端補上這個鍵
-  （[第 5 章](05-collections.md)）。
+  （[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 篩選、排序或彙總用到多對一的外鍵欄位時，呼叫者需要目標集合的讀取權限，否則回 `403`。原本只看
   外鍵所在集合的權限。替需要這種查詢的角色補上目標集合的讀取權限
-  （[第 17 章](17-roles-and-permissions.md)）。
+  （[第 17 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/17-roles-and-permissions)）。
 - 透過項目 API 寫入 `permission` 列時，`collection` 必須是已知的集合，否則回 `400`；名稱存成集合
   宣告的大小寫。
 - 上傳的 `Content-Type` 解析不了時回 `400`；存下來的是不帶參數的媒體類型。下載時，存下來的類型
-  不是合法的媒體類型就以 `application/octet-stream` 送出（[第 15 章](15-files-and-media.md)）。
+  不是合法的媒體類型就以 `application/octet-stream` 送出（[第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)）。
 - 一個 GraphQL 請求能帶的變數組數受 `GraphQl:MaxBatchSize` 限制（預設 50）。超過的請求被拒絕；
-  需要更大批次的 fork 調高這個鍵（[第 14 章](14-graphql.md)）。
+  需要更大批次的 fork 調高這個鍵（[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)）。
 - 後台的 `Date` 介面存的是日曆上的那一天（`YYYY-MM-DDT00:00:00Z`），`Time` 介面存的是時鐘時間
   （`1970-01-01THH:mm:00Z`），都跟編輯者的時區無關。原本存的值會隨編輯者的時區而不同。既有的值
   不會被改寫；用這兩個介面的 fork 要自己判斷舊資料是否需要校正。
 - Docker 建置內容排除 `appsettings.Production.json` 與 SQLite 資料庫檔。把正式環境設定放在這個檔案
   再建進映像的部署，改用環境變數或掛載的設定檔；啟動管理員的密碼用
-  `Auth__BootstrapAdmin__Password` 或秘密管理服務提供（[第 20 章](20-deployment.md)）。
+  `Auth__BootstrapAdmin__Password` 或秘密管理服務提供（[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)）。
 - 新增的 migration `AddFileStorageKeyIndex` 在 `files` 的 `storagekey` 欄位上建索引。資料表很大時，
-  建索引期間寫入可能被擋住；安排在離峰時間升級（[第 21 章](21-schema-and-upgrades.md)）。
+  建索引期間寫入可能被擋住；安排在離峰時間升級（[第 21 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/21-schema-and-upgrades)）。
 - migration 的每一道命令受 `Database:MigrationCommandTimeoutSeconds` 限制（預設 300 秒，`0` 表示
   不限），而且優先於連線字串裡寫的命令逾時。需要跑更久的 migration，調高這個鍵。
 - 內建的紀錄檔在 `Struo:Logging:FileSizeLimitBytes`（預設 1 GiB）滿了之後換新檔，並只保留
@@ -100,7 +100,7 @@
 
 - `Oidc:Providers:{id}:AllowSuperAdminSignIn`、`GraphQl:MaxBatchSize`、
   `Database:MigrationCommandTimeoutSeconds`、`Struo:Logging:FileSizeLimitBytes`、
-  `Struo:Logging:RetainedFileCountLimit`（[第 4 章](04-configuration.md)）。
+  `Struo:Logging:RetainedFileCountLimit`（[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)）。
 - 啟動時的警告：啟用的 OIDC 提供者不要求已驗證的 email、也沒有限制租戶或網域；Production 下
   `Redis:ConnectionString` 連到非本機的伺服器卻沒有 TLS；任何環境下 `Redis:ConnectionString` 寫成 URI 形式；`Password` 介面的欄位沒有
   標 `Hidden`。
@@ -145,18 +145,18 @@
 ### 變更
 
 - 手冊在複核找到與程式不符的地方改成與程式一致。行為沒有變。
-  - [第 20 章](20-deployment.md#資料庫不可用時)：PostgreSQL 伺服器凍結時，使用
+  - [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment#資料庫不可用時)：PostgreSQL 伺服器凍結時，使用
     池中連線的請求等待命令逾時加上連線逾時；連線字串帶 `GSS Encryption Mode=Disable` 或
     `SSL Mode=Disable` 時加一倍，其餘加兩倍。原本只寫了第一個鍵。伺服器開與不開 SSL 都量過；
     連線有沒有用 SSL 不影響倍數。
-  - [第 20 章](20-deployment.md)：nginx 範本有四處設定 `X-Forwarded-Proto`，後台 nginx 直接面向
+  - [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)：nginx 範本有四處設定 `X-Forwarded-Proto`，後台 nginx 直接面向
     用戶端時四處都要改成 `$scheme`。原本寫兩處。
-  - [第 4 章](04-configuration.md)：出貨的 `appsettings.json` 有 `Query` 區段與 `MaxOffset`，
+  - [第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)：出貨的 `appsettings.json` 有 `Query` 區段與 `MaxOffset`，
     `Struo:Files:AllowedContentTypes` 預填 18 種類型，程式的預設則是空的。資料庫停止回應時，
     請求等待的是 `Database:CommandTimeoutSeconds` 加上第 20 章的驅動程式餘裕，不是只有這個鍵。
-  - [第 17 章](17-roles-and-permissions.md)：垃圾桶內項目的版本歷史另外需要 `canDelete`。
-  - [第 19 章](19-admin-customization.md)：只有 `apiClient.ts` 讀取 `VITE_API_BASE_URL`。
-  - [第 21 章](21-schema-and-upgrades.md)：出貨設定下 `migrate:status` 列出六支 migration；
+  - [第 17 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/17-roles-and-permissions)：垃圾桶內項目的版本歷史另外需要 `canDelete`。
+  - [第 19 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/19-admin-customization)：只有 `apiClient.ts` 讀取 `VITE_API_BASE_URL`。
+  - [第 21 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/21-schema-and-upgrades)：出貨設定下 `migrate:status` 列出六支 migration；
     列入範例組件時才有 `CreateBlogSchema`。
 
 ## 0.38.0 — 2026-12-01
@@ -175,17 +175,17 @@
 
 - 回報資料庫或搜尋提供者不可用的 `503`，它的請求紀錄那一行是 Warning。原本是 Error，跟失敗本身寫
   的那筆 Warning 並列。只看 Error 等級的告警不會再算到這些；`/health/ready` 的 `503` 與其他
-  `5xx` 仍然是 Error（[第 20 章](20-deployment.md#資料庫不可用時)）。
+  `5xx` 仍然是 Error（[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment#資料庫不可用時)）。
 - `/graphql` 對沒有任何 GraphQL 處理器接的請求回 `404`，內容是 `errors` 形狀的一則 `NOT_FOUND`
   錯誤：GraphQL 伺服器不讀的媒體類型（例如 `text/plain`）的 `POST`、沒有 `query` 的 `GET`、
   schema 沒有開放時的 schema 路由。原本這個 `404` 沒有 body
-  （[第 14 章](14-graphql.md#錯誤形狀)）。
+  （[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 - `POST /api/items/{collection}` 對沒有欄位的屬性（`[SugarColumn(IsIgnore = true)]`）回的是屬性自己
   的值，跟讀取與更新一樣。原本回的是送進來的值，而那個值並沒有存下來
-  （[第 5 章](05-collections.md)）。
+  （[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 上傳時 `folderId` 是全為零的 GUID，檔案會落在根目錄，跟不帶 `folderId` 的上傳一樣。原本回 `400`
   與 `Folder '{id}' does not exist.`。`mediaFolder` 的讀取授權仍然先檢查
-  （[第 15 章](15-files-and-media.md)）。
+  （[第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)）。
 - 後台的項目表單在開不了表單時顯示的頁面（找不到集合、找不到項目、網址裡的 id 不是這個集合能有的
   id、沒有建立權限）都有頁面標題。id 不合法的那一頁把伺服器的句子收進折疊的「詳細資訊」；原本直接
   印在頁面自己的句子下面。
@@ -230,7 +230,7 @@
   或掛在 static 屬性上，主機在啟動時失敗，丟出 `MetadataException`，訊息點名那個屬性。集合類別、
   翻譯類別、Repeater 的子型別，以及它們的基底類別都檢查。非 public 的屬性原本不會被讀到，欄位
   無聲地不存在；static 屬性原本在建立項目時丟例外。這兩項是在 SQLite 上、HTTP 層之下量到的。
-  改成 public 的 instance 屬性，或拿掉 `[CmsField]`（[第 5 章](05-collections.md)）。
+  改成 public 的 instance 屬性，或拿掉 `[CmsField]`（[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - fork 自己以 `ValidateOnStart()` 註冊的設定驗證，在啟動時的 migration 之前執行。會讀資料庫的
   驗證器要改成不依賴已經 migrate 過的資料表。
 - 後台的 `DataTablePagination` 元件，`ready` 是必填的 prop。自己的畫面用到這個元件的 fork 要傳
@@ -238,54 +238,54 @@
   的型別檢查會失敗。
 - 自己加了介面語言目錄的 fork，要在那份目錄補上 `core` 命名空間（核心集合、欄位、關聯、選項與群組
   的標籤），鍵結構照 `en.ts`。沒補的話，`pnpm build` 的型別檢查與鍵集合對稱的測試都會失敗
-  （[第 19 章](19-admin-customization.md#ui-語言)）。
+  （[第 19 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/19-admin-customization#ui-語言)）。
 - 覆寫基底類別的屬性時，基底的宣告帶 `[SugarColumn]`、覆寫沒有重複標，主機在啟動時失敗，丟出
   `MetadataException`，訊息點名覆寫與帶著標記的那個基底宣告。集合類別、翻譯類別與多對多的
   junction 型別都檢查。ORM 只讀覆寫自己的 `[SugarColumn]`，原本兩邊對欄位的認定因此不同：基底標
   `IsNullable = true` 時欄位其實是 `NOT NULL`，送 `null` 的建立在資料庫失敗；基底標
   `IsIgnore = true` 時 ORM 有建欄位，API 卻當它沒有欄位。在覆寫上重複標 `[SugarColumn(...)]`。
-  用 `new` 重新宣告的屬性不算覆寫（[第 5 章](05-collections.md)）。
+  用 `new` 重新宣告的屬性不算覆寫（[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 基底類別上帶 `[CmsField]` 的屬性，被衍生類別覆寫而沒有重複標 `[CmsField]`，或被沒有
   `[CmsField]` 的 `new` 成員遮住，主機在啟動時失敗。`[CmsField]` 不會繼承，原本這個欄位無聲地不
   存在，送來的值被忽略。在覆寫或 `new` 成員上重複標 `[CmsField(...)]`；不想要這個欄位的集合，
-  不要繼承宣告它的基底類別（[第 5 章](05-collections.md)）。
+  不要繼承宣告它的基底類別（[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 可寫的 `[CmsField]`（沒有標 `ReadOnly = true`）寫入時綁不到值，主機在啟動時失敗。集合類別的
   欄位要有 public 的 setter（`set` 或 `init`），或帶 `[JsonInclude]` 的非 public setter；
   Repeater 子型別的欄位要有 public 的 setter，或由該型別唯一的 public 建構式裡同名、同型別的參數
   設值；翻譯類別的欄位要有 setter。原本這種欄位照樣列為可寫，送來的值卻沒有存進去；翻譯類別沒有
   setter 的欄位則在寫入時丟例外。加上 public 的 setter；不是翻譯類別的欄位，也可以在伺服器自己算出
-  這個值時標 `[CmsField(ReadOnly = true)]`（[第 5 章](05-collections.md)）。
+  這個值時標 `[CmsField(ReadOnly = true)]`（[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 基底類別上帶 `[CmsRelation]` 的 navigation 屬性，被衍生類別覆寫而沒有重複標 `[CmsRelation]`，
   或被沒有 `[CmsRelation]` 的 `new` 成員遮住，主機在啟動時失敗。`[CmsRelation]` 不會繼承，原本這個
   關聯無聲地不存在：schema 沒有它，寫入不會建立連結，讀取時指名它會出錯（在 SQLite 上、HTTP 層之下
   量到的）。在覆寫或 `new` 成員上重複標 `[CmsRelation(...)]`、`[Navigate(...)]` 與
   `[SugarColumn(IsIgnore = true)]`；不想要這個關聯的集合，不要繼承宣告它的基底類別
-  （[第 8 章](08-relations.md)）。
+  （[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - 翻譯類別的欄位標 `[CmsField(ReadOnly = true)]`，主機在啟動時失敗。原本 `translations` 的 payload
   在建立與更新時照樣把值寫進去，只有 GraphQL 的 input 型別不含它（在 SQLite 上、HTTP 層之下
   量到的）。拿掉 `ReadOnly = true`；值由伺服器程式掌管時，把屬性宣告在上層 entity
-  （[第 7 章](07-i18n.md)）。
+  （[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)）。
 - 建立時，集合類別的 `ReadOnly` 欄位存的是類別給這個屬性的值：
   `public string Source { get; set; } = "import";` 存的是 `import`。原本只要型別可以是 `null`，
   值就被換成 `null`，不可為 `null` 的 `string` 欄位因此在資料庫建立失敗（在 SQLite 上、HTTP 層
   之下量到的）。寫入攔截器設定的值照樣生效。攔截器若以「是不是 `null`」判斷要不要填這種欄位，看到的
-  會是初始值：改成判斷那個初始值，或拿掉屬性的初始值（[第 6 章](06-field-types.md)）。
+  會是初始值：改成判斷那個初始值，或拿掉屬性的初始值（[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)）。
 - 帶 `[CmsField(ReadOnly = true)]`、同時又是多對一關聯外鍵的屬性，更新與還原都不會改到它，GraphQL
   的建立與更新 input 也不列這個鍵。原本更新時 body 送這個鍵，可為 `null` 的外鍵被清成 `NULL`，
   不可為 `null` 的被寫成送來的值；還原到舊版本時，可為 `null` 的外鍵也被清成 `NULL`（在 SQLite 上、
   HTTP 層之下量到的）。要讓用戶端設定這個外鍵，拿掉 `ReadOnly = true`；值由伺服器掌管時，在寫入
-  攔截器裡設定（[第 6 章](06-field-types.md)）。拿稽核欄位（例如 `CreatedBy`）當多對一外鍵的關聯
+  攔截器裡設定（[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)）。拿稽核欄位（例如 `CreatedBy`）當多對一外鍵的關聯
   也一樣：原本更新與還原都把它清成 `NULL`。這兩種關聯在 schema 裡回報為不可編輯，後台的關聯選擇器
-  因此停用（[第 8 章](08-relations.md)）。
+  因此停用（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - Repeater 子欄位標了 `[CmsField(ReadOnly = true)]`，請求卻仍寫得進去時（有 public 的 `set` 或
   `init`、有對應的建構式參數，或帶 `[JsonInclude]`），主機在啟動時失敗。原本 REST 的建立與更新照樣
   把送來的值存進去，GraphQL 的項目輸入卻不列這個子欄位（在 SQLite 上、HTTP 層之下量到的）。拿掉
-  `ReadOnly = true`；值由型別自己算出時，把屬性改成只有 getter（[第 6 章](06-field-types.md)）。
+  `ReadOnly = true`；值由型別自己算出時，把屬性改成只有 getter（[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)）。
 - junction 集合的鍵是 `ReadOnly`、稽核欄位或軟刪除欄位時，主機在啟動時失敗。原本只要 junction 上有
   多對一關聯以這個鍵為外鍵，就能通過啟動檢查，但請求的 body 永遠設定不了它。兩個鍵都要用 body 設定
-  得了的屬性，並宣告成可寫入的 `[CmsField]`（[第 8 章](08-relations.md)）。
+  得了的屬性，並宣告成可寫入的 `[CmsField]`（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - 在可軟刪除類別的 `DeletedAt` 或 `DeletedBy` 上掛 `[CmsField]`，主機在啟動時失敗：這兩個欄位由刪除
-  與復原的操作掌管。拿掉 `[CmsField]`（[第 9 章](09-revisions-and-trash.md)）。
+  與復原的操作掌管。拿掉 `[CmsField]`（[第 9 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/09-revisions-and-trash)）。
 - 建立或更新時指名一個連結，需要連結所指集合的讀取授權：多對多關聯（包含空的 `[]`）、多對一的外鍵
   （包含 `null`）、junction 列的任一個鍵、`File`／`Image`／`Files` 欄位（`translations` 裡的
   也算），以及上傳時的 `folderId`。沒有授權的寫入回 `403` 與 `Read not permitted on '{target}'.`，
@@ -294,47 +294,47 @@
   值跟已存的一樣就放行；伺服器不會寫入的鍵（`ReadOnly` 或系統欄位、軟刪除欄位）不檢查。還原會略過
   呼叫端寫不了的連結、其餘照常套用，後台的確認對話框會列出被略過的欄位。會寫這類連結的角色要補上
   目標的讀取授權；替使用者指派角色需要 `role` 的讀取
-  （[第 8 章](08-relations.md#連結的寫入要求)）。
+  （[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations#連結的寫入要求)）。
 - 多對一的外鍵、junction 的鍵、檔案 id 指向不存在的列或垃圾桶裡的列，回 `400` `BAD_USER_INPUT`：
   `The id in '{key}' does not exist in '{target}'.`。原本這種 id 照樣存進去。更新時只檢查已存的值裡
   沒有的 id，還原不檢查。GUID 鍵裡全為零的 GUID、字串鍵裡的空字串，以及不可為 `null` 的數字鍵
   裡的 `0` 表示「沒有連結」，不檢查。會先寫 id、之後才建立那一列的用戶端，要改成先建立那一列
-  （[第 8 章](08-relations.md#連結的寫入要求)）。
+  （[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations#連結的寫入要求)）。
 - `GET /api/items/{collection}/{id}/revisions/{n}` 與 GraphQL 的版本查詢，露出的連結不會比項目讀取給
   這個呼叫端的多：呼叫端讀不到目標時，多對多關聯與不是宣告欄位的多對一外鍵不在回應裡；讀不到
   junction 集合時，帶 payload 的關聯縮成純 id。原本快照整份回傳。會檢視版本紀錄的角色要補上目標的
-  讀取授權（[第 9 章](09-revisions-and-trash.md)）。
+  讀取授權（[第 9 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/09-revisions-and-trash)）。
 - 欄位標了 `[CmsField(Hidden = true)]` 的外鍵，讀取端不能用名稱指到它：`filter`、`sort`、`fields`、
   `facets`、`aggregate` 回 `400` `Unknown field '{key}' on collection '{collection}'.`，GraphQL 的
   建立、更新與篩選輸入也不列它。原本這些地方都接受它，跟不是外鍵的隱藏欄位不一樣（在 SQLite 上、經
   HTTP 管線量到的）。唯一的 GraphQL 輸入就是這種鍵的集合，主機會啟動失敗。改成經關聯查詢
   （`filter[relation.field]`、`facets=relation`），或拿掉 `Hidden = true`
-  （[第 6 章](06-field-types.md)）。
+  （[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)）。
 - 一對多關聯的子項外鍵欄位標了 `Hidden = true`，而子集合沒有在這個鍵上宣告指回父集合的多對一關聯時，
   主機在啟動時失敗：後台的關聯清單沒辦法用隱藏的鍵篩選。在子集合宣告那個關聯，或拿掉
-  `Hidden = true`（[第 8 章](08-relations.md)）。
+  `Hidden = true`（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - junction 集合的鍵欄位標了 `Hidden = true` 時，主機在啟動時失敗。原本 GraphQL 的輸入不列這種鍵，
   經 GraphQL 建立的列存進空的鍵（在 SQLite 上量到的）。拿掉鍵上的 `Hidden = true`；要讓 junction 不
-  出現在側邊欄，用集合層的 `Hidden`（[第 8 章](08-relations.md)）。
+  出現在側邊欄，用集合層的 `Hidden`（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - `File` 或 `Image` 欄位同時又是關聯的鍵時，主機在啟動時失敗，丟出 `MetadataException`，訊息點名
   那個關聯與鍵。原本關聯的名稱等於欄位名去掉 `Id` 時，主機就已經因為 GraphQL 函式庫的
   `The following field ... is declared multiple times` 而停下；關聯用別的名稱、或欄位標了
   `Hidden = true` 時，主機起得來（在 SQLite 上量到的）。拿掉關聯（這種欄位本身就會解析成檔案），
-  或把鍵改成非檔案的介面（[第 8 章](08-relations.md)）。
+  或把鍵改成非檔案的介面（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - `api/items/{collection}` 的 `POST`、`PUT`、`restore` 與 `revert`，回應只有在呼叫端讀得到這個集合時
   才帶項目內容。只有寫入授權（復原是刪除授權）、沒有讀取授權的呼叫端拿到 `{ id, version }`，集合沒有
   `version` 時只有 `{ id }`；狀態碼與 `Location` 標頭不變。這些寫入先前一律回項目自己的欄位，body 是
   空物件的更新也一樣，所以光有寫入授權就讀得到集合裡的任何一筆。GraphQL 的 `create<X>`、
   `update<X>`、`restore<X>` 與 `revert<X>` 對這種呼叫端回 `id` 與 `version`，其他欄位一律是
   `null`，不帶 `errors`；先前會回項目的純量欄位。從寫入回應讀欄位的用戶端需要讀取授權
-  （[第 13 章](13-rest-endpoints.md)、[第 14 章](14-graphql.md)）。
+  （[第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)、[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)）。
 - 資料庫沒辦法處理的請求回 `503`，代碼 `DATABASE_UNAVAILABLE`，訊息
   `The database is temporarily unavailable.`，並帶 `Retry-After` 標頭；REST 與 `/graphql` 都一樣。
   這些請求原本回 `500` 與 `INTERNAL_SERVER_ERROR`。涵蓋的情形是開不了連線、命令執行到一半連線
   斷掉，以及驅動程式標成暫時性的錯誤（在 PostgreSQL 上包含命令逾時）。在 MySQL、MariaDB 與
   SQL Server 上，撞到命令逾時的命令仍然回 `500`。只計算 `500` 的告警不會再看到其餘這些，`503`
   也要算進去。遇到 `503` 會重試的用戶端要等 `Retry-After`；回 `503` 的寫入可能
-  已經生效（[第 12 章](12-rest-conventions.md)、[第 20 章](20-deployment.md#資料庫不可用時)）。
+  已經生效（[第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions)、[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment#資料庫不可用時)）。
 - `StruoExceptionHandler` 的建構式多收一個 `IOptions<DatabaseOptions>`。自己建構這個 handler 的
   fork 要傳進去；容器的註冊不用改。
 :::
@@ -346,7 +346,7 @@
 - `IM2MDescriptorSource.JunctionKeyLinks(junctionCollection)` 與 record `JunctionKeyLink`：junction
   集合的兩個鍵，以及各自所指的集合。介面成員有預設實作，回傳空清單。
 - `RelationTargetReadGuard`（`Require`、`ReadDenied`）：連結寫入要通過的讀取檢查
-  （[第 8 章](08-relations.md#連結的寫入要求)），以及常數 `FileCollection.FolderName`。
+  （[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations#連結的寫入要求)），以及常數 `FileCollection.FolderName`。
 - `CollectionMetadata.OffersForeignKey(relation)`：讀取端能不能用名稱指到多對一關聯的外鍵；有
   `Hidden = true` 的欄位用這個名稱時不能。
 - `WriteResponse.ForCaller`（`Struo.Application.Query`）把項目寫入的結果，對讀不到這個集合的呼叫端
@@ -355,7 +355,7 @@
 - `Database:CommandTimeoutSeconds`（預設 `300`，範圍 1 到 86400）是一個資料庫命令最多能跑多久；
   `Database:UnavailableRetryAfterSeconds`（預設 `5`，範圍 1 到 3600）是 `503`
   `DATABASE_UNAVAILABLE` 回應的 `Retry-After`。設在範圍外會讓啟動失敗
-  （[第 4 章](04-configuration.md)）。
+  （[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)）。
 - `DatabaseUnavailableException`、`DatabaseUnavailable.IsMatch(exception)`、
   `ErrorCodes.DatabaseUnavailable`、`DomainErrorMap.DatabaseUnavailableMessage` 與
   `DomainErrorMap.IsDatabaseUnavailable(exception)`。
@@ -365,17 +365,17 @@
 - `/graphql` 的請求在進到 GraphQL 伺服器之前、伺服器自己出錯時（例如認證階段查不到憑證儲存），回
   HTTP `500` 與 GraphQL 的 `errors` 形狀，代碼是 `INTERNAL_SERVER_ERROR`，訊息是遮罩過的那一句；
   原本回的是 REST 的錯誤信封。狀態、代碼、訊息與 error 等級的記錄都不變
-  （[第 14 章](14-graphql.md#錯誤形狀)）。
+  （[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 - 表單裡的關聯清單在第一次拿到總筆數之前不顯示筆數範圍；上層項目換了之後，清單先清空再重新載入。
 - 後台介面語言是 `zh-TW` 時，七個核心集合（`file`、`language`、`mediaFolder`、`permission`、
   `role`、`user`、`userRole`）的名稱、欄位與關聯的標籤、`file.status` 的選項與 `System` 群組名稱
   顯示中文，每個集合的四個稽核欄位也是；原本這些一律顯示伺服器送來的英文。fork 改過的標籤與 fork
   自己集合的其他標籤，照伺服器送來的文字顯示。API 的回應不變
-  （[第 19 章](19-admin-customization.md#ui-語言)）。
+  （[第 19 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/19-admin-customization#ui-語言)）。
 - 項目表單遇到登入者讀不到目標的關聯或檔案欄位，顯示停用的輸入框與一句說明，存檔時不送出這個欄位。
 - 集合的同一個 GraphQL 型別裡，欄位名稱宣告了兩次時，主機在啟動時失敗，丟出 `MetadataException`，
   訊息點名集合、型別、欄位名稱與兩個宣告。原本主機是因為 GraphQL 函式庫的
-  `The following field ... is declared multiple times` 而停下（[第 14 章](14-graphql.md)）。
+  `The following field ... is declared multiple times` 而停下（[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)）。
 - 後台的一對多關聯清單，在子集合宣告了指回父集合的多對一關聯時透過它篩選，沒有就依子項的外鍵篩選。
 
 ### 修正
@@ -383,19 +383,19 @@
 - 可軟刪除集合的 `deletedAt` 與 `deletedBy` 不會由請求的 body 設定。原本集合若宣告了以 `DeletedBy`
   為外鍵的多對一關聯，建立或更新時送來的值會被存進去（在 SQLite 上、經 HTTP 管線量到的）。這種關聯
   在 schema 裡回報為不可編輯，GraphQL 的 input 也不列這個鍵
-  （[第 9 章](09-revisions-and-trash.md)）。
+  （[第 9 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/09-revisions-and-trash)）。
 - 多對一的外鍵同時帶可寫、且沒有標 `Hidden = true` 的 `[CmsField]` 時，GraphQL 的建立、更新與篩選
   輸入只列這個鍵一次，型別照欄位的宣告。原本這個鍵被宣告兩次，主機啟動失敗，錯誤是
   `The following field ... is declared multiple times`；量到的鍵型別是 `Guid?`、`int?`、`long?` 與
-  `string?`（[第 8 章](08-relations.md)）。
+  `string?`（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。
 - `Database:MigrateOnStartup` 為 `true`、而以 `ValidateOnStart` 綁定的設定有無效值時，主機在
   連資料庫之前就啟動失敗，不套用任何 migration。先前是先套用 migration，主機才因為那個設定值
   啟動失敗；量到的鍵是 `RateLimiting:Login:PermitLimit`、
   `RateLimiting:LoginConcurrency:PermitLimit`、`Query:MaxLimit` 與 `Api:MaxJsonBodyBytes`
-  （[第 4 章](04-configuration.md)）。
+  （[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)）。
 - 用 cookie 認證、少了 `X-Struo-CSRF` 標頭的 `POST /graphql`，回的是 GraphQL 的 `errors` 形狀：
   `{"errors":[{"message":…,"extensions":{"code":"FORBIDDEN","traceId":…}}]}`。先前回的是 REST 的
-  錯誤信封。狀態 `403`、代碼與訊息都不變（[第 14 章](14-graphql.md#錯誤形狀)）。
+  錯誤信封。狀態 `403`、代碼與訊息都不變（[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 - 角色表單上停用的「刪除」按鈕，停用的理由顯示成頁面上的一則說明，按鈕以 `aria-describedby` 指向
   它。先前理由只放在按鈕的 `title`，而停用的按鈕不接收滑鼠事件，所以看不到。
 - 儲存權限時，別人已經改過這個角色（`409`）：表單沒有未儲存的編輯時，表單換成最新的內容，並顯示
@@ -406,7 +406,7 @@
 - 網址裡的項目 id 不是合法的 id 時，表單頁顯示一句說明、伺服器回的訊息與返回列表的按鈕。先前顯示
   「編輯」的表頭與伺服器的英文句子。找不到集合、找不到項目的頁面也各有一個返回的按鈕。
 - 使用者表單的權杖區塊與它的訊息一律稱「API 存取權杖」（英文介面是 `API access token`），和密碼
-  區塊一致（[第 16 章](16-authentication.md)）。
+  區塊一致（[第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)）。
 - 媒體庫載入時，結果區標示 `aria-busy`，第一次載入顯示載入中的文字。
 - 媒體縮圖旁邊已經有檔名時，圖片的替代文字留空，不重複檔名。
 - 繁體中文介面的句子一律用全形標點，共 40 個字串。
@@ -419,7 +419,7 @@
 ::: danger 破壞性變更
 - 下列關聯宣告原本都能啟動主機，之後才失敗、被忽略，或寫壞資料；掃描器改成讓主機在啟動時失敗，丟出
   `MetadataException`，訊息點名關聯與該怎麼宣告。每一項都是在 SQLite 上、HTTP 層之下量到的，沒有觀察
-  HTTP 的回應（[第 8 章](08-relations.md)）：
+  HTTP 的回應（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）：
   - `[CmsRelation]` 掛在沒有 `[Navigate]` 的屬性上，或掛在 static、非 public 的屬性上：這個關聯沒有
     被提供，用它的名稱展開或篩選會回「Unknown relation」。補上 `[Navigate]`、改成 public 的 instance
     屬性，或拿掉 `[CmsRelation]`。
@@ -447,14 +447,14 @@
 
 - `/graphql` 的請求 body 讀取失敗，而伺服器給的不是用戶端錯誤的狀態、也不是取消時，回 `500`，形狀是
   GraphQL 的 `errors`，代碼是 `INTERNAL_SERVER_ERROR`，訊息是遮罩過的那一句。先前回的是 REST 信封的
-  `500`（[第 14 章](14-graphql.md#錯誤形狀)）。
+  `500`（[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 
 ## 0.33.0 — 2026-11-24
 
 ::: danger 破壞性變更
 - 下列三種宣告原本都能啟動主機、之後才出問題；掃描器改成讓主機在啟動時失敗，丟出
   `MetadataException`，訊息點名類別或關聯，以及該怎麼宣告。每一項都是在 SQLite 上、HTTP 層之下
-  量到的，沒有觀察 HTTP 的回應（[第 5 章](05-collections.md)、[第 8 章](08-relations.md)）：
+  量到的，沒有觀察 HTTP 的回應（[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)、[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）：
   - 集合沒有剛好一個標了 `[SugarColumn(IsPrimaryKey = true)]` 的屬性。沒有標記的屬性、也沒有 `Id`
     時，建立、讀取、更新項目都丟出 `NullReferenceException`。`Id` 沒有標記（包含覆寫一個有標記的
     `Id` 卻沒帶 attribute），或標了兩個屬性時，項目建得起來，之後以 id 讀取、更新、刪除全部丟出
@@ -473,19 +473,19 @@
   `INTERNAL_SERVER_ERROR`；值是字串、數字或布林時回 `500`（`Accept: application/json` 時是 `200`）、
   沒有代碼；兩種都寫了 error 等級的記錄。`variables` 是陣列而元素不是物件或 `null` 時同樣被拒絕；
   先前查詢有用到變數時回 `INTERNAL_SERVER_ERROR`，沒用到變數時照常執行
-  （[第 14 章](14-graphql.md#錯誤形狀)）。
+  （[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 - `POST /graphql` 的 body 宣告了長度而伺服器讀不出來時，和沒有宣告長度的 body 一樣回
   `BAD_USER_INPUT` 與訊息 `The request body could not be read.`：用戶端送到一半停住、讀取逾時是
   `408`。先前回 `400` 與 `INTERNAL_SERVER_ERROR`，並寫 error 等級的記錄
-  （[第 14 章](14-graphql.md#錯誤形狀)）。
+  （[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 - 送到 `/graphql` 的 `multipart/form-data` 請求回 `415` 與 `BAD_USER_INPUT`，訊息指向上傳端點。
   先前沒帶 `GraphQL-Preflight` 標頭時回 `400` 與 GraphQL 伺服器自己的代碼 `HC0077`；帶了標頭時，
   沒有 boundary 或 body 被截斷的請求回 `400` 與 `INTERNAL_SERVER_ERROR`，格式正確的請求回 `500`
-  （[第 14 章](14-graphql.md#錯誤形狀)）。
+  （[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql#錯誤形狀)）。
 - REST 的請求 body 伺服器讀不出來時，讀取逾時回 `408`，body 送來就是壞的（例如 chunk 大小寫錯）回
   `400`，代碼是 `BAD_USER_INPUT`，訊息是 `The request body could not be read.`，並寫一筆 warning
   等級的記錄。先前兩種都回 `500` 並寫 error 等級的記錄
-  （[第 12 章](12-rest-conventions.md#json-body-大小)）。
+  （[第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions#json-body-大小)）。
 
 ## 0.32.0 — 2026-11-24
 
@@ -494,7 +494,7 @@
   `numeric`、`dec` 或 `fixed` 上，或把 `bool` 放在字串型別上，掃描器就讓主機在啟動時失敗，丟出
   `MetadataException`，訊息點名「類別.屬性」、屬性型別與寫的型別；這些組合原本都能啟動主機，之後
   才回傳被捨入的值或讀取失敗
-  （表格在 [第 6 章](06-field-types.md#與屬性型別衝突的欄位型別)）：
+  （表格在 [第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types#與屬性型別衝突的欄位型別)）：
   - `decimal` 或 `decimal?` 配 `real`、`float`、`float4`、`float8`、`double` 或 `double precision`，
     不論有沒有 `float(53)` 這種長度或精度。欄位會把值捨入。在 PostgreSQL 17、SQL Server 2022、
     MySQL 8.4 與 MariaDB 11.8 上量到：單精度型別（PostgreSQL 與 SQL Server 的 `real`，MySQL 與
@@ -522,10 +522,10 @@
   `Sortable = true`，掃描器就讓主機在啟動時失敗，丟出 `MetadataException`，訊息點名「類別.屬性」。
   這種屬性沒有欄位；主機原本能啟動，依它篩選或排序的請求回 `500`。把屬性上的 `Searchable` 或
   `Sortable` 拿掉，或拿掉 `IsIgnore` 讓它存進欄位；加欄位時，已存在的表需要 migration
-  （見 [第 5 章](05-collections.md)）。
+  （見 [第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 當 `[CmsRelation]` 的鍵，型別和它指向的主鍵不同（兩邊各自去掉 `?` 再比，所以 `int` 對 `long`
   也被擋），掃描器就讓主機在啟動時失敗，丟出 `MetadataException`，訊息以「類別.屬性」點名關聯，
-  點名鍵與主鍵（各含所在類別與型別），以及該宣告的型別（[第 8 章](08-relations.md)）。要比的鍵是
+  點名鍵與主鍵（各含所在類別與型別），以及該宣告的型別（[第 8 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/08-relations)）。要比的鍵是
   多對一的外鍵、一對多的子端鍵，以及多對多 junction 的父端鍵與目標端鍵。把鍵宣告成主鍵的型別
   （主鍵是 `long` 就用 `long` 或 `long?`）；欄位型別有變時，已存在的表需要 migration。下列配對
   原本都能啟動主機，之後才出問題；每一項都是在 SQLite 上、HTTP 層之下量到的，沒有觀察 HTTP 的
@@ -547,14 +547,14 @@
 
 - `GraphQl:MaxFieldCycleDepth` 設定同一個欄位（型別加欄位名稱）在一次操作的同一條路徑上最多出現幾
   次；預設 `3`，與先前 GraphQL 伺服器套用的值相同；小於 `1` 或大於 `65535` 的值讓主機啟動失敗，
-  訊息帶上這個鍵（見 [第 4 章](04-configuration.md)、[第 14 章](14-graphql.md)）。
+  訊息帶上這個鍵（見 [第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)、[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)）。
 - `migrate` 與 `Database:MigrateOnStartup` 的啟動會說明套用核心植入的那一次有沒有建立 bootstrap
   管理員。`migrate` 在 `Applied` 各行之後多印一行：管理員的 email，或
   `Auth:BootstrapAdmin:Email` 沒設、設定檔是從哪個目錄讀的。啟動則把同樣的文字寫進記錄，建了用
   `Information`，沒建用 `Warning`。結束代碼不變，`--contentRoot <目錄>` 改讀另一個目錄的設定檔
-  （見 [第 20 章](20-deployment.md)）。
+  （見 [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)）。
 - `[CmsField]` 所在屬性帶 `[SugarColumn(IsIgnore = true)]` 時，`FieldMetadata.Ignored` 為 `true`，
-  `GET /api/schema` 在每個欄位上列出 `ignored`（見 [第 5 章](05-collections.md)）。
+  `GET /api/schema` 在每個欄位上列出 `ignored`（見 [第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)）。
 - 新增的公開成員：`GraphQlOptions.MaxFieldCycleDepth`、`FieldMetadata.Ignored`、
   `CoreSeedData.ContentRootPath`。
 
@@ -571,15 +571,15 @@
   與錯誤 `An internal error occurred.`、代碼 `INTERNAL_SERVER_ERROR`，API 還為它寫一筆 error 等級的
   記錄。狀態碼仍是 `400`；錯誤現在帶代碼 `BAD_USER_INPUT` 與 GraphQL 伺服器自己的訊息，例如
   `Request must contain either a query or a document id.`，沒有 `data` 鍵；也不再寫 error 等級的記錄
-  （見 [第 14 章](14-graphql.md)）。
+  （見 [第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)）。
 - 0.31.0 中，上傳請求的本文在伺服器讀取 multipart 表單時逾時，會回 `500` `INTERNAL_SERVER_ERROR`。
   現在回 `408`，代碼 `BAD_USER_INPUT`，訊息 `The request body could not be read.`，伺服器記一則警告
-  （見 [第 15 章](15-files-and-media.md)）。
+  （見 [第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)）。
 - 0.31.0 中，依屬性帶 `[SugarColumn(IsIgnore = true)]` 的 `[CmsField]` 篩選、排序、做 facet 或彙總，
   或讓關聯路徑以它結尾，會回 `500` `INTERNAL_SERVER_ERROR`；GraphQL 的同一個篩選回
   `INTERNAL_SERVER_ERROR`。REST 現在回 `400`，訊息與未知欄位的相同；GraphQL 的篩選輸入型別沒有
   這個欄位，請求在執行前就被拒絕，回應沒有 `data` 鍵；`fields=` 選得到它
-  （見 [第 10 章](10-query-basics.md)）。
+  （見 [第 10 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/10-query-basics)）。
 
 ## 0.31.0 — 2026-11-23
 
@@ -597,7 +597,7 @@
   switch 它的 fork 要處理這個新成員。
 - `RateLimiting:Login`、`RateLimiting:LoginAccount`、`RateLimiting:LoginConcurrency` 與
   `RateLimiting:Password` 的八個數值鍵在啟動時驗證，不論 `Enabled` 為何；超出範圍的值讓主機無法
-  啟動，訊息帶出完整的鍵與允許的範圍，範圍見[第 4 章](04-configuration.md)。這些值原本不擋啟動：
+  啟動，訊息帶出完整的鍵與允許的範圍，範圍見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)。這些值原本不擋啟動：
   `Enabled` 為 true 時，`Login` 或 `LoginConcurrency` 的無效值讓每個登入請求都回 `500`，`Password`
   的無效值讓每個改密碼請求都回 `500`；`Enabled=false` 時則不限流。`LoginAccount` 的 `PermitLimit`
   小於等於 `0` 時，記憶體與分散式快取的節流放行一個視窗內的第一次嘗試、其餘都回 `429`，Redis
@@ -646,7 +646,7 @@
   屬性上宣告的寬度，不是資料庫實際的欄位寬度。核心欄位與 Blog sample 不受影響。
 - 查詢語法與啟動時的掃描對請求與宣告的內容更嚴格，所以下列每一種情況不是回 `400`、讓主機啟動時
   停下，就是比對方式不同，用戶端、fork 或存起來的查詢要改掉該項點名的做法（各欄位接受的運算子表見
-  [第 10 章](10-query-basics.md)）：
+  [第 10 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/10-query-basics)）：
   - 字串運算子 `_contains`、`_starts_with`、`_ends_with` 用在不是文字的欄位，回 `400`；REST、
     `POST /query` 與 GraphQL 都一樣，日期時間欄位也在內。文字欄位是 `string` 屬性；存成 JSON 的欄位
     （多值介面，或 `Hidden` 上的結構化型別）仍可使用，比對的是存起來的文字。以前回 `200` 並比對欄位
@@ -661,7 +661,7 @@
     不回任何列。靠它們找 NULL 列的用戶端，改送 `_null` 或 `_nnull`。
   - `_contains`、`_starts_with`、`_ends_with` 的值，以及由資料庫執行的 `search=` 搜尋字串，在
     SQLite、PostgreSQL、MySQL、MariaDB 與 SQL Server 上當純文字比對：值裡的 `%`、`_`、`[` 與反斜
-    線都只代表它們自己（見[第 10 章](10-query-basics.md)）。以前它們被當成樣式字元：`%` 與 `_`
+    線都只代表它們自己（見[第 10 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/10-query-basics)）。以前它們被當成樣式字元：`%` 與 `_`
     在這五個後端都是萬用字元，`[` 在 SQL Server 上開啟字元集合，反斜線在 PostgreSQL、MySQL、
     MariaDB 上跳脫下一個字元。大小寫的比較方式不變，也沒有任何運算子讀樣式。靠 `%` 或 `_`（或
     SQL Server 上的 `[ab]`）比對出比自己更多內容的用戶端，改用 `_starts_with` 或 `_ends_with` 送
@@ -693,7 +693,7 @@
   的宣告，檢查對象是集合、翻譯實體與 junction payload 的 `[CmsField]` 屬性，每個環境都一樣
   （`Repeater` 子欄位與掛 `[SugarColumn(IsIgnore = true)]` 的屬性不檢查，但 `Repeater` 子型別裡的
   `object` 會被擋），所以宣告了下列組合的 fork，主機會無法啟動；規則與下面用到的多值介面、單一值
-  介面、結構化型別的定義見[第 6 章](06-field-types.md#啟動時被擋的宣告)：
+  介面、結構化型別的定義見[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types#啟動時被擋的宣告)：
   - 多值介面（`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater`）加
     `[ColumnShape]`。欄位兩種寫法都是框架的 JSON 長文字型別，所以不變；拿掉 `[ColumnShape]`。
   - 多值介面加明寫的 `ColumnDataType`。欄位兩種寫法都是框架的 JSON 長文字型別，所以不變；拿掉
@@ -740,7 +740,7 @@
     把屬性宣告成不可為 null（`Guid`、`string`），欄位會跟著變，已建好的表要另寫一支 migration。
 - 掃描器在啟動時檢查每個 `[CmsField]` 屬性的型別、欄位形狀、`IsJson` 與 `[CmsOptions]` 的宣告，不合
   的丟出點名「類別.屬性」的 `MetadataException`；下列宣告原本都能啟動，欄位要嘛之後才失敗，要嘛存下
-  錯的值，所以有這些宣告的 fork，主機會無法啟動，每個介面收的型別見[第 6 章](06-field-types.md)。
+  錯的值，所以有這些宣告的 fork，主機會無法啟動，每個介面收的型別見[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)。
   - 屬性型別不是介面收的型別，型別要完全相同（檢查對象是集合、翻譯實體與 junction payload 的屬性，
     以及 `Repeater` 子欄位；掛 `[SugarColumn(IsIgnore = true)]` 的屬性不檢查，`Repeater` 屬性
     掛了它，子欄位也不檢查）。例如 `Tags` 上的 `List<string>`、`Text` 上的 `int`、`Select` 上的
@@ -761,7 +761,7 @@
 - 當明寫的 `ColumnDataType` 以下面任一種組合與屬性的 CLR 型別衝突，掃描器就讓主機在啟動時失敗，
   丟出 `MetadataException`，訊息點名「類別.屬性」、屬性型別與寫的型別；這些組合原本都能啟動
   主機，之後才出錯（表格在
-  [第 6 章](06-field-types.md#與屬性型別衝突的欄位型別)）：
+  [第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types#與屬性型別衝突的欄位型別)）：
   - `DateTime` 或 `DateTime?` 配 `timestamptz`、`timestamp with time zone` 或 `datetimeoffset`，
     又沒有 `[ColumnShape]`。只有形狀讓框架在 PostgreSQL 與 SQL Server 上以 UTC 時刻讀寫這個
     欄位。沒有形狀時，資料庫拿的是值的時鐘數字：PostgreSQL 依伺服器時區解讀，SQL Server 當作
@@ -903,7 +903,7 @@
     `latin1_swedish_ci` 轉換時，sharp s 與 `ss` 的比對與標點符號的排序在兩種伺服器上都會變，結尾
     空白的比對只在 MySQL 8.4 上會變；latin1 存不下全形字母與零寬空白。從 `utf8mb3_uca1400_ai_ci`
     （MariaDB 11.8 的預設）轉換時，這些比對都不變。每一對值在轉換前後是否相等，列在
-    [第 24 章](24-upgrading-from-0-8.md#轉換後的比對結果)的表裡。轉換之前，在唯一欄位裡找出轉換後會
+    [第 24 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/24-upgrading-from-0-8#轉換後的比對結果)的表裡。轉換之前，在唯一欄位裡找出轉換後會
     變成相等的成對的值，並檢查依賴這些比對的程式碼。
   - 重複的值：如果 `migrate` 或某句 `CONVERT TO` 停在
     `Duplicate entry '<值>' for key '<資料表>.<索引>'`，表示那個唯一欄位有兩個值在新的定序下相等；
@@ -944,13 +944,13 @@
     資料庫本身已經是 utf8mb4、只有表不是時，訊息沒有 `ALTER DATABASE`，每句 `ALTER TABLE` 結尾
     帶資料庫的定序。訊息最後兩行給出轉換你自己、預設不是 utf8mb4 的表所用的 `ALTER TABLE` 語句，
     `COLLATE` 與表的語句相同，並說明 `migrate:check` 會列出它們的欄位。執行訊息印出的語句，做法見
-    [第 24 章](24-upgrading-from-0-8.md#mysql-mariadb-字元集換成-utf8mb4)，先讀過上面的定序與重複值
+    [第 24 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/24-upgrading-from-0-8#mysql-mariadb-字元集換成-utf8mb4)，先讀過上面的定序與重複值
     兩項，再跑 `migrate`。
   - 你的 fork 自己的表不會被 `migrate` 轉換，拒絕訊息也只看資料庫與核心資料表。它的 migration
     呼叫 `AsString` 時，從這一版起建出 utf8mb4 欄位，但已經存在的欄位維持原樣。`migrate:check`
     對每個這樣的欄位發一筆警告（`FindingKind.NonUtf8Mb4String`；是警告，不是錯誤）。欄位轉換之前，
     emoji 這類補充平面字元無法存進去，也無法拿來比對。用 `migrate:check` 列出這些欄位，讀過上面的
-    定序說明，再用[第 24 章](24-upgrading-from-0-8.md#mysql-mariadb-字元集換成-utf8mb4)的語句逐表
+    定序說明，再用[第 24 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/24-upgrading-from-0-8#mysql-mariadb-字元集換成-utf8mb4)的語句逐表
     轉換。
 - 建在 `Struo.Tests.Support` 上的測試主機不會讀開發者本機的 user secrets。`TestHostEnvironment.Pin`
   把測試程序與它啟動的子程序的 `APPDATA` 指到一個沒有任何檔案的目錄，`StruoApiFactory` 在主機建好
@@ -1004,7 +1004,7 @@
   提供者的 id，不含網域；主機照常啟動。
 - `PUT api/roles/{id}/permissions` 可帶選填的查詢參數 `version`：角色已被改過就回 `409`
   `VERSION_CONFLICT`，回應用 `meta.version` 帶上角色的新 `version`（見
-  [第 13 章](13-rest-endpoints.md)）。後台的角色表單與權限矩陣共用同一個 version，彼此不會衝突；
+  [第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)）。後台的角色表單與權限矩陣共用同一個 version，彼此不會衝突；
   其間若有其他管理員儲存過這個角色，儲存時會看到表單的衝突提示。
 - 新增的公開成員：
   - `DeadlockVictim`（`Struo.Infrastructure.Persistence`）、`DomainErrorMap.IsDeadlockVictim` 與
@@ -1035,7 +1035,7 @@
 - 後台映像新增環境變數 `CLIENT_MAX_BODY_SIZE`，設定 nginx 的 `client_max_body_size`，只套用在上傳路
   徑 `POST /api/files`；其他路徑維持原本固定的 `32m`。`frontend/Dockerfile` 裡的預設值是 `32m`。
   `docker-compose.yml` 從新增的 `STRUO_CLIENT_MAX_BODY_SIZE`（也列在 `.env.example`，預設 `32m`）傳
-  進來。調高 `Struo:Files:MaxUploadBytes` 時要一起調（見[第 20 章](20-deployment.md)）。
+  進來。調高 `Struo:Files:MaxUploadBytes` 時要一起調（見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)）。
 - 兩個映像都帶著各自第三方元件的授權（宣告的授權不是 MIT、ISC、BSD 或 0BSD 的元件，附授權條款，不寫
   版本號）：API 映像放在 `/app/THIRD-PARTY-NOTICES.md`（儲存庫根目錄的 `THIRD-PARTY-NOTICES.md`），
   後台映像放在網頁根目錄之外的 `/usr/share/licenses/struo-admin/THIRD-PARTY-NOTICES.md`（新增
@@ -1165,7 +1165,7 @@
   成功登入才清除計數。比對的是密碼雜湊，不是 `version`，其他欄位的編輯不影響登入。外部（OIDC）登入
   沒有密碼可比對，只受惠於撤銷端的修正。
 - 對自有的可翻譯欄位做 facet 或 `count` 彙總，原本回 `500`；現在 facet 與每一個彙總 op 都回
-  `400`，訊息點名欄位與集合，見[第 11 章](11-query-advanced.md)。經由關聯取得的可翻譯葉欄位
+  `400`，訊息點名欄位與集合，見[第 11 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/11-query-advanced)。經由關聯取得的可翻譯葉欄位
   （`articles.title`）的 facet 不受影響。
 - 在 SQL Server 上，同一個行程裡對一個 `datetime` 欄位做 facet，再對另一個集合上、帶時區的
   `datetimeoffset` 欄位做 facet（或反過來），後做的那個原本回 `500`，現在兩個順序都回該欄位的值。
@@ -1177,7 +1177,7 @@
 - 0.30.1 的 REST 寫入裡，不可為 null 的字串欄位若在建立時收到 `null`、建立時沒帶又沒有初始值，或更新
   時收到 `null`，會回 `500` `INTERNAL_SERVER_ERROR`，資料庫的 NOT NULL 錯誤只出現在伺服器日誌。
   現在回 `400` `BAD_USER_INPUT`，訊息是 `Field '{name}' is required.`，規則見
-  [第 5 章](05-collections.md)。
+  [第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)。
   GraphQL 的建立與更新、還原、結構化型別欄位、翻譯欄位與多對多 payload 欄位也一樣；翻譯欄位的訊息
   是 `Required translation field '{name}' is missing for locale '{locale}'.`，payload 欄位的是
   `Relation '{relation}', target '{id}': Field '{name}' is required.`
@@ -1211,7 +1211,7 @@
   把所有已存的授權換成只有那一格。現在矩陣跟著角色與它的超級管理員狀態重新載入，載入期間不顯示
   表格、不能儲存。
 - 在 0.30.1，後台映像的 nginx 只轉發 `/api/*` 與 OIDC 回呼路徑，所以經映像打 `POST /graphql` 回
-  `405`，`GET /graphql` 回 SPA 頁面：照[第 20 章](20-deployment.md)的建議不公開 API 埠的部署，連不到
+  `405`，`GET /graphql` 回 SPA 頁面：照[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)的建議不公開 API 埠的部署，連不到
   API 的 GraphQL 端點。映像現在轉送 API 在 `/graphql` 底下提供的路徑：`/graphql`（連同查詢字串），以
   及 `GraphQl:ExposeSchema` 開啟時的 `/graphql/schema` 與 `/graphql/schema.graphql`，不分大小寫，做
   法與 `/api/*` 相同。其他以 `/graphql` 開頭的路徑仍然拿到 SPA 頁面。
@@ -1429,8 +1429,8 @@
   密碼、核發與撤銷存取權杖（`user` 的寫入），讀取權杖狀態與 `effective-permissions`（`user` 的讀取），以及
   角色權限端點（`role` 的讀取與寫入）。`userRole` 沿用 `user` 的授權，`permission` 沿用 `role` 的；兩者都沒有
   矩陣的列，存在這兩個名稱底下的授權會被忽略。不是超級管理員的呼叫端，對超級管理員帳號或角色、以及指派
-  超級管理員角色，一律得到 `403`。見[第 17 章](17-roles-and-permissions.md)與
-  [第 13 章](13-rest-endpoints.md)。
+  超級管理員角色，一律得到 `403`。見[第 17 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/17-roles-and-permissions)與
+  [第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)。
 - `Role.IsSuperAdmin` 唯讀。沒有任何請求能設定或取消它：帶著它的 body 會被接受，欄位則被忽略。內建的
   `admin` 角色就是超級管理員角色，透過 API 建立的角色不可能是。
 - 超級管理員角色不能被刪除（`409` `CONFLICT`），超級管理員角色裡最後一個啟用中的帳號，不能被移出角色、
@@ -1459,7 +1459,7 @@
 ### 升級說明
 
 持有 `login.unlock` 的角色會隨資料表一起失去它。要讓同一批人繼續能解除登入鎖定，在權限矩陣給他們的角色
-`user` 的讀取與寫入；這也會讓他們能管理一般帳號，見[第 17 章](17-roles-and-permissions.md)。超級管理員帳號的
+`user` 的讀取與寫入；這也會讓他們能管理一般帳號，見[第 17 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/17-roles-and-permissions)。超級管理員帳號的
 鎖定仍然只有超級管理員能解除。
 
 ## 0.27.0 — 2026-11-06
@@ -1468,7 +1468,7 @@
 - JSON 請求 body 超過 `Api:MaxJsonBodyBytes`（預設 4 MB）時，回 `413`，錯誤代碼 `PAYLOAD_TOO_LARGE`。
   範圍是每個收 JSON 的 REST 端點與 `POST /graphql`；檔案上傳仍由 `Struo:Files:MaxUploadBytes` 限制。
   會送出大於 4 MB 的 JSON body 的用戶端，必須調高這個鍵（`Api__MaxJsonBodyBytes`）。見
-  [第 4 章](04-configuration.md)與[第 12 章](12-rest-conventions.md)。
+  [第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與[第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions)。
 :::
 
 ### 新增
@@ -1476,7 +1476,7 @@
 - 每個 REST 錯誤信封帶 `error.traceId`，每則 GraphQL 錯誤帶 `extensions.traceId`：該請求的 trace id，
   請求日誌與該請求記下的錯誤日誌記的是同一個 id。主控台與檔案兩個日誌 sink 都在每則訊息前印出它。
   後台在伺服器錯誤（`5xx`）時顯示它，位置是錯誤訊息，以及錯誤 toast 的細節行。見
-  [第 12 章](12-rest-conventions.md)與[第 14 章](14-graphql.md)。
+  [第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions)與[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)。
 - `Api:MaxJsonBodyBytes`，即上述的 JSON body 上限。值必須大於 0，否則啟動失敗。
 
 ### 修正
@@ -1495,10 +1495,10 @@
 
 ### 新增
 
-- [第 24 章](24-upgrading-from-0-8.md)說明 fork 有多個在 migration 出現之前建好的資料庫時怎麼做：
+- [第 24 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/24-upgrading-from-0-8)說明 fork 有多個在 migration 出現之前建好的資料庫時怎麼做：
   先把它們全部 baseline，再加入第 4 步以外的 fork migration，因為之後才加入的 migration，
   在之後才 baseline 的資料庫上會被記成已套用、但不執行。
-- [第 20 章](20-deployment.md)說明怎麼繼續信任直接對外的 admin 容器：把它的 nginx 改成轉送 `$scheme`。
+- [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)說明怎麼繼續信任直接對外的 admin 容器：把它的 nginx 改成轉送 `$scheme`。
   沒做這個修改就不要把它列為受信任的代理，因為它的 nginx 會把用戶端送來的 `X-Forwarded-Proto`
   原樣帶過去；此時 API 對每個用戶端看到的都是 nginx 的位址，每 IP 登入限流由所有用戶端共用。
 
@@ -1506,7 +1506,7 @@
 
 - 可翻譯欄位超過 `MaxLength` 時回 `400`，`error.details` 帶 `field` 與 `locale`，與其他翻譯錯誤一
   致；訊息文字不變。後台項目編輯器中，非預設語言的分頁一旦有內容，其必填欄位就會顯示星號，伺服器
-  對送出的語言本來就要求這些欄位。見[第 7 章](07-i18n.md)與[第 12 章](12-rest-conventions.md)。
+  對送出的語言本來就要求這些欄位。見[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)與[第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions)。
 
 ### 修正
 
@@ -1535,7 +1535,7 @@
   `Repeater` 子欄位。Email 需要一個 `@`、本地部分、含點的網域且不含空白；Url 必須是帶主機的絕對
   `http` 或 `https` 網址且不含空白；`Select` 或 `Radio` 的值必須等於其中一個選項。`null` 與空字串
   略過檢查，`Required` 欄位裡只有空白的文字也略過，由 `Required` 回報。
-  見[第 6 章](06-field-types.md)與[第 7 章](07-i18n.md)。
+  見[第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)與[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)。
 
 ## 0.24.0 — 2026-11-05
 
@@ -1549,7 +1549,7 @@
 
 ### 新增
 
-- [第 15 章](15-files-and-media.md)與[第 20 章](20-deployment.md)說明 `Struo:Files:DefaultStatus` 的
+- [第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)與[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)說明 `Struo:Files:DefaultStatus` 的
   取捨：`published` 時，任何持有檔案 id 的人都能讀；存放敏感檔案的部署建議設成 `draft`。第 15 章也
   寫明 `nosniff` 標頭只屬於 API 自己的回應，不涵蓋 presigned 轉址之後儲存服務的回應。
 - 系統權限：角色持有、但不是逐集合授權的動作權限。核心定義了 `login.unlock`；fork 註冊
@@ -1559,29 +1559,29 @@
   `GET`／`PUT api/roles/{id}/capabilities` 設定角色的系統權限，用 `GET api/capabilities` 列出可用的；
   `GET api/auth/me` 帶有呼叫端的 `capabilities`。超級管理員持有所有系統權限，`public` 角色則不能持有
   任何系統權限。見
-  [第 13 章](13-rest-endpoints.md)與[第 17 章](17-roles-and-permissions.md)。
+  [第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)與[第 17 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/17-roles-and-permissions)。
 - `GET`／`DELETE api/login-locks?email=…` 讀取與解除某個帳號的登入鎖定，超級管理員或角色持有
   `login.unlock` 的呼叫端可用；`email` 最長 255 字元，即 users 資料表 `email` 欄位的長度。不論這個
   email 有沒有帳號，回答都一樣，唯一例外是超級管理員帳號的鎖定只有超級管理員能解除（其他呼叫端得到
   `403`）；每次解除會寫一行記錄，以 id 註明呼叫端與目標，不寫 email。email 在網址裡，所以 API 前面的
-  存取記錄會留下它。見[第 13 章](13-rest-endpoints.md)與[第 16 章](16-authentication.md)。
+  存取記錄會留下它。見[第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)與[第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)。
 - 管理介面在角色表單的「系統權限」區塊設定角色的系統權限（新角色會提示先儲存，`public` 角色不能持有，
   超級管理員角色不提供此區塊），並新增「登入鎖定」頁，超級管理員或持有 `login.unlock` 的人會在側欄的
   System 群組看到它，可查詢某個 email 的鎖定並解除。使用者編輯頁對超級管理員也有同樣的鎖定面板。見
-  [第 16 章](16-authentication.md)與[第 17 章](17-roles-and-permissions.md)。
+  [第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)與[第 17 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/17-roles-and-permissions)。
 - `auth:unlock --email <email>` 在沒有任何管理員能登入時，從伺服器解除某個帳號的登入鎖定。有設
   `Redis:ConnectionString` 時重設計數並以 `0` 結束；沒有 Redis 時計數存在 API 行程裡，命令會說明
   重新啟動即可清除並以 `1` 結束。`--email` 缺少或過長（超過 255 字元）以 `2` 結束。
-  [第 16 章](16-authentication.md)列出帳號被鎖住時的三種恢復方式，
-  [第 21 章](21-schema-and-upgrades.md)列出這個命令。
+  [第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)列出帳號被鎖住時的三種恢復方式，
+  [第 21 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/21-schema-and-upgrades)列出這個命令。
 - 在 Production，只要有啟用中的使用者用預設 bootstrap email `admin@admin.com`，啟動就會記一則警告；seed 用這個 email
   建立 bootstrap 管理員時也會記一則。兩則都點名這個地址，不會印出密碼。見
-  [第 16 章](16-authentication.md)與[第 20 章](20-deployment.md)。
+  [第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)與[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 - 在 Production，PostgreSQL、SQL Server 或 MySQL／MariaDB 的連線字串沒有驗證伺服器憑證（PostgreSQL 與
   MySQL／MariaDB 是 `SSL Mode` 低於 `VerifyCA`；SQL Server 是 `Encrypt` 低於 `Mandatory`，或
   `TrustServerCertificate=True` 而 `Encrypt` 不是 `Strict`，`Strict` 會忽略它），而且伺服器不是本機時，
   啟動會記一則警告。警告點出設定名稱，不會印出連線字串或
-  任何帳密。根目錄的 `docker-compose.yml` 會出現這則警告。見[第 20 章](20-deployment.md)。
+  任何帳密。根目錄的 `docker-compose.yml` 會出現這則警告。見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 
 ## 0.23.0 — 2026-11-04
 
@@ -1589,27 +1589,27 @@
 - REST 更新的 `version` 有帶、不是 `null`，而且不是整數或整數字串時，回 `400` `INVALID_VERSION` 且什麼都不寫入；
   只適用於帶 `version` 的集合。GraphQL 在型別層就拒絕這種值。送這種值的用戶端要拿掉它，或改送讀到的
   整數。像 `"3"` 這樣的整數字串、`null` 與沒帶 `version` 都會被接受。見
-  [第 12 章](12-rest-conventions.md)、[第 13 章](13-rest-endpoints.md)與[第 14 章](14-graphql.md)。
+  [第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions)、[第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)與[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)。
 - 翻譯欄位的值形狀與 sidecar 屬性不符（對字串欄位送數字、物件或陣列，對 `Guid?` 欄位送非 GUID 字串），
-  回 `400` `BAD_USER_INPUT` 並點名欄位與 locale，規則與 root 欄位相同。`null` 會清空該欄位。見[第 7 章](07-i18n.md)。
+  回 `400` `BAD_USER_INPUT` 並點名欄位與 locale，規則與 root 欄位相同。`null` 會清空該欄位。見[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)。
 - 同一個 `translations` 裡同一個 locale 出現兩次，回 `400` 且什麼都不寫入，兩個鍵完全相同、只差大小寫，
   或其中一個是 `null` 都一樣；GraphQL 對完全相同的重複同樣拒絕。重複送同一個
-  locale 的用戶端改成只送一次。見[第 7 章](07-i18n.md)與[第 14 章](14-graphql.md)。
+  locale 的用戶端改成只送一次。見[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)與[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)。
 - 清單請求的 `offset` 大於 `Query:MaxOffset`（預設 `100000`）時回 `400` 並點名這個上限，REST、
   `POST .../query` 與 GraphQL 都一樣；`deep` 裡巢狀清單的 `offset` 受同一個上限限制，`400` 會點名
   該關聯。要翻更深的用戶端改用 `filter` 縮小範圍，或由維運調高
-  `Query:MaxOffset`。見[第 4 章](04-configuration.md)與[第 10 章](10-query-basics.md)。
+  `Query:MaxOffset`。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與[第 10 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/10-query-basics)。
 - `migrate:baseline` 只記錄核心 migration 到 `SeedCoreData`（`202610080001`）為止，那是最後一支對得上
   v0.8.x 所建結構的 migration；範例與 fork 的 migration 仍然全部記錄。比 `SeedCoreData` 新的核心
   migration，例如 `AddLanguageCodeUniqueIndex`，baseline 之後仍是待套用，下一次 `migrate` 會套用。更早
-  的版本做過 baseline 的資料庫不受影響。見[第 24 章](24-upgrading-from-0-8.md)。
+  的版本做過 baseline 的資料庫不受影響。見[第 24 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/24-upgrading-from-0-8)。
 :::
 
 ### 新增
 
 - `Struo:Files:S3:UseChunkEncoding`（預設 `true`）：S3 上傳是否簽成 `aws-chunked` 串流。S3 相容服務拒絕
   分塊上傳時設 `false`，上傳改用整個內容的 SHA-256 簽章。`ChecksumMode` 只管檢查碼。見
-  [第 4 章](04-configuration.md)與[第 15 章](15-files-and-media.md)。
+  [第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與[第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)。
 - 核心 migration `AddLanguageCodeUniqueIndex` 為 `struo_languages` 的 `code` 加上唯一索引。大小寫不同的
   兩個代碼，資料庫算不算相同跟著欄位的定序走：PostgreSQL 與 SQLite 視為不同，SQL Server、MySQL 與
   MariaDB 的預設定序視為相同。不分大小寫的重複，在每個後端都由應用層擋下。`migrate` 或
@@ -1617,48 +1617,48 @@
   執行會停在 `202611030000`，前面的 migration 維持已套用。升級前先在管理介面或 REST API 列出
   `language` 集合，找有沒有這樣的成對資料；在 SQL Server、MySQL 與 MariaDB 上，只差大小寫的代碼也算。
   請刪除多出來的那一列，不要改名，因為翻譯列是依代碼指到語言的，改名後還是指著舊代碼。留下已啟用或
-  預設的那一列，再重新執行 `migrate`。見[第 7 章](07-i18n.md)與[第 21 章](21-schema-and-upgrades.md)。
+  預設的那一列，再重新執行 `migrate`。見[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)與[第 21 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/21-schema-and-upgrades)。
 
 ### 修正
 
 - `/health/ready` 讀 `struo_languages` 資料表的一筆資料，指令逾時等於
   `Database:ReadinessTimeoutSeconds`，而非只看連線狀態。資料庫停了或缺 `struo_languages` 資料表時，
-  第一次呼叫就回 503，而不是等連線池裡的連線都失效。見[第 20 章](20-deployment.md)。
+  第一次呼叫就回 503，而不是等連線池裡的連線都失效。見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 - 檔案的 presigned 網址使用設定的 `Struo:Files:S3:Endpoint` 的 scheme：`http://` 端點產生
-  `http://` 網址，其他端點產生 `https://`。見[第 15 章](15-files-and-media.md)。
+  `http://` 網址，其他端點產生 `https://`。見[第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)。
 
 ## 0.22.0 — 2026-11-03
 
 ::: danger 破壞性變更
 - 改密碼（不論本人或超級管理員代改）會撤銷該使用者的 API 存取權杖。靠權杖驗證的整合需要重新核發
   一支。實作 `IUserAccountStore` 的 fork，要讓 `SetPasswordAsync` 在同一次寫入裡一併清掉權杖。見
-  [第 16 章](16-authentication.md)。
+  [第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)。
 - Production 等一律帶 `Secure` 的環境，預設 session cookie 名稱是 `__Host-struo.session`（原為
   `struo.session`）。升級後使用者要重新登入一次；設了 `Auth:Cookie:Name` 的部署不受影響。見
-  [第 25 章](25-after-forking.md)。
+  [第 25 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/25-after-forking)。
 :::
 
 ### 新增
 
 - `DataProtection:Certificate:Path` 與 `Password` 用 PFX 憑證加密 DataProtection 金鑰圈，Redis 與金鑰圈目錄
   都一樣。`Certificate:Previous` 列出只用來解密的較早憑證，`DataProtection:RequireKeyProtection` 讓沒有設憑證的
-  啟動在任何環境都失敗。見[第 4 章](04-configuration.md)與[第 20 章](20-deployment.md)。
+  啟動在任何環境都失敗。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 - Production 下設了 `Redis:ConnectionString` 時，`DataProtection:Certificate:Path` 是空的會記一則啟動警告，
-  連線字串沒帶密碼也會記一則。見[第 20 章](20-deployment.md)。
+  連線字串沒帶密碼也會記一則。見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 
 ### 變更
 
 - `Struo.Api` 的 `AssemblyVersion` 固定為 `1.0.0.0`，因為憑證加密的金鑰會記錄它；產品版本與檔案版本照常
   跟著 `Version`。fork 要保持組件名稱、`Struo.Api.Auth.CertificateKeyDecryptor` 與那一行不變。見
-  [第 20 章](20-deployment.md)。
+  [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 
 ## 0.21.0 — 2026-11-03
 
 ::: danger 破壞性變更
 - 還原會刪掉項目有、但快照裡沒有的已啟用非預設 locale，翻譯因此跟快照一致。依賴還原會保留這類
-  locale 的呼叫端，會失去它的翻譯列。見[第 9 章](09-revisions-and-trash.md)。
+  locale 的呼叫端，會失去它的翻譯列。見[第 9 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/09-revisions-and-trash)。
 - 被清空的富文字欄位會以 `null` 儲存。富文字欄位是 `NOT NULL` 的 fork，這次儲存會失敗。見
-  [第 6 章](06-field-types.md)。
+  [第 6 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/06-field-types)。
 - `IItemRepository.SyncTranslationsAsync` 改成接收一個 `TranslationSyncRequest`（同時帶著要刪除的
   locale），取代原本分開的參數。實作 `IItemRepository` 的 fork 要更新它的實作。
 :::
@@ -1666,27 +1666,27 @@
 ### 新增
 
 - CI 新增 `e2e` job，起 Compose stack 並對它跑 Playwright `core` 專案；`sample` 專案不在 CI 裡跑。
-  規格可用 `E2E_BASE_URL` 指向已部署的 stack。見[第 22 章](22-testing.md)。
+  規格可用 `E2E_BASE_URL` 指向已部署的 stack。見[第 22 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/22-testing)。
 - 項目更新時，`translations` 裡某個 locale 的值是 `null`，就會刪掉該 locale 的整份翻譯。預設語言
-  不能刪，會得到 `400`；沒有已存列的 locale 會略過。見[第 7 章](07-i18n.md)。
+  不能刪，會得到 `400`；沒有已存列的 locale 會略過。見[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)。
 - GraphQL 翻譯輸入那筆的 `fields: null` 會在更新時刪掉該 locale，規則相同；該輸入的 `fields` 可為
-  null。見[第 14 章](14-graphql.md)。
+  null。見[第 14 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/14-graphql)。
 
 ### 修正
 
 - 只有空清單、空物件或空富文字的 locale，不算作已填。locale 完成度與儲存時要送哪些 locale，由同
-  一條內容規則決定。見[第 7 章](07-i18n.md)。
+  一條內容規則決定。見[第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)。
 - 被清空的富文字欄位會以 `null` 儲存；見上方破壞性變更。
 - 在後台清空一個原本有內容的非預設 locale，儲存時會刪掉它；預設語言永遠不會送 `null`。見[第 7
-  章](07-i18n.md)。
+  章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)。
 - 還原遇到 `409` 時，顯示專用提示並且只提供重新載入，表單內容與版本維持原樣。見[第 9
-  章](09-revisions-and-trash.md)。
+  章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/09-revisions-and-trash)。
 
 ## 0.20.1 — 2026-11-02
 
 ### 新增
 
-- [第 20 章](20-deployment.md)與[第 15 章](15-files-and-media.md)說明多副本部署：一個以上的副本
+- [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)與[第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)說明多副本部署：一個以上的副本
   必須用 `s3` 檔案後端；圖片轉檔快取在每個副本的本機磁碟上各一份，磁碟總占用上限是
   `CacheMaxBytes` 乘上副本數。
 
@@ -1697,16 +1697,16 @@
 - 管理介面編輯使用者時，新增「存取權杖」區塊，超級管理員可以核發、重新產生或撤銷權杖，並看到核發與
   最後使用時間。權杖原文只在核發後顯示一次，附複製按鈕；重新產生與撤銷會先確認。新增
   `GET /api/users/{id}/access-token`，只有超級管理員讀得到，回應不含權杖本身或它的雜湊。最後使用時間
-  最多每分鐘寫一次。見[第 16 章](16-authentication.md)與[第 13 章](13-rest-endpoints.md)。
-- [第 16 章](16-authentication.md)建議自動化流程的權杖使用專用帳號與最小權限角色。
+  最多每分鐘寫一次。見[第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)與[第 13 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/13-rest-endpoints)。
+- [第 16 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/16-authentication)建議自動化流程的權杖使用專用帳號與最小權限角色。
 
 ## 0.19.1 — 2026-10-30
 
 ### 新增
 
-- [第 20 章](20-deployment.md)說明沒設 `SSL Mode` 時預設是 `Prefer`：伺服器提供 TLS 就加密但不驗證憑證，
+- [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)說明沒設 `SSL Mode` 時預設是 `Prefer`：伺服器提供 TLS 就加密但不驗證憑證，
   不提供就退回明文。
-- [第 22 章](22-testing.md)建議 PostgreSQL 測試連線加上 `GSS Encryption Mode=Disable`，避免連線一多時，
+- [第 22 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/22-testing)建議 PostgreSQL 測試連線加上 `GSS Encryption Mode=Disable`，避免連線一多時，
   等待時間有上限的測試逾時。
 
 ## 0.19.0 — 2026-10-30
@@ -1715,8 +1715,8 @@
 - 設定了 `Struo:Cors:AllowedOrigins` 時，session cookie 改為 `SameSite=Lax`（以前是 `SameSite=None`）；
   `Secure` 照舊強制為 `Always`。後台與 API 屬於同一個 site 的部署（例如同一個主網域底下的兄弟子網域
   `admin.example.com` 與 `api.example.com`）照常運作。靠 `SameSite=None` 的跨主網域部署
-  將無法登入，這種架構不在支援範圍內。見[第 4 章](04-configuration.md)與
-  [第 20 章](20-deployment.md)。
+  將無法登入，這種架構不在支援範圍內。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與
+  [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 - `Oidc:ReturnUrlDefault` 必須是以 `/` 開頭的站內相對路徑，或來源列在 `Struo:Cors:AllowedOrigins`
   的絕對網址。其他任何值都會讓啟動失敗，錯誤訊息指名這個鍵，不論有沒有設 CORS。
 :::
@@ -1730,7 +1730,7 @@
   沒有的話是絕對 `Oidc:ReturnUrlDefault` 的來源，再沒有就是相對的 `/login`。沒設 CORS 來源時，
   轉址維持相對。
 - API 的 base URL 指向與頁面不同的來源時，SPA 會把自己的完整網址當作 SSO 的 `returnUrl` 送出。
-- [第 20 章](20-deployment.md)新增「後台放在靜態託管服務」一節，附一份與 nginx 映像標頭一致的 `_headers` 範例。
+- [第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)新增「後台放在靜態託管服務」一節，附一份與 nginx 映像標頭一致的 `_headers` 範例。
 
 ## 0.18.0 — 2026-10-30
 
@@ -1739,13 +1739,13 @@
   `SSL Mode=Require` 只加密，不再驗證伺服器憑證。`Trust Server Certificate` 也沒有作用。
   在 `Require` 底下加 `Root Certificate`，也不會恢復驗證。靠 `Require` 來驗證憑證的部署，要改成
   `SSL Mode=VerifyFull`；伺服器的憑證來自私有 CA 或託管服務自己的 CA 時，再加上
-  `Root Certificate=/path/to/ca.crt`。見[第 20 章](20-deployment.md)。
+  `Root Certificate=/path/to/ca.crt`。見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 :::
 
 ### 變更
 
 - 沒有使用 Kerberos 的話，PostgreSQL 連線字串建議加上 `GSS Encryption Mode=Disable`。不加的話，驅動程式
-  每開一條新的實體連線，都會先試 GSS 加密，多花一段延遲。見[第 20 章](20-deployment.md)。
+  每開一條新的實體連線，都會先試 GSS 加密，多花一段延遲。見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 
 ## 0.17.0 — 2026-10-29
 
@@ -1754,7 +1754,7 @@
   以前則會落到屬性預設值。靠「不送就清掉」來清欄位的用戶端，要改成明確送 `null`。適用於
   `PUT /api/items/{collection}/{id}` 與 GraphQL 的 `update<X>` mutation。必填的可翻譯欄位改以已存的值
   加本次送來的值一起判斷，所以已經有這個欄位的 locale，更新時不必再重送。見
-  [第 7 章](07-i18n.md)。
+  [第 7 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/07-i18n)。
 - `IItemUseCases.RevertAsync` 在 `CancellationToken ct` 之前多了 `long? expectedVersion = null`，
   `IGraphQlDataSource.RevertAsync` 在 `ct` 之前多了必填的 `long? expectedVersion`。實作了這兩個介面的
   fork 必須補上這個參數（自訂的 `IItemUseCases` 可以忽略它，或轉交給 `ItemService`）。把 `ct`
@@ -1765,7 +1765,7 @@
   與 `Database:MigrateOnStartup` 啟動都會失敗，錯誤訊息點名這個鍵；已經植入過的資料庫不受影響。
   `docker-compose.yml` 現在要求 `STRUO_ADMIN_PASSWORD`，沒設就不會啟動。下一次 `migrate` 或
   `docker compose up` 之前先設好密碼。fork 自己會跑核心 migration 的測試主機，也要提供密碼。預設 email
-  `admin@admin.com` 保持不變，請改掉。見[第 4 章](04-configuration.md)與[第 20 章](20-deployment.md)。
+  `admin@admin.com` 保持不變，請改掉。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment)。
 :::
 
 ### 新增
@@ -1773,22 +1773,22 @@
 - 還原可以帶呼叫端最後看到的項目版本：REST 是
   `POST /api/items/{collection}/{id}/revisions/{n}/revert?version=<n>`，GraphQL 的 `revert<X>` mutation
   多一個可選的 `version: Long` 引數。版本過期時回傳 `409 VERSION_CONFLICT` 且什麼都不寫入；不帶版本時行為跟以前一樣。見
-  [第 9 章](09-revisions-and-trash.md)。
+  [第 9 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/09-revisions-and-trash)。
 - 缺必填翻譯的錯誤帶有 `error.details`，每個 locale 的每個缺漏欄位各一筆 `{ field, message, locale }`
   （GraphQL 是 `extensions.details`）。`message` 文字與 `BAD_USER_INPUT` 代碼不變。見
-  [第 12 章](12-rest-conventions.md)。
+  [第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions)。
 - `DataProtection:ApplicationName`（預設 `StruoCMS`，不可空白）。設了 `Redis:ConnectionString` 時，
   DataProtection 金鑰圈（認證 cookie、antiforgery token、OpenID Connect correlation cookie）存在 Redis 的
   `DataProtection-Keys` 鍵底下，請求打到別的副本不會再把使用者登出。沒有 Redis 時金鑰圈留在預設的檔案位置。
-  見[第 4 章](04-configuration.md)。
+  見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)。
 - `Database:ReadinessTimeoutSeconds`（預設 `3`，範圍 1-60）：資料庫探測在這段時間內沒有回應，`/health/ready`
-  就回報資料庫不健康（503），不再等到驅動程式的連線逾時。見[第 4 章](04-configuration.md)。
+  就回報資料庫不健康（503），不再等到驅動程式的連線逾時。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)。
 - `Struo:Files:S3:ChecksumMode`（預設 `WhenRequired`，或 `WhenSupported`）：S3 用戶端是對每個請求加上
   檢查碼、並檢查每個回應的檢查碼，還是只在操作要求時才這麼做。有些 S3 相容服務會拒絕用戶端原本會送出的
-  檢查碼。`Backend=s3` 時，其他值會讓啟動失敗。見[第 4 章](04-configuration.md)與
-  [第 15 章](15-files-and-media.md)。
+  檢查碼。`Backend=s3` 時，其他值會讓啟動失敗。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與
+  [第 15 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/15-files-and-media)。
 - `ForwardedHeaders:ForwardLimit`（預設 `1`，至少 1）：用戶端與 API 之間的代理層數。前面有負載平衡器
-  再加 nginx 時設成 `2`，API 才會看到用戶端，而不是負載平衡器。見[第 4 章](04-configuration.md)。
+  再加 nginx 時設成 `2`，API 才會看到用戶端，而不是負載平衡器。見[第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)。
 
 ### 變更
 
@@ -1818,19 +1818,19 @@
   `Struo.Tests.Support`。`tests/Struo.Tests.Template` 放模板自己的儲存庫守衛，包括文件慣例、
   模板不變式，以及 CI、Docker 與健康檢查的慣例，fork 可以整個刪掉。`tests/Struo.Tests` 留著核心測試。
   每個會起 API 主機的測試專案各自用 `[ModuleInitializer]` 呼叫 `TestHostEnvironment.Pin` 釘住內容組件；見
-  [第 22 章](22-testing.md)與[第 25 章](25-after-forking.md)。曾改過
+  [第 22 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/22-testing)與[第 25 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/25-after-forking)。曾改過
   `tests/Struo.Tests/Support`、`Documentation` 或 `Template` 底下檔案的 fork，合併時搬走的那些檔案會
   衝突一次：把修改套用到檔案的新位置。Support 類別庫的公開 API 是 fork 測試所依賴的，之後它的變動都會列在這裡。
 - 核心測試改跑在測試專用的 fixture 集合上，不再用範例。`tests/Struo.Tests.Fixtures` 以 `fx` 前綴宣告
   這些集合（`fxArticle`，資料表 `fx_*`）並帶自己的 migration，任何會出貨的主機都不會註冊它。範例自己
   的測試搬到範例旁邊的 `samples/Struo.Sample.Blog.Tests`。移除範例不再需要動 `tests/`：照
-  [第 23 章](23-sample-walkthrough.md)做就好。Playwright 設定只在
+  [第 23 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/23-sample-walkthrough)做就好。Playwright 設定只在
   `frontend/e2e/sample/` 存在時才加入 `sample` 專案。已經刪掉或改過 `tests/Struo.Tests` 底下範例測試
   的 fork，合併時會衝突一次。由這次變更造成的衝突（`tests/Struo.Tests` 底下、你的 fork 因範例而刪掉或
   修改的檔案），採用上游的版本：那些檔案現在跑在 fixture 上，`Support/ContentAssemblyEnvBootstrap.cs` 的釘住設定與
   `Struo.Tests.csproj` 裡指向 `Struo.Tests.Fixtures` 的 `ProjectReference` 必須留著，否則測試套件會失敗，而且測試會連到你的開發
   Redis 與 OIDC 提供者。只有搬到 `samples/Struo.Sample.Blog.Tests` 的範例自己的測試可以維持刪除。見
-  [第 22 章](22-testing.md)與[第 23 章](23-sample-walkthrough.md)。
+  [第 22 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/22-testing)與[第 23 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/23-sample-walkthrough)。
 
 ## 0.15.0 — 2026-10-28
 
@@ -1841,7 +1841,7 @@
   `IEnumerable<ICollectionDeleteHandler>? deleteHandlers = null`。核心對 `file`、`user`、`language`
   集合的規則，搬進了註冊的攔截器與刪除處理器。`ItemService` 是 DI 替你建的，所以只有自己動手建構
   `ItemService` 的 fork（例如測試裡）才會碰到：改成傳入需要的攔截器與處理器（或都不傳），不再傳那幾個被
-  移除的服務。見[第 18 章](18-extension-points.md)。
+  移除的服務。見[第 18 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/18-extension-points)。
 - 在不可建立的集合裡建立項目，現在回 `400` `BAD_USER_INPUT`，訊息是
   `Items cannot be created in collection '<name>' through the generic items API.`。原本點名
   `POST /api/files` 與 `POST /api/users` 的訊息不見了，拿它們做比對的客戶端要改成比對代碼或新的文
@@ -1860,11 +1860,11 @@
   `BeforeWriteAsync`（交易之外、body 合併之後）、`InTransactionAsync`（交易之內，丟例外會回滾）與
   `AfterCommitAsync`（commit 之後、通知監聽者之前）。它透過 `ItemWriteContext` 看得到建立、更新、還
   原、丟進垃圾桶、復原與清除。攔截器按註冊順序執行，核心的排在前面。專屬端點與級聯清除所帶走的子列不
-  會執行它們。見[第 18 章](18-extension-points.md)。
+  會執行它們。見[第 18 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/18-extension-points)。
 - `ICollectionDeleteHandler` 取代集合通用的丟進垃圾桶與清除，用於帶著自己副作用的刪除。核心的 `file`
   集合用的就是它。
 - `[CmsCollection(Creatable = false)]` 讓通用的項目 API 拒絕建立該集合的列。核心把它設在 `file` 與
-  `user`。後台從 `/api/schema` 讀 `creatable` 來隱藏「新增」按鈕。見[第 5 章](05-collections.md)。
+  `user`。後台從 `/api/schema` 讀 `creatable` 來隱藏「新增」按鈕。見[第 5 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/05-collections)。
 
 ### 變更
 
@@ -1931,22 +1931,22 @@
   設定 GraphQL 的深度與成本上限，各自必須大於 0，否則啟動失敗，訊息會點出是哪一個鍵。預設值不變。
 - `AddStruoCms()` 回呼上的 `ConfigureGraphQl`，讓 fork 取得 HotChocolate 的 builder，加上自己的型別與
   根欄位。名稱和產生出來的 schema 衝突時，啟動會失敗，訊息是 `GraphQL name collision`。
-  見[第 18 章](18-extension-points.md)。
+  見[第 18 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/18-extension-points)。
 - `Struo:Files:Backend=custom` 讓 fork 提供自己的 `IFileStorage`，在 `AddStruoCms()` 之後註冊。這個模式下
   核心不建任何儲存，也不驗證 Local 與 S3 的鍵；沒有註冊 `IFileStorage` 時，啟動會失敗，訊息會點出那個鍵。
   `local` 或 `s3` 的儲存也可以被 fork 取代，因為核心現在用 `TryAdd` 註冊預設。
 - `IFileStorage.Describe()` 有預設值（型別名稱），local 與 S3 後端各自實作。`files:sweep` 會把它印在
-  `storage:` 後面：local 是根目錄，S3 是 bucket 與 endpoint 主機，絕不含憑證。見[第 18 章](18-extension-points.md)。
+  `storage:` 後面：local 是根目錄，S3 是 bucket 與 endpoint 主機，絕不含憑證。見[第 18 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/18-extension-points)。
 - `StruoDomainException`（在 `Struo.Domain`）是 fork 自己、給客戶端看的錯誤的基底類別：代碼、400 到 499 的
   狀態與訊息。REST 與 GraphQL 都原樣回傳。狀態超出 400 到 499，在建構例外時就會丟錯。
-  見[第 12 章](12-rest-conventions.md#自己的錯誤代碼)。
+  見[第 12 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/12-rest-conventions#自己的錯誤代碼)。
 - 比已套用的最高版本還舊的待套用 migration（較晚才合併的分支）會被標出來：`migrate` 與會套用 migration 的
   啟動會記一則警告，`migrate:status` 在那一列標上 `(out of order)`，`MigrateOnStartup` 關閉時啟動在因待套用
-  的 migration 而拒絕之前也會記下警告。migration 仍會套用，結束碼不變。見[第 21 章](21-schema-and-upgrades.md)。
+  的 migration 而拒絕之前也會記下警告。migration 仍會套用，結束碼不變。見[第 21 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/21-schema-and-upgrades)。
 - `Auth:Cookie:Name` 設定 session cookie 的名稱（預設 `struo.session`），CSRF 防護與 session 輪替都跟著它走。
   名稱不是有效的 cookie 名稱、`__Secure-` 或 `__Host-` 名稱碰上不是一律 `Secure` 的 cookie、或 `__Host-` 名稱
   碰上帶 `Domain` 或 `Path` 不是 `/` 的 cookie，啟動都會失敗，訊息會點出這個鍵。見
-  [第 4 章](04-configuration.md)與[第 25 章](25-after-forking.md)。
+  [第 4 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/04-configuration)與[第 25 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/25-after-forking)。
 
 ### 安全性
 
@@ -1967,7 +1967,7 @@
 - SQL Server 資料庫需要開啟 `READ_COMMITTED_SNAPSHOT`。在沒有其他連線連著資料庫時，執行一次
   `ALTER DATABASE [your_database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE`；Azure SQL
   Database 預設就是開啟的。沒開的時候，啟動會記一筆警告，內容點出資料庫名稱與要執行的語句，啟動
-  仍會成功。見[第 20 章](20-deployment.md#sql-server-開啟-read-committed-snapshot)。
+  仍會成功。見[第 20 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment#sql-server-開啟-read-committed-snapshot)。
 
 ### 修正
 
@@ -2126,8 +2126,8 @@
 - `files:sweep` 清除本機或 S3 儲存裡的孤兒 blob。不加 `--apply` 只是試跑並列出孤兒；它絕不碰比
   `--min-age-hours`（預設 24）還新的 blob，垃圾桶裡的 `files` 列所參照的 blob 視為使用中。命令會先
   印出儲存與資料庫目標（不含憑證）；孤兒超過符合資格 blob 的 50% 時，`--apply` 會以結束代碼 `3`
-  拒絕，除非加 `--force`。見[清除孤兒 blob](20-deployment.md#清除孤兒-blob)。
-- [第 25 章：Fork 之後要做的事](25-after-forking.md)列出 fork 要先改的東西：授權著作權行、
+  拒絕，除非加 `--force`。見[清除孤兒 blob](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/20-deployment#清除孤兒-blob)。
+- [第 25 章：Fork 之後要做的事](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/25-after-forking)列出 fork 要先改的東西：授權著作權行、
   `UserSecretsId`、Sonar 變數、範例專案、後台語言、`__Host-` cookie 前綴，以及 CSP 與轉送標頭設定。
   根目錄新增 `SECURITY.md`，說明這個模板怎麼私下回報漏洞；fork 要換成自己的版本。
 - CI 的 `docker` job 用 Trivy 掃描 API 與後台映像，只要有上游已提供修補版本的 HIGH 或 CRITICAL 漏洞
@@ -2520,7 +2520,7 @@ API 主機時區與 PostgreSQL 時區不同的環境，`MediaFolder.CreatedAt` �
   `make:migration <名稱> --entity <型別> --output <目錄>` 產生，再用 `migrate` 套用。
 - v0.8.x 建出來的既有資料庫，啟動、`migrate` 與 `MigrateOnStartup` 都會拒絕並要求 `migrate:baseline`。
   先替 fork 自己已存在的表產生 migration，再跑一次 `migrate:baseline`，之後才用 `migrate`。
-  完整步驟見[第 24 章](24-upgrading-from-0-8.md)。
+  完整步驟見[第 24 章](https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/24-upgrading-from-0-8)。
 - `Database:MigrationsPath`、`Database:AutoSyncSchema` 與 `db/migrations/` 移除，`.sql` 腳本不再執行；
   設定鍵還在時啟動會記警告。之後的結構變更寫成繼承 `StruoMigration` 的 FluentMigrator migration。
   `{prefix}schema_migrations` 表不再使用，版本記在 `{prefix}schema_versions`。
