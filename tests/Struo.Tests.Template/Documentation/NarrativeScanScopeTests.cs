@@ -17,7 +17,7 @@ public sealed class NarrativeScanScopeTests
     [InlineData("frontend/src/main.ts", true)]
     [InlineData("frontend/src/App.vue", true)]
     [InlineData("frontend/e2e/fixtures.ts", true)]
-    [InlineData("docs/ai/notes.txt", false)]
+    [InlineData("docs/ai/notes.txt", false)] // citation-guard:allow: literal fixture, not a real citation
     [InlineData("templates/samples/blog/Content/Blog/Article.cs.template", true)]
     public void Includes_reads_the_agent_documents_and_code_and_leaves_the_root_changelogs_out(string path, bool expected)
     {

@@ -45,7 +45,7 @@ public sealed class ManualPathMentionTests
     public void Every_mention_in_every_file_is_listed_in_path_and_line_order()
     {
         using var repo = new TempTree();
-        repo.Write("src/B.cs", $"// {Needle}\n// {Needle}\n");
+        repo.Write("src/B.cs", $"// {Needle}\n// {Needle}\n"); // citation-guard:allow: literal fixture, not a real citation
         repo.Write("AGENTS.md", $"{Needle}\n");
 
         Find(repo.Root).Should().Equal(("AGENTS.md", 1), ("src/B.cs", 1), ("src/B.cs", 2)); // citation-guard:allow: literal fixture, not a real citation
