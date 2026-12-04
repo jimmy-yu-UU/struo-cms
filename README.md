@@ -62,10 +62,10 @@ docker compose up -d postgres redis
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 
 # 3. Create the schema and seed data (requires setting the bootstrap admin password first)
-dotnet run --project src/Struo.Api -- migrate
+./struo migrate    # struo.cmd migrate on Windows
 
 # 4. Run the API (listens on http://localhost:5221)
-dotnet run --project src/Struo.Api
+./struo
 
 # 5. In a second terminal, run the admin SPA (listens on http://localhost:5173, proxies /api to :5221)
 cd frontend

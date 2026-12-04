@@ -159,7 +159,12 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
 - **Schema changes are FluentMigrator migrations** (`src/Struo.Infrastructure/Migrations/`).
   `MigrationHost` runs them and records them in `{TablePrefix}schema_versions`. The commands are
   `migrate`, `migrate:status`, `migrate:preview`, `migrate:baseline`, `make:migration` and
-  `migrate:check`, each the first argument to `Struo.Api`.
+  `migrate:check`, each the first argument to `Struo.Api`. From the repository root run one as
+  `./struo <command>` (`struo.cmd` on Windows); the wrapper runs
+  `dotnet run --project src/Struo.Api -- <command>`, which is also the form to use when the host project
+  is renamed (`STRUO_HOST_PROJECT` names it) and, as `dotnet Struo.Api.dll <command>`, from a published
+  build or container. `STRUO_RUN_OPTIONS` adds `dotnet run` options (`--no-build`, `--no-launch-profile`),
+  and a relative `--output` of `make:migration` resolves against the directory the wrapper was started from.
   `make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]` writes a new migration
   class; with `--entity` it holds a `Create.Table` built from that entity's metadata. It never
   overwrites a file. `migrate:check` compares the live schema with entity metadata, writes nothing and
@@ -457,7 +462,7 @@ full write-up.
 **E2E** (`pnpm e2e` for the `core` Playwright project; `pnpm e2e:sample` needs the sample opted in;
 the `sample` project exists only while `frontend/e2e/sample/` does) is a further check for changes
 to user-facing flows — locally it needs a live API and a migrated database (run
-`dotnet run --project src/Struo.Api -- migrate` once, or set `Database:MigrateOnStartup=true` in local
+`./struo migrate` once, or set `Database:MigrateOnStartup=true` in local
 configuration; a local database built by v0.8.x CodeFirst needs `migrate:baseline` once instead), and
 it is not one of the five standing gates. CI's `e2e` job runs the `core` project against the Compose
 stack; the `sample` project is not run by CI.

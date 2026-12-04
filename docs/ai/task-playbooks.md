@@ -61,11 +61,11 @@ Adding a collection is purely additive to a fork's own content project — it ne
    collections" posture permanently), update or remove that test deliberately as part of the same
    change — don't leave it contradicting the new configuration.
 7. **Create the table with a migration.** In your content project run
-   `dotnet run --project src/Struo.Api -- make:migration <Name> --entity <Type> --output <dir>
+   `./struo make:migration <Name> --entity <Type> --output <dir>
    [--namespace <Ns>]`, where `<dir>` is the migrations directory your project uses. The command reads the entity's metadata,
    writes a `Create.Table` migration and never overwrites a file. Review the generated file (column
    types, indexes, the translation sidecar if the entity has translatable fields), then apply it with
-   `dotnet run --project src/Struo.Api -- migrate`. Start the API and confirm the admin SPA's sidebar
+   `./struo migrate`. Start the API and confirm the admin SPA's sidebar
    shows the new collection under its configured `Group`.
 8. **Grant RBAC** read/write/delete permissions for the collection to whichever roles need them — a
    brand-new collection has zero grants, so only a super-admin can use it until you add some.
@@ -254,7 +254,7 @@ Background: `docs/guide/en/21-schema-and-upgrades.md`, "Writing a migration"; `A
 "Migrations are the only schema source" invariant.
 
 1. Write a new class in your content project's migrations directory:
-   `dotnet run --project src/Struo.Api -- make:migration <Name> --output <dir> [--namespace <Ns>]`
+   `./struo make:migration <Name> --output <dir> [--namespace <Ns>]`
    writes the skeleton with a version of the form `yyyyMMddHHmm` that does not collide with a file
    already in `<dir>`. The class derives from `StruoMigration`. One logical change per migration.
 2. Express the change with FluentMigrator's portable calls (`Create.Table`, `Alter.Table`,
