@@ -81,7 +81,7 @@ async function uploadOne(page: Page, fileName: string): Promise<string> {
   return id
 }
 
-// Creates a folder via the "New folder" dialog, waits for the real POST /api/items/mediafolder
+// Creates a folder via the "New folder" dialog, waits for the real POST /api/items/mediaFolder
 // 201, and registers the id for cleanup.
 async function createFolder(page: Page, name: string): Promise<string> {
   await page.getByRole('button', { name: 'New folder' }).click()
@@ -89,7 +89,7 @@ async function createFolder(page: Page, name: string): Promise<string> {
   await expect(dialog).toBeVisible()
 
   const created = page.waitForResponse(
-    (res) => res.request().method() === 'POST' && res.url().includes('/api/items/mediafolder') && res.status() === 201,
+    (res) => res.request().method() === 'POST' && res.url().includes('/api/items/mediaFolder') && res.status() === 201,
   )
   await dialog.getByRole('textbox', { name: 'Folder name' }).fill(name)
   await dialog.getByRole('button', { name: 'OK' }).click()
@@ -182,7 +182,7 @@ async function moveFileTo(page: Page, fileName: string, targetLabel: string): Pr
 // UI.
 async function attemptDeleteFolder(page: Page, name: string): Promise<number> {
   const del = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && /\/api\/items\/mediafolder\//.test(r.url()),
+    (r) => r.request().method() === 'DELETE' && /\/api\/items\/mediaFolder\//.test(r.url()),
   )
   await folderCard(page, name).getByRole('button', { name: 'Delete folder' }).click()
   await expect(folderDeleteConfirmDialog(page)).toBeVisible()
@@ -201,7 +201,7 @@ test.afterEach(async ({ page }) => {
   }
   if (createdFolderId) {
     await page.request
-      .delete(`${API}/api/items/mediafolder/${createdFolderId}`, { headers: { 'X-Struo-CSRF': '1' } })
+      .delete(`${API}/api/items/mediaFolder/${createdFolderId}`, { headers: { 'X-Struo-CSRF': '1' } })
       .catch(() => undefined)
     createdFolderId = undefined
   }

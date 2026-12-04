@@ -1,4 +1,6 @@
 // src/Struo.Api/Auth/CorsWiring.cs
+using Microsoft.Extensions.Options;
+
 namespace Struo.Api.Auth;
 
 public static class CorsWiring
@@ -13,11 +15,17 @@ public static class CorsWiring
 
     public static IServiceCollection AddStruoCors(this IServiceCollection services, IConfiguration config)
     {
-        // Registration is unconditional so the policy is always resolvable by name (avoids depending
-        // on `config` as captured at registration time — see the DI-resolved IConfiguration below).
-        // The policy itself is empty (matches nothing) unless cross-origin is actually configured,
-        // which keeps the default-off behavior byte-for-byte: UseStruoCors only calls app.UseCors(...)
-        // when HasConfiguredOrigins(app.Configuration) is true, so an empty policy is never invoked.
+        // Fails startup for an entry the policy cannot serve; see CorsOriginsValidator.
+        services.AddOptions<StruoCorsOptions>()
+            .BindConfiguration(StruoCorsOptions.SectionName)
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<StruoCorsOptions>, CorsOriginsValidator>();
+
+        // Registration is unconditional so the policy is always resolvable by name. The policy callback
+        // reads `config` when CorsOptions is first resolved, not here, so it sees the origins the host's
+        // configuration holds at that point, the same ones UseStruoCors checks. The policy is empty
+        // (matches nothing) unless cross-origin is configured, and UseStruoCors only calls
+        // app.UseCors(...) when HasConfiguredOrigins is true, so an empty policy is never invoked.
         services.AddCors();
         services.Configure<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>(options =>
         {

@@ -34,7 +34,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<Struo.Application.Security.IPermissionGrantStore, Identity.SqlSugarPermissionGrantStore>();
         services.AddScoped<Struo.Application.Security.IAuthService, Struo.Application.Security.AuthService>();
         services.AddScoped<Struo.Application.Security.IExternalUserStore, Identity.SqlSugarExternalUserStore>();
-        services.AddScoped<Struo.Application.Security.IExternalLoginService, Struo.Application.Security.ExternalLoginService>();
+        // A factory, so the service is always built with the super-admin guard.
+        services.AddScoped<Struo.Application.Security.IExternalLoginService>(sp =>
+            new Struo.Application.Security.ExternalLoginService(
+                sp.GetRequiredService<Struo.Application.Security.IExternalUserStore>(),
+                sp.GetRequiredService<Struo.Application.Security.SuperAdminGuard>()));
         services.AddScoped<Struo.Application.Security.IUserSessionStore, Identity.SqlSugarUserSessionStore>();
         services.AddScoped<Struo.Application.Security.IUserSessionRevocationService, Identity.UserSessionRevocationService>();
         // Default throttle; AuthWiring replaces it with the Redis-backed one when Redis:ConnectionString is

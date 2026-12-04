@@ -261,10 +261,10 @@ public class SingleParentWindowPushdownTests(ApiFactory factory)
         }
     }
 
-    // The request locale defaults to the default language, so the fallback is reachable only from
+    // The request locale defaults to the default language, so the refusal is reachable only from
     // a repository call that carries no locale.
     [Fact]
-    public async Task A_translatable_sort_without_a_locale_is_not_pushed_down()
+    public async Task A_translatable_sort_without_a_locale_is_refused()
     {
         using var harness = PurgeIntegrityHarness.Create();
         var categoryId = Guid.Parse(await harness.CreateCategoryAsync("pw-translatable"));
@@ -272,12 +272,12 @@ public class SingleParentWindowPushdownTests(ApiFactory factory)
         IReadOnlyList<object> parent = [categoryId];
         var byTitle = new[] { new SortField("title", false) };
 
-        var withoutLocale = await harness.Repository.QueryWhereInWindowAsync(
+        var withoutLocale = () => harness.Repository.QueryWhereInWindowAsync(
             new WhereInWindowRequest("fxArticle", "categoryId", parent, null, byTitle, 0, 1, null));
         var withLocale = await harness.Repository.QueryWhereInWindowAsync(
             new WhereInWindowRequest("fxArticle", "categoryId", parent, null, byTitle, 0, 1, "en"));
 
-        withoutLocale.Should().BeNull();
+        (await withoutLocale.Should().ThrowAsync<QueryException>()).Which.Message.Should().Contain("'title'");
         withLocale.Should().HaveCount(1);
     }
 }

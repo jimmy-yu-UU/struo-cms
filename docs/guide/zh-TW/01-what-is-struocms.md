@@ -2,7 +2,7 @@
 
 每當從零打造一套內容管理系統時，團隊往往得重複實作相同的基礎建設：使用者與權限管理、檔案儲存、多語系內容，以及 REST 與 GraphQL API。StruoCMS 是一個可直接 fork 的 headless CMS template，建構於 .NET 10 與 SqlSugar 之上，已完整驗證的資料庫包含 PostgreSQL、SQL Server、MySQL 與 MariaDB，並搭配以 Vue 3 打造的單頁管理後台。
 
-Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會將它們轉化為資料表結構、API 與後台管理介面，讓團隊專注於業務內容模型本身，免去重造基礎建設的成本。
+Fork 之後，你只需在自己的專案中宣告內容集合，StruoCMS 便會將它們轉化為資料表結構、API 與後台管理介面，讓團隊專注於業務內容模型本身，免去重造基礎建設的成本。
 
 ## 核心功能
 
@@ -18,11 +18,11 @@ Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會
 - **網站設定與品牌**：全站共用一筆設定資料，super-admin 可直接於後台修改，無須異動設定檔或重新部署。
 - **管理後台**：以 Vue 3 建構的單頁應用程式，將上述所有功能整合於單一操作介面。
 
-## 由您自行定義的部分
+## 由你自行定義的部分
 
-內容模型從您的專案開始：全新安裝的 StruoCMS 不含任何業務集合，Article、Tag、Category 等集合都由您自行宣告。Fork 之後，將您的集合類別放入 `Struo:ContentAssemblies` 指定的組件中，StruoCMS 啟動時會連同 API 主機專案（`Struo.Api`）的組件一併掃描，自動產生 REST 端點與 GraphQL schema；資料表則由 migration 建立，可透過 `make:migration` 從同一個類別直接產生。
+內容模型從你的專案開始：全新安裝的 StruoCMS 不含任何業務集合，Article、Tag、Category 等集合都由你自行宣告。Fork 之後，你可以把集合類別放在 API 主機專案（`Struo.Api`）中，或獨立成組件並設定在 `Struo:ContentAssemblies`。StruoCMS 啟動時會自動掃描這些組件，產生對應的 REST 端點與 GraphQL schema；資料表則由 migration 建立，可透過 `make:migration` 從同一個類別直接產生。
 
-除了宣告集合之外，以下三項工作由您負責：
+除了宣告集合之外，以下三項工作由你負責：
 
 - 為自訂集合撰寫資料庫 migration。
 - 在自訂服務或集合中實作商業邏輯。
@@ -45,7 +45,7 @@ Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會
 - **固定項目**：Dashboard 一律顯示；Media Library 需具備 `file.read` 權限（或 super-admin）才會顯示；Settings 僅對 super-admin 顯示。
 
 ::: info 說明
-這是完全正常的初始狀態，並非安裝異常。核心刻意不預載任何業務內容，留待您的自訂集合填入。
+這是完全正常的初始狀態，並非安裝異常。核心刻意不預載任何業務內容，留待你的自訂集合填入。
 :::
 
 ## 支援的資料庫
@@ -69,10 +69,10 @@ Fork 之後，您只需在自己的專案中宣告內容集合，StruoCMS 便會
 - MySQL／MariaDB 的字元集與 `sql_mode`，以及 Oracle 的限制：見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)。
 
 ::: warning 注意
-Oracle 後端尚未經過實機測試。若計畫於正式環境（Production）使用 Oracle，請務必自行完成完整驗證。
+Oracle 後端尚未經過實機測試。若計畫於正式環境使用 Oracle，請務必自行完成完整驗證。
 :::
 
-## 下一步
+## 接下來
 
 - 想先了解系統內部如何分層，以及核心與範例的邊界：繼續閱讀[第 2 章：系統架構](02-architecture.md)。
 - 想直接啟動 API 與管理後台進行體驗：直接前往[第 3 章：快速開始](03-getting-started.md)。

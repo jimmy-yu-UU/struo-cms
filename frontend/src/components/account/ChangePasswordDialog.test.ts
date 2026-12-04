@@ -90,6 +90,19 @@ describe('ChangePasswordDialog', () => {
     }
   })
 
+  it('keeps each password toggle out of its label and names it itself', async () => {
+    const w = mountDialog('self-id')
+    await flushPromises()
+    for (const id of ['cpd-current', 'cpd-new', 'cpd-confirm']) {
+      const label = w.get(`label[for="${id}"]`)
+      expect(label.findAll('button, input')).toHaveLength(0)
+      const input = w.get(`input#${id}`)
+      const toggle = input.element.parentElement!.querySelector('button')!
+      expect(toggle.getAttribute('aria-label')).toBe(en.login.showPassword)
+      expect(toggle.closest('label')).toBeNull()
+    }
+  })
+
   it('asks for the current password when a super-admin opens their own row (isSelf never consults isSuperAdmin)', async () => {
     const auth = useAuthStore()
     auth.user = { id: 'self-id', isSuperAdmin: true, permissions: {} }
@@ -363,5 +376,15 @@ describe('ChangePasswordDialog under zh-TW', () => {
     await fillAndSubmit(self, ['oldpassword1', 'newpassword1', 'newpassword1'])
     expect(toastAdd).toHaveBeenLastCalledWith(expect.objectContaining({ summary: en.password.changedSelf }))
     expect(en.password.changed).not.toBe(en.password.changedSelf)
+  })
+
+  it('clears the typed passwords as soon as the dialog closes', async () => {
+    const w = mountDialog('u2')
+    const inputs = w.findAll('input')
+    for (let i = 0; i < inputs.length; i++) await inputs[i].setValue('secret-value-123')
+    const vm = w.vm as unknown as { currentPassword: string; newPassword: string; confirmPassword: string }
+    expect(vm.newPassword).toBe('secret-value-123')
+    await w.setProps({ open: false })
+    expect([vm.currentPassword, vm.newPassword, vm.confirmPassword]).toEqual(['', '', ''])
   })
 })

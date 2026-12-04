@@ -130,6 +130,7 @@ public static class QueryValidator
         {
             if (!Known(meta, selection: false).Contains(field))
                 throw new QueryException($"Unknown field '{field}' on collection '{meta.Name}'.");
+            DenyUnreadableForeignKey(meta, field);
             var fm = meta.Fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.OrdinalIgnoreCase));
             if (fm is { Translatable: true })
                 throw new QueryException($"Field '{fm.Name}' on collection '{meta.Name}' is translatable and cannot be aggregated.");
@@ -268,6 +269,22 @@ public static class QueryValidator
             if (string.Equals(path, "id", StringComparison.OrdinalIgnoreCase)) return;
             if (!Known(meta, selection).Contains(path))
                 throw new QueryException($"Unknown field '{path}' on collection '{meta.Name}'.");
+            if (!selection) DenyUnreadableForeignKey(meta, path);
+        }
+
+        // A many-to-one foreign key that is not a declared field is filterable, sortable and aggregatable
+        // although an item read never returns it, so a caller who cannot read the relation's target could
+        // probe the target's ids through it. It needs the same read grant on the target as the facet path
+        // (DenyUnreadableFacetTarget). A declared field is returned by a read, so it needs none, and a
+        // relation to the collection itself is covered by the grant the request already holds.
+        private void DenyUnreadableForeignKey(CollectionMetadata meta, string name)
+        {
+            if (meta.Fields.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))) return;
+            var target = meta.Relations
+                .Where(r => meta.OffersForeignKey(r) && string.Equals(r.ForeignKey, name, StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.TargetCollection)
+                .FirstOrDefault(t => !string.Equals(t, meta.Name, StringComparison.OrdinalIgnoreCase) && !permissions.CanRead(t));
+            if (target is not null) throw RelationTargetReadGuard.ReadDenied(target);
         }
 
         // Allowlist: a collection's own fields, plus its declared many-to-one relation foreign keys

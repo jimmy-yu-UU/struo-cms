@@ -11,9 +11,9 @@ Each item below highlights a setting that is easy to misconfigure, with conseque
 `Database:MigrateOnStartup` defaults to `false`. While the database has pending migrations, the API refuses to start (see "What fails fast at startup" below). Your deployment pipeline should run `migrate` once before starting the new API — as a one-off job, an init container, or `docker run --rm … <image> migrate`. Alternatively, set `Database__MigrateOnStartup=true` to have the API apply migrations before serving traffic.
 
 ::: tip Recommended setup for multi-replica deployments
-- **Run `migrate` once as a separate job**: With more than one replica, run `migrate` once before rolling out the API instead of enabling `MigrateOnStartup` on every replica.
+- **Run `migrate` once as a separate job**: With more than one replica, run `migrate` once before rolling out the API instead of enabling `MigrateOnStartup` on every replica. When `MigrateOnStartup` is enabled, Kestrel does not start listening until all migrations finish; if a migration runs for several minutes, an orchestrator's liveness probe can kill or restart the container mid-run, so running `migrate` as a standalone job is safer.
 - **Behavior when multiple replicas set `MigrateOnStartup`**: Replicas queue on the migration lock so only one applies migrations; any replica waiting longer than `Database:MigrationLockTimeoutSeconds` fails to start. SQLite and Oracle take no lock, so ensure `migrate` runs in only one place.
-- **Connect PostgreSQL directly**: PostgreSQL uses a session-level advisory lock. A transaction-mode pooler (such as PgBouncer) can assign acquire and release to different server sessions, so point `migrate` directly at the database rather than through the pooler.
+- **PostgreSQL and MySQL/MariaDB lock scope**: PostgreSQL uses a session-level advisory lock, so a transaction-mode pooler (such as PgBouncer) can assign acquire and release to different server sessions — point `migrate` directly at the database rather than through the pooler. On MySQL and MariaDB, migration locks are scoped by lock name (which includes `TablePrefix`) across the whole server, so separate databases sharing a server and table prefix wait on each other when migrating at the same time.
 :::
 
 ::: danger Migrations cannot be automatically rolled back
@@ -56,6 +56,7 @@ Server certificate verification differs by database driver:
   - `SSL Mode=Require` encrypts without validating the certificate (even if `Root Certificate` is set), leaving connections open to man-in-the-middle attacks. Omitting `SSL Mode` defaults to `Prefer`, which falls back to plaintext if the server does not offer TLS. `Disable` is plaintext — use it only on a private network when the server allows non-TLS connections.
   - If you do not use Kerberos, add `GSS Encryption Mode=Disable`. Otherwise the driver tries GSS encryption on every new physical connection, adding latency (the migration lock uses an unpooled connection, so every `migrate` run pays this penalty again).
 - **SQL Server notes**: `Encrypt=Mandatory` (the driver default) paired with `TrustServerCertificate=False` encrypts and validates the certificate. `Encrypt=Strict` uses TDS 8.0, enforces the same validation, and ignores `TrustServerCertificate`.
+- **MySQL / MariaDB notes**: Keep the driver's default `UseAffectedRows=false` (so the server reports matched rows rather than only changed rows); setting it to `true` causes no-op updates on versionless soft-deletable collections to be treated as not found.
 
 ::: danger Protect connection strings and verify server certificates
 - Connection strings contain database credentials. Inject them via `Database__ConnectionString` or a secret manager — never bake them into container images or commit them to source control.
@@ -104,7 +105,10 @@ Configuration steps:
 
 ::: danger Prevent header spoofing and overly broad network trust
 - **Do not trust shared Docker networks or publish the API port**: When the admin image sits in front of the API, the API's proxy is that nginx container. List its specific IP or place both containers on a dedicated network and trust that dedicated range. Never trust a shared Docker network range — it includes the bridge gateway, meaning traffic hitting a published API port arrives through that gateway and can forge `X-Forwarded-*`. Do not publish the API port when it sits behind nginx.
-- **When the admin nginx faces clients directly (no TLS proxy in front)**: The image's nginx forwards a single `X-Forwarded-Proto` header — passing along whatever an upstream proxy sent and falling back to `$scheme` only when none arrives. If clients connect directly to this nginx, they can forge `X-Forwarded-Proto: https`. Edit `frontend/nginx/default.conf.template` and replace `$struo_forwarded_proto` with `$scheme` in every `proxy_set_header X-Forwarded-Proto` line (there are four) so the container can stay safely in `KnownProxies`/`KnownNetworks`. Without that change, do not trust the container (the API will then ignore `X-Forwarded-For` as well and see the nginx container IP for all clients, causing `RateLimiting:Login` to share one bucket across everyone).
+- **When the admin nginx faces clients directly (no TLS proxy in front)**:
+  - **Default behavior and risk**: The image's nginx forwards whatever `X-Forwarded-Proto` an upstream proxy sent, falling back to `$scheme` only when none arrives. If clients connect directly to this nginx, they can forge `X-Forwarded-Proto: https`.
+  - **Recommended edit**: Edit `frontend/nginx/default.conf.template` and replace `$struo_forwarded_proto` with `$scheme` in all four `proxy_set_header X-Forwarded-Proto` lines so the container can stay safely in `KnownProxies`/`KnownNetworks`.
+  - **Without that edit**: Do not trust the container; the API will then ignore `X-Forwarded-For` as well and see the nginx container IP for every client, causing `RateLimiting:Login` to share one bucket across everyone.
 :::
 
 ### `Redis:ConnectionString`: required for multiple replicas or surviving restarts
@@ -116,8 +120,13 @@ For multiple replicas or persistent sessions across restarts, configure `Redis:C
 - **Shared sessions and login throttling**: With Redis enabled, login-attempt counts use a single atomic Redis counter shared across replicas (while Redis is unreachable, logins fail with `5xx`). Without Redis, each process counts attempts under a per-account lock before verifying the password — accurate on a single replica, but replicas cannot see each other's attempts.
 - **Shared DataProtection key ring**: Redis also stores the DataProtection key ring (see "DataProtection keys" below).
 
-::: danger Require a password and private network for Redis
-Once enabled, Redis holds every session ticket and the DataProtection key ring. Anyone able to reach an unauthenticated Redis instance can take over all active sessions. Always include a password in `Redis:ConnectionString` and isolate Redis to the API's private network. In Production, startup logs a warning if `Redis:ConnectionString` has no password (naming only the key, never the connection string).
+::: danger Require a password, TLS, and a private network for Redis
+Once enabled, Redis holds every session ticket and the DataProtection key ring. Anyone able to reach an unauthenticated Redis instance can take over all active sessions. Always include a password in `Redis:ConnectionString`, enable TLS whenever Redis is off-host, and isolate Redis to the API's private network.
+
+Startup logs warnings for three misconfigurations (never printing the connection string, host, or password):
+- **Missing password in Production**: Logs a warning in Production when `Redis:ConnectionString` has no password.
+- **Plaintext off-host Redis in Production**: Logs a warning in Production when Redis is not on the local host and `ssl=true` is absent (expected in the local Compose stack's `redis:6379`).
+- **URI-style connection string**: Logs a warning in **every environment** when `Redis:ConnectionString` is written as `redis://` or `rediss://`, which the Redis client cannot use; write `host:port,ssl=true` for TLS (or `host:port` for plaintext).
 :::
 
 ### `Struo:Files:Backend`: multiple replicas require `s3`
@@ -125,10 +134,12 @@ Once enabled, Redis holds every session ticket and the DataProtection key ring. 
 The default `local` backend writes uploads to each replica's local disk under `Struo:Files:Local:RootPath` (default `App_Data/uploads`), which works only for a single replica.
 
 ::: warning Multi-replica storage and single-replica persistence
-- **Use `s3` for more than one replica**: The API cannot detect how many replicas are running. With `local` on multiple replicas, each upload exists only on the replica that handled it and fails on all others. Setting `s3` requires all four keys (`Endpoint`, `Bucket`, `AccessKey`, `SecretKey`); omitting any stops startup.
+- **Use `s3` for more than one replica**: The API cannot detect how many replicas are running. With `local` on multiple replicas, each upload exists only on the replica that handled it and fails on all others.
+- **Startup validation for `s3` and `PresignTtlSeconds`**: Setting `s3` requires real values for all four keys (`Endpoint`, `Bucket`, `AccessKey`, `SecretKey`) — leaving any blank or set to `REPLACE_ME` stops startup, and `Endpoint` must be an absolute `http`/`https` URI with no credentials. `PresignTtlSeconds` must be between `1` and `604800` seconds (checked for both `s3` and `custom`).
 - **Mount a persistent volume for single-replica `local`**: Mount a named volume at `/app/App_Data`. Although the image declares it as a `VOLUME`, omitting a mount creates an anonymous volume tied to that container; replacing the container via `docker run` provisions a fresh empty anonymous volume while leaving uploaded files behind on the replaced container's volume.
-- **Transform cache and sensitive files**: The image-transform cache does not follow the files backend — see "Variant caching" in [Chapter 15](15-files-and-media.md). Deployments storing sensitive files should also choose an appropriate `Struo:Files:DefaultStatus` (see [Chapter 15](15-files-and-media.md)).
 :::
+
+Note that the image-transform cache does not follow the files backend — see "Variant caching" in [Chapter 15](15-files-and-media.md). Deployments storing sensitive files should also choose an appropriate `Struo:Files:DefaultStatus` (see [Chapter 15](15-files-and-media.md)).
 
 ### S3-compatible storage: `ChecksumMode` and `UseChunkEncoding`
 
@@ -147,36 +158,33 @@ Requests with unlisted hosts receive `400`, including health probes addressing t
 
 ### Cookies are sent only over HTTPS
 
-::: warning Missing TLS termination causes a login loop
-Outside Development, authentication cookies carry the `Secure` attribute and are sent back only over HTTPS (`Auth:Cookie:RequireSecure` can override this; set it to `false` only on hosts with no TLS in front). Sending plain HTTP traffic without terminating TLS first makes the login response appear to succeed (with `Set-Cookie`), but the browser omits the cookie on subsequent requests, trapping users in a repeated login loop. See [Chapter 16](16-authentication.md) for the security policy rules and extra requirements when CORS is enabled.
+Outside Development, authentication cookies carry the `Secure` attribute and are sent back only over HTTPS (`Auth:Cookie:RequireSecure` can override this; set it to `false` only on hosts with no TLS in front). The sole exception is `http://localhost`, which browsers treat as a secure context — this is how the local Compose stack at the end of this chapter works without TLS. See [Chapter 16](16-authentication.md) for the security policy rules and extra requirements when CORS is enabled.
 
-The sole exception is `http://localhost`, which browsers treat as a secure context — this is how the local Compose stack at the end of this chapter works without TLS.
+::: warning Missing TLS termination causes a login loop
+Sending plain HTTP traffic without terminating TLS first makes the login response appear to succeed (with `Set-Cookie`), but the browser omits the cookie on subsequent requests, trapping users in a repeated login loop.
 :::
 
 ### Scalar/OpenAPI and GraphQL schema routes are off outside Development
 
-::: info Diagnostic routes disabled by default in Production
 - `GET /scalar` and `/openapi/v1.json` are registered only in Development unless `OpenApi:Enabled` is `true`; in Production these routes do not exist.
 - GraphQL schema exposure is controlled separately by `GraphQl:ExposeSchema` (default `null`), which likewise enables it only in Development. See [Chapter 14: GraphQL API](14-graphql.md).
-:::
 
-### Pin down the three OIDC checks
+### Lock down the OIDC security checks
 
-Under `Oidc:Providers:{id}`, three provider-specific checks guard external logins:
+Under `Oidc:Providers:{id}`, provider-specific checks guard external logins:
 
-- **`AllowedTenantId`**: The shipped `microsoft` entry uses a placeholder string that matches no tenant; external logins through it fail for everyone until replaced with a real tenant ID.
+- **`AllowedTenantId`**: The shipped `microsoft` entry carries `REPLACE_TENANT_ID` and `REPLACE_ME` placeholders; enabling it without replacing them fails startup.
 - **`AllowedEmailDomains`**: Defaults to an empty list (unrestricted). Because Google has no tenant to pin, the shipped `google` entry enables `RequireEmailVerified` and requires a non-empty `AllowedEmailDomains` — enabling Google with an empty list fails startup.
 - **`RequireEmailVerified`**: Defaults to `false` (not required).
+- **`AllowSuperAdminSignIn`**: Defaults to `false`. Existing super-admin accounts cannot sign in through external providers unless you explicitly set this to `true` on that provider ([Chapter 16](16-authentication.md)).
 
 ::: warning Lock down every applicable OIDC check in production
-Both `RequireEmailVerified` and `AllowedEmailDomains` permit by default. For every enabled OIDC provider in production, pin all applicable checks (tenant where supported, plus both email checks); otherwise email equality is the only remaining gate. See [Chapter 16](16-authentication.md) for the exact evaluation order.
+Both `RequireEmailVerified` and `AllowedEmailDomains` permit by default, and an enabled provider with `RequireEmailVerified` off, `AllowedTenantId` unset, and `AllowedEmailDomains` empty logs a startup warning. For every enabled OIDC provider in production, pin all applicable checks (tenant where supported, plus both email checks); otherwise email equality is the only remaining gate. See [Chapter 16](16-authentication.md) for the exact evaluation order.
 :::
 
 ### Security response headers: the API sends only `nosniff`
 
-::: info Responsibility boundary
 The API sends one security response header — `X-Content-Type-Options: nosniff` — across all responses, including errors, CORS preflights, and bare 404s. Other security headers (`Strict-Transport-Security`, `X-Frame-Options` / CSP `frame-ancestors`, `Referrer-Policy`) belong on the reverse proxy. `frontend/nginx/default.conf.template` provides a working reference implementation, though nginx itself is optional.
-:::
 
 ## What fails fast at startup
 
@@ -184,13 +192,13 @@ The API sends one security response header — `X-Content-Type-Options: nosniff`
 
 Startup aborts before accepting traffic in the following cases:
 
-1. **Options validation (`ValidateOnStart`)**: `Database`, `Struo:Files`, `Oidc`, `Query`, and `Auth:Password` are validated at startup. Missing `Database:ConnectionString`, an enabled `Oidc:Providers:{id}` without `ClientId`, or an out-of-range `Query:MaxLimit` throws `OptionsValidationException`.
+1. **Options validation (`ValidateOnStart`, throwing `OptionsValidationException`)**: `Database`, `Struo:Files`, `Oidc`, `Query`, `Auth:Password`, and CORS origins are validated at startup. Missing `Database:ConnectionString`, an enabled `Oidc:Providers:{id}` without `ClientId`, leftover `REPLACE_ME`/`REPLACE_TENANT_ID` placeholders on S3 or enabled OIDC providers, a non-absolute `S3:Endpoint`, an out-of-range `PresignTtlSeconds`, an invalid `AllowedOrigins` entry, or an out-of-range `Query:MaxLimit` aborts startup immediately.
 2. **Pending migrations**: When `Database:MigrateOnStartup` is `false` and migrations remain pending, startup fails and names the required command and setting key. For example, starting the API image against an empty SQLite database:
 
 ```
 …
 [03:59:46 FTL]  StruoCMS host terminated unexpectedly <s:>
-System.InvalidOperationException: 6 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
+System.InvalidOperationException: 7 migration(s) pending, the lowest is 202610080000; run the 'migrate' command, or set Database:MigrateOnStartup to true.
 …
 ```
 
@@ -223,10 +231,13 @@ The host registers the built-in Console and File sinks based on `Struo:Logging`;
 | `Struo:Logging:ConsoleEnabled` | `true`, `false` | `true` |
 | `Struo:Logging:ConsoleFormat` | `Text`, `Json` | `Text` |
 | `Struo:Logging:FileEnabled` | `true`, `false` | `true` |
+| `Struo:Logging:FileSizeLimitBytes` | `1048576`–`10737418240` | `1073741824` |
+| `Struo:Logging:RetainedFileCountLimit` | `2`–`3650` | `31` |
 
 - **`Text` format**: Writes one human-readable line per event with the trace id prefixed before the message.
-- **`Json` format**: Writes one compact JSON object per event (`@t` timestamp, `@m` rendered message, `@l` level omitted for `Information`, `@tr` trace id when present), ready for log collectors without custom regex parsing. Format matching is case-insensitive; any unknown value (including undefined numbers like `5`) stops startup.
-- **`FileEnabled`**: When enabled, writes daily rolling files to `logs/struo-.log` (`struo-YYYYMMDD.log`) with multi-process shared read/write access. When disabled, no file sink is added and no `logs/` directory is created.
+- **`Json` format**: Writes one compact JSON object per event (`@t` timestamp, `@m` rendered message, `@l` level omitted for `Information`, `@tr` trace id when present), ready for log collectors without custom regex parsing.
+- **`ConsoleFormat` validation**: Format matching is case-insensitive; any unknown value (including undefined numbers like `5`) stops startup.
+- **`FileEnabled` and rolling retention**: When enabled, writes daily rolling files to `logs/struo-.log` (`struo-YYYYMMDD.log`) under the application's content root with multi-process shared read/write access. When a file reaches `FileSizeLimitBytes` (default 1 GiB), Serilog rolls within the same day to `struo-YYYYMMDD_001.log` and so on. `RetainedFileCountLimit` (default `31`) counts total retained files, including both the current day's file and size-rolled files. When disabled, no file sink is added and no `logs/` directory is created.
 
 ::: tip Recommended logging for container platforms
 Container platforms typically harvest stdout, so production deployments usually prefer JSON console output with file logging disabled:
@@ -253,8 +264,10 @@ docker build --tag struo-admin:local frontend
 
 The root `docker-compose.yml` uses both Dockerfiles to launch a local evaluation stack, not a production deployment template (see "The local Compose stack" below).
 
-- **API build context**: Must be the repository root, not `src/Struo.Api/`. Because a fork's content project is pulled in via `ProjectReference`, the build needs every referenced project plus root `Directory.Build.props`/`Directory.Packages.props`. The root `.dockerignore` excludes `frontend/`, `docs/`, and standard build outputs.
-- **Target architecture and native library check**: The build stage publishes a framework-dependent output for `linux-x64` or `linux-arm64` (taken from `TARGETARCH`, falling back to `uname -m`; other architectures stop with an error). The base image provides the .NET runtime, and only the target platform's native libraries (SQLite and libvips) are placed beside the assemblies in `/app` — there are no Windows, macOS, or other CPU binaries and no `/app/runtimes/` directory. The runtime stage verifies every native library in `/app` resolves against the base image, failing the build immediately on mismatches (such as a musl base image or wrong architecture). Works with both BuildKit and the classic builder (`DOCKER_BUILDKIT=0`).
+- **API build context**: Must be the repository root, not `src/Struo.Api/`. Because a fork's content project is pulled in via `ProjectReference`, the build needs every referenced project plus root `Directory.Build.props`/`Directory.Packages.props`.
+- **`.dockerignore` exclusions**: In addition to `frontend/`, `docs/`, and standard build outputs, the root `.dockerignore` excludes `appsettings.Production.json` and `*.db`, `*.db-shm`, and `*.db-wal` files — `appsettings.Production.json` is not baked into the image, so supply secrets such as the bootstrap admin password via `Auth__BootstrapAdmin__Password` or a secret manager (other environment files such as `appsettings.Staging.json` are unaffected).
+- **Target architecture**: The build stage publishes a framework-dependent output for `linux-x64` or `linux-arm64` (taken from `TARGETARCH`, falling back to `uname -m`; other architectures stop with an error), working with both BuildKit and the classic builder (`DOCKER_BUILDKIT=0`). The base image provides the .NET runtime, and only the target platform's native libraries (SQLite and libvips) are placed beside the assemblies in `/app` — there are no Windows, macOS, or other CPU binaries and no `/app/runtimes/` directory.
+- **Native library verification**: The runtime stage verifies every native library in `/app` resolves against the base image, failing the build immediately on mismatches (such as a musl base image or wrong architecture).
 
 ### The API image
 
@@ -315,12 +328,10 @@ Forks using an alternative key-protection mechanism should follow [Chapter 18: E
 
 The admin image listens on port `8080`, runs nginx as the non-root user `nginx`, and serves Vite's production build. Unlike the API image, it has no `HEALTHCHECK` because there are no downstream dependencies to check — probe `/` directly.
 
-::: info Image metadata, build-time variables, caching, and third-party notices
 - **Exposed ports**: Image metadata lists both `80` (inherited from the base image, nothing listening) and `8080`. Explicitly specify `8080` in proxies or orchestrators that inspect image metadata.
-- **Build-time SPA variables**: `VITE_API_BASE_URL` and `VITE_DEFAULT_UI_LOCALE` are baked into the bundle at build time. `vite build` in production mode reads `frontend/.env.production` if present (`frontend/.dockerignore` keeps it while excluding `.env`/`.env.local`/`.env.*.local`). The repo ships only `frontend/.env.example`. Changing these requires rebuilding the image.
+- **Build-time SPA variables**: `VITE_API_BASE_URL` and `VITE_DEFAULT_UI_LOCALE` are baked into the bundle at build time. `vite build` in production mode reads `frontend/.env.production` if present (`frontend/.dockerignore` keeps it while excluding `.env`/`.env.local`/`.env.*.local`). The repo ships only `frontend/.env.example`, and changing these values requires rebuilding the image. To serve the SPA on a different origin from the API, see [Chapter 19: Admin Customization](19-admin-customization.md) and "Hosting the admin SPA on a static host" below.
 - **Caching**: `/assets/` returns `Cache-Control: public, max-age=31536000, immutable` (content-hashed Vite filenames); `index.html` and all other files (`theme-init.js`, `favicon.svg`, etc.) return `Cache-Control: no-cache`.
 - **Third-party licenses**: Bundle licenses are copied from `frontend/THIRD-PARTY-NOTICES.md` to `/usr/share/licenses/struo-admin/THIRD-PARTY-NOTICES.md` outside the web root (not served by nginx). The build fails if the source file is missing, so keep it in your fork or remove that line from `frontend/Dockerfile`.
-:::
 
 #### Reverse-proxy routing and `API_UPSTREAM`
 
@@ -336,7 +347,8 @@ The image forwards the paths below to the API and serves everything else from it
 | `/signout-callback-oidc`, `/signout-callback-oidc-{id}` | API | OIDC sign-out callback |
 | Any other path | SPA files | Returns `index.html` if no file matches |
 
-- The `/graphql` paths match case-insensitively (matching API routing), preserve query strings, and include trailing-slash variants `/graphql/` and `/graphql/schema/`. Schema routes, `GET /graphql?sdl`, and introspection follow `GraphQl:ExposeSchema` ([Chapter 14](14-graphql.md)); when disabled, the image returns the API's response (`404` for schema routes, error for introspection). Other paths starting with `/graphql` serve the SPA. The GraphQL IDE served under `/graphql/` in Development does not work through this image because its assets are not forwarded — open it on the API port directly.
+- The `/graphql` paths match case-insensitively (matching API routing), preserve query strings, and include trailing-slash variants `/graphql/` and `/graphql/schema/`. Schema routes, `GET /graphql?sdl`, and introspection follow `GraphQl:ExposeSchema` ([Chapter 14](14-graphql.md)); when disabled, the image returns the API's response (`404` for schema routes, error for introspection). Other paths starting with `/graphql` serve the SPA.
+- The GraphQL IDE served under `/graphql/` in Development does not work through this image because its assets are not forwarded — open it on the API port directly.
 - Forwarded requests pass the client's `Host` header (including port) as both `Host` and `X-Forwarded-Host` so the API sees the browser's actual origin. A custom OIDC `CallbackPath` outside `/api/` requires its own `location` block in the nginx template (see [Chapter 16](16-authentication.md) for registering redirect URIs).
 
 #### Security headers and CSP
@@ -386,13 +398,8 @@ Because nginx buffers the entire request body before forwarding, the API's slow-
 
 #### DNS resolver (`NGINX_RESOLVER`)
 
-::: warning Default Docker bridge network and Kubernetes
-`NGINX_RESOLVER` defaults to `127.0.0.11` (Docker's embedded DNS, 5-second timeout), which works only on a **user-defined Docker network**. On the default bridge network, every `/api/*` request fails with `502` after the resolver times out.
-
-On Kubernetes, set it to cluster DNS — for example, `NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local` — because nothing listens on `127.0.0.11` inside a pod. nginx's `resolver` does not apply pod search domains, so `API_UPSTREAM` must be a fully qualified service name such as `http://api.<namespace>.svc.cluster.local:8080`.
-:::
-
-To serve the SPA on a different origin from the API, see [Chapter 19: Admin Customization](19-admin-customization.md) for configuring `VITE_API_BASE_URL` (for this image, place it in a committed `frontend/.env.production`; a developer's `frontend/.env` is excluded). To host the SPA without this image, see "Hosting the admin SPA on a static host" below.
+- **Docker networks**: `NGINX_RESOLVER` defaults to `127.0.0.11` (Docker's embedded DNS, 5-second timeout), which works only on a **user-defined Docker network**. On the default bridge network, every `/api/*` request fails with `502` after the resolver times out.
+- **Kubernetes**: Set it to cluster DNS — for example, `NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local` — because nothing listens on `127.0.0.11` inside a pod. nginx's `resolver` does not apply pod search domains, so `API_UPSTREAM` must be a fully qualified service name such as `http://api.<namespace>.svc.cluster.local:8080`.
 
 ### Responsibilities outside the images
 
@@ -402,7 +409,8 @@ The container images only run the applications. Terminating TLS, configuring `Fo
 
 Because the admin SPA builds to static files, you can deploy it on a static hosting service (such as Cloudflare Pages) and run the API separately.
 
-::: warning Same registrable domain required (subdomains supported; cross-site unsupported)
+::: warning Same registrable domain and root path required
+- **Root path only**: Subpath deployments (such as `https://example.com/cms/`) are not supported — host the admin SPA at the root of its domain (such as `https://admin.example.com/`).
 - **Supported**: The admin and API share the same registrable domain and differ only by subdomain (for example, `https://admin.example.com` and `https://api.example.com`). Both origins belong to one site, so browsers send the `SameSite=Lax` session cookie on SPA requests.
 - **Not supported**: Separate registrable domains (for example, the admin on `*.pages.dev` and the API on `example.com`). Requests become cross-site, browsers withhold the `SameSite=Lax` cookie, sign-in fails, and media loaded via `<img>` (including thumbnails) breaks. Attach a custom domain under the same registrable domain as the API.
 :::
@@ -410,7 +418,7 @@ Because the admin SPA builds to static files, you can deploy it on a static host
 Setup steps:
 
 1. **Set the build-time API URL**: Build the SPA with `VITE_API_BASE_URL=https://api.example.com/api` (API routes live under `/api`, so include it; see [Chapter 19: Admin Customization](19-admin-customization.md)).
-2. **Allow the admin origin in CORS**: Set `Struo:Cors:AllowedOrigins` on the API to the admin's exact origin, such as `["https://admin.example.com"]` (scheme, host, and non-default port only; trailing slashes, paths, or wildcards never match). Setting this forces `Secure` cookies, so both sides must use HTTPS ([Chapter 4: Configuration Reference](04-configuration.md)).
+2. **Allow the admin origin in CORS**: Set `Struo:Cors:AllowedOrigins` on the API to the admin's exact origin, such as `["https://admin.example.com"]` (scheme, host, and non-default port only; trailing slashes, paths, wildcards, or explicit default ports fail startup). Setting this forces `Secure` cookies, so both sides must use HTTPS ([Chapter 4: Configuration Reference](04-configuration.md)).
 3. **Register OIDC redirect URIs on the API domain**: Register `https://api.example.com` plus the provider's `CallbackPath` (default `/signin-oidc-{id}`, e.g. `https://api.example.com/signin-oidc-google`). The admin domain needs no registration ([Chapter 16](16-authentication.md)).
 4. **SSO `returnUrl`**: Single sign-in accepts the admin's full URL as `returnUrl` whenever its origin appears in `Struo:Cors:AllowedOrigins`. The SPA sends this automatically when the API is on another origin, and failed sign-ins redirect back to the admin's `/login`.
 
@@ -445,7 +453,7 @@ docker run --detach --name api --network struo-verify --volume struo-verify-data
 docker run --detach --name admin --network struo-verify --publish 8081:8080 struo-admin:local
 ```
 
-- The third command prints `Applied 202610080000  CreateCoreSchema`, `Applied 202610080001  SeedCoreData`, `Applied 202611030000  AddLanguageCodeUniqueIndex`, `Applied 202611040000  CreateRoleCapabilities`, `Applied 202611060000  DropRoleCapabilities`, `Applied 202611170000  ConvertStringColumnsToUtf8Mb4`, and `Bootstrap admin created: admin@admin.com.`
+- The third command applies all 7 core migrations (from `202610080000  CreateCoreSchema` through `202612030000  AddFileStorageKeyIndex`) and finishes with `Bootstrap admin created: admin@admin.com.`
 - Omitting the bootstrap password fails the seed migration with `Auth__BootstrapAdmin__Password is required`. Skipping `migrate` causes `api` to exit with the pending-migrations message shown in "What fails fast at startup".
 - The admin container's default `API_UPSTREAM=http://api:8080` resolves because both containers share the user-defined network and the API container is named `api`. To reach a database running on the Docker host, use `host.docker.internal` (built-in on Docker Desktop; on Linux add `--add-host=host.docker.internal:host-gateway` to `docker run`).
 
@@ -454,6 +462,7 @@ docker run --detach --name admin --network struo-verify --publish 8081:8080 stru
 - **`/health/live` (Liveness)**: Runs no checks (`Predicate = _ => false`); confirms only that the process is accepting requests. Configure your liveness probe to restart the container or pod if this stops responding.
 - **`/health/ready` (Readiness)**: Runs two `ready`-tagged checks — the database check reads one row from `struo_languages`, and the cache check writes and reads back a value through `IDistributedCache` (Redis or in-process cache). Wait for both to pass before routing traffic.
   - The database check does not wait for the driver's connect timeout: if the database fails to respond within `Database:ReadinessTimeoutSeconds` (default `3`, range `1`–`60`), `/health/ready` returns `503`. The query uses the same command timeout, so a down database or missing `struo_languages` table returns `503` on the first probe.
+  - Concurrent readiness requests share a single in-flight database probe; if a probe hangs past four times `ReadinessTimeoutSeconds`, it is abandoned and the next check starts a fresh one.
 
 See [Chapter 3: Getting Started](03-getting-started.md) for usage. An anonymous request to `/health/live` returns the response below (and `/health/ready` returns the exact same status, headers, and body when healthy):
 
@@ -497,6 +506,7 @@ Which failures map to `503` varies by backend because classification relies in p
 - **First request after restart**: The PostgreSQL driver hands out a pooled connection already closed by the server, so the first request after a restart (or after idle-session termination) returns `503` and subsequent requests return `200`. The other drivers replace dead connections automatically.
 - **Timeout classification**: Only PostgreSQL's driver marks its command timeout as transient. On MySQL and MariaDB, a server-aborted row-lock wait (error `1205`) is marked transient (`503`), whereas a command timeout returns `500`.
 - **Mid-command termination**: A session terminated by the server during one request does not affect subsequent requests — follow-up requests return `200` on all four databases.
+- **Concurrent update vs. trash**: On a versionless soft-deletable collection, an update racing with a just-committed trash returns not found (`404`); on MariaDB with `innodb_snapshot_isolation` enabled, the same race returns a retryable `409`.
 
 ::: details Advanced details: Frozen-server margins, pool lifetimes, and SQLite behavior
 - **Frozen server (stops responding without closing TCP connections, e.g., paused container or network partition)**:
@@ -532,8 +542,10 @@ orphan 2026/10/00000000000000000000000000000001.png
 ```
 
 ::: warning Check both targets before `--apply`
-The command acts on whatever storage and database your active configuration points at, including an `appsettings.Development.json` or forgotten environment variables. Always verify the first two lines (`storage:` and `database:`) before passing `--apply`. A relative `Local:RootPath` resolves against your current working directory (`storage:` prints the resolved absolute path); custom storage prints its own description. Credentials and connection strings are never printed.
+The command acts on whatever storage and database your active configuration points at, including an `appsettings.Development.json` or forgotten environment variables. Always verify the first two lines (`storage:` and `database:`) before passing `--apply`. Custom storage prints its own description; credentials and connection strings are never printed.
 :::
+
+A relative `Local:RootPath` resolves against the application's content root. If your deployment's content root differs from its working directory and uses a relative path, confirm the active directory from the host's `Content root path:` startup log and the `storage: local, root <absolute path>` line printed by `files:sweep`.
 
 Without `--apply`, the command runs in dry-run mode: it lists one `orphan <key>` line per blob plus a summary and deletes nothing. Review the output, then re-run with `--apply` to delete.
 
@@ -563,8 +575,9 @@ This stack exists for quick local evaluation and feature testing — **it is not
 - `api` publishes `STRUO_API_PORT` (default `8081`) solely for local debugging. If you change `STRUO_BIND_ADDRESS` off loopback, remove the `ports` block from `api` in `docker-compose.yml` and route API requests through the admin nginx at `/api/` as advised in the checklist.
 :::
 
-- **Health endpoints**: `/health/live` and `/health/ready` live on the API port (`http://localhost:8081/health/live` by default, configurable via `STRUO_API_PORT`). Hitting `/health/...` on the admin port returns the SPA because nginx forwards only the paths listed earlier. Compose adds a 5-second health check on `api` so `docker compose up --wait` does not wait for the image's 30-second interval; both read the port from `ASPNETCORE_HTTP_PORTS` (default `8080`, first entry of a `;`-separated list).
-- **Redis, key ring, and expected warnings**: Because `Redis__ConnectionString` is set, the DataProtection key ring lives unencrypted in the `redis` service (the mounted `struo-dpkeys` volume is unused). The `redis` service has no volume, so recreating it drops the key ring and all active sessions. `api` logs both Redis warnings (unprotected keys, no Redis password) and the database TLS warning on every start — expected behavior for this quick-start stack.
+- **Health endpoints**: `/health/live` and `/health/ready` live on the API port (`http://localhost:8081/health/live` by default, configurable via `STRUO_API_PORT`). Hitting `/health/...` on the admin port returns the SPA because nginx forwards only the paths listed earlier. Compose adds a 5-second health check on `api` (reading the port from `ASPNETCORE_HTTP_PORTS` just like the API image) so `docker compose up --wait` does not wait for the image's 30-second interval.
+- **Redis and ephemeral key ring**: Because `Redis__ConnectionString` is set, the DataProtection key ring lives unencrypted in the `redis` service (the mounted `struo-dpkeys` volume is unused). The `redis` service has no volume, so recreating it drops the key ring and all active sessions.
+- **Expected startup warnings**: `api` logs three Redis warnings (unprotected keys, no Redis password, off-host Redis without TLS) and the database TLS warning on every start — expected behavior for this quick-start stack.
 
 ### Local S3-compatible storage (MinIO)
 

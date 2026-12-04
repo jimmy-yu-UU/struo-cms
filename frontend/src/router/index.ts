@@ -20,6 +20,7 @@ const router = createRouter({
         { path: 'collections/:name', name: 'collection-list', component: () => import('../views/CollectionListView.vue') },
         { path: 'collections/:name/new', name: 'collection-create', component: () => import('../views/ItemFormView.vue') },
         { path: 'collections/:name/:id', name: 'collection-item', component: () => import('../views/ItemFormView.vue') },
+        { path: ':pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue') },
       ],
     },
   ],

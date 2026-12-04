@@ -1,6 +1,7 @@
 // src/Struo.Application/Query/Write/MembershipWriteInterceptors.cs
 using Struo.Application.Metadata;
 using Struo.Application.Security;
+using Struo.Domain.Query;
 
 namespace Struo.Application.Query;
 
@@ -78,12 +79,36 @@ public sealed class UserRoleWriteInterceptor(IEntityRegistry registry, SuperAdmi
 }
 
 /// <summary>Writes to the hidden <c>permission</c> junction, governed by write on <c>role</c>; the grants
-/// of a super-admin role and of the <c>public</c> role are a super-admin's to change.</summary>
-public sealed class PermissionWriteInterceptor(IEntityRegistry registry, SuperAdminGuard guard) : IItemWriteInterceptor
+/// of a super-admin role and of the <c>public</c> role are a super-admin's to change. A write names a
+/// known collection and stores it in the casing the metadata reports, as the role permission matrix does;
+/// an update that leaves the stored collection as it is keeps it.</summary>
+public sealed class PermissionWriteInterceptor(
+    IEntityRegistry registry, SuperAdminGuard guard, IMetadataProvider metadata) : IItemWriteInterceptor
 {
+    private const string CollectionProperty = "Collection";
+
     public bool AppliesTo(string collection) =>
         string.Equals(collection, RbacCollections.Permission, StringComparison.OrdinalIgnoreCase);
 
-    public Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct) =>
-        guard.RequireToChangeRolesAsync(JunctionRowReader.Ids(registry, context, "RoleId"), grants: true, ct);
+    public async Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct)
+    {
+        await guard.RequireToChangeRolesAsync(JunctionRowReader.Ids(registry, context, "RoleId"), grants: true, ct);
+        if (context.Operation is ItemWriteOperation.Create or ItemWriteOperation.Update or ItemWriteOperation.Revert)
+            CanonicalizeCollection(context);
+    }
+
+    private void CanonicalizeCollection(ItemWriteContext context)
+    {
+        var accessor = registry.Get(context.Meta.Name)!.Properties.GetValueOrDefault(CollectionProperty);
+        if (accessor is not { CanWrite: true } || accessor.GetValue(context.Entity) is not string name) return;
+
+        if (metadata.GetCollection(name) is { } known)
+        {
+            accessor.SetValue(context.Entity, known.Name);
+            return;
+        }
+        var stored = context.Existing is null ? null : accessor.GetValue(context.Existing) as string;
+        if (!string.Equals(stored, name, StringComparison.Ordinal))
+            throw new QueryException($"Unknown collection: {name}.");
+    }
 }

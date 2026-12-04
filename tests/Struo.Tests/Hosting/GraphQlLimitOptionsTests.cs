@@ -22,6 +22,9 @@ public class GraphQlLimitOptionsTests
     [InlineData("MaxFieldCycleDepth", "0")]
     [InlineData("MaxFieldCycleDepth", "-1")]
     [InlineData("MaxFieldCycleDepth", "65536")]
+    [InlineData("MaxBatchSize", "0")]
+    [InlineData("MaxBatchSize", "-1")]
+    [InlineData("MaxBatchSize", "1025")]
     [InlineData("MaxFieldCost", "NaN")]
     [InlineData("MaxTypeCost", "NaN")]
     public async Task A_limit_outside_its_range_fails_startup_naming_the_key(string key, string value)
@@ -32,6 +35,12 @@ public class GraphQlLimitOptionsTests
         ove.Should().NotBeNull(error?.ToString());
         string.Join(" ", ove!.Failures).Should().Contain($"GraphQl:{key}");
     }
+
+    [Fact]
+    public void The_batch_size_defaults_to_fifty_when_nothing_configures_it() =>
+        Struo.Api.GraphQl.GraphQlServiceCollectionExtensions
+            .ResolveLimits(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build())
+            .MaxBatchSize.Should().Be(50);
 
     [SqliteOnlyFact("starts a full host on a SQLite temp database")]
     public async Task The_depth_limit_comes_from_configuration()

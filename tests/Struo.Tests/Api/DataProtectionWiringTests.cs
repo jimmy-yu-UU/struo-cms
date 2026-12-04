@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Options;
 using Struo.Api.Auth;
 using Struo.Application.Configuration;
@@ -94,6 +95,7 @@ public class DataProtectionWiringTests(ApiFactory factory)
             .Build();
         using var provider = new ServiceCollection()
             .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ContentRootPath = Path.GetTempPath() })
             .AddStruoDataProtection()
             .BuildServiceProvider();
 

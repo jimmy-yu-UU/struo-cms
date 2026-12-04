@@ -2,6 +2,7 @@ import { defineAsyncComponent, type Component } from 'vue'
 import type { FieldMeta, TagItem } from '../../types/schema'
 import type { FieldInterface, FieldTypeDef } from './types'
 import TextField from '../../components/fields/TextField.vue'
+import PasswordField from '../../components/fields/PasswordField.vue'
 import TextareaField from '../../components/fields/TextareaField.vue'
 import NumberField from '../../components/fields/NumberField.vue'
 import BooleanField from '../../components/fields/BooleanField.vue'
@@ -20,6 +21,7 @@ import FilesField from '../../components/fields/FilesField.vue'
 import RepeaterField from '../../components/fields/RepeaterField.vue'
 import { i18n } from '../../i18n'
 import { formatDateTime } from '../formatDateTime'
+import { formatDateValue, formatTimeValue } from '../dateFields'
 import { toDisplayString } from '../toDisplayString'
 import { isBlankMarkup } from '../blankMarkup'
 import { isEmpty } from './types'
@@ -33,6 +35,8 @@ const asDate: ListColumn = {
     return s === '—' ? toDisplayString(v) : s
   },
 }
+const asCalendarDay: ListColumn = { format: (v) => formatDateValue(v) ?? toDisplayString(v) }
+const asClockTime: ListColumn = { format: (v) => formatTimeValue(v) ?? toDisplayString(v) }
 const asOption: ListColumn = {
   format: (v, f) => { const o = f.options?.find((x) => x.value === String(v)); return o ? o.label : String(v) },
 }
@@ -158,10 +162,20 @@ const asItemCount: ListColumn = {
   format: (v) => (Array.isArray(v) ? i18n.global.t('fields.itemCount', v.length) : toDisplayString(v)),
 }
 
-function isBlankRow(row: unknown, subFields: FieldMeta[]): boolean {
+export function isBlankRow(row: unknown, subFields: FieldMeta[]): boolean {
   if (!row || typeof row !== 'object') return true
   const r = row as Record<string, unknown>
   return subFields.every((f) => isEmpty(r[f.name], f))
+}
+
+// Each sub-field goes through its own serializer; a key whose serialized value is null or absent is left
+// out of the row, so an untouched bool, number, date or file sub-field is not sent as '' or null.
+export function serializeRow(row: unknown, subFields: FieldMeta[]): Record<string, unknown> {
+  const r = row as Record<string, unknown>
+  const entries = subFields
+    .map((sub) => [sub.name, getFieldType(sub.interface).serialize(r[sub.name], sub)] as const)
+    .filter(([, value]) => value !== null && value !== undefined)
+  return Object.fromEntries(entries)
 }
 
 const repeaterDef: FieldTypeDef = {
@@ -171,10 +185,13 @@ const repeaterDef: FieldTypeDef = {
   serialize: (v, f) => {
     if (!Array.isArray(v)) return []
     const subs = f.fields ?? []
-    return v.filter((row) => !isBlankRow(row, subs))
+    return v.filter((row) => !isBlankRow(row, subs)).map((row) => serializeRow(row, subs))
   },
   listColumn: asItemCount,
 }
+
+// The all-zero Guid is no file; the server drops it as well.
+const EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
 
 const filesDef: FieldTypeDef = {
   component: FilesField,
@@ -186,7 +203,7 @@ const filesDef: FieldTypeDef = {
     const out: string[] = []
     for (const x of v) {
       const s = String(x)
-      if (s.trim() === '' || seen.has(s)) continue
+      if (s.trim() === '' || s === EMPTY_GUID || seen.has(s)) continue
       seen.add(s)
       out.push(s)
     }
@@ -202,7 +219,7 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   url: def({ component: TextField, listColumn: asString }),
   color: def({ component: TextField, listColumn: asString }),
   phone: def({ component: TextField, listColumn: asString }),
-  password: def({ component: TextField }),
+  password: def({ component: PasswordField }),
   textarea: def({ component: TextareaField, listColumn: asString }),
   markdown: def({ component: TextareaField }),
   code: def({ component: TextareaField }),
@@ -217,8 +234,8 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   rating: def({ component: NumberField, serialize: emptyToNull, listColumn: asString }),
   boolean: def({ component: BooleanField, serialize: emptyToNull, listColumn: asYesNo }),
   checkbox: def({ component: BooleanField, serialize: emptyToNull, listColumn: asYesNo }),
-  date: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asDate }),
-  time: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asDate }),
+  date: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asCalendarDay }),
+  time: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asClockTime }),
   dateTime: def({ component: DateField, serialize: dateTimeSerialize, listColumn: asDate }),
   select: def({ component: SelectField, listColumn: asOption }),
   radio: def({ component: RadioField, listColumn: asOption }),
@@ -234,6 +251,13 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   files: filesDef,
   hidden: readonlyDef,
   uuid: uuidDef,
+}
+
+// A field the form renders with an input the user can change: not read-only, not a layout divider, and not one of the
+// interfaces shown as plain text (hidden, uuid).
+export function isEditableField(f: FieldMeta): boolean {
+  const component = getFieldType(f.interface).component
+  return !f.readOnly && component !== ReadonlyField && component !== DividerField
 }
 
 export function getFieldType(iface: string): FieldTypeDef {

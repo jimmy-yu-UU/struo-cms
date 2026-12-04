@@ -77,21 +77,21 @@ REST 與 GraphQL 共用同一份錯誤代碼表，相同字串在兩種協定中
 
 | 代碼 | HTTP | 觸發情境 |
 |---|---|---|
+| `BAD_USER_INPUT` | 400 | 查詢參數或寫入內容有誤 |
+| `VALIDATION` | 400 | 模型繫結或資料註記驗證失敗 |
+| `INVALID_VERSION` | 400 | 更新 body 或還原 `?version=` 的 `version` 無效或重複 |
+| `INVALID_CURRENT_PASSWORD` | 400 | 自助改密碼時目前密碼錯誤 |
+| `NO_LOCAL_PASSWORD` | 400 | 外部 OIDC 帳號未設定本地密碼 |
 | `UNAUTHORIZED` | 401 | 憑證缺失或無效；未認證時的權限拒絕 |
+| `ACCOUNT_INACTIVE` | 401 | 密碼正確，但帳號已停用 |
 | `FORBIDDEN` | 403 | 已認證但無權限；缺少 CSRF 標頭 |
 | `NOT_FOUND` | 404 | 未知集合、找不到資源或一般 404 |
 | `CONFLICT` | 409 | 版本不符以外的衝突（詳見下方） |
-| `VERSION_CONFLICT` | 409 | 樂觀併發控制的 `version` 不符 |
-| `LAST_SUPER_ADMIN` | 409 | 寫入將導致超級管理員無任何啟用帳號 |
-| `BAD_USER_INPUT` | 400 | 查詢參數或寫入內容有誤 |
-| `INVALID_VERSION` | 400 | 更新 body 或還原 `?version=` 的 `version` 格式無效或重複 |
-| `VALIDATION` | 400 | 模型繫結或資料註記驗證失敗 |
-| `INTERNAL_SERVER_ERROR` | 500 | 未分類例外，訊息一律遮罩 |
-| `TOO_MANY_REQUESTS` | 429 | 登入或改密碼觸發頻率限制 |
+| `VERSION_CONFLICT` | 409 | 樂觀並行控制的 `version` 不符 |
+| `LAST_SUPER_ADMIN` | 409 | 寫入將導致 super-admin 無任何啟用帳號 |
 | `PAYLOAD_TOO_LARGE` | 413 | 檔案上傳或 JSON body 超過上限 |
-| `INVALID_CURRENT_PASSWORD` | 400 | 自助改密碼時目前密碼錯誤 |
-| `NO_LOCAL_PASSWORD` | 400 | 外部 OIDC 帳號未設定本地密碼 |
-| `ACCOUNT_INACTIVE` | 401 | 密碼正確，但帳號已停用 |
+| `TOO_MANY_REQUESTS` | 429 | 登入或改密碼觸發頻率限制 |
+| `INTERNAL_SERVER_ERROR` | 500 | 未分類例外，訊息一律遮罩 |
 | `SESSION_REVOCATION_FAILED` | 500 | 改密碼或刪帳號後撤銷其他 session 失敗 |
 | `DATABASE_UNAVAILABLE` | 503 | 資料庫暫時無法處理請求 |
 | `SEARCH_UNAVAILABLE` | 503 | 已註冊的搜尋提供者回應失敗 |
@@ -100,17 +100,17 @@ REST 與 GraphQL 共用同一份錯誤代碼表，相同字串在兩種協定中
 ### 特殊錯誤代碼說明
 
 - **`CONFLICT`（含資料庫死結）**：涵蓋受關聯阻擋的刪除、使用者 Email 重複、資料庫唯一鍵衝突與一般 409。當資料庫將請求選為死結犧牲者時亦回傳 `409` 與固定訊息 `The request lost a database deadlock.`（對應錯誤碼：PostgreSQL `40P01`、MySQL／MariaDB `1213`、SQL Server `1205`，MariaDB 另含 `1020`；鎖等待逾時不包含在內）。
-- **`LAST_SUPER_ADMIN`**：禁止透過停用、刪除或移出角色移除超級管理員角色中最後一個啟用帳號（見[第 17 章](17-roles-and-permissions.md)）。使用獨立的 `409` 代碼，方便前端清楚提示原因。
+- **`LAST_SUPER_ADMIN`**：禁止透過停用、刪除或移出角色移除 super-admin 角色中最後一個啟用帳號（見[第 17 章](17-roles-and-permissions.md)）。使用獨立的 `409` 代碼，方便前端清楚提示原因。
 - **`TOO_MANY_REQUESTS`**：由三處節流機制直接寫出，不經由通用錯誤對照——依帳號的登入節流、依來源 IP 的登入節流，以及改密碼節流。
-- **`DATABASE_UNAVAILABLE`**：表示無法連線至資料庫、命令執行中斷線，或資料庫驅動程式回報的暫時性錯誤。回應訊息固定為 `The database is temporarily unavailable.`（驅動程式原始錯誤僅以 Warning 層級記錄於伺服器日誌），附帶 `Retry-After` 標頭（值為 `Database:UnavailableRetryAfterSeconds`，預設 `5`），API 本身不自動重試。
-  - 無法開啟連線（伺服器停機、拒絕連線、連線數達上限、帳密遭拒）與執行中斷線在所有資料庫上皆回傳 `503`。
+- **`DATABASE_UNAVAILABLE`**：回應訊息固定為 `The database is temporarily unavailable.`（驅動程式原始錯誤僅以 Warning 層級記於伺服器日誌），附帶 `Retry-After` 標頭（值為 `Database:UnavailableRetryAfterSeconds`，預設 `5`），API 本身不自動重試：
+  - 無法開啟連線（伺服器停機、拒絕連線、連線數達上限、帳密遭拒）、命令執行中斷線或驅動程式標記暫時性錯誤，在所有資料庫上皆回傳 `503`。
   - 觸及 `Database:CommandTimeoutSeconds` 的逾時行為依驅動程式而異：PostgreSQL 回傳 `503`，MySQL、MariaDB 與 SQL Server 回傳 `500`（各資料庫完整行為見[第 20 章](20-deployment.md)）。
   - 資料表／欄位不存在或資料庫權限不足回傳 `500`；唯一鍵衝突與死結回傳 `409`。
 - **`SESSION_REVOCATION_FAILED`**：表示改密碼或刪除使用者本身**已成功**，但後續撤銷該使用者其他 session 時失敗（部分舊 session 可能仍有效）。因無專屬 HTTP 狀態碼而歸為 `500`，但保留專屬代碼與訊息。
 - **`SEARCH_UNAVAILABLE`**：固定回傳 `Search is temporarily unavailable.`，提供者錯誤細節僅以 Warning 記於伺服器日誌（該筆 `503` 請求日誌亦為 Warning）。
 - **`IMAGE_TRANSFORM_BUSY`**：出自 `GET /api/files/{id}/content`，當 `Struo:Files:ImageTransform:QueueTimeoutSeconds` 內無可用轉換名額時回傳，並附帶同秒數的 `Retry-After` 標頭（見[第 15 章](15-files-and-media.md)）。
 
-`PAYLOAD_TOO_LARGE`、`SEARCH_UNAVAILABLE` 與 `INTERNAL_SERVER_ERROR` 在正常運作環境下不會輕易觸發，分別需實際超出大小上限、搜尋提供者故障或真正未處理的例外。
+其餘的 `PAYLOAD_TOO_LARGE`、`SEARCH_UNAVAILABLE` 與 `INTERNAL_SERVER_ERROR` 在正常操作下不會出現（除非超過請求大小上限、外部搜尋故障或發生未處理例外）。
 
 ::: warning 注意：寫入收到 `409`（死結）或 `503` 時的重試安全
 - **死結發生於寫入交易內**：交易已完全回滾，未寫入任何資料，可直接重送。
@@ -122,9 +122,15 @@ REST 與 GraphQL 共用同一份錯誤代碼表，相同字串在兩種協定中
 
 所有接收 JSON body 的端點（含各 REST 端點與 `POST /graphql`）均受 `Api:MaxJsonBodyBytes`（預設 4 MB，見[第 4 章](04-configuration.md)）限制；multipart 檔案上傳則沿用獨立上限 `Struo:Files:MaxUploadBytes`。
 
-- **超過大小上限**：回傳 `413` 與 `PAYLOAD_TOO_LARGE`，訊息固定為 `Request body is too large.`（不透露上限數值；僅超過 `Struo:Files:MaxUploadBytes` 的檔案上傳會在 `details` 的 `maxBytes` 回報上限）。若請求宣告的 `Content-Length` 已超限，會在讀取前直接拒絕；未宣告長度時則在讀過上限瞬間中止。`/graphql` 同樣回傳 `413` 但採用 GraphQL 格式（見[第 14 章](14-graphql.md)）。
-- **傳輸讀取失敗**：回傳對應狀態碼、`BAD_USER_INPUT` 與固定訊息 `The request body could not be read.`，並記錄一筆 Warning 日誌——用戶端中途中斷導致讀取逾時為 `408`，封包或 chunk 大小損毀為 `400`（`/graphql` 格式見[第 14 章](14-graphql.md#錯誤形狀)）。
-- **無效 JSON 語法**：body 完整送達但非合法 JSON 時，回傳 `400` 與 `VALIDATION`，`details` 內附帶 JSON 剖析器的錯誤訊息（見下方「驗證錯誤的 `details`」）。
+| 失敗情境 | HTTP | 錯誤代碼與訊息 |
+|---|---|---|
+| 超過 `Api:MaxJsonBodyBytes` | `413` | `PAYLOAD_TOO_LARGE`：`Request body is too large.` |
+| 用戶端中途中斷導致讀取逾時 | `408` | `BAD_USER_INPUT`：`The request body could not be read.` |
+| 封包或 chunk 大小損毀 | `400` | `BAD_USER_INPUT`：`The request body could not be read.` |
+| body 完整但非合法 JSON | `400` | `VALIDATION`（`details` 附帶剖析器訊息） |
+
+- **截斷時機與上限隱藏**：`Content-Length` 已超限時會在讀取前直接拒絕；未宣告長度時則在讀過上限瞬間中止。JSON `413` 不透露上限數值（僅超過 `Struo:Files:MaxUploadBytes` 的檔案上傳會在 `details` 的 `maxBytes` 回報上限）。
+- **傳輸錯誤與 GraphQL 格式**：`408`／`400` 傳輸讀取失敗會寫入 Warning 日誌；`/graphql` 發生上述 `413`、`408` 或 `400` 時使用相同狀態碼但改以 GraphQL 錯誤格式回傳（見[第 14 章](14-graphql.md#錯誤形狀)）。
 
 ### 自訂錯誤代碼 {#自己的錯誤代碼}
 
@@ -243,7 +249,7 @@ HTTP_STATUS:403
 `X-Struo-CSRF` 之所以能有效防禦 CSRF，仰賴的是瀏覽器的同源限制：跨站頁面無法對攜帶憑證的請求附加自訂標頭，除非目標網站的 CORS 政策明確允許該來源。StruoCMS 預設關閉 CORS 並僅信任白名單來源；若 fork 將 CORS 放寬至未知來源，這道 CSRF 防線也會隨之失效。
 :::
 
-## 樂觀併發控制：`version`
+## 樂觀並行控制：`version`
 
 繼承自稽核基底（`AuditableEntity`）的集合每筆資料皆帶有整數欄位 `version`（僅實作基礎稽核介面者無此欄位，見[第 11 章](11-query-advanced.md)）。讀取與清單回應都會回傳目前的版本號；更新時可將其原樣送回，伺服器會比對資料庫現值，相符才寫入，不符則整筆拒絕：
 
@@ -265,14 +271,16 @@ HTTP_STATUS:409
 - **合法格式**：必須為 64 位元整數範圍內的整數字面值（不含小數或指數），或整數字串如 `"3"`（可帶正負號，前後不可有空白）。傳入 `1.5`、`3.0`、`1e3`、`"abc"`、`" 3"`、`true`、物件、陣列或超出 64 位元的數值，一律回傳 `400 INVALID_VERSION` 且不寫入任何資料。
 - **大小寫與重複鍵**：鍵名不分大小寫（`Version`、`VERSION` 皆視為 `version`）。同一 body 以不同大小寫重複帶入回傳 `400 INVALID_VERSION`；完全同名重複則與一般重複鍵相同，回傳 `400 BAD_USER_INPUT`。
 - **唯讀性與無版本集合**：沒有 `version` 欄位的集合會忽略此鍵；建立請求永遠不讀取它，且更新時也無法直接指定目標版本號（僅作比對用途）。
-- **還原快照（Revert）**：還原操作會先移除快照內的舊 `version` 再套用，避免誤觸衝突（見[第 9 章](09-revisions-and-trash.md)）。若需對還原本身做併發保護，請改以 `?version=` 查詢參數傳遞（未帶即為後寫覆蓋；格式錯誤如空字串、`abc`、`1.5`、`1e2`、`null`、超出 64 位元或重複傳遞，一律回傳 `400 INVALID_VERSION`）。
+- **還原快照（Revert）**：還原操作會先移除快照內的舊 `version` 再套用，避免誤觸衝突（見[第 9 章](09-revisions-and-trash.md)）。若需對還原本身做並行保護，請改以 `?version=` 查詢參數傳遞；未帶即為後寫覆蓋，空字串、非 64 位元整數（如 `abc`、`1.5`、`1e2`、`null`、超界值）或重複傳遞一律回傳 `400 INVALID_VERSION`。
 
 ## `POST`／`PUT` 的 body 寫入規則
 
 建立與更新只會繫結集合宣告的可寫欄位與多對一外鍵，其餘鍵一律靜默忽略、不報錯——包含 `id`、`version`、唯讀欄位與系統管理欄位（即使該唯讀或系統欄位同時是多對一外鍵）。用戶端無法在建立或更新時自行指定 `id`。唯讀欄位在建立時寫入類別屬性的預設值，更新時維持已存的值（見[第 6 章](06-field-types.md)）。
 
-- **特殊鍵處理**：`translations` 與多對多關聯由伺服器從原始 body 另外讀取並於同一筆交易內套用；`Json` 型別欄位直接取原始 JSON 文字，接受任意合法 JSON 結構；非可翻譯的富文字（RichText）欄位會先經伺服器端消毒再驗證，`MaxLength` 計算與實際儲存的皆為消毒後的 HTML。
 - **局部更新（Partial `PUT`）**：更新僅覆蓋 body 中實際出現的鍵（比對不分大小寫），涵蓋自有欄位與多對一外鍵，不會誤清未傳送的欄位。
+- **翻譯與多對多關聯**：`translations` 與多對多關聯由伺服器從原始 body 另外讀取，並於同一筆交易內套用。
+- **`Json` 欄位**：直接讀取原始 JSON 文字，接受任意合法 JSON 結構。
+- **`RichText` 伺服器端消毒**：非可翻譯的 `RichText` 欄位會在驗證前先經伺服器端 HTML 消毒（可翻譯者則在逐 locale 同步時消毒），`MaxLength` 計算與實際儲存的皆為消毒後的 HTML。
 - **`file` 集合不可走通用建立端點**：上傳檔案必須透過專屬檔案端點（詳見[第 15 章](15-files-and-media.md)）；對 `file` 集合呼叫 `POST /api/items/file` 一律被拒，但讀取、更新與刪除仍適用通用項目規則。
 
 常見 body 錯誤回應：
@@ -306,9 +314,9 @@ HTTP_STATUS:200
 
 回應的 `data` 為更新後的項目本身（`version` 由 1 遞增為 2）：第一個標籤僅維持連結，原有的備註 `hero` 不變；第二個標籤為新建連結並寫入備註 `editor pick`。物件中未宣告為 payload 的鍵（包含 junction 自身的外鍵與結構欄位）一律忽略。
 
-多對多寫入的驗證與權限檢查規則如下：
+多對多寫入的驗證與權限檢查規則如下。
 
-- **Payload 欄位驗證錯誤**：訊息明確標示關聯名稱與目標 ID，方便多筆編輯表單精準定位錯誤列：
+**Payload 欄位驗證錯誤**會明確標示關聯名稱與目標 ID，方便多筆編輯表單精準定位錯誤列：
 
 <!-- capture: ch12-put-tag-note-too-long-400 -->
 ```text
@@ -316,13 +324,15 @@ HTTP_STATUS:200
 HTTP_STATUS:400
 ```
 
-- **無效元素或 ID 格式錯誤**：將物件送給未宣告 payload 的關聯，或陣列中出現布林、陣列、`null`、非整數或與目標主鍵型別不符的值時，統一回傳泛用錯誤（不單獨點名個別元素）：
+**無效元素或 ID 格式錯誤**（將物件送給未宣告 payload 的關聯，或陣列中出現布林、陣列、`null`、非整數或與目標主鍵型別不符的值）一律回傳泛用錯誤，不單獨點名個別元素：
 
 <!-- capture: ch12-put-tags-invalid-ids-400 -->
 ```text
 {"success":false,"error":{"code":"BAD_USER_INPUT","message":"One or more ids in 'tags' are not valid."}}
 HTTP_STATUS:400
 ```
+
+其餘驗證與授權規則：
 
 - **物件缺少 `id`**：傳給具 payload 關聯的物件若漏掉 `id` 鍵，會在綁定任何 payload 欄位前直接回傳 `Each object in '<relation>' must carry an 'id'.`。
 - **讀取授權與存在性檢查**：寫入關聯前須先具備目標集合的讀取權限（先於檢查任何 ID，詳見[第 8 章](08-relations.md#連結的寫入要求)）。所有目標 ID 皆必須真實存在，否則回傳 `One or more ids in '<relation>' do not exist in '<target>'.`；唯有還原（revert）操作例外，允許連結已進入垃圾桶的目標（因快照擷取當下該目標可能尚未刪除，見[第 9 章](09-revisions-and-trash.md)）。

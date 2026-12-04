@@ -18,6 +18,7 @@ public class OidcOptionsTests
         o.ApplyCollectionDefaults();
         o.Enabled.Should().BeFalse();
         o.RequireEmailVerified.Should().BeFalse();
+        o.AllowSuperAdminSignIn.Should().BeFalse();
         o.CallbackPath.Should().BeNull();
         o.Scopes.Should().BeEquivalentTo(["openid", "email", "profile"]);
         o.AllowedEmailDomains.Should().BeEmpty();
@@ -38,9 +39,11 @@ public class OidcOptionsTests
     {
         var o = new OidcProviderOptions
         {
-            RequireEmailVerified = true, AllowedTenantId = "tenant-1", AllowedEmailDomains = ["corp.com"]
+            RequireEmailVerified = true, AllowedTenantId = "tenant-1", AllowedEmailDomains = ["corp.com"],
+            AllowSuperAdminSignIn = true
         };
         var p = o.ToPolicy();
+        p.AllowSuperAdminSignIn.Should().BeTrue();
         p.RequireEmailVerified.Should().BeTrue();
         p.AllowedTenantId.Should().Be("tenant-1");
         p.AllowedEmailDomains.Should().BeEquivalentTo(["corp.com"]);

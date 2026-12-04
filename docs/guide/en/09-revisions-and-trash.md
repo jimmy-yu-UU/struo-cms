@@ -29,7 +29,7 @@ Each snapshot is a flat JSON object whose shape intentionally matches an update 
 
 - **Transactional atomicity**: Create, update, revert, trash, and restore all write their revision within the same database transaction; rolled-back writes or failed captures never leave orphaned revisions or half-applied states.
 - **`sourceRevisionNumber`**: Populated only on `revert` revisions (identifying which revision was re-applied); empty for all other operations.
-- **Soft-delete deduplication gate**: Trash and restore record a revision only when the soft-delete update actually affected a row, so concurrent trash calls or re-trashing an already-trashed item never produce duplicate revisions.
+- **No duplicate trash/restore revisions**: Trash and restore record a revision only when the update actually affected a row, so concurrent trash calls or re-trashing an already-trashed item never produce duplicate revisions.
 - **No-op updates still record revisions**: Even when an update changes no values, the write executes, increments the version, and writes a new `update` revision (no old/new diffing). Revision numbers start at `1` per `(collection, itemId)` and increment by `max + 1`, recording timestamp and actor.
 
 ::: details Advanced details: Internal format marker, date-times, and table growth
@@ -58,12 +58,17 @@ Revisions expose three REST endpoints:
 - `GET /api/items/{collection}/{id}/revisions/{n}` — returns a single revision with its redacted `snapshot` as structured JSON.
 - `POST /api/items/{collection}/{id}/revisions/{n}/revert` — applies that snapshot (no body required); accepts optional `?version=` for optimistic concurrency.
 
-Permissions, status codes, and UI behavior:
+### Permissions and status codes
 
 - **Permissions**: Listing and viewing require the collection's read grant; reverting requires its write grant (there is no separate revision permission tier). Viewing history for a **trashed item** additionally requires **delete permission** on the collection — without it, REST returns `404` (not `403`, avoiding disclosing the item's existence) and GraphQL returns an empty list or `null`.
-- **Missing items/revisions**: On collections with revisions disabled, list returns `[]` and single view returns `404`. Unknown revision numbers return `404`; on revisioned collections, unknown item IDs return `404` on both endpoints. Listing always sorts by `revisionNumber` descending (not `createdAt`).
+- **Missing items and ordering**: On collections with revisions disabled, list returns `[]` and single view returns `404`. Unknown revision numbers return `404`; on revisioned collections, unknown item IDs return `404` on both endpoints. Listing always sorts by `revisionNumber` descending (not `createdAt`).
+
+### GraphQL and the admin SPA panel
+
 - **GraphQL**: Setting `Revisions = true` automatically adds a revisions list field (`snapshot` is `null`), a single-revision field, and a revert mutation sharing one `Revision` type matching REST.
-- **Admin SPA panel**: Built over the three REST endpoints (not GraphQL); shown on saved items when `Revisions = true`, with the revert button requiring write permission. Operation labels cover create, update, and revert (trash/restore fall back to a generic label). Reverting sends the item version loaded by the form; on `409 VERSION_CONFLICT`, the panel closes and the form displays a dedicated reload-only notice while preserving form contents and omitting the regular save-conflict banner.
+- **Admin SPA panel**:
+  - Built over the three REST endpoints (not GraphQL); shown on saved items when `Revisions = true`, with the revert button requiring write permission. Operation labels cover create, update, and revert (trash/restore fall back to a generic label).
+  - Reverting sends the item version loaded by the form; on `409 VERSION_CONFLICT`, the panel closes and the form displays a dedicated reload-only notice while preserving form contents and omitting the regular save-conflict banner.
 
 Listing revisions for an item created and updated once returns newest-first metadata without snapshots:
 
@@ -81,7 +86,8 @@ Reverting loads the target revision's raw snapshot, strips its `version` key (pr
 - **Optimistic concurrency**: Pass the last-seen item version via `?version=` (REST) or `version` (GraphQL). If the item has changed since, revert fails with `409 VERSION_CONFLICT` and writes nothing; omitting version applies to current state; a non-integer `?version=` returns `400 INVALID_VERSION` (see [Chapter 12](12-rest-conventions.md)).
 - **Permissions and unreadable links**: Reverts enforce standard write grants and `AdminOnly`, plus junction write grants when applying junction payloads ([Chapter 8: Relations](08-relations.md)). Relations or file fields pointing at collections the caller cannot read are skipped — keeping current links (except when the revert deletes the whole locale holding them) while applying the rest of the snapshot ([Chapter 8, "What a link write requires"](08-relations.md#what-a-link-write-requires)). The admin confirmation dialog lists any skipped fields.
 - **Trashed vs. purged targets**: Revert is the only write path that tolerates a many-to-many target trashed since the snapshot was taken (restoring the link), whereas a **permanently purged** many-to-many target fails revert with `400`. Many-to-one foreign keys, junction keys, and file IDs restore verbatim even if their target row was purged.
-- **Scope and locale cleanup**: Reverts restore own fields, relations, and translations while leaving system fields, soft-delete state, `ReadOnly` fields, and other items untouched. Any enabled non-default locale currently on the item but absent from the snapshot is deleted via the `null`-locale mechanism ([Chapter 7](07-i18n.md), removing its file links without requiring `file` read access); default and disabled locales are left intact.
+- **Restore scope**: Reverts restore own fields, relations, and translations while leaving system fields, soft-delete state, `ReadOnly` fields, and other items untouched.
+- **Locale cleanup**: Any enabled non-default locale currently on the item but absent from the snapshot is deleted via the `null`-locale mechanism ([Chapter 7](07-i18n.md), removing its file links without requiring `file` read access); default and disabled locales are left intact.
 
 ::: warning Caution: Restore before reverting a trashed item
 Revert loads the current row using the standard update read path, which excludes trashed items. Reverting an item currently in the trash returns `404` — restore it first, then revert.
@@ -122,15 +128,18 @@ Because the soft-delete filter operates at the query level rather than as an ind
 Purge runs eight steps in order inside a single transaction:
 
 1. Check `Restrict` foreign keys against live (non-trashed) rows only.
-2. Process trashed rows referencing the target via `Restrict`:
-   - **Nullable foreign key**: Set the key to `null` (no version bump, no audit change, no revision, no change notification; restoring the row later leaves its key `null`). For example, core `File.FolderId` is nullable, so purging a folder returns trashed files from that folder to the library root when restored.
-   - **Non-nullable foreign key**: Reject the purge with `409 CONFLICT` without changing anything: `Cannot delete '{collection}/{id}': {n} trashed '{sourceCollection}' item(s) reference it and the reference cannot be cleared. Delete them permanently first.` (Neither core nor sample has a non-nullable `Restrict` key.)
+2. Process trashed rows referencing the target via `Restrict` (see rules below).
 3. Apply `SetNull` foreign keys.
 4. Recursively `Cascade` dependent rows.
 5. Delete own and incoming junction rows.
 6. Delete translation sidecar rows.
 7. Delete revisions.
 8. Delete the row itself.
+
+How step 2 handles trashed `Restrict` referrers:
+
+- **Nullable foreign key**: Sets the key to `null` (no version bump, no audit change, no revision, no change notification; restoring the row later leaves its key `null`). For example, core `File.FolderId` is nullable, so purging a folder returns trashed files from that folder to the library root when restored.
+- **Non-nullable foreign key**: Rejects the purge with `409 CONFLICT` without changing anything: `Cannot delete '{collection}/{id}': {n} trashed '{sourceCollection}' item(s) reference it and the reference cannot be cleared. Delete them permanently first.` (Neither core nor sample has a non-nullable `Restrict` key.)
 
 If both live and trashed referencing rows exist, step 1 blocks the purge and nothing changes. No row lock sits between steps 1 and 2 (see [Chapter 8](08-relations.md) for the concurrent race). Restore performs no reference checks.
 
@@ -183,9 +192,13 @@ For collections without soft delete, `deleted=` has no effect. Note that **relat
 
 ## How trash and revisions interact
 
-- **Trash and restore revisions**: Only collections with both `ISoftDeletable` and `Revisions = true` record trash and restore revisions (in the same transaction, gated on actually affecting a row, capturing field values at that moment).
-- **Purge clears history**: Permanent purge writes no revision and deletes the item's entire revision history so no unreachable orphan snapshots remain (a custom store implementation that omits this cleanup throws an exception).
-- **Viewing history of trashed items**: Listing or viewing revisions for a trashed item requires **both read and delete permission** on the collection; without delete permission, REST returns `404` and GraphQL returns an empty list or `null` to avoid disclosing the item's existence.
+When a collection enables both `ISoftDeletable` and `Revisions = true`, their interaction summarizes as follows:
+
+| Operation | Revision behavior | Notes |
+|---|---|---|
+| Trash / restore | Records current values in same tx | Only when a row was affected |
+| Purge (`?purge`) | Writes none; deletes all history | Custom stores omitting this throw |
+| View trashed history | Requires read + **delete** | Returns `404`, empty list, or `null` |
 
 ## What's next
 

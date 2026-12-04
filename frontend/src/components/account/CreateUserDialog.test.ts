@@ -44,6 +44,17 @@ describe('CreateUserDialog', () => {
     expect(w.text()).toContain(en.createUser.title)
   })
 
+  it('keeps each password toggle out of its label and names it itself', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    for (const id of ['cud-password', 'cud-confirm']) {
+      expect(w.get(`label[for="${id}"]`).findAll('button, input')).toHaveLength(0)
+      const toggle = w.get(`input#${id}`).element.parentElement!.querySelector('button')!
+      expect(toggle.getAttribute('aria-label')).toBe(en.login.showPassword)
+      expect(toggle.closest('label')).toBeNull()
+    }
+  })
+
   it('requires an email', async () => {
     const w = mountDialog()
     await fillAndSubmit(w, ['', '', 'longenough1', 'longenough1'])

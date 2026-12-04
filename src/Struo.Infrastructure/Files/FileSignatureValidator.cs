@@ -32,12 +32,35 @@ public static class FileSignatureValidator
                 return header.Length >= 12
                     && StartsWithAscii(header, "RIFF")
                     && StartsWithAscii(header[8..], "WEBP");
+            case "image/avif":
+                return IsAvif(header);
             case "application/pdf":
                 return StartsWithAscii(header, "%PDF-");
             default:
                 return true; // no signature known for this type -> nothing to contradict
         }
     }
+
+    // ISO BMFF: size(4) "ftyp" major(4) minor(4) compatible brands(4 each) up to the box size; a size of 0
+    // runs to the end of the data and a size of 1 announces a 64-bit size, which is not read. An AVIF names
+    // avif/avis as its major brand, or lists one of them as compatible under a generic HEIF major brand.
+    internal static bool IsAvif(ReadOnlySpan<byte> header)
+    {
+        const int BrandsStart = 16;
+        if (header.Length < 12 || !header.Slice(4, 4).SequenceEqual("ftyp"u8)) return false;
+        if (IsAvifBrand(header.Slice(8, 4))) return true;
+        if (!header.Slice(8, 4).SequenceEqual("mif1"u8) && !header.Slice(8, 4).SequenceEqual("msf1"u8)) return false;
+
+        var boxSize = (long)header[0] << 24 | (long)header[1] << 16 | (long)header[2] << 8 | header[3];
+        if (boxSize is > 0 and < BrandsStart) return false;
+        var end = boxSize == 0 ? header.Length : (int)Math.Min(boxSize, header.Length);
+        for (var at = BrandsStart; at + 4 <= end; at += 4)
+            if (IsAvifBrand(header.Slice(at, 4))) return true;
+        return false;
+    }
+
+    private static bool IsAvifBrand(ReadOnlySpan<byte> brand) =>
+        brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8);
 
     private static bool StartsWith(ReadOnlySpan<byte> header, ReadOnlySpan<byte> signature) =>
         header.Length >= signature.Length && header[..signature.Length].SequenceEqual(signature);

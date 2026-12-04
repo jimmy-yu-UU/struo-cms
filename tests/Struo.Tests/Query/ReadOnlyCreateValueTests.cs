@@ -146,10 +146,10 @@ public sealed class ReadOnlyCreateValueTests : IDisposable
         [CmsField(Label = "Locked", Interface = FieldInterface.Text, ReadOnly = true)]
         public string Locked { get; private set; } = "x";
 
-        [CmsField(Label = "Qty", Interface = FieldInterface.Number)] public int Qty { get; set; }
+        [CmsField(Label = "Qty", Interface = FieldInterface.Number)] public int? Qty { get; set; }
 
         [CmsField(Label = "Total", Interface = FieldInterface.Number, ReadOnly = true)]
-        public int Total => Qty * 2;
+        public int Total => (Qty ?? 0) * 2;
     }
 
     [SugarTable("ro_create_repeater")]

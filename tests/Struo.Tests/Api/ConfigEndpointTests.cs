@@ -78,6 +78,7 @@ public class ConfigEndpointTests(ApiFactory factory)
                 ["Oidc:Providers:microsoft:Authority"] = "https://login.example.com/tenant/v2.0",
                 ["Oidc:Providers:microsoft:ClientId"] = "ms-client",
                 ["Oidc:Providers:microsoft:ClientSecret"] = "ms-secret",
+                ["Oidc:Providers:microsoft:AllowedTenantId"] = "11111111-2222-3333-4444-555555555555",
                 ["Oidc:Providers:microsoft:Order"] = "2",
                 ["Oidc:Providers:google:Enabled"] = "true",
                 ["Oidc:Providers:google:DisplayName"] = "Google",

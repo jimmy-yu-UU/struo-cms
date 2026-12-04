@@ -22,7 +22,8 @@ Naming is completely mechanical — PascalCase for types, camelCase for fields, 
 ### Object fields and SDL type mapping
 
 - **Standard and relation fields**: Every object type exposes `id: ID!` and `version: Long` (declared on every type, though only collections inheriting the audit base resolve a non-null value), every non-hidden, non-excluded own field, every relation, and `translations: [Translation!]` when the collection has a translation sidecar. Nested expanded objects carry `translations` identically and respect the `locale` argument.
-- **Files and list wrapper**: Every `File`/`Image` field adds a companion resolver field alongside its `ID` scalar (`heroImageId` → `heroImage`, or appending `File` when the name lacks an `Id` suffix); `Files` adds `<name>Files: [File!]`. List wrappers always expose four fields: `items`, `total`, `facets`, and `aggregate`.
+- **Resolved file fields**: Every `File`/`Image` field adds a companion resolver field alongside its `ID` scalar (`heroImageId` → `heroImage`, or appending `File` when the name lacks an `Id` suffix); `Files` adds `<name>Files: [File!]`. In queries, resolved file fields respect the query's `locale` argument (returning only that locale's translation) and expand nested selections such as `heroImage { folder { name } }`.
+- **List wrapper**: Every `<X>List` exposes four fields: `items`, `total` (32-bit `Int!`), `facets`, and `aggregate`.
 - **Interface-to-SDL mappings**:
   - Text-like interfaces and `Time` (UTC instant ending in `Z`) → `String`; `Boolean`/`Checkbox` → `Boolean`; `Date`/`DateTime` → same-named scalars.
   - `Number`/`Slider`/`Rating` follow the underlying CLR type: integer types map to `Int` or `Long`, all others to `Float`.
@@ -59,9 +60,8 @@ To expose the schema in Production without rebuilding, set `GraphQl__ExposeSchem
 
 - **Single item**: `{collection}(id: ID!, locale: String)`. Missing or soft-deleted IDs return `null` rather than an error (GraphQL's equivalent of REST `404`).
 - **List**: Uses the plural collection name with nine arguments — `filter`, `sort: [String!]`, `limit: Int`, `offset: Int`, `search: String`, `locale: String`, `deleted: DeletedFilter` (`EXCLUDE`/`ONLY`/`WITH`, with `ONLY`/`WITH` requiring delete permission), `facets: [String!]`, and `aggregate: AggregateInput`. There is no `fields` or `deep` argument; selection sets drive projection and relation expansion directly.
-- **Facets and aggregates**: Available on root list fields only (never on nested to-many lists). `facets` is `[FacetResult!]!` (returning `[]` when omitted) and `aggregate` is `Any` (`null` when omitted), using shared types `FacetResult { field: String!, values: [FacetValue!]! }`, `FacetValue { value: Any, count: Int! }`, and `AggregateInput` (one `[String!]` field per REST op).
-  - `Any` preserves raw JSON kinds (numeric facet values return numbers, not strings). `FacetValue.count` and `total` are non-nullable 32-bit `Int!`; `count` adds a checked cast to throw rather than overflow silently.
-  - `Date`, `DateTime`, and `Time` inside translation fields, facets (including related fields like `articles.publishedAt` on `categories`), and `min`/`max` aggregates format identically to fields themselves: `Date` as `2026-03-04`, `DateTime`/`Time` as UTC instants ending in `Z` (e.g., `2026-03-04T05:06:07.25Z`, omitting trailing fractional seconds when zero; `Time` does not support `min`/`max`), and null as `null`. Revision `snapshot` formatting is covered in [Chapter 9](09-revisions-and-trash.md).
+- **Facets and aggregates**: Available on root list fields only (never on nested to-many lists). `facets` is `[FacetResult!]!` (returning `[]` when omitted) and `aggregate` is `Any` (`null` when omitted), using shared types `FacetResult { field: String!, values: [FacetValue!]! }`, `FacetValue { value: Any, count: Int! }`, and `AggregateInput` (one `[String!]` field per REST op). `Any` preserves raw JSON kinds (numeric facet values return numbers, not strings), and `FacetValue.count` is a checked 32-bit `Int!` so overflow throws rather than wrapping silently.
+- **Date and time serialization**: `Date`, `DateTime`, and `Time` inside translation fields, facets (including related fields like `articles.publishedAt` on `categories`), and `min`/`max` aggregates format identically to fields themselves: `Date` as `2026-03-04`, `DateTime`/`Time` as UTC instants ending in `Z` (e.g., `2026-03-04T05:06:07.25Z`, omitting trailing fractional seconds when zero), and null as `null` (`Time` does not support `min`/`max`). Revision `snapshot` formatting is covered in [Chapter 9](09-revisions-and-trash.md).
 
 Single-item query with a many-to-one relation (no arguments) and a nested to-many list with `sort`/`limit`:
 
@@ -93,9 +93,11 @@ GraphQL shares [Chapter 10](10-query-basics.md)'s validator, filter tree, and de
 
 1. **`isNull` reads its boolean value**: Unlike REST's `_null`/`_nnull`, `isNull: true` tests `IS NULL` and `isNull: false` tests `IS NOT NULL`.
 2. **Filterable interfaces are schema-gated**: GraphQL generates filter inputs only for `Text`, `Textarea`, `Slug`, `Email`, `Url`, `Color`, `Phone`, `Select`, `Radio`, `Number`, `Slider`, `Rating`, `Boolean`, `Checkbox`, `Date`, `DateTime`, `Time`, and `Uuid`. `RichText`, `Markdown`, `Code`, `Json`, `KeyValue`, `MultiSelect`, `CheckboxGroup`, `Tags`, `Files`, `File`, `Image`, and `Repeater` have no GraphQL filter fields (`Hidden`, `Divider`, and `Password` are excluded from the schema).
-3. **String operators and typed scalars**: String filters (including ID fields like `createdBy`) expose `contains`, `startsWith`, and `endsWith`, but only text columns accept them — using them on non-text columns returns `BAD_USER_INPUT` naming the field and REST-style operator (e.g., `_contains`). Operators given `null` are skipped; passing a list to a scalar operator like `eq` is rejected directly by the GraphQL schema. Numeric columns use `IntFilter`, `LongFilter` (allowing values above 2^31 − 1, such as file size), or `FloatFilter`.
-4. **Relations and quantifiers**: Many-to-one relations contribute both their foreign key as `IdFilter` (or the field's own filter type if decorated with `[CmsField]`; omitted if `Hidden = true`, see [Chapter 8](08-relations.md)) and the target's nested filter input; to-many relations contribute only the nested filter input. `some`/`none` are valid only inside a relation's inner filter — placing them at the root or on a nested list's `filter` argument fails (`'some' is only valid inside a relation filter.`), as does directly nesting one quantifier inside another or passing empty/non-object values.
-5. **Junction filters**: Many-to-many relations with exposable junction payload switch to `<Parent><Rel>RelationFilterInput`, adding `junction: <Parent><Rel>JunctionFilterInput` (omitted if no junction field is filterable), flattened to REST's `_junction.<field>`.
+3. **String and null operators**: String filters (including ID fields like `createdBy`) expose `contains`, `startsWith`, and `endsWith`, but only text columns accept them — using them on non-text columns returns `BAD_USER_INPUT` naming the field and REST-style operator (e.g., `_contains`). Operators given `null` are skipped; passing a list to a scalar operator like `eq` is rejected directly by the GraphQL schema.
+4. **Numeric filter types**: Numeric columns use `IntFilter`, `LongFilter` (allowing values above 2^31 − 1, such as file size), or `FloatFilter` according to CLR type.
+5. **Relation filter inputs**: Many-to-one relations contribute both their foreign key as `IdFilter` (or the field's own filter type if decorated with `[CmsField]`; omitted if `Hidden = true`, see [Chapter 8](08-relations.md)) and the target's nested filter input; to-many relations contribute only the nested filter input.
+6. **Quantifier placement**: `some`/`none` are valid only inside a relation's inner filter — placing them at the root or on a nested list's `filter` argument fails (`'some' is only valid inside a relation filter.`), as does directly nesting one quantifier inside another or passing empty/non-object values.
+7. **Junction filters**: Many-to-many relations with exposable junction payload switch to `<Parent><Rel>RelationFilterInput`, adding `junction: <Parent><Rel>JunctionFilterInput` (omitted if no junction field is filterable), flattened to REST's `_junction.<field>`.
 
 Same-row quantifier (`some` + `junction`) paired with `tagsLinks`:
 
@@ -126,9 +128,12 @@ Every collection exposes four mutations, plus `revert<X>` when revisions are ena
 | `restore<X>` | `(id: ID!): <X>` |
 | `revert<X>` | `(id: ID!, revisionNumber: Int!, version: Long): <X>` |
 
-- **Inputs and partial updates**: `locale` appears only on single-item query, list query, `create`, and `update`. `CreateInput` exposes writable own fields, non-read-only/non-audit/non-soft-delete many-to-one foreign keys, many-to-many `[ID!]` arrays, and typed translations; `UpdateInput` adds `version: Long` (omitted or `null` skips concurrency checks). Resolvers strip HotChocolate's auto-populated `null`s so only caller-supplied keys reach the service layer (including nested inputs), preserving [Chapter 12](12-rest-conventions.md)'s partial-update rules.
-- **Numeric and `version` validation**: GraphQL rejects non-64-bit integers before the resolver runs without writing. An invalid literal written in the `version` input field or the `revert<X>` argument (`1.5`, `"abc"`, `true`, or an integer outside the 64-bit range) returns `INVALID_VERSION`. Passed as a variable — `version` included — or written as a literal in any other `Int`/`Long`/`Float` slot (`limit`, `offset`, `revisionNumber`, filter operands, list elements), it returns `BAD_USER_INPUT`, because a variable's error does not say which field it feeds. None are logged as server faults; inspect `extensions.code` rather than HTTP status.
-- **Idempotency and scope**: `delete`/`restore` on unknown IDs return `false`/`null` rather than throwing. Deleting an already-trashed item still returns `true` (without bumping `version` or recording a revision). `purge` defaults to `false`. `AdminOnly` writes require a super-admin, and restrict-blocked deletes return `CONFLICT`. File uploads remain REST-only (see [Chapter 15](15-files-and-media.md)).
+- **Inputs and partial updates**: `CreateInput` exposes writable own fields, non-read-only/non-audit/non-soft-delete many-to-one foreign keys, many-to-many `[ID!]` arrays, and typed translations; `UpdateInput` adds `version: Long` (omitted or `null` skips concurrency checks). Resolvers strip HotChocolate's auto-populated `null`s so only caller-supplied keys reach the service layer (including nested inputs), preserving [Chapter 12](12-rest-conventions.md)'s partial-update rules. `locale` appears only on single-item query, list query, `create`, and `update`.
+- **Numeric and `version` validation**: Invalid numeric values are rejected before the resolver runs without writing (never logged as server faults; inspect `extensions.code` rather than HTTP status):
+  - **Literal `version` values**: An invalid literal written in `UpdateInput.version` or `revert<X>(version: ...)` (`1.5`, `"abc"`, `true`, or an integer outside the 64-bit range) returns `INVALID_VERSION`.
+  - **Variables and all other numeric slots**: Any invalid value passed as a variable (including `version`, because a variable error cannot name the target field) or written as a literal in any other `Int`/`Long`/`Float` slot (`limit`, `offset`, `revisionNumber`, filter operands, list elements) returns `BAD_USER_INPUT`.
+- **Idempotency**: `delete`/`restore` on unknown IDs return `false`/`null` rather than throwing. Deleting an already-trashed item still returns `true` (without bumping `version` or recording a revision). `purge` defaults to `false`.
+- **Permissions and uploads**: `AdminOnly` writes require a super-admin, and restrict-blocked deletes return `CONFLICT`. File uploads remain REST-only (see [Chapter 15](15-files-and-media.md)).
 
 ::: info Info: Mutation return values without read permission
 `create` and `update` re-read the item after writing so the node matches a query response. If the caller holds write permission (or delete for `restore<X>`) but **no read grant** on the collection, the returned node populates only `id` and `version` — every other field (including lists) returns `null` with no `errors`, since the write succeeded. A `null` there means unreadable, not empty (REST returns `{ id, version }`; see [Chapter 13](13-rest-endpoints.md)).
@@ -227,7 +232,7 @@ HTTP_STATUS:200
 
 ### 2. Pre-resolver document errors (no `data` key)
 
-Documents failing before any resolver runs — unknown fields, execution depth exceeded, parse failures (`HC0011`), or cost exceeded (`HC0047`) — omit `data`. Their HTTP status follows `Accept`: `400` without `Accept`, with `*/*`, or with `application/graphql-response+json`, and `200` with `Accept: application/json`:
+Documents failing before any resolver runs — unknown fields, execution depth exceeded, batch size exceeded (`HC0009`), parse failures (`HC0011`), or cost exceeded (`HC0047`) — omit `data`. Their HTTP status follows `Accept`: `400` without `Accept`, with `*/*`, or with `application/graphql-response+json`, and `200` with `Accept: application/json`:
 
 <!-- capture: ch14-bogus-field-400 -->
 ```text
@@ -264,80 +269,51 @@ Unknown fields inside typed `filter` inputs produce this uncoded request-level e
 
 ::: details Advanced details: HTTP-level and malformed-request error rules
 - **Malformed POST JSON**: Returns HTTP `400` (with no `Accept`, `*/*`, or `application/json`), no `data`, `BAD_USER_INPUT`, and no error-level log. Examples: `Invalid JSON document.`, `Request must contain either a query or a document id.`, and `Invalid 'query' value. Expected string or null, but got Number.` (same for `operationName`, `variables`, `extensions`).
-- **Malformed GET `variables`/`extensions`**: Returns HTTP `400` across all four `Accept` values (including `application/graphql-response+json`), no `data`, `BAD_USER_INPUT`, and no error-level log. `variables` accepts a JSON object, `null`, or an array of objects/`null`; `extensions` accepts a JSON object. Invalid JSON or nesting past 64 levels returns `Invalid 'variables' value. Expected object, array, or null, but got invalid JSON.`; wrong JSON kinds name the received kind (e.g., `but got String.`); repeated query parameters join with commas.
+- **Malformed GET `variables`/`extensions` and variable batching**: Returns HTTP `400` across all four `Accept` values (including `application/graphql-response+json`), no `data`, `BAD_USER_INPUT`, and no error-level log. `variables` accepts a JSON object, `null`, or an array of objects/`null` (variable batching is supported; cost summing is described under "Depth and cost caps" below); `extensions` accepts a JSON object. Invalid JSON or nesting past 64 levels returns `Invalid 'variables' value. Expected object, array, or null, but got invalid JSON.`; wrong JSON kinds name the received kind (e.g., `but got String.`); repeated query parameters join with commas.
 - **Size cap and read failures**: Exceeding `Api:MaxJsonBodyBytes` (declared length or streamed) returns `413` / `PAYLOAD_TOO_LARGE` with `Request body is too large.` (no limit value). Client read timeouts (`408`) or malformed chunks (`400`) return `BAD_USER_INPUT` with `The request body could not be read.` and log one Warning. Other read failures return `500` / `INTERNAL_SERVER_ERROR` with the masked message and log an error.
 - **Unsupported media and unmatched routes**: `multipart/form-data` is rejected before reading the body with `415` / `BAD_USER_INPUT` and `GraphQL does not accept multipart requests; upload a file through POST /api/files.` (see [Chapter 15](15-files-and-media.md)). Requests no GraphQL handler accepts (e.g., `text/plain` POST, `GET` without `query`, or closed schema routes) return `404` / `NOT_FOUND` with `The GraphQL endpoint does not take this request.` regardless of `Accept`, logging nothing above Information.
 - **Pre-GraphQL middleware rejections**: Return `Content-Type: application/json`, no `data`, and `errors` matching REST's status, code, and message — missing `X-Struo-CSRF` returns `403` / `FORBIDDEN` (`Missing required 'X-Struo-CSRF' header.`); middleware faults such as unreachable credential stores return `500` / `INTERNAL_SERVER_ERROR` (masked and logged at error level).
 :::
 
-## Depth caps
+## Depth and cost caps {#depth-caps}
 
-Seven independent caps guard query resource usage:
+Eight independent caps guard query resource usage:
 
 | Limit | Default | Guards against |
 |---|---|---|
 | Execution depth (`GraphQl:MaxExecutionDepth`) | `12` | Deep selection sets (introspection exempt) |
 | Cost (`GraphQl:MaxFieldCost` / `MaxTypeCost`) | `150` | Alias amplification of costly fields |
 | Field cycle (`GraphQl:MaxFieldCycleDepth`) | `3` | Deep self- or mutual-reference loops |
+| Batch size (`GraphQl:MaxBatchSize`) | `50` | Oversized variable batches |
 | Relation depth (`Query:MaxRelationDepth`) | `6` | Cross-relation filters/expansion (shared) |
 | Sort fields (`Query:MaxSortFields`) | `5` | Excessive sort keys (shared with REST) |
 | Relation nodes (`Query:MaxDeepRelations`) | `20` | Wide relation expansion (shared) |
 | Rows per relation (`Query:MaxExpandRows`) | `1000` | Large relation fetches (shared with REST) |
 
-The first three GraphQL-specific caps fail pre-resolver (no `data` key; HTTP `400` without `Accept`, with `*/*`, or with `application/graphql-response+json`, and `200` with `Accept: application/json`):
+The first four GraphQL-specific caps fail pre-resolver (no `data` key; HTTP status follows the `Accept` rule under "Pre-resolver document errors" above):
 
 - **Execution depth**: Counts every selected field level (e.g., `{ categories { items { name } } }` is depth 3). Violations return `The GraphQL document has an execution depth of N which exceeds the max allowed execution depth of 12.` with `detectedExecutionDepth` and `allowedExecutionDepth` in `extensions` (no `extensions.code`).
-- **Field cost**: Violations return `HC0047` with `The maximum allowed field cost was exceeded.` plus `fieldCost` and `maxFieldCost` in `extensions` (50 aliases of `articles { items { id } }` cost 550 vs. the 150 cap).
+- **Field cost**: Violations return `HC0047` with `The maximum allowed field cost was exceeded.` plus `fieldCost` and `maxFieldCost` in `extensions` (50 aliases of `articles { items { id } }` cost 550 vs. the 150 cap). For variable batches, `fieldCost` and `typeCost` are summed across all variable sets before comparing against the caps.
 - **Field cycle depth**: Limits how many times the same field on the same type may appear along one path (default 3), catching both self-references (`parent` nested 3 deep passes; 4th fails) and mutual cycles (`Category.articles` appearing 3 times in `articles → category → articles → category → articles` passes; a 4th fails). Violations return `HC0087` with `Maximum allowed coordinate cycle depth was exceeded.`. Exceeding both execution depth and cycle depth returns both errors; exceeding only depth returns only the depth error.
+- **Batch size**: Caps variable sets per request at `GraphQl:MaxBatchSize` (default `50`, range `1`–`1024`). Exceeding it returns `HC0009` with `The batch size exceeds the maximum allowed batch size of N.`.
 
 ::: warning Caution: Configuring limits and tuning cost caps
-- **Configuration-only**: `GraphQl:MaxExecutionDepth`, `MaxFieldCost`, `MaxTypeCost`, and `MaxFieldCycleDepth` must be set via configuration/environment variables (see [Chapter 4](04-configuration.md)); configuring `GraphQlOptions` in code has no effect.
+- **Configuration-only**: `GraphQl:MaxExecutionDepth`, `MaxFieldCost`, `MaxTypeCost`, `MaxFieldCycleDepth`, and `MaxBatchSize` must be set via configuration/environment variables (see [Chapter 4](04-configuration.md)); configuring `GraphQlOptions` in code has no effect.
 - **Selections count toward `MaxDeepRelations`**: Every selected relation field counts as a node in the `deep` tree, so wide selection sets can hit `Query:MaxDeepRelations` even without passing a `deep` argument.
 - **Tuning cost caps**: The default `150` is calibrated against the core schema (heaviest legitimate query costs 33; a 50-alias amplification costs 550). If your fork adds heavier legitimate queries, benchmark them like `GraphQlCostAnalysisTests` and raise the cost limit just above your heaviest query.
 :::
 
 ## Adding your own types and fields
 
-Forks extend the GraphQL schema from `Program.cs` via `ConfigureGraphQl`, which exposes HotChocolate's `IRequestExecutorBuilder` and runs after core schema registration:
+Forks can extend the GraphQL schema from `Program.cs` via `AddStruoCms(cms => cms.ConfigureGraphQl(...))`, which exposes HotChocolate's `IRequestExecutorBuilder` after core schema registration completes.
 
-```csharp
-using HotChocolate.Types;
+Keep three caveats in mind:
 
-public sealed record BuildInfo(string Version);
+- **Name collisions**: Custom types and root fields must not reuse any generated type, shared type (such as `Revision`), or generated root field (such as `articles`), or startup fails with `GraphQL name collision` naming the colliding name.
+- **Protect custom mutations yourself**: CMS authentication and RBAC attach only to generated fields—custom `Mutation` fields run anonymously unless you check auth explicitly (HTTP-level CSRF middleware still applies).
+- **Core overrides**: Because `ConfigureGraphQl` runs after core setup, changing introspection, cost, depth, or DI scope settings on the builder overrides core defaults.
 
-[ExtendObjectType("Query")]
-public sealed class BuildInfoQuery
-{
-    public BuildInfo GetBuildInfo() => new("1.4.2");
-}
-```
-
-Register the extension inside `AddStruoCms()`:
-
-```csharp
-builder.AddStruoCms(cms => cms.ConfigureGraphQl(graphQl => graphQl
-    .AddTypeExtension<BuildInfoQuery>()));
-```
-
-`{ buildInfo { version } }` is then served alongside generated fields at `/graphql`. Custom types and root fields must not reuse any existing generated type, shared type (such as `Revision`), or generated root field (such as `articles`), or startup fails with `GraphQL name collision` naming the conflict.
-
-::: danger Security Warning: Protecting custom mutations and core overrides
-- **Custom `Mutation` fields are not auto-protected**: CMS authentication and RBAC attach to generated fields, not to the `Mutation` type itself. Custom fork mutations run for anonymous callers unless you explicitly enforce authentication/authorization (HTTP-level CSRF middleware still applies).
-- **Builder overrides replace core settings**: Because `ConfigureGraphQl` runs after core setup, modifying introspection, cost/depth rules, or DI scopes on the builder overrides core defaults.
-:::
-
-Example of a custom mutation requiring an authenticated caller:
-
-```csharp
-[ExtendObjectType("Mutation")]
-public sealed class BuildInfoMutation
-{
-    public string RefreshBuildInfo([Service] IHttpContextAccessor accessor) =>
-        accessor.HttpContext?.User.Identity?.IsAuthenticated == true
-            ? "refreshed"
-            : throw new GraphQLException("Sign in to run this mutation.");
-}
-```
+For full query and authenticated mutation examples, see [Chapter 18: Extension Points](18-extension-points.md).
 
 ## What's next
 

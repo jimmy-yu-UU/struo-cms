@@ -25,13 +25,19 @@ internal static class StruoCmsStartupChecks
         var dbOptions = sp.GetRequiredService<IOptions<Struo.Application.Configuration.DatabaseOptions>>().Value;
         RemovedDatabaseKeyWarnings.Log(
             app.Configuration, startupLogger);
+        PasswordFieldWarnings.Log(
+            sp.GetRequiredService<Struo.Application.Metadata.IMetadataProvider>().GetCollections(), startupLogger);
         Struo.Api.Auth.OidcLegacyKeyWarnings.Log(
             app.Configuration, startupLogger);
         Struo.Api.Auth.OidcDomainOnlyPinWarnings.Log(
             sp.GetRequiredService<IOptions<Struo.Application.Security.OidcOptions>>().Value, startupLogger);
+        Struo.Api.Auth.OidcUnrestrictedSignInWarnings.Log(
+            sp.GetRequiredService<IOptions<Struo.Application.Security.OidcOptions>>().Value, startupLogger);
         Struo.Api.Auth.AuthWiring.WarnIfSessionsAreInMemory(
             app.Configuration, app.Environment, startupLogger);
         Struo.Api.Auth.DataProtectionWarnings.Log(
+            app.Configuration, app.Environment, startupLogger);
+        Struo.Api.Auth.RedisTlsWarnings.Log(
             app.Configuration, app.Environment, startupLogger);
         Struo.Infrastructure.Persistence.DatabaseTlsWarnings.Log(
             dbOptions.DbType, dbOptions.ConnectionString, app.Environment, startupLogger);

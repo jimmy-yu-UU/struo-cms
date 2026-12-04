@@ -20,7 +20,7 @@ After forking, you declare content collections in your own project. StruoCMS tur
 
 ## What you build yourself
 
-The content model starts with you. A fresh StruoCMS install ships with zero business collections—Article, Tag, and Category are yours to declare. After forking, place your collection classes in the assembly listed in `Struo:ContentAssemblies`. StruoCMS scans that assembly alongside the API host project's own assembly (`Struo.Api`) to expose REST endpoints and the GraphQL schema automatically. Database tables come from migrations, which `make:migration` generates from those same entity classes.
+The content model starts with you. A fresh StruoCMS install ships with zero business collections—Article, Tag, and Category are yours to declare. After forking, place your collection classes in the API host project (`Struo.Api`) or in a separate assembly listed in `Struo:ContentAssemblies`. StruoCMS scans those assemblies at startup to expose REST endpoints and the GraphQL schema automatically. Database tables come from migrations, which `make:migration` generates from those same entity classes.
 
 Three responsibilities remain yours:
 
