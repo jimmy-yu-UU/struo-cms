@@ -35,8 +35,7 @@ jobs:
         run: |
           scratch="$(mktemp -d)"
           trap 'rm -rf "$scratch"' EXIT
-          export Database__ConnectionString="Data Source=$scratch/wrapper-check.db"
-          ./struo migrate:status | tee "$scratch/status.txt"
+          ./struo migrate:status "--Database:ConnectionString=Data Source=$scratch/wrapper-check.db" | tee "$scratch/status.txt"
           grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
 
   frontend:
@@ -339,7 +338,7 @@ jobs:
   # without SONAR_ORGANIZATION skips them.
   sonar-backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     if: >-
       vars.SONAR_ORGANIZATION != ''
       && github.actor != 'dependabot[bot]'
