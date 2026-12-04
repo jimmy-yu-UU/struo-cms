@@ -13,7 +13,7 @@ public sealed class StaleNarrativeConventionTests
 {
     private static readonly string[] ScanRootFiles = ["AGENTS.md", "CLAUDE.md"];
     private static readonly string[] ScanRootDirs =
-        ["docs/ai", "docs/guide", "src", "tests", "frontend/src", "frontend/e2e"];
+        ["docs/ai", "docs/guide", "src", "tests", "templates", "frontend/src", "frontend/e2e"];
     private const string DecisionsPrefix = "docs/ai/decisions/";
 
     [Fact]

@@ -13,6 +13,8 @@ namespace Struo.Tests.Template;
 /// </summary>
 public sealed class TemplateInvariantsTests
 {
+    private const string HostDirectory = "src/Struo.Api";
+
     [Fact]
     public void Shipped_appsettings_declares_no_content_assemblies()
     {
@@ -63,6 +65,40 @@ public sealed class TemplateInvariantsTests
             .ToList();
 
         offenders.Should().BeEmpty("no project under tests/ may reference templates/*");
+    }
+
+    [Fact]
+    public void Only_the_sample_template_test_project_names_templates_in_a_project_file()
+    {
+        // Struo.Tests.SampleTemplate compiles generated copies of the blog templates: its project file
+        // reads templates/ without a ProjectReference. No other project file may name templates/.
+        const string allowed = "Struo.Tests.SampleTemplate.csproj";
+        var root = RepoRoot.Find();
+        var offenders = new[] { "src", "tests" }
+            .SelectMany(dir => Directory.EnumerateFiles(Path.Combine(root, dir), "*.csproj", SearchOption.AllDirectories))
+            .Where(path => !path.Split(Separators).Contains("obj") && Path.GetFileName(path) != allowed)
+            .Where(path => File.ReadAllText(path).Contains("templates", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetRelativePath(root, path))
+            .ToList();
+
+        offenders.Should().BeEmpty($"only {allowed} compiles generated copies of templates/*");
+    }
+
+    [Fact]
+    public void The_tracked_tree_holds_nothing_under_the_forks_content_and_migrations_directories()
+    {
+        // Content/ and Migrations/ of the host project belong to the fork. The template ships nothing
+        // there; `sample:install` writes into them in a working tree, so the check reads the git index
+        // and not the file system.
+        var root = RepoRoot.Find();
+        if (!GitCli.HasMetadata(root)) return; // a `git archive` copy carries no index
+
+        // xunit 2 has no runtime skip, so an unavailable git ends the assertion early.
+        if (!GitCli.TryRun(root, out var exitCode, out var output, out var error,
+                "ls-files", "--", $"{HostDirectory}/Content", $"{HostDirectory}/Migrations")) return;
+
+        exitCode.Should().Be(0, $"git ls-files failed: {error}");
+        output.Trim().Should().BeEmpty("the host project's Content/ and Migrations/ directories are the fork's own; the template tracks no file in them");
     }
 
     [Fact]

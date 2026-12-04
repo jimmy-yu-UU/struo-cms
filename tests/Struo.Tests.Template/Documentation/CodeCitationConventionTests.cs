@@ -60,7 +60,7 @@ public sealed partial class CodeCitationConventionTests
 
     private static readonly string[] ScanRootFiles = ["AGENTS.md", "CLAUDE.md"];
     private static readonly string[] ScanRootDirs = ["docs/ai", "docs/guide", "frontend/src"];
-    private static readonly string[] CsOnlyScanRootDirs = ["src", "tests"];
+    private static readonly string[] CsOnlyScanRootDirs = ["src", "tests", "templates"];
     internal static readonly string[] ResolutionRootFiles = ["AGENTS.md", "CLAUDE.md"];
     internal static readonly string[] ResolutionRootDirs =
         ["src", "tests", "frontend/src", "schema", "docs", "templates"];
@@ -298,7 +298,7 @@ public sealed partial class CodeCitationConventionTests
 
             var isCsOnlyRoot = CsOnlyScanRootDirs.Any(root => IsUnderRoot(relativePath, root));
             var isUnrestrictedRoot = ScanRootDirs.Any(root => IsUnderRoot(relativePath, root));
-            if (isUnrestrictedRoot || (isCsOnlyRoot && file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)))
+            if (isUnrestrictedRoot || (isCsOnlyRoot && IsCSharpSource(file.Name)))
                 scanFiles.Add(relativePath);
         }
 
@@ -309,6 +309,11 @@ public sealed partial class CodeCitationConventionTests
             Walk(subDir, repoRoot, scanFiles, repoFilesByBasename);
         }
     }
+
+    // C# sources, including the uncompiled templates that become a fork's C# files.
+    private static bool IsCSharpSource(string fileName) =>
+        fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+        || fileName.EndsWith(".cs.template", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsUnderRoot(string relativePath, string root) =>
         relativePath.Equals(root, StringComparison.Ordinal) ||

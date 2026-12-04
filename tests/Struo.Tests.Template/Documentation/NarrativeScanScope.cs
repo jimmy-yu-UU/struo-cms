@@ -20,6 +20,8 @@ internal static class NarrativeScanScope
             return !IsLocaleChangelog(relativePath);
         if (ext == ".cs" && (StartsWith(relativePath, "src/") || StartsWith(relativePath, "tests/")))
             return true;
+        if (relativePath.EndsWith(".cs.template", StringComparison.OrdinalIgnoreCase) && StartsWith(relativePath, "templates/"))
+            return true;
         if ((ext == ".ts" || ext == ".vue") && StartsWith(relativePath, "frontend/"))
             return true;
         return false;
