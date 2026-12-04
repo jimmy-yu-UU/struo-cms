@@ -39,10 +39,12 @@ jobs:
           grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
       # Last step of the job: the install writes files into src/Struo.Api, which no later step may see.
       # It compiles the uncompiled template, applies its migration and compares the schema with the entities.
+      # An empty bootstrap admin email seeds no admin, so the throwaway database needs no password.
       - name: Install the blog sample, build the host, migrate and check the schema
         env:
           STRUO_RUN_OPTIONS: --no-build --no-launch-profile --configuration Release
           Database__DbType: Sqlite
+          Auth__BootstrapAdmin__Email: ''
           Redis__ConnectionString: ''
           Struo__Files__Backend: local
         shell: bash
@@ -51,11 +53,14 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           db="--Database:ConnectionString=Data Source=$scratch/sample-check.db"
           ./struo sample:install
+          test -f src/Struo.Api/Content/Blog/Article.cs
           dotnet build src/Struo.Api --no-restore --configuration Release
           ./struo migrate "$db"
           ./struo migrate:status "$db" | tee "$scratch/status.txt"
+          grep -Eq '^[0-9]{12} +Applied .* CreateBlogSchema$' "$scratch/status.txt"
           grep -Eq '^[0-9]+ applied, 0 pending, 0 orphaned$' "$scratch/status.txt"
-          ./struo migrate:check "$db"
+          ./struo migrate:check "$db" | tee "$scratch/check.txt"
+          grep -Fxq '0 error(s), 0 warning(s)' "$scratch/check.txt"
 
   frontend:
     runs-on: ubuntu-latest
