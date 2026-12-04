@@ -62,7 +62,7 @@ docker compose up -d postgres redis
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 
 # 3. 建立資料表與初始資料（執行前需先於設定檔或環境變數設定管理員密碼）
-./struo migrate    # struo.cmd migrate on Windows
+./struo migrate    # Windows 上用 .\struo migrate
 
 # 4. 啟動 API（監聽 http://localhost:5221）
 ./struo

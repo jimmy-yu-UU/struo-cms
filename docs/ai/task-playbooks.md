@@ -60,9 +60,9 @@ Adding a collection is purely additive to a fork's own content project — it ne
    into the shipped `appsettings.json` itself (e.g. it is replacing the template's "ships with zero
    collections" posture permanently), update or remove that test deliberately as part of the same
    change — don't leave it contradicting the new configuration.
-7. **Create the table with a migration.** In your content project run
+7. **Create the table with a migration.** From the repository root run
    `./struo make:migration <Name> --entity <Type> --output <dir>
-   [--namespace <Ns>]`, where `<dir>` is the migrations directory your project uses. The command reads the entity's metadata,
+   [--namespace <Ns>]`, where `<dir>` is the migrations directory your project uses, written relative to the repository root. The command reads the entity's metadata,
    writes a `Create.Table` migration and never overwrites a file. Review the generated file (column
    types, indexes, the translation sidecar if the entity has translatable fields), then apply it with
    `./struo migrate`. Start the API and confirm the admin SPA's sidebar

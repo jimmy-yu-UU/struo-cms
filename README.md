@@ -62,7 +62,7 @@ docker compose up -d postgres redis
 cp src/Struo.Api/appsettings.Development.json.example src/Struo.Api/appsettings.Development.json
 
 # 3. Create the schema and seed data (requires setting the bootstrap admin password first)
-./struo migrate    # struo.cmd migrate on Windows
+./struo migrate    # .\struo migrate on Windows
 
 # 4. Run the API (listens on http://localhost:5221)
 ./struo

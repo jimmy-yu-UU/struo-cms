@@ -10,7 +10,7 @@
     // Matches docker-compose.yml. Local development credentials only.
     "ConnectionString": "Host=localhost;Port=5432;Database=struo;Username=struo;Password=struo",
     // true = apply pending migrations when the host starts. false (the default) = the host refuses
-    // to start until `dotnet run --project src/Struo.Api -- migrate` has run.
+    // to start until `./struo migrate` has run.
     "MigrateOnStartup": false
   },
 

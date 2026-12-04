@@ -160,10 +160,10 @@ tests run on `tests/Struo.Tests.Fixtures` instead.
   `MigrationHost` runs them and records them in `{TablePrefix}schema_versions`. The commands are
   `migrate`, `migrate:status`, `migrate:preview`, `migrate:baseline`, `make:migration` and
   `migrate:check`, each the first argument to `Struo.Api`. From the repository root run one as
-  `./struo <command>` (`struo.cmd` on Windows); the wrapper runs
-  `dotnet run --project src/Struo.Api -- <command>`, which is also the form to use when the host project
-  is renamed (`STRUO_HOST_PROJECT` names it) and, as `dotnet Struo.Api.dll <command>`, from a published
-  build or container. `STRUO_RUN_OPTIONS` adds `dotnet run` options (`--no-build`, `--no-launch-profile`),
+  `./struo <command>` (`.\struo <command>` on Windows); the wrapper runs
+  `dotnet run --project src/Struo.Api -- <command>`. A published build or container runs
+  `dotnet Struo.Api.dll <command>`; for a renamed or moved host project set `STRUO_HOST_PROJECT`.
+  `STRUO_RUN_OPTIONS` adds `dotnet run` options (`--no-build`, `--no-launch-profile`),
   and a relative `--output` of `make:migration` resolves against the directory the wrapper was started from.
   `make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]` writes a new migration
   class; with `--entity` it holds a `Create.Table` built from that entity's metadata. It never
