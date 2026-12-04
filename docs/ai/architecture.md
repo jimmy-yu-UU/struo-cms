@@ -57,8 +57,8 @@ referencing the sample content in `templates/*`: `tests/Struo.Tests.Template/Tem
 uncompiled files that `sample:install` copies into the host project's `Content/` and `Migrations/`
 directories, and `No_test_project_has_a_project_reference_into_templates` fails if a test project references
 `templates/`. Those two directories and `Program.cs` are the fork's own inside `src/Struo.Api`; the
-template tracks no file in the first two (`The_tracked_tree_holds_nothing_under_the_forks_content_and_migrations_directories`
-reads the git index). `tests/Struo.Tests.SampleTemplate` compiles generated copies of the blog templates and
+template tracks no file in the first two (a step of the CI `backend` job that runs only in the template
+repository fails on one). `tests/Struo.Tests.SampleTemplate` compiles generated copies of the blog templates and
 runs their migration and schema check; its project file is the only one that names `templates/`
 (`Only_the_sample_template_test_project_names_templates_in_a_project_file`).
 `tests/Struo.Tests.Fixtures` is a test-only content project (collections prefixed `fx`) with two

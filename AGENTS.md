@@ -21,9 +21,9 @@ these, seven carry `[CmsCollection]` (are themselves collections): `Language`, `
 `UserSession` are framework tables but not collections.
 
 Inside `src/Struo.Api`, `Program.cs` and the `Content/` and `Migrations/` directories are owned by the
-fork. The template ships nothing in `Content/` or `Migrations/`
-(`TemplateInvariantsTests.The_tracked_tree_holds_nothing_under_the_forks_content_and_migrations_directories`
-reads the git index), and a fork puts its collections and their migrations there, or in a separate content
+fork. The template ships nothing in `Content/` or `Migrations/` (a step of the CI `backend` job that
+runs only in the template repository fails on a tracked file there), and a fork puts its collections
+and their migrations there, or in a separate content
 class library listed in `Struo:ContentAssemblies`. Everything else under `src/Struo.*` is core.
 
 If you're unsure whether something is core, it's core only if it lives in `src/Struo.*` outside those
@@ -512,9 +512,9 @@ stack; the `sample` project is not run by CI.
   `docs/ai/decisions/microsoft-openapi-stays-on-2x.md` has the evidence and when to revisit.
 - Never add a business collection to core: anything under `src/Struo.*` except `Content/` and
   `Migrations/` in `src/Struo.Api`, which belong to the fork. New content goes in those two directories or
-  in a separate content class library; in the template repository they stay empty
-  (`TemplateInvariantsTests.The_tracked_tree_holds_nothing_under_the_forks_content_and_migrations_directories`
-  fails on a tracked file there), and the blog sample reaches a working tree only through `sample:install`.
+  in a separate content class library; in the template repository they stay empty (a step of the CI
+  `backend` job that runs only there fails on a tracked file in them), and the blog sample reaches a
+  working tree only through `sample:install`.
   Nothing mechanically stops a business collection elsewhere in `src/Struo.*`; the cost lands on every fork
   that pulls an upstream update, since it inherits business content mixed into what is supposed to be
   reusable core.
