@@ -1,5 +1,32 @@
 # 版本紀錄
 
+## 0.41.0
+
+::: danger 破壞性變更
+- 命令列的第一個參數是單純的字詞時，不會啟動主機：不是指令的字詞（`migrat`、`migrate-status`、
+  `bogus:cmd`）會在 stderr 印出 `Unknown command`，並以代碼 2 結束。原本這個參數會被忽略，
+  網站主機照常啟動。以 `-` 或 `/` 開頭、或含有 `=` 的參數（`--urls …`、`--Key:Sub=v`、
+  `Key:Sub=v`）和原本一樣是主機設定。fork 若把自己的字詞當第一個參數，要在 `Program.cs` 的
+  `MigrationCli.Parse` 之前處理。保留自己的 `Program.cs` 的 fork，比照範本加上
+  `StruoCmsCommands.TryRejectUnknownCommand` 這一行，指令才會在建立主機之前被拒絕。
+:::
+
+### 新增
+
+- 在 repo 根目錄用 `./struo <指令>`（Windows 用 `.\struo <指令>`）執行指令，不必指定主機專案；
+  只打 `./struo` 則啟動主機。它執行的是 `dotnet run --project src/Struo.Api -- <指令>`，這個寫法
+  照常可用。主機專案改過名稱或位置時設定 `STRUO_HOST_PROJECT`；`STRUO_RUN_OPTIONS` 可加上
+  `--no-build` 這類 `dotnet run` 選項。
+- 透過 `./struo` 執行時，`make:migration --output` 的相對路徑以下指令時所在的目錄為基準。
+
+### 變更
+
+- `make:migration` 的輸出目錄不存在時，訊息會寫出完整路徑。
+
+### 修正
+
+- `make:migration --output ""` 是用法錯誤，結束代碼為 2。
+
 ## 0.40.0 — 2026-12-04
 
 ::: danger 破壞性變更
