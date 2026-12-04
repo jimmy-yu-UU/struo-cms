@@ -3,7 +3,8 @@
 Long-form, step-by-step versions of the five recipes summarized in `AGENTS.md`, and a sixth playbook
 for the manual's transcripts. Each names the exact
 files to touch, the shape of the code, the tests to add, and the gate to run. Background reading for
-each is the linked manual chapter — read it before making the change if anything here is unclear.
+each is the manual chapter it names by title — read it before making the change if anything here is
+unclear; `AGENTS.md`, "Where to read more", says where the manual is.
 
 Gate vocabulary used below: the **five standing gates** are `dotnet build`, `dotnet test`, `pnpm test`
 (from `frontend/`), `pnpm build` (from `frontend/`), and `pnpm build` (from `docs/`) — the same five
@@ -19,10 +20,9 @@ correctness on another backend.
 
 ## Playbook 1: Add a collection
 
-Background: `docs/guide/en/05-collections.md` (full checklist and rationale),
-`docs/guide/en/07-i18n.md` (translatable fields), `docs/guide/en/08-relations.md`
-(relations), `docs/guide/en/09-revisions-and-trash.md` (soft delete / revisions),
-`docs/guide/en/17-roles-and-permissions.md` (RBAC grants).
+Background, the manual's chapters: "Defining Collections" (full checklist and rationale),
+"Multilingual Content" (translatable fields), "Relations" (relations), "Revisions and Soft Delete"
+(soft delete / revisions), "Roles and Permissions" (RBAC grants).
 
 Adding a collection is purely additive to the fork's own content — the host project's `Content/` and
 `Migrations/` directories, or a separate class library — and never touches the core code in `src/Struo.*`.
@@ -39,12 +39,28 @@ Adding a collection is purely additive to the fork's own content — the host pr
    forgotten override is a compile error, not a runtime surprise); add
    `[SugarTable("your_table_name")]` (lower-case, plural, snake_case) and
    `[CmsCollection("Your Label", Icon = "...", Group = "...", DefaultDisplayField = nameof(SomeField))]`.
+   `Icon` is a key of `ICON_MAP` in `frontend/src/lib/icons.ts` (`resolveIcon` also accepts a `pi pi-`
+   prefixed form); an omitted or unknown key shows a generic file icon, so register a new key there for
+   a custom icon.
 3. **Add `[CmsField]`** to every property the API/admin form should expose (`Interface =
    FieldInterface.Xxx`, plus `Required`/`Searchable`/`Sortable`/`Sort`/`ReadOnly`/`Hidden`/
-   `Translatable`/`MaxLength` as needed — see `docs/guide/en/06-field-types.md`, "Interface overview",
-   for the full `FieldInterface` reference), and `[CmsOptions(...)]` on any `Select`/`Radio`/
-   `MultiSelect`/`CheckboxGroup`/`Tags` field. `Hidden` is a read-side exclusion only (see `AGENTS.md`'s
-   "Invariants") — pair it with `ReadOnly` if the field must also be unwritable.
+   `Translatable`/`MaxLength` as needed — `src/Struo.Domain/Metadata/Enums/FieldInterface.cs` lists
+   the values and `src/Struo.Infrastructure/Metadata/InterfacePropertyTypes.cs` the property types
+   each accepts), and `[CmsOptions(...)]` on any `Select`/`Radio`/`MultiSelect`/`CheckboxGroup`/`Tags`
+   field. `Hidden` is a read-side exclusion only (see `AGENTS.md`'s
+   "Invariants") — pair it with `ReadOnly` if the field must also be unwritable. Nothing rejects these
+   choices at startup:
+   - `Password` only changes the admin input box; REST reads return the stored text unless
+     `Hidden = true` (`PasswordFieldWarnings` logs a startup warning, it does not block);
+   - `Divider` holds no value but is an ordinary column unless the property has
+     `[SugarColumn(IsIgnore = true)]`;
+   - `Json` is a `string` of raw JSON text in a long-text column, not a JSON column like the
+     multi-value interfaces;
+   - the admin SPA writes `Date` as `YYYY-MM-DDT00:00:00Z` and `Time` as `1970-01-01THH:mm:00Z`
+     (`frontend/src/lib/dateFields.ts`), so only `DateTime` is an instant;
+   - an interface whose `listColumn` is `null` in `frontend/src/lib/fieldTypes/registry.ts` is never a
+     list column, and `Hidden`, `Divider` and `Password` fields are absent from the GraphQL schema
+     (`SchemaTypeMapper`).
 4. **Opt into soft delete and/or revisions** if needed: implement `ISoftDeletable` on the class, and/or
    set `Revisions = true` on `[CmsCollection]`.
 5. **Add relations** with `[CmsRelation]` + SqlSugar's `[Navigate]` if the collection references
@@ -91,9 +107,9 @@ Adding a collection is purely additive to the fork's own content — the host pr
 
 ## Playbook 2: Add a field type
 
-Background: `docs/guide/en/06-field-types.md` (the full `FieldInterface` reference, the three things
-one enum value drives, and its "Adding a custom field editor" section — the frontend-only variant
-of this playbook).
+Background: the manual's chapter "Field Types and Editors", section "Adding a custom field editor"
+(the frontend-only variant of this playbook). The values are in
+`src/Struo.Domain/Metadata/Enums/FieldInterface.cs`.
 
 There are two distinct versions of "add a field type." Pick the one that matches what's actually needed:
 
@@ -114,8 +130,9 @@ picker instead of a plain text input) — frontend-only, no backend change:
 4. **Gate**: `pnpm test && pnpm build` (the standing gates' frontend pair; this is frontend-only and
    doesn't touch `docs/guide/**`, so the docs gate does not apply).
 
-**2b. Add a genuinely new `FieldInterface` value** — touches all three layers
-`docs/guide/en/06-field-types.md` describes:
+**2b. Add a genuinely new `FieldInterface` value** — touches the backend metadata
+scan, the column mapping, the write-time validators, the GraphQL schema mapping, the frontend registry
+and the committed schema snapshots:
 
 1. Add the new member to `src/Struo.Domain/Metadata/Enums/FieldInterface.cs` (a fixed declaration
    order; add yours at the end unless you have a specific reason to group it near related interfaces —
@@ -197,8 +214,9 @@ step 7 above, and run `dotnet build && dotnet test` plus `pnpm test && pnpm buil
 
 ## Playbook 3: Add an endpoint
 
-Background: `docs/guide/en/12-rest-conventions.md` (envelope, error codes, CSRF, status
-conventions), `docs/guide/en/16-authentication.md` (authentication schemes), `docs/guide/en/17-roles-and-permissions.md` (permission checks).
+Background, the manual's chapters: "REST API Conventions" (envelope, error codes, CSRF, status
+conventions), "Authentication and SSO" (authentication schemes), "Roles and Permissions" (permission
+checks).
 
 1. **Add a controller** under `src/Struo.Api/Controllers/`, following the shipped pattern (e.g.
    `src/Struo.Api/Controllers/PingController.cs` for the minimal shape,
@@ -252,8 +270,8 @@ conventions), `docs/guide/en/16-authentication.md` (authentication schemes), `do
 
 ## Playbook 4: Add a migration
 
-Background: `docs/guide/en/21-schema-and-upgrades.md`, "Writing a migration"; `AGENTS.md`'s
-"Migrations are the only schema source" invariant.
+Background: the manual's chapter "Schema Management and Upgrades", section "Writing a migration";
+`AGENTS.md`'s "Migrations are the only schema source" invariant.
 
 1. Write a new class in the `Migrations/` directory of the host project or content class library:
    `./struo make:migration <Name> --output <dir> [--namespace <Ns>]`
@@ -262,9 +280,18 @@ Background: `docs/guide/en/21-schema-and-upgrades.md`, "Writing a migration"; `A
 2. Express the change with FluentMigrator's portable calls (`Create.Table`, `Alter.Table`,
    `Create.Index`, `Insert.IntoTable`, …) and the type helpers: `AsString`, `AsGuid`, `AsInt64`, …,
    plus `AsShape(shape, Db)`, `AsJson(Db)`, `AsLongText(Db)` and `AsTimestamp(Db)` for the types that
-   differ per backend. Branch on `StruoMigration.Db` only where a backend genuinely needs its own form.
+   differ per backend. Branch on `StruoMigration.Db` (`if (Db == StruoDbType.MySql)`) only where a
+   backend genuinely needs its own form; never use FluentMigrator's `IfDatabase("…")`, whose argument
+   is an unchecked string: a typo makes it do nothing and the migration is still recorded as applied.
    Do not write SQL strings, and do not reference entity classes from a migration: a migration is a
-   frozen snapshot of the schema at the time it was written.
+   frozen snapshot of the schema at the time it was written. A change to a table that holds data is
+   several steps, because a schema diff cannot infer intent:
+   - rename a column with `Rename.Column`; dropping and re-adding it loses the data;
+   - add `NOT NULL` to a populated table as nullable column, backfill, then alter to `NOT NULL`;
+   - narrow a type by adding the new column, backfilling, switching over and dropping the original;
+   - deduplicate existing rows before creating a unique index;
+   - split or merge columns with a migration that moves the data; drop an unused column with its own
+     `Delete.Column` migration.
 3. Resolve a framework table's physical name through `FrameworkTable("<logical>")` (it applies
    `Database:TablePrefix`); a fork's own tables carry no prefix. Use
    `AsShape(ColumnShape.TimestampWithTimeZone, Db)` only for a property declared
@@ -286,7 +313,7 @@ Background: `docs/guide/en/21-schema-and-upgrades.md`, "Writing a migration"; `A
 
 ## Playbook 5: Change the admin SPA
 
-Background: `docs/guide/en/19-admin-customization.md`, "Ask whether metadata is enough" and
+Background: the manual's chapter "Admin Customization", sections "Ask whether metadata is enough" and
 "The `frontend/src` map".
 
 Before touching `frontend/src` at all: confirm the requirement is not already satisfiable by declaring
@@ -297,12 +324,11 @@ collection's fields, columns, or labels; everything comes from `GET /api/schema`
 2a), branding/theming beyond a name and logo, admin-UI language (i18n), or a workflow that doesn't fit
 the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
 
-1. **Locate the right directory** using `docs/guide/en/19-admin-customization.md`'s
-   "The `frontend/src` map": `api/` (thin REST wrappers), `assets/` (`tokens.css` and `theme.css`
-   — the whole look), `components/` (`ItemForm.vue` at the top level, everything else a
-   subdirectory by purpose, including the vendored `ui/`), `composables/`, `i18n/` + `locales/`,
-   `layouts/`, `lib/` (framework-free helpers, including `fieldTypes/`), `router/`, `stores/`
-   (Pinia), `theme/`, `types/`, `views/` (one component per route).
+1. **Locate the right directory** in `frontend/src`: `api/` (thin REST wrappers), `assets/`
+   (`tokens.css` and `theme.css` — the whole look), `components/` (`ItemForm.vue` at the top level,
+   everything else a subdirectory by purpose, including the vendored `ui/`), `composables/`, `i18n/` +
+   `locales/`, `layouts/`, `lib/` (framework-free helpers, including `fieldTypes/`), `router/`,
+   `stores/` (Pinia), `theme/`, `types/`, `views/` (one component per route).
 2. **Theming**: edit `frontend/src/assets/tokens.css` for the shadcn semantic custom properties
    (`--background`/`--primary`/`--radius`/…, on the `.app-dark` toggle class) that every vendored `ui/`
    component and Tailwind utility reads, and `frontend/src/assets/theme.css` for the unlayered global
@@ -310,7 +336,7 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    resets, the theme-transition rule, `.app-breadcrumb`) first-party scoped CSS reads.
    **`frontend/src/components/ui/` is vendored, read-only output — never edit it and never `:deep()`
    into it**; a re-theme changes a token layer or a wrapper component outside `ui/`. See
-   `docs/guide/en/19-admin-customization.md`'s "Restyling a vendored `ui/` component" section for
+   the manual's chapter "Admin Customization", section "Restyling a vendored `ui/` component", for
    how to override a component's style without losing a specificity fight. Avoid `!important`.
 3. **i18n**: add the same key to every catalog in the `frontend/src/locales/index.ts` registry
    (`en.ts`, `zh-TW.ts`) under the right namespace (`common`, `nav`, `dashboard`, `collectionList`,

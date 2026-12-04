@@ -22,8 +22,7 @@ internal static class StruoCmsPipeline
         // MapFallbackToFile — the admin SPA is deployed separately), so nosniff is defence in depth behind
         // the file-download endpoint's Content-Disposition: attachment and the image-transform path's
         // fixed raster content types, not a patch for an open hole. Strict-Transport-Security,
-        // X-Frame-Options/CSP frame-ancestors, and Referrer-Policy are left to the reverse proxy — see
-        // docs/guide/en/20-deployment.md, section "## Production checklist".
+        // X-Frame-Options/CSP frame-ancestors, and Referrer-Policy are left to the reverse proxy.
         app.Use(async (context, next) =>
         {
             context.Response.OnStarting(() =>

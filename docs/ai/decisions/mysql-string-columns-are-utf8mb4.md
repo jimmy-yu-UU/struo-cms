@@ -52,8 +52,8 @@ no collation of another character set, which the server rejects after `utf8mb4`.
 query on `information_schema.COLUMNS` (`CharacterSetCatalog`) and warns
 (`FindingKind.NonUtf8Mb4String`) for a column an entity declares as String or LongText whose
 character set is not utf8mb4. The warning never fails the check.
-A fork's own tables are not converted by `migrate`: the warning names them and chapter 24 gives the
-statement.
+A fork's own tables are not converted by `migrate`: the warning names each column and carries the
+`ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4` statement (`Utf8Mb4Columns.Finding`).
 
 The two reads of `migrate` are typed queries of the same form on `information_schema.SCHEMATA`
 (`DEFAULT_CHARACTER_SET_NAME` and `DEFAULT_COLLATION_NAME` of the connected schema) and
@@ -196,7 +196,8 @@ Collation per path, measured in a `utf8mb4_unicode_ci` database whose tables are
 `CONVERT TO` without `COLLATE` gives the character set's default whatever the database collation,
 so a table converted that way sits beside tables created later with the database's collation, and
 comparing their columns raises `Illegal mix of collations`. The statements of the refusal (when the
-database is utf8mb4) and of the chapter 24 query end in `COLLATE <database default collation>`.
+database is utf8mb4) and of the query in the manual's chapter "Joining a Database Built by v0.8.x"
+end in `COLLATE <database default collation>`.
 The query run before `ALTER DATABASE` on a latin1 database prints
 `... CONVERT TO CHARACTER SET utf8mb4 COLLATE latin1_swedish_ci`, which fails on both servers with
 error 1253 (`COLLATION 'latin1_swedish_ci' is not valid for CHARACTER SET 'utf8mb4'`); run after
@@ -253,8 +254,9 @@ Every collation name starts with the name of its character set up to the first u
 none). `information_schema.SCHEMATA` returns `DEFAULT_CHARACTER_SET_NAME` directly: `utf8mb4` on
 both servers for a utf8mb4 database.
 
-Refusal and the written sequence of chapter 24, run through the CLI on MySQL 8.4.13 and MariaDB
-11.8.9 against three databases each: default utf8mb3, default latin1, and a database altered to
+Refusal and the written sequence of the manual's chapter "Joining a Database Built by v0.8.x", run
+through the CLI on MySQL 8.4.13 and MariaDB 11.8.9 against three databases each: default utf8mb3,
+default latin1, and a database altered to
 `utf8mb4 COLLATE utf8mb4_unicode_ci` whose tables are utf8mb3. The fixtures hold the core migrations
 up to `SeedCoreData` applied with the framework type map and the version table removed, with CJK
 text in `struo_roles.name` and `description` and in `struo_revisions.CollectionName`. After

@@ -48,7 +48,7 @@ public sealed class DatabaseTlsWarningsTests
     [InlineData("SSL Mode=Disable")]
     public void PostgreSql_without_certificate_verification_warns(string tls) =>
         Run(StruoDbType.PostgreSQL, Pg("db.internal", tls)).Should().ContainSingle()
-            .Which.Should().Contain("SSL Mode").And.Contain("VerifyFull").And.Contain("20");
+            .Which.Should().Contain("SSL Mode").And.Contain("VerifyFull").And.Contain("Deployment");
 
     [Theory]
     [InlineData("SSL Mode=VerifyFull")]
@@ -143,7 +143,7 @@ public sealed class DatabaseTlsWarningsTests
     [InlineData("SSL Mode=None")]
     public void MySql_without_certificate_verification_warns(string tls) =>
         Run(StruoDbType.MySql, My("db.internal", tls)).Should().ContainSingle()
-            .Which.Should().Contain("SSL Mode").And.Contain("VerifyFull").And.Contain("20");
+            .Which.Should().Contain("SSL Mode").And.Contain("VerifyFull").And.Contain("Deployment");
 
     [Theory]
     [InlineData("SSL Mode=VerifyFull")]

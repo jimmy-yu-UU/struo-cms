@@ -282,7 +282,7 @@ with a dead-link error. Reference a repo path in a bare code span instead — ev
   Interfaces are prefixed `I` (`IItemRepository`, `IMetadataProvider`, ...).
 - **Database tables and columns**: base names are lower-case, plural, snake_case (`languages`,
   `file_translations`, `media_folders`, `user_roles`) — every framework and sample entity declares one
-  via `[SugarTable]` (`docs/guide/en/05-collections.md`). The 12 framework tables are created under
+  via `[SugarTable]`. The 12 framework tables are created under
   `Database:TablePrefix` + base name, default `struo_` (`struo_users`). Two mechanisms apply the prefix:
   `TableNaming` covers the 11 `FrameworkEntityTypes.All` entities, through `SqlSugarClientFactory`'s
   `EntityNameService` hook, and `StruoVersionTableMetaData.TableNameFor` covers `schema_versions`. Any
@@ -386,8 +386,7 @@ collections. It throws a `MetadataException` naming `Class.Property` and both de
   type, so `List<string>` is not `string[]` or `IList<string>`), including a type no interface
   accepts (`DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `DateTimeOffset`, enums, `short`, `byte` and
   the unsigned integers, with their `Nullable<T>`); the message names the types the interface holds
-  and the interfaces that hold the property's type. Chapter 6 of the manual lists the types per
-  interface;
+  and the interfaces that hold the property's type;
 - `[SugarColumn(IsJson = true)]` on a property that is not of a structured type;
 - `[ColumnShape(LongText)]` on a property that is not `string`, `[ColumnShape(Timestamp)]` or
   `[ColumnShape(TimestampWithTimeZone)]` on one that is not `DateTime` or `DateTime?`;
@@ -560,12 +559,9 @@ A many-to-many relation's write-side array element (REST body key, or GraphQL `<
 after `MutationResolvers.FoldLinks` folds it into the REST shape) is one of two forms: a **bare id**
 (link this target, leave its junction row's payload untouched) or an **object** `{ id, ...payload }`
 (link this target and merge the named payload fields into its junction row).
-`docs/guide/en/08-relations.md`, "Junction entities and payloads", states the full precedence rule
-for when the same id appears more than once in one array (an object always outranks a bare id;
-between two objects the later one wins; order of first appearance is the sort order) and is the
-canonical source for that rule; `docs/guide/en/12-rest-conventions.md`,
-"The many-to-many write shape", shows the same value written into a `PUT` body. This section only
-names where the code that enforces it lives (`ItemWriteSideSync.SyncM2MAsync`).
+When the same id appears more than once in one array, an object always outranks a bare id, between
+two objects the later one wins, and the order of first appearance is the sort order
+(`ItemWriteSideSync.SyncM2MAsync` enforces it).
 
 ## File organization
 
@@ -617,7 +613,7 @@ from `StruoDomainException` (`src/Struo.Domain/StruoDomainException.cs`, status 
 constructor), which `DomainErrorMap.Map` matches first and `DomainErrorMap.StatusFor(exception, code)` reads
 the status from, so it needs no arm; anything left
 unmapped collapses to `INTERNAL_SERVER_ERROR` with a masked generic message — the real exception is
-logged server-side, never leaked to the response. See `docs/guide/en/12-rest-conventions.md`.
+logged server-side, never leaked to the response. See the manual's chapter "REST API Conventions".
 
 Two request-body failures are answered as client errors without an arm in `DomainErrorMap`. A malformed GraphQL
 request (HotChocolate's `InvalidGraphQLRequestException`, an error with no path) is stamped `BAD_USER_INPUT`
@@ -701,16 +697,17 @@ none is ever surfaced client-side.
   because SqlSugar re-parses that same rendered value back with `CultureInfo.CurrentCulture`
   (keyed off `CSharpTypeName`), so the two sides must agree or a decimal/DateTime literal silently
   comes out wrong under a non-invariant culture; a headless JSON API has no culture-formatted
-  output of its own to lose by running invariant — see `docs/guide/en/10-query-basics.md`'s
-  "Which fields can be filtered and sorted, and what happens when it goes wrong" for whitelisting
-  and unknown paths, and `docs/guide/en/11-query-advanced.md`'s "Deep expansion `deep=`" for the
-  depth cap. `facets=`/`aggregate[<op>]=` (`docs/guide/en/11-query-advanced.md`'s "Facet counting"
-  and "Aggregates `aggregate[<op>]`") are validated the same way, by the same `QueryValidator`,
-  with their own whitelist: a facet path is at most one relation hop, never a quantifier or
-  `_junction` segment, its own/leaf field's interface must be in `FacetPathResolver.Facetable`
-  (excludes long-form text, every multi-value interface, structured payloads, and `Hidden`), and a
-  relation hop's target collection needs its own read grant, checked before the path's shape is
-  resolved — same permission-first ordering `DenyUnreadableHops` uses for a dotted filter path.
+  output of its own to lose by running invariant — see the manual's chapter
+  "Querying: Filters, Sorting and Pagination", section "Field allowlist and path validation", for
+  whitelisting and unknown paths, and its chapter "Querying: Projection, Deep Expansion, Facets and
+  Aggregates", section "Deep expansion (`deep=`)", for the depth cap. `facets=`/`aggregate[<op>]=`
+  (the sections "Facet counting (`facets=`)" and "Aggregates (`aggregate[<op>]`)" of that chapter)
+  are validated the same way, by the same `QueryValidator`, with their own whitelist: a facet path is
+  at most one relation hop, never a quantifier or `_junction` segment, its own/leaf field's interface
+  must be in `FacetPathResolver.Facetable` (excludes long-form text, every multi-value interface,
+  structured payloads, and `Hidden`), and a relation hop's target collection needs its own read grant,
+  checked before the path's shape is resolved — same permission-first ordering `DenyUnreadableHops`
+  uses for a dotted filter path.
   `FacetFilterPruner.Prune` (`src/Struo.Application/Query/FacetFilterPruner.cs`) then removes
   every filter condition on a facet's own field/relation family (the FK column, any
   `<relation>.`-dotted path, and a `_some`/`_none` predicate against that relation all count as
@@ -732,8 +729,8 @@ none is ever surfaced client-side.
   rejected PK type/unparsable id and an over-cap count throw `InvalidOperationException` (→
   `INTERNAL_SERVER_ERROR`/500) rather than `QueryException` (→ `BAD_USER_INPUT`/400) — the
   violation is the fork's provider misbehaving, not something the caller sent, so it must not be
-  reported as a client mistake. See `docs/guide/en/18-extension-points.md`'s
-  "The search provider: `ISearchProvider`".
+  reported as a client mistake. See the manual's chapter "Extension Points",
+  section "Search provider: `ISearchProvider`".
 - **Write bodies**: `ItemDeserializer` (`src/Struo.Application/Query/Write/ItemDeserializer.cs`)
   parses the request JSON against the collection's metadata (unknown/`ReadOnly`/system fields are
   stripped, not silently trusted, so a `ReadOnly` field keeps its class initial value on create)
@@ -776,14 +773,16 @@ none is ever surfaced client-side.
   (`src/Struo.Infrastructure/Migrations/Core/202610080001_SeedCoreData.cs`; `CoreSeedData` is the
   config record it reads). It applies when that migration first runs, via `migrate` or
   `MigrateOnStartup`; later edits to the key grant nothing — use the admin UI or a fork migration. See
-  `docs/guide/en/17-roles-and-permissions.md`, "Public read".
+  the manual's chapter "Roles and Permissions", section "Public read".
 
 ## Configuration over hardcoding
 
 Every deployment-tunable value is bound through the `IOptions<T>` pattern from `appsettings.json` /
 environment-variable overrides (`Section__Key`), never hardcoded in source — `DatabaseOptions`,
 `FileStorageOptions`, `OidcOptions`, `StruoQueryOptions`, `RateLimiting:Login`, `Serilog:*`, and so on
-(`docs/guide/en/04-configuration.md` is the full reference). A relative filesystem path in
+(the options classes, such as those in `src/Struo.Application/Configuration/`, define each key and its
+validation, and `src/Struo.Api/appsettings.json` ships the defaults with a `// Key` comment beside each
+section). A relative filesystem path in
 configuration must be resolved against the correct root explicitly —
 `Struo:Files:ImageTransform:CachePath` is resolved against `IHostEnvironment.ContentRootPath`
 (`FileStorageServiceCollectionExtensions.cs`), which is the pattern to copy. New tunables that name a
@@ -896,12 +895,12 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
   Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); `sample` is not run by
   CI. See `AGENTS.md`, "Verification", for the five standing gates CI also runs. `ci.yml` also runs
   a `docker` job (builds and smoke-tests the two container images and the Compose stack —
-  `docs/guide/en/20-deployment.md`'s "The two container images" and "The local Compose stack"
-  sections) and two `sonar-*` jobs; none of these is a standing gate. The root `Dockerfile`'s floating
+  the manual's chapter "Deployment", sections "The two container images" and "The local Compose
+  stack") and two `sonar-*` jobs; none of these is a standing gate. The root `Dockerfile`'s floating
   base tags, its curl install and its `VOLUME` are explained in
   `docs/ai/decisions/dockerfile-base-image-choices.md`.
 
-See `docs/guide/en/22-testing.md` for all four layers in more depth — it covers the Contract
+See the manual's chapter "Testing and CI" for all four layers in more depth — it covers the Contract
 layer both in its own "The schema contract" section and in its "What CI deliberately does not run"
 section. `schema/README.md` remains the authoritative reference for the contract itself and its
 regeneration command.
