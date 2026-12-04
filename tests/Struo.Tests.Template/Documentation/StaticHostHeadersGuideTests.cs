@@ -14,7 +14,10 @@ namespace Struo.Tests.Template.Documentation;
 /// is compared directive by directive: the same directives, the same sources, the template's
 /// <c>${...}</c> placeholders ignored, plus the documented API origin in <c>connect-src</c> and
 /// <c>img-src</c>. The <c>/assets/*</c> rule carries the template's <c>Cache-Control</c> value for that
-/// path. The example holds exactly the <c>/*</c> and <c>/assets/*</c> rules.
+/// path. The example holds exactly the <c>/*</c> and <c>/assets/*</c> rules. The chapters are every
+/// <c>20-deployment.md</c> under the manual root (see <see cref="ManualRoot"/>), in either layout; a
+/// manual must hold the zh-TW and en chapters. When the repository holds no manual there is nothing to
+/// compare, and the chapter checks pass with nothing to check.
 /// </summary>
 public sealed partial class StaticHostHeadersGuideTests
 {
@@ -23,8 +26,8 @@ public sealed partial class StaticHostHeadersGuideTests
     private const string Hsts = "Strict-Transport-Security";
     private const string CacheControl = "Cache-Control";
     private static readonly string[] ApiOriginDirectives = ["connect-src", "img-src"];
-    private static readonly string[] GuideChapters =
-        ["docs/guide/zh-TW/20-deployment.md", "docs/guide/en/20-deployment.md"];
+    private const string ChapterFileName = "20-deployment.md";
+    private static readonly string[] RequiredLocales = ["zh-TW", "en"];
 
     private const string NginxTemplate = "frontend/nginx/default.conf.template";
 
@@ -34,47 +37,66 @@ public sealed partial class StaticHostHeadersGuideTests
     [GeneratedRegex(@"```text\r?\n# _headers\r?\n(?<body>.*?)```", RegexOptions.Singleline)]
     private static partial Regex HeadersExample();
 
-    [Theory]
-    [MemberData(nameof(Chapters))]
-    public void Example_security_headers_match_the_nginx_page_headers(string chapter)
+    internal sealed record Chapter(string Locale, string Label, string FullPath);
+
+    [Fact]
+    public void A_manual_holds_the_deployment_chapter_of_every_required_locale()
     {
-        var template = NginxPageHeaders();
-        var rules = ReadExample(chapter);
+        var manual = CurrentManual();
 
-        var star = rules.Should().ContainKey("/*").WhoseValue;
-        star.Keys.Should().BeEquivalentTo(template.Keys, "the /* rule must send the template's page headers");
-
-        foreach (var name in template.Keys.Where(n => n is not Csp and not Hsts))
-            star[name].Should().Be(template[name], $"{name} is copied from the template");
-        star[Hsts].Should().NotBeNullOrWhiteSpace();
+        MissingLocales(FindChapters(manual), manual).Should().BeEmpty(
+            "a manual must hold a 20-deployment.md for each of: " + string.Join(", ", RequiredLocales));
     }
 
-    [Theory]
-    [MemberData(nameof(Chapters))]
-    public void Example_csp_has_the_template_directives_plus_the_api_origin(string chapter)
+    [Fact]
+    public void Example_security_headers_match_the_nginx_page_headers()
     {
-        var expected = ParseCsp(NginxPageHeaders()[Csp]);
-        var actual = ParseCsp(ReadExample(chapter)["/*"][Csp]);
-
-        actual.Keys.Should().BeEquivalentTo(expected.Keys);
-        foreach (var (directive, sources) in expected)
+        var template = NginxPageHeaders();
+        foreach (var chapter in CurrentChapters())
         {
-            var allowed = ApiOriginDirectives.Contains(directive)
-                ? sources.Append(ApiOrigin).ToArray()
-                : sources;
-            actual[directive].Should().BeEquivalentTo(allowed, $"CSP directive {directive}");
+            var rules = ReadExample(chapter);
+
+            var star = rules.Should().ContainKey("/*", $"{chapter.Label} carries the /* rule").WhoseValue;
+            star.Keys.Should().BeEquivalentTo(
+                template.Keys, $"the /* rule in {chapter.Label} must send the template's page headers");
+
+            foreach (var name in template.Keys.Where(n => n is not Csp and not Hsts))
+                star[name].Should().Be(template[name], $"{name} in {chapter.Label} is copied from the template");
+            star[Hsts].Should().NotBeNullOrWhiteSpace($"{chapter.Label} sets {Hsts}");
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Chapters))]
-    public void Example_cache_rules_match_the_nginx_cache_rules(string chapter)
+    [Fact]
+    public void Example_csp_has_the_template_directives_plus_the_api_origin()
     {
-        var rules = ReadExample(chapter);
+        var expected = ParseCsp(NginxPageHeaders()[Csp]);
+        foreach (var chapter in CurrentChapters())
+        {
+            var actual = ParseCsp(ReadExample(chapter)["/*"][Csp]);
 
-        rules.Keys.Should().BeEquivalentTo(["/*", "/assets/*"], "a rule the host never applies must not be documented");
-        rules["/assets/*"][CacheControl]
-            .Should().Be(NginxCacheValue(NginxText(), "location /assets/ {"));
+            actual.Keys.Should().BeEquivalentTo(expected.Keys, $"the CSP directives in {chapter.Label}");
+            foreach (var (directive, sources) in expected)
+            {
+                var allowed = ApiOriginDirectives.Contains(directive)
+                    ? sources.Append(ApiOrigin).ToArray()
+                    : sources;
+                actual[directive].Should().BeEquivalentTo(allowed, $"CSP directive {directive} in {chapter.Label}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Example_cache_rules_match_the_nginx_cache_rules()
+    {
+        foreach (var chapter in CurrentChapters())
+        {
+            var rules = ReadExample(chapter);
+
+            rules.Keys.Should().BeEquivalentTo(
+                ["/*", "/assets/*"], $"{chapter.Label} must not document a rule the host never applies");
+            rules["/assets/*"][CacheControl]
+                .Should().Be(NginxCacheValue(NginxText(), "location /assets/ {"), $"the cache rule in {chapter.Label}");
+        }
     }
 
     [Fact]
@@ -92,7 +114,22 @@ public sealed partial class StaticHostHeadersGuideTests
         }
     }
 
-    public static TheoryData<string> Chapters() => new(GuideChapters);
+    private static ManualLocation CurrentManual() => ManualRoot.Current(RepoRoot.Find());
+
+    private static IReadOnlyList<Chapter> CurrentChapters() => FindChapters(CurrentManual());
+
+    /// <summary>Every <c>20-deployment.md</c> under the manual root, ordered by label; the locale is its first path segment.</summary>
+    internal static IReadOnlyList<Chapter> FindChapters(ManualLocation manual) =>
+        ManualFiles.Enumerate(manual)
+            .Where(f => Path.GetFileName(f.FullPath) == ChapterFileName)
+            .Select(f => new Chapter(f.RootRelativePath.Split('/')[0], f.Label, f.FullPath))
+            .ToList();
+
+    /// <summary>The required locales with no chapter; empty when there is no manual.</summary>
+    internal static IReadOnlyList<string> MissingLocales(IReadOnlyList<Chapter> chapters, ManualLocation manual) =>
+        manual.Kind == ManualKind.None
+            ? []
+            : RequiredLocales.Where(l => chapters.All(c => c.Locale != l)).ToList();
 
     private static string NginxText() => File.ReadAllText(Path.Combine(RepoRoot.Find(), NginxTemplate));
 
@@ -128,11 +165,11 @@ public sealed partial class StaticHostHeadersGuideTests
                 parts => parts.Skip(1).Where(s => !s.StartsWith("${", StringComparison.Ordinal)).ToArray());
 
     // path -> (header name -> value)
-    private static Dictionary<string, Dictionary<string, string>> ReadExample(string chapter)
+    private static Dictionary<string, Dictionary<string, string>> ReadExample(Chapter chapter)
     {
-        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), chapter));
+        var text = File.ReadAllText(chapter.FullPath);
         var match = HeadersExample().Match(text);
-        match.Success.Should().BeTrue($"{chapter} carries a ```text block whose first line is '# _headers'");
+        match.Success.Should().BeTrue($"{chapter.Label} carries a ```text block whose first line is '# _headers'");
 
         var rules = new Dictionary<string, Dictionary<string, string>>();
         Dictionary<string, string>? current = null;

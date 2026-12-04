@@ -47,12 +47,21 @@ internal static class BarePathCitations
     /// True when <paramref name="relativePath"/> names a file or directory under <paramref name="repoRoot"/>,
     /// or when <c>&lt;path&gt;.example</c> does: a gitignored local file (such as
     /// <c>appsettings.Development.json</c>) is tracked as its <c>.example</c> and is absent on a clean checkout.
+    /// A path into <c>docs/guide</c> resolves when the repository holds no <c>docs/guide</c>, since the
+    /// manual is then read from elsewhere (see <see cref="ManualRoot"/>) and cannot be checked here.
     /// </summary>
     public static bool Exists(string repoRoot, string relativePath)
     {
+        if (IsManualPath(relativePath) && !Directory.Exists(Path.Combine(repoRoot, ManualPath)))
+            return true;
         var full = Path.Combine(repoRoot, relativePath);
         return File.Exists(full) || Directory.Exists(full) || File.Exists(full + ".example");
     }
+
+    private const string ManualPath = "docs/guide";
+
+    private static bool IsManualPath(string path) =>
+        path == ManualPath || path.StartsWith(ManualPath + "/", StringComparison.Ordinal);
 
     private static bool IsCheckable(string path)
     {

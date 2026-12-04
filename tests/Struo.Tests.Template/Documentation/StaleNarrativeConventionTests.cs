@@ -13,26 +13,40 @@ public sealed class StaleNarrativeConventionTests
 {
     private static readonly string[] ScanRootFiles = ["AGENTS.md", "CLAUDE.md"];
     private static readonly string[] ScanRootDirs =
-        ["docs/ai", "docs/guide", "src", "tests", "templates", "frontend/src", "frontend/e2e"];
+        ["docs/ai", "src", "tests", "templates", "frontend/src", "frontend/e2e"];
     private const string DecisionsPrefix = "docs/ai/decisions/";
 
     [Fact]
     public void No_change_narrative_bare_dates_or_pr_references_in_comments_and_prose()
     {
         var repoRoot = RepoRoot.Find();
-        var scanFiles = RepositoryFiles.Enumerate(
-            repoRoot, ScanRootFiles, ScanRootDirs, NarrativeScanScope.Includes);
-        var violations = new List<StaleNarrativeRules.Violation>();
-        foreach (var relativePath in scanFiles)
-        {
-            var lines = File.ReadAllLines(Path.Combine(repoRoot, relativePath));
-            var kind = StaleNarrativeRules.KindOf(relativePath);
-            var scannable = StaleNarrativeRules.ExtractScannable(kind, lines);
-            var isDecisionFile = relativePath.StartsWith(DecisionsPrefix, StringComparison.Ordinal);
-            violations.AddRange(StaleNarrativeRules.Check(relativePath, scannable, isDecisionFile));
-        }
+        var violations = FindProseViolations(repoRoot, ManualRoot.Current(repoRoot));
 
         violations.Should().BeEmpty(BuildFailureMessage(violations));
+    }
+
+    /// <summary>
+    /// Scans the repository's prose and code plus the manual at <paramref name="manual"/>. An in-repo
+    /// manual keeps its locale changelogs out of the scan; an external manual has none.
+    /// </summary>
+    internal static IReadOnlyList<StaleNarrativeRules.Violation> FindProseViolations(
+        string repoRoot, ManualLocation manual)
+    {
+        var manualFiles = ManualFiles.Enumerate(manual).Where(f => !f.IsLocaleChangelog);
+        var scanFiles = RepositoryFiles.Enumerate(repoRoot, ScanRootFiles, ScanRootDirs, NarrativeScanScope.Includes)
+            .Select(path => (Label: path, FullPath: Path.Combine(repoRoot, path)))
+            .Concat(manualFiles.Select(f => (f.Label, f.FullPath)));
+
+        var violations = new List<StaleNarrativeRules.Violation>();
+        foreach (var (label, fullPath) in scanFiles)
+        {
+            var kind = StaleNarrativeRules.KindOf(label);
+            var scannable = StaleNarrativeRules.ExtractScannable(kind, File.ReadAllLines(fullPath));
+            var isDecisionFile = label.StartsWith(DecisionsPrefix, StringComparison.Ordinal);
+            violations.AddRange(StaleNarrativeRules.Check(label, scannable, isDecisionFile));
+        }
+
+        return violations;
     }
 
     [Fact]
