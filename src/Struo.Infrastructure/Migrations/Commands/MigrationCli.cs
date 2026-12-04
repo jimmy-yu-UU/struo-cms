@@ -99,8 +99,9 @@ public static class MigrationCli
             var environment = services.GetService<IHostEnvironment>();
             return await SampleInstallCommand.RunAsync(
                 invocation.CommandArgs, services, stdout, stderr, Clock,
-                environment?.ContentRootPath ?? Directory.GetCurrentDirectory(),
-                environment?.ApplicationName ?? "");
+                new SampleInstallCommand.Target(
+                    environment?.ContentRootPath ?? Directory.GetCurrentDirectory(),
+                    environment?.ApplicationName ?? ""));
         }
 
         if (command == FilesSweepCommand.Name)

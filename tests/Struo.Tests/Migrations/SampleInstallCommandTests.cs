@@ -85,7 +85,7 @@ public sealed class SampleInstallCommandTests : IDisposable
         using (sp)
         {
             var (o, e) = (new StringWriter(), new StringWriter());
-            var code = await SampleInstallCommand.RunAsync(args, sp, o, e, Clock, host ?? Host, RootNamespace, seams);
+            var code = await SampleInstallCommand.RunAsync(args, sp, o, e, Clock, new SampleInstallCommand.Target(host ?? Host, RootNamespace), seams);
             return (code, o.ToString(), e.ToString());
         }
     }

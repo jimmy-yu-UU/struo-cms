@@ -33,6 +33,9 @@ public sealed partial class SampleTemplateTests
     [GeneratedRegex("""\{\{(\w+)\}\}""")]
     private static partial Regex Placeholder();
 
+    [GeneratedRegex(@"^Migrations/\d{12}_CreateBlogSchema\.cs$")]
+    private static partial Regex InstalledMigrationPath();
+
     [GeneratedRegex(@"(?<![\w.:])Struo\.[A-Za-z]")]
     private static partial Regex StruoQualifiedName();
 
@@ -126,13 +129,13 @@ public sealed partial class SampleTemplateTests
         File.WriteAllText(Path.Combine(host, "Acme.Host.csproj"), "<Project />");
         try
         {
-            var code = await SampleInstallCommand.RunAsync([], sp, o, e, TimeProvider.System, host, "Acme.Host");
+            var code = await SampleInstallCommand.RunAsync([], sp, o, e, TimeProvider.System, new SampleInstallCommand.Target(host, "Acme.Host"));
 
             code.Should().Be(MigrationCli.Success, e.ToString());
             var files = Directory.EnumerateFiles(host, "*.cs", SearchOption.AllDirectories)
                 .Select(p => Path.GetRelativePath(host, p).Replace('\\', '/')).Order().ToList();
             files.Should().HaveCount(7).And.Contain(["Content/Blog/Article.cs", "Content/Blog/FaqItem.cs"])
-                .And.ContainSingle(f => Regex.IsMatch(f, @"^Migrations/\d{12}_CreateBlogSchema\.cs$"));
+                .And.ContainSingle(f => InstalledMigrationPath().IsMatch(f));
             Directory.EnumerateFiles(host, "*.cs", SearchOption.AllDirectories)
                 .Select(Text).Should().OnlyContain(t => !t.Contains("{{") && t.Contains("namespace Acme.Host."));
         }

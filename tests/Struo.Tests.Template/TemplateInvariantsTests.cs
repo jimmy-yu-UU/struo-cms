@@ -74,7 +74,7 @@ public sealed class TemplateInvariantsTests
         // reads templates/ without a ProjectReference. No other project file may name templates/.
         const string allowed = "Struo.Tests.SampleTemplate.csproj";
         var root = RepoRoot.Find();
-        var offenders = new[] { "src", "tests" }
+        var offenders = ProjectDirectories
             .SelectMany(dir => Directory.EnumerateFiles(Path.Combine(root, dir), "*.csproj", SearchOption.AllDirectories))
             .Where(path => !path.Split(Separators).Contains("obj") && Path.GetFileName(path) != allowed)
             .Where(path => File.ReadAllText(path).Contains("templates", StringComparison.OrdinalIgnoreCase))
@@ -126,6 +126,7 @@ public sealed class TemplateInvariantsTests
 
     // Both csproj separators, so the checks do not depend on the OS running the test.
     private static readonly char[] Separators = [(char)92, (char)47];
+    private static readonly string[] ProjectDirectories = ["src", "tests"];
 
     // True when a path segment of the reference is exactly the folder name, whichever separator the
     // csproj uses and whichever OS runs the test.

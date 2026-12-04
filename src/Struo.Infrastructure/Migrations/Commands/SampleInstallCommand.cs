@@ -30,15 +30,18 @@ internal static class SampleInstallCommand
     /// <summary>What an install created, so a failed one can undo exactly that.</summary>
     private sealed record Created(List<string> Files, List<string> Directories);
 
+    /// <summary>The host project an install writes into: its directory and the namespace root of its sources.</summary>
+    public sealed record Target(string HostDirectory, string RootNamespace);
+
     /// <summary>
-    /// Installs the sample named by <paramref name="args"/> (default <c>blog</c>) under
-    /// <paramref name="hostDirectory"/>, with <paramref name="rootNamespace"/> as the namespace root.
+    /// Installs the sample named by <paramref name="args"/> (default <c>blog</c>) into <paramref name="target"/>.
     /// </summary>
     public static async Task<int> RunAsync(
         IReadOnlyList<string> args, IServiceProvider services, TextWriter stdout, TextWriter stderr,
-        TimeProvider clock, string hostDirectory, string rootNamespace, Seams? seams = null)
+        TimeProvider clock, Target target, Seams? seams = null)
     {
-        var (planned, failure) = Plan(args, services, clock, hostDirectory, rootNamespace);
+        ArgumentNullException.ThrowIfNull(target);
+        var (planned, failure) = Plan(args, services, clock, target.HostDirectory, target.RootNamespace);
         if (failure is not null)
         {
             await stderr.WriteLineAsync(failure.Message);
