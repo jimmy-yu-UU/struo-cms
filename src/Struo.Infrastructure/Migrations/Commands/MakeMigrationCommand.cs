@@ -173,6 +173,7 @@ internal static class MakeMigrationCommand
         if (name is null) return (null, new Failed("Missing migration name."));
         if (!MigrationGenerator.IsValidClassName(name)) return (null, new Failed($"'{name}' is not a valid migration class name."));
         if (!values.TryGetValue("--output", out var output)) return (null, new Failed("Missing required option '--output'."));
+        if (string.IsNullOrWhiteSpace(output)) return (null, new Failed("Option '--output' needs a value."));
         values.TryGetValue("--namespace", out var ns);
         if (ns is not null && !MigrationGenerator.IsValidNamespace(ns)) return (null, new Failed($"'{ns}' is not a valid namespace."));
         values.TryGetValue("--entity", out var entity);

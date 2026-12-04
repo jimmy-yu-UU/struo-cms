@@ -216,12 +216,38 @@ namespace Struo.Tests.Migrations
         [InlineData("")]
         public async Task A_relative_output_resolves_against_the_working_directory_when_no_invocation_directory_is_given(string? invocation)
         {
-            var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), _dir);
+            // Created under the working directory so the path is relative on every drive layout.
+            var relative = "make-migration-rel-" + Guid.NewGuid().ToString("N");
+            var full = Path.Combine(Directory.GetCurrentDirectory(), relative);
+            Directory.CreateDirectory(full);
+            try
+            {
+                var (code, _, _) = await RunFrom(invocation, "CreateThing", "--output", relative);
 
-            var (code, _, _) = await RunFrom(invocation, "CreateThing", "--output", relative);
+                code.Should().Be(0);
+                File.Exists(Path.Combine(full, "202610070304_CreateThing.cs")).Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(full, true);
+            }
+        }
 
-            code.Should().Be(0);
-            File.Exists(Path_("202610070304_CreateThing.cs")).Should().BeTrue();
+        [Theory]
+        [InlineData(null, "")]
+        [InlineData(null, "   ")]
+        [InlineData("invocation", "")]
+        [InlineData("invocation", "   ")]
+        public async Task An_empty_output_is_a_usage_error(string? invocationName, string output)
+        {
+            var invocation = invocationName is null ? null : Path_(invocationName);
+            if (invocation is not null) Directory.CreateDirectory(invocation);
+
+            var (code, _, err) = await RunFrom(invocation, "CreateThing", "--output", output);
+
+            code.Should().Be(2);
+            err.Should().Contain("Option '--output' needs a value.");
+            Directory.GetFiles(invocation ?? _dir, "*.cs").Should().BeEmpty();
         }
 
         [Fact]
