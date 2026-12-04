@@ -25,6 +25,18 @@ jobs:
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release
       - run: dotnet test --no-build --configuration Release --verbosity normal
+      - name: Run a command through the root wrapper against a throwaway SQLite file
+        env:
+          STRUO_RUN_OPTIONS: --no-build --no-launch-profile --configuration Release
+          Database__DbType: Sqlite
+          Redis__ConnectionString: ''
+          Struo__Files__Backend: local
+        run: |
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          export Database__ConnectionString="Data Source=$scratch/wrapper-check.db"
+          ./struo migrate:status | tee "$scratch/status.txt"
+          grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
 
   frontend:
     runs-on: ubuntu-latest
