@@ -81,13 +81,13 @@ internal static class MakeMigrationCommand
     private const string VersionFormat = "yyyyMMddHHmm";
 
     /// <summary>The UTC minute stamp, moved forward minute by minute until no <c>{version}_*.cs</c> file exists in the directory.</summary>
-    private static long NextFreeVersion(string directory, DateTime utcNow)
+    internal static long NextFreeVersion(string directory, DateTime utcNow)
     {
         var stamp = new DateTime(utcNow.Year, utcNow.Month, utcNow.Day, utcNow.Hour, utcNow.Minute, 0, DateTimeKind.Utc);
         while (true)
         {
             var version = stamp.ToString(VersionFormat, CultureInfo.InvariantCulture);
-            if (!Directory.EnumerateFiles(directory, $"{version}_*.cs").Any())
+            if (!Directory.Exists(directory) || !Directory.EnumerateFiles(directory, $"{version}_*.cs").Any())
                 return long.Parse(version, CultureInfo.InvariantCulture);
             stamp = stamp.AddMinutes(1);
         }

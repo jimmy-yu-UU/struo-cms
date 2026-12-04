@@ -1,4 +1,6 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Struo.Application.Configuration;
@@ -8,13 +10,13 @@ using Struo.Infrastructure.Metadata;
 
 namespace Struo.Infrastructure.Migrations.Commands;
 
-/// <summary>The command-line commands (<c>migrate*</c>, <c>make:migration</c>, <c>files:sweep</c>, <c>auth:unlock</c>). Exit codes: 0 success, 1 failure, 2 usage error, 3 <c>files:sweep --apply</c> refused by its safeguard.</summary>
+/// <summary>The command-line commands (<c>migrate*</c>, <c>make:migration</c>, <c>sample:install</c>, <c>files:sweep</c>, <c>auth:unlock</c>). Exit codes: 0 success, 1 failure, 2 usage error, 3 <c>files:sweep --apply</c> refused by its safeguard.</summary>
 public static class MigrationCli
 {
     public const int Success = 0, Failure = 1, Usage = 2, Refused = 3;
     private const string MigrateCommand = "migrate";
     private const string PreviewCommand = "migrate:preview";
-    private static readonly string[] Runnable = [MigrateCommand, "migrate:status", PreviewCommand, "migrate:check", "migrate:baseline", "make:migration", FilesSweepCommand.Name, AuthUnlockCommand.Name];
+    private static readonly string[] Runnable = [MigrateCommand, "migrate:status", PreviewCommand, "migrate:check", "migrate:baseline", "make:migration", SampleInstallCommand.Name, FilesSweepCommand.Name, AuthUnlockCommand.Name];
 
     /// <summary>Lets tests adjust the host options, for example to restrict the scanned namespace.</summary>
     internal static Func<MigrationHostOptions, MigrationHostOptions> OptionsOverride { get; set; } = o => o;
@@ -91,6 +93,12 @@ public static class MigrationCli
             return await MakeMigrationCommand.RunAsync(
                 invocation.CommandArgs, services, stdout, stderr, Clock,
                 Environment.GetEnvironmentVariable(InvocationDirectoryVariable));
+
+        if (command == SampleInstallCommand.Name)
+            return await SampleInstallCommand.RunAsync(
+                invocation.CommandArgs, services, stdout, stderr, Clock,
+                services.GetService<IHostEnvironment>()?.ContentRootPath ?? Directory.GetCurrentDirectory(),
+                Assembly.GetEntryAssembly()?.GetName().Name ?? "");
 
         if (command == FilesSweepCommand.Name)
             return await FilesSweepCommand.RunAsync(invocation.CommandArgs, services, stdout, stderr, Clock, ct);

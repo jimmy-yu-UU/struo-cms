@@ -1,7 +1,7 @@
 using Struo.Domain.Metadata.Attributes;
 using Struo.Domain.Metadata.Enums;
 
-namespace Struo.Sample.Blog;
+namespace {{RootNamespace}}.Content.Blog;
 
 public sealed class FaqItem
 {
