@@ -15,7 +15,7 @@ audience's rules only.
 |---|---|---|
 | `CHANGELOG.md`, `CHANGELOG.zh-TW.md` | A developer merging a newer core into a fork | "The changelog" below |
 | `AGENTS.md`, `CLAUDE.md`, `docs/ai/`, code and test comments | An AI agent or maintainer working on this codebase | "For the agent reference set" below |
-| Every `README.md` | A developer meeting StruoCMS for the first time | The manual's rules, "For the manual" in `AGENTS.md` of the manual's repository |
+| Every `README.md` | A developer meeting StruoCMS for the first time | Plain language, short paragraphs, current state only |
 
 Every surface shares three rules. First, **write only what the reader needs in order to act.** A fact
 earns a paragraph if acting without it would go wrong, and earns zero lines if it only records how the
@@ -30,7 +30,8 @@ the text you are cutting, move it somewhere durable first.
 Third, **cite constructs, not lines** — a class, method, branch or distinguishing property, never a
 line range; the rule and its one exception are in "Citing code from docs and comments" below, and
 `CodeCitationConventionTests` enforces it on the reference set and the code's own
-comments (`src/**/*.cs`, `tests/**/*.cs`, `frontend/src/**`).
+comments (`src/**/*.cs`, `tests/**/*.cs`, `frontend/src/**`). With `STRUO_MANUAL_ROOT` set, it also
+scans the `.md` files of the manual that variable names.
 
 ### The manual
 
@@ -107,8 +108,8 @@ sentence that describes it.
 
 **What breaks.** `StaleNarrativeConventionTests` fails `dotnet test` on any banned word or bare date
 without a marker, and on any PR/issue reference, in a comment or in prose across `AGENTS.md`,
-`CLAUDE.md`, `docs/ai/**`, `src/**`, `tests/**`, `templates/**`, `frontend/src/**`, and
-`frontend/e2e/**`. The two root changelogs, `CHANGELOG.md` and `CHANGELOG.zh-TW.md`, are outside the
+`CLAUDE.md`, `docs/ai/**`, `src/**`, `tests/**`, the `.cs.template` files under `templates/`,
+`frontend/src/**`, and `frontend/e2e/**`. The two root changelogs, `CHANGELOG.md` and `CHANGELOG.zh-TW.md`, are outside the
 scan (`NarrativeScanScope` decides). This repository holds no manual. When `STRUO_MANUAL_ROOT` is
 set, the guards also read the `.md` files under the directory it names (the extension matches in any
 case), so the manual's repository runs them over its own text; a set variable naming a missing path

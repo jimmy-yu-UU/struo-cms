@@ -37,12 +37,25 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           ./struo migrate:status "--Database:ConnectionString=Data Source=$scratch/wrapper-check.db" | tee "$scratch/status.txt"
           grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
-      # The two steps below run in the template repository only: a fork commits its own content
-      # under Content/ and Migrations/ of the host project, and may have installed the sample.
+      # The three steps below run in the template repository only: a fork commits its own content
+      # under Content/ and Migrations/ of the host project, may have installed the sample, and may keep
+      # its own manual in its tree.
       - name: The template tracks nothing in the fork-owned host directories
         if: github.repository == 'jimmy-yu-UU/struo-cms'
         shell: bash
         run: test -z "$(git ls-files -- src/Struo.Api/Content src/Struo.Api/Migrations)"
+      # The user manual is written in its own repository, so no tracked file here may name a path into an
+      # in-repository manual; only the two root changelogs, which describe past versions, may. The needle
+      # is split so this file does not match itself. git grep exits 1 when nothing matches: the passing case.
+      - name: The template names no path into an in-repository manual
+        if: github.repository == 'jimmy-yu-UU/struo-cms'
+        shell: bash
+        run: |
+          needle="docs/gu""ide"
+          if git grep -n -I -F -e "$needle" -- . ':(exclude)CHANGELOG.md' ':(exclude)CHANGELOG.zh-TW.md'; then
+            echo "Tracked files name a path into an in-repository manual; the manual is written in its own repository (AGENTS.md, Where to read more)."
+            exit 1
+          fi
       # Last step of the job: the install writes files into src/Struo.Api, which no later step may see.
       # It compiles the uncompiled template, applies its migration and compares the schema with the entities.
       # An empty bootstrap admin email seeds no admin, so the throwaway database needs no password.

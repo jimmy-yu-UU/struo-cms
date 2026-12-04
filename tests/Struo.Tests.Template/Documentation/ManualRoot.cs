@@ -14,10 +14,7 @@ internal enum ManualKind
 }
 
 /// <summary>A decided manual location. <see cref="Directory"/> is absolute, or null for <see cref="ManualKind.None"/>.</summary>
-internal sealed record ManualLocation(ManualKind Kind, string? Directory, string Problem = "")
-{
-    public bool IsExternal => Kind == ManualKind.External;
-}
+internal sealed record ManualLocation(ManualKind Kind, string? Directory, string Problem = "");
 
 /// <summary>
 /// Decides which directory the documentation guards read as the user manual. This repository holds no

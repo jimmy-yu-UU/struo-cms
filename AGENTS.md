@@ -348,9 +348,14 @@ The documentation guards in `tests/Struo.Tests.Template/Documentation/` scan thi
 documents and code. This repository holds no manual: it is written in its own repository. When
 `STRUO_MANUAL_ROOT` is set, the guards also read the `.md` files under the directory it names, which
 is how the manual's repository runs them over its text; a set variable naming a missing path or a
-file fails them, and an unset or blank one means no manual is scanned. `ManualPathMentionTests` fails
-when any file other than the two root changelogs holds a path into an in-repository manual, and its
-message says where the manual is.
+file fails them, and an unset or blank one means no manual is scanned. A CI step in the `backend` job,
+which runs in the template repository only, fails when a tracked file other than the two root changelogs
+names a path into an in-repository manual.
+
+`StaticHostHeadersGuideTests` compares the page headers of the admin image's nginx template
+(`frontend/nginx/default.conf.template`) with the manual's "Deployment" chapter. With no manual
+configured there is nothing to compare, so the comparison runs in the manual's repository; a change to
+those headers needs a manual fix list for that chapter.
 
 **Any change to DB behavior** (a migration, a `SqlSugarClientFactory` column-mapping change, a
 query-building change) **should be verified against a live instance of whichever database this
@@ -535,13 +540,17 @@ stack; the `sample` project is not run by CI.
 ## Where to read more
 
 - The user manual, in English and Traditional Chinese, is published at
-  `https://jimmy-yu-uu.github.io/struo-cms-official-site/`: English chapters at `https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/NN-name`, Traditional Chinese at
-  `https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/NN-name`. It is written in its own repository, `jimmy-yu-UU/struo-cms-official-site`,
-  not here. A snapshot of the manual for each released minor from 0.41 on is at
-  `https://jimmy-yu-uu.github.io/struo-cms-official-site/v<major>.<minor>/guide/NN-name`; a fork that has not merged the latest core reads the snapshot
-  of the minor it is on.
-- `https://jimmy-yu-uu.github.io/struo-cms-official-site/llms.txt` lists the English chapters for agents; `https://jimmy-yu-uu.github.io/struo-cms-official-site/llms-full.txt` holds their full text.
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/`. English chapters are at
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/NN-name`, Traditional Chinese at
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/zh-TW/guide/NN-name`. It is written
+  in its own repository, `jimmy-yu-UU/struo-cms-official-site`, not here. A snapshot of the manual for
+  each released minor from 0.41 on is at
+  `https://jimmy-yu-uu.github.io/struo-cms-official-site/v<major>.<minor>/guide/NN-name`; a fork
+  that has not merged the latest core reads the snapshot of the minor it is on.
+- `https://jimmy-yu-uu.github.io/struo-cms-official-site/llms.txt` lists the English chapters
+  for agents; `https://jimmy-yu-uu.github.io/struo-cms-official-site/llms-full.txt` holds their
+  full text.
 - A change that alters behaviour the manual documents needs a manual fix list: the chapters (by title,
-  with the section) that are now wrong, what each should say, and the code that shows it. Hand the list
-  over with the change; the chapters are not edited here.
+  with the section) that disagree with the code, what each should say, and the code that shows it.
+  Hand the list over with the change; the chapters are not edited here.
 - `docs/ai/architecture.md`, `docs/ai/conventions.md`, `docs/ai/task-playbooks.md` — this reference set.
