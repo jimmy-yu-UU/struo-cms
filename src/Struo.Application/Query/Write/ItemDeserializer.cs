@@ -267,13 +267,21 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
     // an update only fails Required when the client explicitly wipes the field (null/blank/Guid.Empty),
     // never merely by omitting it. A property whose column is NOT NULL and whose value is null then
     // fails with the same message.
-    internal static void EnforceRequiredFields(CollectionMetadata meta, EntityDescriptor d, object entity)
+    // A create passes the keys its body sent (sentKeys): a Required non-nullable value-type field the body did not
+    // send, and that is still the type's default here, is missing. Server-owned fields are exempt: a body cannot
+    // send them. An update passes null: an omitted key keeps the stored value.
+    internal static void EnforceRequiredFields(
+        CollectionMetadata meta, EntityDescriptor d, object entity, IReadOnlySet<string>? sentKeys = null)
     {
+        var serverOwned = sentKeys is null ? null : ServerOwnedFieldNames(meta);
         foreach (var fieldName in meta.Fields.Where(f => f.Required && !f.Translatable).Select(f => f.Name))
         {
             var pi = d.FieldToProperty.TryGetValue(fieldName, out var prop) ? d.Properties.GetValueOrDefault(prop) : null;
             var value = pi?.GetValue(entity);
             FieldValueRules.RequireParent(fieldName, value);
+            if (pi is not null && sentKeys is not null && !serverOwned!.Contains(fieldName)
+                && FieldValueRules.IsUnsentDefault(pi.PropertyType, value, sentKeys.Contains(fieldName)))
+                throw new QueryException($"Field '{fieldName}' is required.");
         }
 
         // After every Required check, so a Required field keeps its place in the error order.

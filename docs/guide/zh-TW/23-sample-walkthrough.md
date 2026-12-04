@@ -12,7 +12,11 @@
 - **`Category`**：自我參照的樹狀分類集合。
 - **`FaqItem`**：作為 `Repeater` 子型別的純 POCO。
 
-`Struo.Sample.Blog.csproj` 是一個標準類別庫，參照 `Struo.Domain`（取得 `[CmsCollection]`／`[CmsField]` 等屬性），同時直接引用 `SqlSugarCore` 套件並參照 `Struo.Infrastructure`（`SqlSugarCore` 為僅宣告 entity 時的最低需求，見[第 5 章](05-collections.md)；參照 `Struo.Infrastructure` 則是為了讓範例的 migration 繼承 `StruoMigration`）。
+`Struo.Sample.Blog.csproj` 是一個標準類別庫，專案參照依用途分為三項：
+
+- **`Struo.Domain`**：取得 `[CmsCollection]`、`[CmsField]` 等宣告屬性。
+- **`SqlSugarCore`**：宣告資料表與索引的最低套件需求（見[第 5 章](05-collections.md)）。
+- **`Struo.Infrastructure`**：讓範例的 migration 繼承 `StruoMigration`（也會間接帶入 SqlSugar）。
 
 儲存庫中僅有範例專屬測試專案 `samples/Struo.Sample.Blog.Tests` 參照它。`tests/` 底下的核心測試改用專屬的 `tests/Struo.Tests.Fixtures`（見[第 22 章](22-testing.md)）；`src/Struo.Api/Struo.Api.csproj` 預設不參照範例，`Struo:ContentAssemblies` 亦預設為空陣列。
 
@@ -42,8 +46,8 @@
 範例內含 `Migrations/202610080100_CreateBlogSchema.cs`。完成上述編輯後，若 `Database:MigrateOnStartup` 為 `false`，重啟 API 會因尚有待套用的 migration 而拒絕啟動（結束代碼 `1`）：
 
 ```text
-[07:40:18 WRN]  Migration(s) 202610080100 are out of order: older than the highest applied migration 202611170000. They run after it here, while a new database runs them in version order, so check that they do not depend on later migrations. <s:Struo.Migrations>
-[07:40:18 FTL]  StruoCMS host terminated unexpectedly <s:>
+[10:44:17 WRN]  Migration(s) 202610080100 are out of order: older than the highest applied migration 202612030000. They run after it here, while a new database runs them in version order, so check that they do not depend on later migrations. <s:Struo.Migrations>
+[10:44:17 FTL]  StruoCMS host terminated unexpectedly <s:>
 System.InvalidOperationException: 1 migration(s) pending, the lowest is 202610080100; run the 'migrate' command, or set Database:MigrateOnStartup to true. Some of them are out of order: older than the highest applied migration.
 …
 ```
@@ -81,8 +85,11 @@ public sealed class Article : AuditableEntity, ISoftDeletable
 ```
 
 - **垃圾桶與版本紀錄**：同時實作 `ISoftDeletable` 並設定 `Revisions = true`（詳見[第 9 章](09-revisions-and-trash.md)）。
-- **涵蓋的欄位介面**：包含 `Select`（`Status`）、`DateTime`（`PublishedAt`）、`Image`（`HeroImageId`）、`MultiSelect`（`Regions`）、`CheckboxGroup`（`Audiences`）、`Tags`（`Keywords`）、`Json`（`Attributes`）、`KeyValue`（`Meta`）、`Files`（`Gallery`）、`Repeater`（`Faqs`，子型別為 `FaqItem`），以及標記 `Hidden` 的 `Text` 欄位 `InternalNote`（各介面行為見[第 6 章：欄位型別與編輯介面](06-field-types.md)）。
-- **必填欄位整理**：`Status`（`draft`／`published`，預設 `draft`）雖為 `DefaultDisplayField`，但未標示 `Required`。範例中真正宣告為必填的欄位是 `ArticleTranslation.Title`、`Tag.Name`、`Category.Name`、`FaqItem.Question`，以及 `ArticleTag` 的兩個外鍵。
+- **涵蓋的欄位介面**（各介面行為見[第 6 章：欄位型別與編輯介面](06-field-types.md)）：
+  - **基本與選項**：`Select`（`Status`）、`DateTime`（`PublishedAt`）、`MultiSelect`（`Regions`）、`CheckboxGroup`（`Audiences`）、`Tags`（`Keywords`）。
+  - **媒體與結構化資料**：`Image`（`HeroImageId`）、`Files`（`Gallery`）、`Json`（`Attributes`）、`KeyValue`（`Meta`）、`Repeater`（`Faqs`，子型別為 `FaqItem`）。
+  - **隱藏欄位**：標記 `Hidden` 的 `Text` 欄位 `InternalNote`。
+- **預設顯示欄位**：`Status`（`draft`／`published`，預設 `draft`）雖為 `DefaultDisplayField`，但未標示 `Required`（範例中其他檔案各自的必填欄位見下方說明）。
 - **兩組關聯**：
   - `Category`：多對一 `Dropdown`（`OnDelete = SetNull`）。
   - `Tags`：透過 `ArticleTag` junction 實作的多對多 `TagSelect`，搭配 `[CmsRelation(SortField = nameof(ArticleTag.Sort), HelpText = ...)]`，可在表單中就地編輯每個標籤的 `Note` 與排序並顯示說明文字（詳見[第 8 章：關聯](08-relations.md)）。
@@ -147,7 +154,7 @@ public sealed class FaqItem
 
 `frontend/e2e/sample/` 包含 9 個 spec 檔（`collections`、`items`、`relations`、`revisions`、`trash`、`conflict`、`revert-conflict`、`unsaved-guard`、`not-found`），共 16 項測試，於 `frontend/playwright.config.ts` 中對應 `sample` 專案，執行指令為 `pnpm e2e:sample`。
 
-除了 `pnpm e2e` 的標準前置條件（執行中的 API、可連線資料庫、已植入的 bootstrap 管理員，見[第 22 章：測試與 CI](22-testing.md)）外，還須將範例加入 `Struo:ContentAssemblies`。完整的執行前提與各 spec 資料說明見 `frontend/e2e/README.md`（例如 `relations.spec.ts` 會自行透過 API 建立與清除所需的 `category` 與 `tag`，範例本身不含種子資料）。
+除了 `pnpm e2e` 的標準前置條件（執行中的 API、可連線資料庫、已植入的 bootstrap 管理員，見[第 22 章：測試與 CI](22-testing.md)）外，還須將範例加入 `Struo:ContentAssemblies`。完整的執行前提與各 spec 資料說明見 `frontend/e2e/README.md`；特別注意範例本身不含種子資料，像 `relations.spec.ts` 會自行透過 API 建立與清除所需的 `category` 與 `tag`。
 
 ## 完全移除範例
 
@@ -172,17 +179,18 @@ DELETE FROM struo_schema_versions WHERE version = 202610080100;
 請將 `struo_` 替換為你的 `Database:TablePrefix`。範例五張表之間沒有外鍵約束，無須加 `CASCADE`。上述兩道語句適用於 PostgreSQL、SQL Server、MySQL 與 MariaDB；若使用 SQLite，因 `DROP TABLE` 一次僅支援單張表，請拆分為五道 `DROP TABLE IF EXISTS` 語句。
 :::
 
-完成第 4 步後，`migrate:status` 僅保留六支核心 migration：
+完成第 4 步後，`migrate:status` 僅保留七支核心 migration：
 
 ```
 $ dotnet run --project src/Struo.Api -- migrate:status
-202610080000   Applied   2026-11-17 04:53:52Z  CreateCoreSchema
-202610080001   Applied   2026-11-17 04:53:52Z  SeedCoreData
-202611030000   Applied   2026-11-17 04:53:52Z  AddLanguageCodeUniqueIndex
-202611040000   Applied   2026-11-17 04:53:52Z  CreateRoleCapabilities
-202611060000   Applied   2026-11-17 04:53:52Z  DropRoleCapabilities
-202611170000   Applied   2026-11-17 04:53:52Z  ConvertStringColumnsToUtf8Mb4
-6 applied, 0 pending, 0 orphaned
+202610080000   Applied   2026-12-04 02:44:13Z  CreateCoreSchema
+202610080001   Applied   2026-12-04 02:44:13Z  SeedCoreData
+202611030000   Applied   2026-12-04 02:44:13Z  AddLanguageCodeUniqueIndex
+202611040000   Applied   2026-12-04 02:44:13Z  CreateRoleCapabilities
+202611060000   Applied   2026-12-04 02:44:13Z  DropRoleCapabilities
+202611170000   Applied   2026-12-04 02:44:13Z  ConvertStringColumnsToUtf8Mb4
+202612030000   Applied   2026-12-04 02:44:13Z  AddFileStorageKeyIndex
+7 applied, 0 pending, 0 orphaned
 ```
 
 最後依序執行三道驗證指令確認移除乾淨：

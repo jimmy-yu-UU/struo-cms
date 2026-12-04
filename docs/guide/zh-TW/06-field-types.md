@@ -6,18 +6,13 @@
 
 StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位介面，而是透過 `[CmsRelation]` 宣告（見[第 8 章：關聯](08-relations.md)）。`Interface` 必須明確指定，未設定時一律預設為 `Text`（見[第 5 章：定義集合](05-collections.md)）。哪些介面不可設為可翻譯，請參閱[第 7 章：多語內容](07-i18n.md)。
 
-::: info 說明：本章名詞與資料庫欄位簡稱
-以下各組表格使用的簡稱與術語定義如下：
+::: info 說明：表格中的資料庫欄位簡稱
+以下各組表格使用的資料庫欄位簡稱如下：
 
 - **`varchar(255)`**：未指定長度的 `string`，`make:migration` 會輸出 `AsString(255)`；在 SQL Server 上對應為 `nvarchar(255)`。
 - **長文字**：套用 `ColumnShape.LongText` 後的結果，由各資料庫後端對應至各自的長文字型別。
 - **JSON**：儲存 JSON 文字的長文字欄位，整個 CLR 值由 SqlSugar 直接序列化與反序列化。
 - **CLR 預設**：數值、`bool`、`Guid` 沿用 FluentMigrator 與 SqlSugar 的標準對應，不會改動寬度；`DateTime` 在各後端的對應見〈日期時間〉。
-- **`ColumnShape`**：僅有三個成員——`LongText`、`TimestampWithTimeZone` 與 `Timestamp`，沒有數值專用的形狀。
-- **多值介面**：`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater` 六種介面，其值一律存為單一 JSON 欄位。
-- **單一值型別**：`string`、`bool`、`int`、`long`、`decimal`、`double`、`float`、`Guid`、`DateTime`、`byte[]`，以及上述值型別的 `Nullable<T>`。各介面實際接受的子集見下表。
-- **結構化型別**：不屬於基本型別、列舉、`string`、`decimal`、`Guid`、日期時間或 `byte[]` 的型別，例如 `List<>`、`HashSet<>`、`Dictionary<,>`、陣列、自訂類別與結構。
-- **單一值介面**：除多值介面、`Hidden` 與 `Json` 以外的所有介面。
 :::
 
 屬性的 CLR 型別必須與所選介面**完全一致**——例如 `MultiSelect` 只接受 `List<string>`，不接受 `string[]` 或 `IList<string>`。不符的宣告會在主機啟動時遭到拒絕（見[啟動時被擋的宣告](#啟動時被擋的宣告)）。
@@ -38,17 +33,25 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 | `Slug` | `string` | `varchar(255)` | `TextField` |
 | `Email` | `string` | `varchar(255)` | `TextField` |
 | `Url` | `string` | `varchar(255)` | `TextField` |
-| `Password` | `string` | `varchar(255)` | `TextField` |
+| `Password` | `string` | `varchar(255)` | `PasswordField` |
 | `Color` | `string` | `varchar(255)` | `TextField` |
 | `Phone` | `string` | `varchar(255)` | `TextField` |
 
-長文字介面包含 `Textarea`、`RichText`、`Markdown`、`Code` 與後文的 `Json`；其餘 `string` 介面皆為 `varchar(255)`（詳見〈屬性怎麼決定欄位〉）。後台編輯器方面，`Markdown` 與 `Code` 皆為純文字方塊（不含預覽與語法高亮），`Color` 為純文字輸入框（不含色票選擇器），`Password` 的輸入不遮蔽且完全不會出現在 GraphQL schema 中。
+- **欄位寬度**：長文字介面包含 `Textarea`、`RichText`、`Markdown`、`Code` 與後文的 `Json`；其餘 `string` 介面皆預設為 `varchar(255)`（詳見〈屬性怎麼決定欄位〉）。
+- **後台編輯器細節**：`Markdown` 與 `Code` 皆為純文字方塊（不含預覽與語法高亮）；`Color` 為純文字輸入框（不含色票選擇器）；`Password` 使用遮罩輸入框（附顯示／隱藏切換與 `autocomplete="new-password"`），且完全不會出現在 GraphQL schema 中。
+
+::: warning 注意：`Password` 介面僅影響後台輸入框
+伺服器端不會雜湊、也不會自動隱藏 `Password` 欄位。若沒有同時標註 `Hidden = true`，所有具備該集合讀取權限的呼叫者都會從 REST 讀取端點收到明文（GraphQL 不輸出 `Password` 欄位）。主機啟動時，每發現一個未設 `Hidden = true` 的 `Password` 欄位都會記錄一則警告。真正的憑證或密鑰應使用專用的寫入端點，不要直接存成一般內容欄位。
+:::
 
 除 `Required` 與 `MaxLength` 外，只有 `Email` 與 `Url` 具備內建格式驗證；包括 `Phone` 在內的其他 `string` 介面皆接受任意文字：
 
 - **`Email`**：必須恰好包含一個 `@`、`@` 前方有文字、網域部分包含一個既非首字也非尾字的 `.`，且任何位置皆不可含空白。不符時回傳 `400 BAD_USER_INPUT`：`Field '{name}' must be a valid email address.`。
 - **`Url`**：必須是包含主機名稱且不含空白的絕對 `http` 或 `https` 網址。不符時回傳 `400 BAD_USER_INPUT`：`Field '{name}' must be a valid http or https URL.`。若需儲存相對路徑，請改用 `Text` 介面。
-- **空值與套用範圍**：`null` 與空字串會略過格式檢查；標註 `Required` 的欄位若填入純空白字串也會略過格式檢查，改由 `Required` 回報缺漏，非必填欄位的純空白字串則會因格式不符而失敗。已存入的值在讀取時不會重新驗證，僅在寫入送出該欄位時檢查。相同規則同時適用於翻譯值與 `Repeater` 內的 `Email`／`Url` 子欄位。請注意，junction payload 列不會執行 `Required` 檢查，因此 `Required` 欄位的空字串或純空白在該處不會被擋下，但傳入 `null` 至 NOT NULL 欄位仍會遭到拒絕（見[第 8 章](08-relations.md)）。
+- **空值與套用範圍**：
+  - **空值與純空白**：`null` 與空字串會略過格式檢查；標註 `Required` 的欄位若填入純空白字串也會略過格式檢查，改由 `Required` 回報缺漏；非必填欄位的純空白字串則會因格式不符而失敗。
+  - **檢查時機與範圍**：已存入的值在讀取時不會重新驗證，僅在寫入送出該欄位時檢查。相同規則同時適用於翻譯值與 `Repeater` 內的 `Email`／`Url` 子欄位。
+  - **junction payload 例外**：junction payload 列不會執行 `Required` 檢查，因此 `Required` 欄位的空字串或純空白不會在該處被擋下，但傳入 `null` 至 `NOT NULL` 欄位仍會遭到拒絕（見[第 8 章](08-relations.md)）。
 
 ::: details 進階細節：多重驗證錯誤的回報順序
 當單一欄位值同時違反多條規則時，優先回報的錯誤依寫入路徑而異：
@@ -78,7 +81,13 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 | `Time` | `DateTime`／`DateTime?` | CLR 預設 | `DateField` |
 | `DateTime` | `DateTime`／`DateTime?` | CLR 預設 | `DateField` |
 
-三者共用 `DateField` 編輯器，差異僅在於顯示日期、時間或兩者皆顯示。若欄位需要具備時區語意，請在屬性上額外標註 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`。
+三者共用 `DateField` 編輯器，但儲存格式與時區處理不同：
+
+- **`Date`**：後台將所選日期存成 UTC 午夜（例如 `2026-05-10T00:00:00Z`），讀取與清單顯示都取 UTC 的年月日，讓不同時區的編輯者看到同一天。
+- **`Time`**：後台將時間存成 `1970-01-01THH:mm:00Z`，讀取與清單顯示都取 UTC 的時與分。
+- **`DateTime`**：代表實際的瞬時時刻，後台以編輯者的當地時區輸入與顯示。
+
+系統不會自動改寫儲存值。凡是以非 UTC 午夜寫入的 `Date` 值（例如以 UTC+8 的當地午夜寫入 5 月 10 日），後台會依該時刻的 UTC 日期顯示（因此顯示成 5 月 9 日）；落於 UTC 午夜的值則在各時區顯示同一天。若欄位需要具備時區語意，請在屬性上額外標註 `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`。
 
 `DateTime` 屬性在各資料庫後端的實際欄位型別如下：
 
@@ -116,7 +125,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 | `KeyValue` | `Dictionary<string,string>` | JSON | `KeyValueField` |
 | `Repeater` | `List<TChild>` | JSON | `RepeaterField` |
 
-- **`Json` 與真正 JSON 欄位的差異**：`Json` 介面對應的是存放原始 JSON 文字的 `string` 屬性，由 API 層在讀取時重新解析、寫入時重新序列化。真正由 SqlSugar 直接（反）序列化整個 CLR 物件的 JSON 欄位，來自六種多值介面與 `Hidden` 介面上的結構化型別屬性；這些屬性無須額外標註 `[SugarColumn(IsJson = true)]`。
+- **`Json` 與真正 JSON 欄位的差異**：`Json` 介面對應的是存放原始 JSON 文字的 `string` 屬性，由 API 層在讀取時重新解析、寫入時重新序列化。真正由 SqlSugar 直接序列化與反序列化整個 CLR 物件的 JSON 欄位，來自六種多值介面與 `Hidden` 介面上的結構化型別屬性；這些屬性無須額外標註 `[SugarColumn(IsJson = true)]`。
 - **`KeyValue` 限制**：鍵不可為空白字串。
 - **型別邊界**：結構化型別屬性只能用於多值介面或 `Hidden`，放在其他介面會導致啟動失敗；`Json` 介面的屬性必須是 `string`；任何介面皆不接受 `object`、內含 `object` 或元素無型別的集合（詳見[啟動時被擋的宣告](#啟動時被擋的宣告)）。
 
@@ -127,6 +136,8 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 - `TChild` 必須是類別（不可為 `string`），且至少宣告一個 `[CmsField]`。
 - **可寫子欄位**：必須具備 `public` setter（`set` 或 `init`），或由 `TChild` 唯一的 `public` 建構式中同名、同型別的參數賦值。
 - **唯讀子欄位**：標註 `ReadOnly = true` 的子欄位必須確保無法被請求 body 寫入——不可有 `public` setter、不可有對應的建構式參數，也不可標註 `[JsonInclude]`；否則啟動時會遭到拒絕，避免請求傳入的值仍被寫入。
+- **值型別子欄位必須可為 null**：凡可由請求設定的值型別子欄位（`int`、`long`、`decimal`、`double`、`float`、`bool`、`DateTime`、`Guid`），都必須宣告成可為 null（例如 `int?`、`Guid?`），否則啟動失敗並拋出 `MetadataException`（指出該 `Repeater`、子欄位與型別）；`string` 與只有 getter 的計算屬性不受此限。這是為了避免省略該欄位時自動落為型別預設值，導致 `Required` 永遠不會觸發、空白列也無法被丟棄。
+- **`Guid?` 子欄位的 `Guid.Empty`**：標註 `Required` 的 `Guid?` 子欄位若值為 `Guid.Empty` 會視為缺漏，回傳 `Repeater field '{field}' row {N}: '{sub}' is required.`；若某一列只有 `Guid.Empty` 是唯一的非 null 值，該列會被視為空白列而丟棄。
 - **不可翻譯**：子欄位不可設為可翻譯，其屬性型別同樣依各介面規範檢查。
 - **允許的子欄位介面**（範圍較單一值介面窄）：`Text`、`Textarea`、`Markdown`、`Code`、`Slug`、`Email`、`Url`、`Color`、`Phone`、`Number`、`Slider`、`Rating`、`Boolean`、`Checkbox`、`Date`、`Time`、`DateTime`、`Select`、`Radio`。
 - **禁止的子欄位介面**：巢狀 `Repeater`、`RichText`、`Json`、`KeyValue`、`File`、`Image`、`Files`、`Password`、`Hidden`、`Uuid`、`Divider`。
@@ -162,6 +173,14 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 ## 屬性怎麼決定欄位
 
+以下規則與啟動驗證常提到五組分類術語，先統一界定如下：
+
+- **`ColumnShape`**：僅有三個成員——`LongText`、`TimestampWithTimeZone` 與 `Timestamp`，不包含數值專用的欄位形狀。
+- **多值介面**：`MultiSelect`、`CheckboxGroup`、`Tags`、`KeyValue`、`Files`、`Repeater` 六種介面，其值一律存為單一 JSON 欄位。
+- **單一值介面**：除多值介面、`Hidden` 與 `Json` 以外的所有介面。
+- **單一值型別**：`string`、`bool`、`int`、`long`、`decimal`、`double`、`float`、`Guid`、`DateTime`、`byte[]`，以及上述值型別的 `Nullable<T>`。
+- **結構化型別**：不屬於基本型別、列舉、`string`、`decimal`、`Guid`、日期時間或 `byte[]` 的型別，例如 `List<>`、`HashSet<>`、`Dictionary<,>`、陣列、自訂類別與結構。
+
 屬性上的宣告同時決定資料庫欄位定義，以及未明寫 `MaxLength` 時的預設輸入長度上限：
 
 | 屬性宣告 | 建出的資料庫欄位 | 預設 `MaxLength` |
@@ -178,7 +197,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 說明如下：
 
-- **長文字介面**：`Textarea`、`RichText`、`Markdown`、`Code`、`Json`（多值介面與結構化型別定義見[介面總覽](#介面總覽)）。
+- **長文字介面**：`Textarea`、`RichText`、`Markdown`、`Code`、`Json`。
 - **`varchar` 在 SQL Server**：`varchar(255)` 與 `varchar(n)` 在 SQL Server 上一律建立為 `nvarchar`。
 - **「不限」與「不適用」**：「不限」表示沒有預設長度上限；「不適用」表示屬性非 `string`，不能設定 `MaxLength`（相同宣告用於 `string` 時則為「不限」）。
 - **長文字介面搭配 `Length`**：在長文字介面上單獨寫 `Length` 不生效，必須同時搭配 `ColumnDataType`（即 `[SugarColumn(ColumnDataType = "t", Length = n)]`）才會套用。
@@ -190,28 +209,31 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 | 衝突的宣告 | 修正方式 |
 |---|---|
-| 多值介面搭配 `[ColumnShape]` 或 `ColumnDataType` | 移除 `[ColumnShape]` 或 `ColumnDataType` |
-| `IsJson = true` 搭配 `[ColumnShape]` 或 `ColumnDataType` | 移除 `[ColumnShape]` 或 `ColumnDataType` |
-| 結構化型別搭配 `[ColumnShape]` 或 `ColumnDataType` | 移除 `[ColumnShape]` 或 `ColumnDataType` |
+| 多值介面、`IsJson = true` 或結構化型別搭配形狀／欄位型別 | 移除 `[ColumnShape]` 或 `ColumnDataType` |
 | 單一值介面上的結構化型別屬性 | 改用多值介面或 `Hidden` |
 | `Json` 介面上非 `string` 屬性 | 將屬性宣告為 `string` |
-| `object`，或含 `object`／無型別元素的型別 | 改宣告為具體型別 |
+| `object`，或巢狀包含 `object`／無型別集合的型別 | 改宣告為具體型別 |
 | 同時指定 `[ColumnShape]` 與 `ColumnDataType` | 兩者僅保留其一 |
 | `Nullable<T>` 或 `string?` 搭配 `IsNullable = false` | 屬性改為不可為 null，或移除 `IsNullable = false` |
 | 屬性型別不屬於該介面接受的清單 | 改宣告符合的型別，或更換介面 |
-| 任何介面都不接受的屬性型別 | 見〈沒有介面收的型別〉 |
+| 任何介面都不接受的屬性型別 | 見〈不支援的屬性型別〉 |
 | `ColumnDataType` 與屬性型別衝突 | 見〈與屬性型別衝突的欄位型別〉 |
 | 單一值型別屬性標註 `IsJson = true` | 移除 `IsJson` |
 | `[ColumnShape(LongText)]` 用於非 `string` 屬性 | 移除形狀，或改為 `string` |
 | `Timestamp`／`TimestampWithTimeZone` 用於非 `DateTime` | 移除形狀，或改為 `DateTime` |
 | `MultiSelect`／`CheckboxGroup` 缺少 `[CmsOptions]` | 補上 `[CmsOptions]` 列出選項 |
 
-核心原則如下：
+補充細節：
 
-- **JSON 欄位由框架決定型別**：多值介面、標註 `IsJson = true` 或結構化型別屬性一律儲存為 JSON 欄位，不可再以 `[ColumnShape]` 或 `ColumnDataType` 覆寫。
-- **單一值與結構化界線**：單一值介面不接受結構化型別（無論是否標註 `IsJson`）；`Json` 介面必須宣告為 `string`；單一值型別在任何介面上都不可標註 `IsJson`（多值介面與 `Hidden` 上的結構化型別亦無須標註）。
-- **`[ColumnShape]` 適用型別**：`LongText` 僅適用 `string`；`Timestamp` 與 `TimestampWithTimeZone` 僅適用 `DateTime` 與 `DateTime?`。
 - **精確 CLR 型別匹配**：例如 `Tags` 必須為 `List<TagItem>`（宣告 `List<string>` 會被擋下），`string[]` 或 `IList<string>` 也不能取代 `List<string>`。錯誤訊息會列出目前型別、該介面可接受的型別，以及支援該型別的介面。
+- **`IsJson` 與結構化型別**：單一值介面上的結構化型別無論是否標註 `IsJson` 都會被拒絕；多值介面與 `Hidden` 上的結構化型別自動存為 JSON，無須標註 `IsJson`。
+
+::: info 說明：宣告檢查的套用範圍
+- 上述檢查（含下文兩節）涵蓋集合、翻譯實體與 junction payload 上的 `[CmsField]` 屬性；`[ColumnShape]` 搭配長文字介面照常可用。
+- `Nullable<T>` 與 `string?` 對應可為 null 欄位的推斷規則見[第 5 章](05-collections.md)；`List<string>?` 與 `byte[]?` 等其他可為 null 參考型別不在此項檢查範圍內。
+- `Repeater` 子欄位儲存於父層的 JSON 欄位內，沒有獨立資料表欄位，因此會略過欄位宣告檢查（`[ColumnShape]`、`ColumnDataType`），但仍會執行介面型別相容性與 `object`／無型別容器檢查。
+- 標註 `[SugarColumn(IsIgnore = true)]` 的屬性不受上述宣告檢查約束（若 `Repeater` 標註了它，其子欄位型別也不會受檢），但 GraphQL 對 `Repeater` 必須具備可寫子欄位的要求仍照常套用（見[第 5 章](05-collections.md)）。
+:::
 
 ### 與屬性型別衝突的欄位型別
 
@@ -275,7 +297,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
    值會存成 `0`／`1`（PostgreSQL 為 `false`／`true`）。即使資料庫允許寫入，讀取該列與執行 facet 在 SQLite、PostgreSQL、SQL Server、MySQL 與 MariaDB 全數失敗，在 PostgreSQL 上篩選也會失敗。若需明寫型別，PostgreSQL、MySQL、MariaDB 請寫 `boolean`，SQL Server 請寫 `bit`，或直接省略 `ColumnDataType` 由框架自動挑選。
 :::
 
-### 沒有介面收的型別
+### 不支援的屬性型別
 
 以下型別（含各自的 `Nullable<T>`）沒有任何欄位介面支援，宣告在 `[CmsField]` 上將在啟動時遭到拒絕：
 
@@ -291,13 +313,6 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 - 禁止型別本身為 `object`，以及任何深度下的型別參數（如 `Dictionary<string, object>`、`List<object>`）、陣列元素型別，或自訂類別／結構（含 `Repeater` 子型別）的公開屬性（不論有無 `[CmsField]`）出現 `object`。
 - 禁止非泛型容器（`ArrayList`、`Hashtable`、`IList`，以及僅實作 `IEnumerable` 而未實作 `IEnumerable<T>` 的型別）；`string` 與 `byte[]` 不在此限。錯誤訊息會指出問題所在的確切位置。
-
-::: info 說明：宣告檢查的套用範圍
-- `Nullable<T>`（如 `Guid?`、`int?`、`DateTime?`）與 `string?` 一律對應可為 null 的欄位；要建立 NOT NULL 欄位請直接宣告為 `Guid` 或 `string`。`List<string>?` 與 `byte[]?` 等其他可為 null 參考型別不在此項檢查範圍內。
-- 上述檢查涵蓋集合、翻譯實體與 junction payload 上的 `[CmsField]` 屬性；`[ColumnShape]` 搭配長文字介面照常可用。
-- `Repeater` 子欄位儲存於父層的 JSON 欄位內，沒有獨立資料表欄位，因此會略過欄位宣告檢查（`[ColumnShape]`、`ColumnDataType`），但仍會執行介面型別相容性與 `object`／無型別容器檢查。
-- 標註 `[SugarColumn(IsIgnore = true)]` 的屬性不受上述宣告檢查約束（若 `Repeater` 標註了它，其子欄位型別也不會受檢），但 GraphQL 對 `Repeater` 必須具備可寫子欄位的要求仍照常套用（見[第 5 章](05-collections.md)）。
-:::
 
 ### 存長文字與加寬既有欄位
 
@@ -322,22 +337,27 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 ### 必填（`Required`）
 
-- 建立時必須帶入該欄位；更新時則針對合併後的實體檢查（細節見[第 5 章：定義集合](05-collections.md)）。
-- 陣列或物件型別的欄位，`Required` 代表「有提供值」：空的 `[]` 或 `{}` 在前後端皆會通過。若要求至少包含一筆項目，請在寫入攔截器自行實作驗證。
+- 建立時必須帶入該欄位（不可為 null 的值型別欄位在建立時若省略，且寫入攔截器執行後仍為預設值也會驗證失敗）；更新時則針對合併後的實體檢查（細節見[第 5 章：定義集合](05-collections.md)）。
+- `MultiSelect`、`CheckboxGroup`、`Tags`、`Files`、`KeyValue` 與 `Repeater` 在寫入清理後若為空，前後端皆不通過必填檢查；只有 `Json` 介面接受空的 `[]` 或 `{}`。
 - `RichText` 內容經清理後若在視覺上為空白，會先轉為 `null` 再執行 `Required` 檢查，因此看似有標籤的內容仍可能未通過必填檢查；`<img>` 與 `<hr>` 視為有效內容。
 - 建立時會優先回報 `Required` 錯誤；更新時若請求 body 同時違反長度或結構驗證，則會先回報長度／結構錯誤。
 
 ### 唯讀（`ReadOnly`）與系統欄位
 
-- **`ReadOnly = true`**：集合類別的唯讀欄位可讀不可寫。建立、更新與還原時，請求傳入的對應鍵會被直接忽略（即使該欄位同時是多對一關聯的外鍵亦同），GraphQL 的建立與更新輸入也不會列出該鍵，管理後台輸入框亦呈停用狀態。建立項目時會寫入屬性的初始值（例如 `public string Source { get; set; } = "import";` 會寫入 `import`，無初始值則存該型別預設值），除非由寫入攔截器另外指定。
-- **系統稽核欄位**：四個稽核欄位由掃描器自動註冊為唯讀系統欄位（時間型別對應 `DateTime`，使用者對應 `Text`）。建立時由框架填寫四個欄位，更新時僅更新 `UpdatedAt` 與 `UpdatedBy`，用戶端傳入的任何值都會被忽略。讀取時照常回傳，但不會出現在後台表單與清單中。
+- **`ReadOnly = true`**（可讀不可寫）：
+  - **API 與 GraphQL**：建立、更新與還原時，請求傳入的對應鍵會被直接忽略（即使該欄位同時是多對一關聯的外鍵亦同）；GraphQL 的建立與更新輸入也不會列出該鍵。
+  - **建立時的初始值**：建立項目時會寫入屬性的初始值（例如 `public string Source { get; set; } = "import";` 會寫入 `import`，無初始值則存該型別預設值），除非由寫入攔截器另外指定。
+  - **後台表單行為**：管理後台輸入框也會停用。表單不會對使用者無法編輯的欄位（`ReadOnly = true`、`Hidden` 介面、`Uuid` 介面）執行必填或長度檢查，也不會顯示必填星號；因此同時標註 `Required` 與 `ReadOnly` 的欄位，只要透過初始值或寫入攔截器填入即可正常儲存。
+- **系統稽核欄位**：四個稽核欄位由掃描器自動註冊為唯讀系統欄位（時間欄位使用 `DateTime` 介面，使用者欄位使用 `Text` 介面）。建立時由框架填寫四個欄位，更新時僅更新 `UpdatedAt` 與 `UpdatedBy`，用戶端傳入的任何值都會被忽略。讀取時照常回傳，但不會出現在後台表單與清單中。
 
 ### 隱藏欄位（`Hidden = true`）
 
 `[CmsField(Hidden = true)]` 可套用於任何介面（例如範例的 `Article.InternalNote` 是設為隱藏的 `Text` 欄位），其效果如下：
 
-- 從 `GET /api/schema`、GraphQL schema、項目讀取回應、查詢語法（Query DSL）允許欄位與搜尋白名單、集合的 `translation.fields` 清單，以及對外回傳的版本快照中完全移除（資料庫的原始快照列仍保留該值以供還原）。
-- 若該欄位同時是多對一關聯的外鍵，將無法以欄位名稱存取它：GraphQL 建立／更新／篩選輸入皆不列出它，REST 的 `filter`、`sort`、`fields`、`facets`、`aggregate` 對它一律回傳 `Unknown field`。不過關聯本身不受影響（`deep`、經由 `relation.field` 的篩選與排序、對關聯做 facet 皆正常運作），`GET /api/schema` 的關聯資訊仍會列出 `foreignKey` 名稱。
+- **全面隱藏讀取與查詢**：從 `GET /api/schema`、GraphQL schema、項目讀取回應、查詢語法（Query DSL）允許欄位與搜尋白名單、集合的 `translation.fields` 清單，以及對外回傳的版本快照中完全移除（資料庫的原始快照列仍保留該值以供還原）。
+- **兼作多對一外鍵時**：
+  - **無法以欄位名稱存取**：GraphQL 建立／更新／篩選輸入皆不列出它；REST 的 `filter`、`sort`、`fields`、`facets`、`aggregate` 對它一律回傳 `Unknown field`。
+  - **關聯本身照常運作**：`deep` 展開、經由 `relation.field` 的篩選與排序、對關聯做 facet 皆正常運作，`GET /api/schema` 的關聯資訊仍會列出 `foreignKey` 名稱。
 
 ::: danger 重要安全提醒
 `[CmsField(Hidden = true)]` **不是寫入權限邊界**！REST 的建立與更新寫入邏輯不會檢查 `Hidden`，任何已知欄位名稱的用戶端仍可正常寫入該欄位。若欄位必須禁止用戶端修改，請務必同時搭配 `ReadOnly = true`。
@@ -345,7 +365,7 @@ StruoCMS 的欄位介面依用途分為七組。請注意，關聯並非欄位�
 
 ### 寫入時的自動整理
 
-寫入請求在落盤前會進行以下整理：
+寫入請求在寫入資料庫前會進行以下整理：
 
 - **未知欄位**：請求 body 中不認識的鍵會被靜默忽略而不會報錯——拼錯欄位名稱仍會回傳成功，但該值不會寫入資料庫。
 - **選項與標籤**：`MultiSelect` 與 `CheckboxGroup` 會去除重複值並保留首次出現者；`Tags` 會拒絕空白值並去除重複項。

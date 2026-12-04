@@ -147,9 +147,15 @@ public sealed class FilesController(
             if (presigned is not null) return Redirect(presigned);   // 302 (S3/MinIO)
         }
 
+        var contentType = ServableContentType(row.ContentType);
         var stream = await storage.OpenReadAsync(row.StorageKey, ct);
-        return File(stream, row.ContentType, fileDownloadName: row.FileName);
+        return File(stream, contentType, fileDownloadName: row.FileName);
     }
+
+    // A stored type is served as its bare media type (parameters dropped, so no non-ASCII or control
+    // character reaches a header); a value that is not a media type is served as an opaque download.
+    private static string ServableContentType(string stored) =>
+        DeclaredContentType.TryNormalize(stored, out var bare) ? bare : "application/octet-stream";
 
     // Outcome of the gated transform: either a response to return as is, or the transformed image.
     private readonly record struct GatedTransform(IActionResult? Response, ImageTransformResult? Transformed);
@@ -191,7 +197,7 @@ public sealed class FilesController(
             var dims = images.Dimensions.TryRead(probe, row.ContentType);
             if (dims is not { Width: > 0, Height: > 0 }
                 || (long)dims.Value.Width * dims.Value.Height > imageTransform.MaxSourcePixels)
-                return new(File(sourceBytes, row.ContentType, fileDownloadName: row.FileName), null);
+                return new(File(sourceBytes, ServableContentType(row.ContentType), fileDownloadName: row.FileName), null);
         }
 
         ImageTransformResult? result;
@@ -206,12 +212,12 @@ public sealed class FilesController(
             // original bytes so the request still succeeds for the caller.
             logger.LogWarning(ex,
                 "Image transform failed for file {FileId}; falling back to original bytes.", row.Id);
-            return new(File(sourceBytes, row.ContentType, fileDownloadName: row.FileName), null);
+            return new(File(sourceBytes, ServableContentType(row.ContentType), fileDownloadName: row.FileName), null);
         }
 
         // The decoder's own header size is over the limit (e.g. a derived AVIF the probe misjudged).
         return result is null
-            ? new(File(sourceBytes, row.ContentType, fileDownloadName: row.FileName), null)
+            ? new(File(sourceBytes, ServableContentType(row.ContentType), fileDownloadName: row.FileName), null)
             : new(null, result);
     }
 

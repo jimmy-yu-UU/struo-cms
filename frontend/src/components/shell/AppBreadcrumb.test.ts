@@ -7,7 +7,10 @@ import { i18n } from '../../i18n'
 
 const push = vi.fn()
 let currentRoute: { name: string; params: Record<string, string> }
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }), useRoute: () => currentRoute }))
+const resolve = vi.fn((to: { name: string; params?: Record<string, string> }) => ({
+  href: to.name === 'dashboard' ? '/' : `/collections/${to.params?.name}`,
+}))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push, resolve }), useRoute: () => currentRoute }))
 
 describe('AppBreadcrumb', () => {
   beforeEach(() => {
@@ -58,5 +61,24 @@ describe('AppBreadcrumb', () => {
 
     expect(preventDefaultSpy).toHaveBeenCalledOnce()
     expect(push).toHaveBeenCalledWith({ name: 'dashboard' })
+  })
+
+  it('gives each linked crumb its real address, so it can be opened in a new tab', () => {
+    const wrapper = mount(AppBreadcrumb, { global: { plugins: [i18n] } })
+    expect(wrapper.findAll('a').map((a) => a.attributes('href'))).toEqual(['/', '/collections/article'])
+  })
+
+  it.each([
+    ['ctrl', { ctrlKey: true }],
+    ['meta', { metaKey: true }],
+    ['shift', { shiftKey: true }],
+    ['middle button', { button: 1 }],
+  ])('leaves a %s click to the browser', (_label, init) => {
+    const wrapper = mount(AppBreadcrumb, { global: { plugins: [i18n] } })
+    const link = wrapper.findAll('[data-slot="breadcrumb-item"]')[0].find('a')
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init })
+    link.element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(push).not.toHaveBeenCalled()
   })
 })

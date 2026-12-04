@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DatePicker from '@/components/form/DatePicker.vue'
 import { Input } from '@/components/ui/input'
+import {
+  dayToLocalDate, localDateToDay, parseDateValue, parseInstant, parseTimeValue, serializeDateValue, serializeTimeValue,
+} from '../../lib/dateFields'
 import type { FieldMeta } from '../../types/schema'
 
 const props = defineProps<{ field: FieldMeta; modelValue: unknown; disabled?: boolean }>()
@@ -13,6 +16,7 @@ defineOptions({ inheritAttrs: false })
 const emit = defineEmits<{ (e: 'update:modelValue', v: unknown): void }>()
 const { t } = useI18n()
 
+const dateOnly = computed(() => props.field.interface === 'date')
 const timeOnly = computed(() => props.field.interface === 'time')
 const isDateTime = computed(() => props.field.interface === 'dateTime')
 const withTime = computed(() => isDateTime.value || timeOnly.value)
@@ -28,22 +32,22 @@ const timeAriaLabel = computed(() =>
   isDateTime.value ? `${props.field.label} ${t('fields.timePart')}` : props.field.label,
 )
 
-// The model arrives as a Date once a save round-trips through the API, or as an ISO string on the
-// very first load of an existing item (the API's raw JSON). Both render identically; an
-// unparsable string, or the registry's default empty value ('' for this interface), renders as no
-// value rather than throwing.
+// A dateTime model is a Date once a save round-trips through the API, or an ISO string on the very
+// first load of an existing item (the API's raw JSON); an unparsable string, or the registry's
+// default empty value (''), renders as no value rather than throwing. A date or time model is
+// always the wire string (lib/dateFields.ts), so an untouched value is sent back exactly as loaded.
 const current = computed<Date | null>(() => {
   const v = props.modelValue
-  if (v instanceof Date) return v
-  if (typeof v === 'string' && v !== '') {
-    const d = new Date(v)
-    return Number.isNaN(d.getTime()) ? null : d
+  if (dateOnly.value) {
+    const day = parseDateValue(v)
+    return day ? dayToLocalDate(day) : null
   }
-  return null
+  return parseInstant(v)
 })
 
 // <input type="time"> speaks "HH:mm"; a null value must render as an empty string, not "null".
 const timeText = computed(() => {
+  if (timeOnly.value) return parseTimeValue(props.modelValue) ?? ''
   const d = current.value
   if (!d) return ''
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -54,23 +58,27 @@ function atMidnight(d: Date): Date {
 }
 
 function onDate(v: Date | null): void {
+  if (dateOnly.value) {
+    emit('update:modelValue', v ? serializeDateValue(localDateToDay(v)) : null)
+    return
+  }
   emit('update:modelValue', v)
 }
 
 function onTime(raw: string): void {
+  if (timeOnly.value) {
+    emit('update:modelValue', serializeTimeValue(raw))
+    return
+  }
   if (raw !== '') {
     const [h, m] = raw.split(':').map((n) => Number.parseInt(n, 10))
     const base = current.value ?? new Date()
     emit('update:modelValue', new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0, 0))
     return
   }
-  // Clearing the time on a time-only field clears the field outright. A dateTime field still has
-  // a date the user chose in `current`; dropping it because an unrelated control went blank would
-  // be a surprising side effect, so it falls to midnight instead of null.
-  if (timeOnly.value) {
-    emit('update:modelValue', null)
-    return
-  }
+  // Clearing the time on a dateTime field keeps the date the user chose in `current`; dropping it
+  // because an unrelated control went blank would be a surprising side effect, so it falls to
+  // midnight instead of null.
   emit('update:modelValue', current.value ? atMidnight(current.value) : null)
 }
 </script>

@@ -13,7 +13,7 @@ const folderRows = [{ id: 'a', name: 'Folder A', parentId: null }]
 
 function mockList(opts: { folders?: unknown[]; folderError?: boolean } = {}) {
   return vi.spyOn(itemsApi, 'list').mockImplementation(async (collection: string) => {
-    if (collection === 'mediafolder') {
+    if (collection === 'mediaFolder') {
       if (opts.folderError) throw new Error('folder load failed')
       const data = opts.folders ?? folderRows
       return { data: data as never, total: data.length }
@@ -237,7 +237,7 @@ describe('FilePicker', () => {
       const w = mount(FilePicker, { props: { modelValue: null }, global: { plugins: [i18n], stubs } })
       await (w.vm as unknown as Vm).openDialog()
       await flushPromises()
-      const folderCall = listSpy.mock.calls.find(([collection]) => collection === 'mediafolder')
+      const folderCall = listSpy.mock.calls.find(([collection]) => collection === 'mediaFolder')
       expect(folderCall?.[1]).toMatchObject({ deep: ['parent'] })
     })
 

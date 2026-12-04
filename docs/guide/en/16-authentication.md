@@ -80,9 +80,13 @@ The cookie holds only an opaque key; actual session state lives in a distributed
 - Setting `Redis:ConnectionString` stores sessions in Redis, preserving them across restarts and sharing them across replicas. Leaving it unset falls back to an in-process cache, which clears on restart and is isolated per replica (see `Redis` in [Chapter 4](04-configuration.md)).
 - The cookie, cache entry, and session index row all share one **8-hour sliding window** so they cannot drift apart.
 
-Every cookie-authenticated request re-verifies that the account still exists and is active. If either check fails, the cookie handler denies the request, signs the caller out, and deletes the session from the cache before any MVC action runs. Standard `401` (`Authentication required.`) and `403` (`Forbidden.`) responses from the authentication handler are also emitted at this layer (collection authorization denials are emitted by the permission layer with their own messages, such as `Read not permitted.` or `Write not permitted.`).
+Every cookie-authenticated request re-verifies that the account still exists and is active. If either check fails, the cookie handler denies the request, signs the caller out, and deletes the session from the cache before any MVC action runs (standard `401` `Authentication required.` and `403` `Forbidden.` responses from the authentication handler are also emitted here; collection authorization denials come from the permission layer with messages such as `Read not permitted.` or `Write not permitted.`).
 
-The default authentication scheme is a **forwarding scheme**: requests carrying `Authorization: Bearer …` route to bearer authentication, while all others route to cookies. That allows scheme-less endpoints (reads, `/graphql`, file downloads) to recognize bearer callers automatically. On scheme-less endpoints, an invalid or revoked bearer token degrades to anonymous rather than falling back to the cookie even if both are present; write endpoints requiring authentication validate and merge both schemes (see [Chapter 12: REST API Conventions](12-rest-conventions.md)).
+The default authentication scheme is a **forwarding scheme**:
+
+- **Default routing**: Requests carrying `Authorization: Bearer …` route to bearer authentication while all others route to cookies, so scheme-less endpoints (reads, `/graphql`, file downloads) recognize bearer callers automatically.
+- **Invalid bearer tokens never fall back to cookies**: On scheme-less endpoints, an invalid or revoked bearer token degrades to anonymous even if a valid cookie is also present.
+- **Authenticated write endpoints**: Validate and merge both schemes (see [Chapter 12: REST API Conventions](12-rest-conventions.md)).
 
 ### Session rotation on login
 
@@ -108,9 +112,14 @@ Two events trigger full session revocation for a user:
 1. **Password change**: Immediately lists the user's keys from the index, deletes each from the cache, and deletes only those listed index rows (preserving index rows written concurrently so a later revocation can still find them). A failure during revocation does **not** roll back the password change; instead it returns `SESSION_REVOCATION_FAILED` so the caller knows live sessions may remain.
 2. **User deletion**: Users cannot be soft-deleted, so every deletion is a permanent purge that triggers the same revocation at the service layer (covering GraphQL delete mutations as well).
 
-### Admin UI logout and expiry behavior
+### Admin UI login, logout, and expiry behavior
 
 Clicking **Log out** in the admin UI always navigates to the login page, even with unsaved form edits. If the server cannot confirm sign-out, the login page displays a notice; a `401` counts as success because no session remained. If a signed-in request receives `401`, the admin drops unsaved edits, redirects to the login page with a "session expired" notice, and returns to the original page after sign-in.
+
+If sign-in succeeds but the follow-up session check (`GET /api/auth/me`) returns `401` because the session was not kept on the next request, the login page keeps the form usable and displays a dedicated error listing the likely causes:
+
+- The browser did not accept the session cookie (for example, opening the page over plain HTTP with a `Secure` cookie, or a cross-site `SameSite` restriction).
+- Multiple API instances do not share a single DataProtection key ring.
 
 ## Bearer tokens
 
@@ -170,7 +179,8 @@ Every anonymous password login runs a full Argon2id verification regardless of o
    - Uses a fixed window (not sliding): repeated attempts do not extend the lock duration; a successful login resets the count.
    - Unknown emails, wrong passwords, and deactivated accounts all count identically, returning the same `429` so the throttle cannot leak account existence.
    - Shared across replicas when `Redis:ConnectionString` is set (returning 5xx if Redis is unreachable); counted independently in memory per replica without Redis.
-   - **Inspecting and clearing locks**: Locks expire automatically at window end. Callers with write on `user` can clear a lock early via `DELETE api/login-locks?email=…`, and callers with read on `user` can query locked accounts via `POST api/login-locks/query` (see [Chapter 13](13-rest-endpoints.md)). The admin user list exposes this in the **Login lock** column: disabled **Not locked** when clear; a live `m:ss` (or `h:mm:ss` at one hour+) countdown showing **Unlock (m:ss)** (with confirmation) if the caller can clear it, or disabled **Locked (m:ss)** with a tooltip explaining why not. The list re-queries when a lock expires. Clearing a lock never alters the password. **Only a super-admin can clear a lock on a super-admin account** (others receive `403`, and queries report `clearable: false`).
+   - **Inspecting and clearing locks (API)**: Locks expire automatically at window end. Callers with read on `user` can query locked accounts via `POST api/login-locks/query`, and callers with write on `user` can clear a lock early via `DELETE api/login-locks?email=…` without changing the password (see [Chapter 13](13-rest-endpoints.md)). **Only a super-admin can clear a lock on a super-admin account** (others receive `403`, and queries report `clearable: false`).
+   - **Admin UI "Login lock" column**: The user list shows disabled **Not locked** when clear, or a live `m:ss` (or `h:mm:ss` at one hour+) countdown showing **Unlock (m:ss)** (with confirmation) if clearable, or disabled **Locked (m:ss)** with an explanatory tooltip otherwise; the list automatically re-queries when a lock expires.
 
 2. **Process-wide concurrency cap (`RateLimiting:LoginConcurrency`)**:
    - Caps simultaneous Argon2id verifications (4 active, 32 queued by default; excess requests receive `429` with `Retry-After`) to protect CPU and memory.
@@ -209,7 +219,7 @@ Only `$TW` is locked: within the same run, a valid login for a different account
 When the locked account is your only super-admin, waiting out a few-minute lock is still an outage. Three ways open it sooner:
 
 1. **Have another super-admin clear it**: Using the admin UI or `DELETE api/login-locks` as described above. A caller who only holds write on `user` cannot unlock a super-admin account.
-2. **Sign in via SSO**: If an OIDC provider is enabled, use it — per-account throttling applies only to password login.
+2. **Sign in via SSO**: If an OIDC provider is enabled, use it (for a super-admin account, that provider must have `AllowSuperAdminSignIn` enabled) — per-account throttling applies only to password login.
 3. **Run `auth:unlock` on the server**: The recovery path when nobody can sign in.
 
 <!-- capture: ch16-cli-unlock-cleared -->
@@ -255,8 +265,8 @@ Anonymous `GET /api/config` returns `oidcProviders`, an array of `{ id, displayN
 ### Provider setup
 
 - **Microsoft Entra**: Use the single-tenant authority `https://login.microsoftonline.com/<tenant-id>/v2.0` and set `AllowedTenantId` to the same tenant id. In the app registration, add a Web redirect URI combining your admin origin with the callback path (`https://cms.example.com/signin-oidc` for the shipped `microsoft` entry, or `/signin-oidc-<id>` for custom ids/paths).
-- **Google**: Create a Web application OAuth client in the Google Cloud console with `https://cms.example.com/signin-oidc-google` as an authorized redirect URI. Set `Authority` to `https://accounts.google.com`, supply `ClientSecret` via environment variables or user-secrets, leave `AllowedTenantId` blank, and keep `RequireEmailVerified` enabled. **You must also set `AllowedEmailDomains` to your company domain before enabling Google**, or startup fails (preventing arbitrary Google accounts from signing in and receiving role-less local accounts).
-- **Other OpenID Connect providers**: Add an entry with any `[a-z0-9-]` id, configure `Authority`, `ClientId`, `ClientSecret`, and `DisplayName`, and register `https://cms.example.com/signin-oidc-<id>`. Because accounts link by email, enable `RequireEmailVerified` or pin `AllowedEmailDomains` if the provider can issue tokens with unverified emails — otherwise someone controlling a matching unverified address can take over an existing account.
+- **Google**: Create a Web application OAuth client in the Google Cloud console with `https://cms.example.com/signin-oidc-google` as an authorized redirect URI. Set `Authority` to `https://accounts.google.com`, supply `ClientSecret` via environment variables or user-secrets, leave `AllowedTenantId` blank, and keep `RequireEmailVerified` enabled. **Set `AllowedEmailDomains` to your company domain before enabling Google** so arbitrary Google accounts cannot sign in and receive a roleless local account (an empty list fails startup; see the security warning below).
+- **Other OpenID Connect providers**: Add an entry with any `[a-z0-9-]` id, configure `Authority`, `ClientId`, `ClientSecret`, and `DisplayName`, and register `https://cms.example.com/signin-oidc-<id>`. Because accounts link by email, enable `RequireEmailVerified` or pin `AllowedEmailDomains` if the provider can issue tokens with unverified emails — otherwise someone controlling a matching unverified address can take over an existing account (leaving all three guards off logs a startup warning; see the security warning below).
 
 ### Redirect URIs and reverse proxies
 
@@ -264,28 +274,37 @@ Register the origin users open the admin at plus the provider's callback path (f
 
 - **Local development (`pnpm dev`)**: Register `http://localhost:5173/signin-oidc` (Entra), `http://localhost:5173/signin-oidc-google` (Google), and `http://localhost:5173/signout-callback-oidc-{id}` if needed. Vite forwards these paths while preserving the browser `Host`; open `http://localhost:5173`, not `http://127.0.0.1:5173`, so the generated URI matches.
 - **Proxy forwarding**: Both the admin image's nginx and Vite forward `/signin-oidc-{id}` and `/signout-callback-oidc-{id}` alongside `/api/`. A custom `CallbackPath` under `/api/` (such as `/api/signin-oidc-acme`) works automatically; any other custom path requires an extra `location` block in `frontend/nginx/default.conf.template` or in your own proxy.
-- **Public HTTPS and `ForwardedHeaders`**: The API constructs redirect URIs from the scheme and host of incoming requests. When TLS terminates at a proxy in front of the admin container, configure that proxy to set `X-Forwarded-Proto: https` by **overwriting** rather than appending (nginx forwards an incoming header unchanged and falls back to its own scheme only when absent). Then enable `ForwardedHeaders` on the API trusting only the nginx container's IP or a dedicated network — never trust a whole shared Docker subnet or publish the API port (see [Chapter 20](20-deployment.md)), or the API will either ignore the header or trust forged values.
+- **Public HTTPS and `ForwardedHeaders`** (the API builds redirect URIs from incoming scheme and host):
+  - **Front proxy header**: When TLS terminates in front of the admin container, configure the front proxy to **overwrite** (not append) `X-Forwarded-Proto: https` (nginx forwards an incoming header unchanged and falls back to its own scheme only when absent).
+  - **API trusted proxy scope**: Enable `ForwardedHeaders` on the API trusting only the nginx container's IP or a dedicated network—never trust a whole shared Docker subnet or publish the API port (see [Chapter 20](20-deployment.md)), or the API will either ignore the header or trust forged values.
 
 ### Identity resolution and security guards
 
-Requested scopes come from the provider's `Scopes` setting (defaulting to `openid`, `email`, and `profile`; blank or empty arrays fall back to this default). Claims read are `email` (falling back to the long email claim URI, then `preferred_username`), `name` (with long-form fallback), `iss`, `tid`, and `email_verified`.
+Requested scopes come from the provider's `Scopes` setting (defaulting to `openid`, `email`, and `profile`; blank or empty arrays fall back to this default). Claims read are `email` (falling back to the long email claim URI, then `preferred_username`), `name` (with long-form fallback), `iss`, `tid`, and `email_verified`. `email_verified` applies only to the `email` claim; an address read from `preferred_username` is never treated as verified.
 
 A validated external identity never signs in directly: it is resolved into a local user and exchanged for the same local session cookie that password login issues. Resolution checks the following in order, failing immediately if any check fails:
 
-1. **Tenant match**: Matches `AllowedTenantId` case-insensitively (blank skips the check; the shipped `microsoft` entry contains a placeholder that blocks all logins until replaced).
-2. **Email verification**: When `RequireEmailVerified` is enabled (off by default), a missing or unparseable claim counts as unverified.
+1. **Tenant match**: Matches `AllowedTenantId` case-insensitively (blank skips the check; leaving a placeholder on an enabled provider fails startup).
+2. **Email verification**: When `RequireEmailVerified` is enabled (off by default), a missing or unparseable claim—or an email taken only from `preferred_username`—counts as unverified.
 3. **Usable email**: Required unconditionally as the sole matching key.
 4. **Allowed domain**: When `AllowedEmailDomains` is non-empty, the email domain must match (empty means unrestricted).
 5. **Active local account**: A matched deactivated account is never reactivated by external sign-in.
+6. **Super-admin external sign-in guard**: If the matched existing account is a super-admin, sign-in is rejected (`external_login_SuperAdminNotAllowed`) unless that provider sets `AllowSuperAdminSignIn = true`.
 
 Account lookup is case-insensitive, followed by a strict character-for-character comparison after trimming and lowercasing both emails; a mismatch fails with `external_login_AccountMismatch` without linking or creating an account. When no local user matches, **just-in-time (JIT) provisioning** creates an active local account with **no roles** (holding only the `public` grant floor — see [Chapter 17](17-roles-and-permissions.md)) and no local password (`400` `NO_LOCAL_PASSWORD` on password change).
+
+::: warning Caution: Scope of the super-admin external sign-in guard
+- **Checked at sign-in only**: Already-issued sessions remain valid until they expire or are revoked, and an account compromised through external sign-in while it was not a super-admin is not covered if it is promoted later.
+- **External-only super-admins**: A super-admin account with no local password that relies on OIDC must have `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` enabled on its provider (or have a local password set) in order to sign in.
+:::
 
 ::: danger Security Warning: Email-based account linking and startup refusals
 Linking accounts by email equality is a deliberate trade-off: without tenant or domain guards layered on top, someone presenting a matching email from an unrestricted provider could take over an existing password account. See the `Oidc` section of [Chapter 4](04-configuration.md) for production hardening.
 
-Two unsafe configurations are refused outright at startup (single-tenant authorities and disabled providers are unaffected):
+Two unsafe configurations are refused outright at startup (single-tenant authorities and disabled providers are unaffected), and an unrestricted enabled provider logs a warning:
 1. **Entra multi-tenant authority without guards**: An enabled provider whose `Authority` path contains `common`, `organizations`, `consumers`, or the consumers tenant GUID fails startup unless `AllowedTenantId` or `AllowedEmailDomains` is non-blank (error names both keys). Pinning a multi-tenant authority with `AllowedEmailDomains` alone starts with a warning naming the provider, because domain filtering does not bind the provider to a single tenant.
 2. **Google without domain allowlist**: An enabled provider targeting `https://accounts.google.com` (any case, optional trailing slash) fails startup unless `AllowedEmailDomains` is non-empty (error names the key).
+3. **Unrestricted enabled provider**: If an enabled provider has `RequireEmailVerified` off, `AllowedTenantId` unset, and `AllowedEmailDomains` empty, the host still starts but logs a warning.
 :::
 
 ### Error codes and `returnUrl`
@@ -301,9 +320,10 @@ Failed external logins redirect to `/login?error=<code>`, where the admin login 
 | `external_login_DomainNotAllowed` | Email domain not in `AllowedEmailDomains` |
 | `external_login_TenantNotAllowed` | Tenant does not match `AllowedTenantId` |
 | `external_login_Inactive` | Matched local account is deactivated |
+| `external_login_SuperAdminNotAllowed` | Provider disallows super-admin sign-in |
 | `external_login_AccountMismatch` | Stored email spelling differs from identity |
 
-Any unlisted value — as well as `external_login_AccountMismatch`, which has no dedicated message in the admin UI — renders the generic error message.
+For `external_login_SuperAdminNotAllowed`, the login page displays: "External sign-in is not enabled for this account. Use the password sign-in or contact an administrator." Any unlisted value — as well as `external_login_AccountMismatch`, which has no dedicated message in the admin UI — renders the generic error message.
 
 `GET /api/auth/login/oidc/{provider}` accepts an optional `returnUrl`, honored only if it is a site-relative path or an absolute URL whose origin is listed in `Struo:Cors:AllowedOrigins`; otherwise it falls back to `Oidc:ReturnUrlDefault` (when the API base URL is on a different origin, the SPA sends its own full URL). Logout returns `204 No Content` and never redirects.
 

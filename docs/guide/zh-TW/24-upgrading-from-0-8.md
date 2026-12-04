@@ -31,10 +31,10 @@
 
    檢視產生的檔案後重新建置（若以容器映像部署，請一併重建映像）。`--output` 相對路徑以 `src/Struo.Api` 為基準，且目標目錄須先存在（見[第 21 章〈撰寫 migration〉](21-schema-and-upgrades.md#撰寫-migration)）。
 
-::: warning 第 4 步兩項關鍵限制
-- **切勿為尚未建立的表產生 migration**：`migrate:baseline` 會將此時存在的每支 fork migration 標記為已套用而不執行，導致尚未存在的表永遠不會被建立。新表請於第 5 步之後再新增。
-- **擁有多套 v0.8.x 資料庫的 fork**：請先將**所有**既有資料庫都完成 baseline，再加入第 4 步以外的新 fork migration；否則較晚執行 baseline 的資料庫會直接跳過這些新增的 migration。對任一資料庫執行 baseline 前，請先確認其結構已涵蓋當下所有 fork migration 所建立的內容。
-:::
+   ::: warning 第 4 步兩項關鍵限制
+   - **切勿為尚未建立的表產生 migration**：`migrate:baseline` 會將此時存在的每支 fork migration 標記為已套用而不執行，導致尚未存在的表永遠不會被建立。新表請於第 5 步之後再新增。
+   - **擁有多套 v0.8.x 資料庫的 fork**：請先將**所有**既有資料庫都完成 baseline，再加入第 4 步以外的新 fork migration；否則較晚執行 baseline 的資料庫會直接跳過這些新增的 migration。對任一資料庫執行 baseline 前，請先確認其結構已涵蓋當下所有 fork migration 所建立的內容。
+   :::
 
 5. **執行一次 `migrate:baseline`**：在此之前，`migrate` 與 API 啟動都會拒絕執行並提示先跑 `migrate:baseline`。命令會取得 migration 鎖，在單一交易內寫入核心（截至 `SeedCoreData`）、範例（若啟用）與 fork 的版本紀錄，並印出 FluentMigrator 執行的 SQL：
 
@@ -48,15 +48,17 @@
    4 migration(s) recorded as applied.
    ```
 
-::: info `migrate:baseline` 的執行安全性
-`SeedCoreData` 只會被記錄、不會重新執行，既有的使用者、角色與語言資料完全不受影響。此命令僅新增版本表，即使 v0.8.x 服務仍在運作中亦可安全執行。若資料庫已有版本紀錄，或缺少框架資料表，命令將拒絕並以代碼 `1` 結束。
-:::
+   ::: info `migrate:baseline` 的執行安全性
+   `SeedCoreData` 只會被記錄、不會重新執行，既有的使用者、角色與語言資料完全不受影響。此命令僅新增版本表，即使 v0.8.x 服務仍在運作中亦可安全執行。若資料庫已有版本紀錄，或缺少框架資料表，命令將拒絕並以代碼 `1` 結束。
+   :::
 
 6. **僅限 MySQL 與 MariaDB：將資料庫與框架資料表轉為 `utf8mb4`**：`migrate` 會拒絕預設字元集（資料庫或框架資料表）非 `utf8mb4` 的目標，請先依下方「MySQL／MariaDB：字元集換成 utf8mb4」完成轉換。PostgreSQL 與 SQL Server 直接進入第 7 步。
 
-7. **執行 `migrate`**：套用晚於 `SeedCoreData` 的核心 migration（如 `AddLanguageCodeUniqueIndex`、`CreateRoleCapabilities`、`DropRoleCapabilities`、`ConvertStringColumnsToUtf8Mb4`）及任何 baseline 之後新增的 migration；無待套用項目時輸出 `Nothing to migrate.`。
-   - 若有兩筆語言代碼在資料庫判定為相等，`AddLanguageCodeUniqueIndex` 會中止執行；在 MySQL／MariaDB 上，若唯一欄位存在兩個在 `utf8mb4` 定序下相等的值，`ConvertStringColumnsToUtf8Mb4` 亦會中止。找出並清理重複值的方法見[版本紀錄](changelog.md)。
-   - 若略過了第 6 步，`migrate` 會在套用任何項目之前中止並印出需執行的轉換語句。
+7. **執行 `migrate`**：套用晚於 `SeedCoreData` 的核心 migration（如 `AddLanguageCodeUniqueIndex`、`CreateRoleCapabilities`、`DropRoleCapabilities`、`ConvertStringColumnsToUtf8Mb4`、`AddFileStorageKeyIndex`）及任何 baseline 之後新增的 migration；無待套用項目時輸出 `Nothing to migrate.`。
+   - **語言代碼重複**：若有兩筆語言代碼在資料庫判定為相等，`AddLanguageCodeUniqueIndex` 會中止執行。
+   - **MySQL／MariaDB 定序碰撞**：若唯一欄位存在兩個在 `utf8mb4` 定序下相等的值，`ConvertStringColumnsToUtf8Mb4` 會中止執行（找出並清理重複值的方法見[版本紀錄](changelog.md)）。
+   - **大型檔案表寫入鎖定**：`AddFileStorageKeyIndex`（`202612030000`）會在檔案表的 `storagekey` 欄位建立非唯一索引；資料表很大時，建索引期間寫入可能被擋住。
+   - **漏做第 6 步**：`migrate` 會在套用任何項目之前中止並印出需執行的轉換語句。
 
 8. **執行 `migrate:check`**：
    - PostgreSQL 應回報 `0 error(s), 0 warning(s)`。
@@ -72,15 +74,17 @@
 
    警告數量取決於實際資料表數。若出現任何**錯誤**，表示 entity 定義與資料庫表不一致（常見原因為 entity 新增欄位但表未同步，或 `.sql` 腳本改過表而 entity 未更新），請先修正再於開發環境啟動（開發環境啟動檢查遇到錯誤會拒絕啟動）。
 
-9. **執行下方所屬後端的後續處理**：`migrate:check` 無法偵測 SQL Server 的 access token 索引與 MySQL／MariaDB 的時間精度。在 SQL Server 上，請務必完成後續處理再啟動 API（否則轉換前寫入的中文與 emoji 會變成 `?` 而無法復原）。
+9. **執行下方「各後端的手動 SQL 步驟」中屬於第 9 步的項目**：`migrate:check` 無法偵測 SQL Server 的 access token 索引與 MySQL／MariaDB 的時間精度。在 SQL Server 上，請務必完成這些步驟再啟動 API（否則轉換前寫入的中文與 emoji 會變成 `?` 而無法復原）。
 
 10. **啟動 API**。
 
-## 各後端的後續處理
+## 各後端的手動 SQL 步驟
 
-執行以下 SQL 語句前，請先停止 API 服務。範例名稱以預設前綴 `struo_` 為準，若自訂了 `Database:TablePrefix` 請相應調整。
+執行以下 SQL 語句前，請先停止 API 服務。範例名稱以預設前綴 `struo_` 為準，若自訂了 `Database:TablePrefix` 請相應調整。各小節開頭皆標明它在上方十步驟中的執行時機。
 
 ### SQL Server：access token 索引（必做）
+
+> **執行時機**：第 9 步（`migrate` 與 `migrate:check` 之後，啟動 API 之前）。
 
 v0.8.x 在 `struo_users.accesstoken` 建立了唯一索引。由於 SQL Server 的唯一索引僅允許一個 `NULL`，建立第二位沒有 access token 的使用者時會失敗。請替換為一般索引：
 
@@ -92,6 +96,8 @@ CREATE INDEX ix_struo_users_accesstoken ON struo_users (accesstoken);
 PostgreSQL 與 MySQL／MariaDB 允許多筆 `NULL` 並存，此步驟為選做（PostgreSQL 的 `DROP INDEX` 不帶 `ON struo_users`，其餘相同）。
 
 ### SQL Server：`varchar` 換成 `nvarchar`
+
+> **執行時機**：第 9 步（完成上方 access token 索引修改之後，啟動 API 之前）。
 
 ::: danger 寫入非 ASCII 文字前務必先轉換
 v0.8.x 建立的字串欄位為 `varchar`，超出定序字碼頁的字元（如 Latin1 定序下的中文與 emoji）寫入時會被存成 `?`，即使事後轉為 `nvarchar` 也無法復原。
@@ -144,6 +150,8 @@ ORDER BY step, tbl, item;
 
 ### MySQL／MariaDB：`datetime` 換成 `datetime(6)`
 
+> **執行時機**：第 9 步（`migrate` 與 `migrate:check` 之後，啟動 API 之前）。
+
 v0.8.x 建立的時間欄位多為秒級精度的 `datetime`，新資料庫則使用微秒級 `datetime(6)`；若維持 `datetime`，同一秒內寫入的資料無法透過預設排序（`createdAt` 由新到舊）區分先後。
 
 以下查詢會為核心、範例與 fork 的所有表（排除版本表的 `appliedon` 與已是 `datetime(6)` 的欄位）產生每表一句的 `ALTER TABLE` 語句，並保留可否為 null：
@@ -170,9 +178,9 @@ ORDER BY TABLE_NAME;
 
 ### MySQL／MariaDB：字元集換成 utf8mb4
 
-非 `utf8mb4` 的字串欄位會拒絕 emoji 等 4 位元組字元並導致 API 回傳 `INTERNAL_SERVER_ERROR`；`migrate:check` 也會逐欄警告。由於未指定字元集的欄位會繼承所在資料表的預設值，`migrate` 僅在資料庫與所有框架資料表的預設值皆為 `utf8mb4` 時才執行轉換。
+> **執行時機**：第 6 步（`migrate:baseline` 之後、執行 `migrate` 之前）。
 
-在套用任何 migration 前，`migrate` 與開啟 `Database:MigrateOnStartup` 的啟動都會讀取資料庫的預設字元集與定序，以及每張既有框架資料表的預設定序。只要任一項目非 `utf8mb4`（如 `utf8mb3` 或 `latin1`），系統不會套用或改動任何內容，`migrate` 以代碼 `1` 結束、API 中止啟動，並印出需執行的 `ALTER` 語句。
+非 `utf8mb4` 的字串欄位會拒絕 emoji 等 4 位元組字元並導致 API 回傳 `INTERNAL_SERVER_ERROR`，`migrate:check` 也會逐欄警告。由於未指定字元集的欄位會繼承所在資料表的預設值，`migrate` 與開啟 `Database:MigrateOnStartup` 的啟動在套用任何項目之前，都會先讀取資料庫的預設字元集／定序及每張既有框架資料表的預設定序——只要任一項非 `utf8mb4`（如 `utf8mb3` 或 `latin1`），系統不會套用或改動任何內容，`migrate` 以代碼 `1` 結束、API 中止啟動，並印出需執行的 `ALTER` 語句。
 
 ::: details 範例輸出：MySQL 8.4 對 utf8mb3 資料庫執行 `migrate` 的拒絕訊息
 ```
@@ -209,18 +217,17 @@ Convert tables of your own that do not default to utf8mb4 with ALTER TABLE ... C
 ```
 :::
 
-執行語句依資料庫預設字元集而定：
+執行步驟取決於資料庫目前的預設字元集：
 
 | 資料庫的預設字元集 | 要執行的語句 |
 |---|---|
 | 不是 `utf8mb4` | 先執行 `ALTER DATABASE`，再對每張表執行 `ALTER TABLE` |
 | 是 `utf8mb4`（任何定序） | 直接對每張表執行帶資料庫定序的 `ALTER TABLE` |
 
-可直接執行錯誤訊息印出的語句，或用下方查詢產生所有待轉換資料表（包含 fork 自訂表，以及表預設為 `utf8mb4` 但內含非 `utf8mb4` 欄位的表）的 `ALTER TABLE` 語句。
+可直接執行錯誤訊息印出的語句，或用下方查詢一次產生所有待轉換資料表（含 fork 自訂表，以及表預設為 `utf8mb4` 但內含非 `utf8mb4` 欄位的表）的 `ALTER TABLE` 語句：
 
-- 若資料庫預設非 `utf8mb4`，**務必先執行 `ALTER DATABASE`**，再執行 `ALTER TABLE` 或下方查詢（查詢會讀取資料庫定序，若資料庫尚未轉換，組合出的 `COLLATE latin1_swedish_ci` 等定序接在 `CONVERT TO CHARACTER SET utf8mb4` 後會被伺服器拒絕）；若資料庫已是 `utf8mb4` 則略過 `ALTER DATABASE`。
-- 如此可確保轉換後的舊表與日後新建的資料表使用一致定序，避免跨欄比對觸發 `Illegal mix of collations`。
-- 以下語句已在 MySQL 8.4 與 MariaDB 11.8 上，針對 `utf8mb3`、`latin1` 以及「庫為 `utf8mb4_unicode_ci`、表為 `utf8mb3`」三種組合驗證通過：
+- **執行順序**：資料庫非 `utf8mb4` 時，**務必先執行 `ALTER DATABASE`**，再執行 `ALTER TABLE` 語句或下方產生器查詢（查詢會讀取資料庫定序；若資料庫尚未轉換，將 `COLLATE latin1_swedish_ci` 接在 `CONVERT TO CHARACTER SET utf8mb4` 後會被伺服器拒絕）；若資料庫已是 `utf8mb4` 則略過 `ALTER DATABASE`。如此可確保舊表與日後新建資料表使用一致定序，避免跨欄比對觸發 `Illegal mix of collations`。
+- **實測涵蓋**：以下語句已在 MySQL 8.4 與 MariaDB 11.8 上，針對 `utf8mb3`、`latin1` 以及「庫為 `utf8mb4_unicode_ci`、表為 `utf8mb3`」三種組合驗證通過。
 
 ```sql
 ALTER DATABASE `<your database>` CHARACTER SET utf8mb4;
@@ -243,8 +250,8 @@ ORDER BY t.TABLE_NAME;
 ```
 
 ::: warning `CONVERT TO` 的副作用提醒
-- `CONVERT TO` 會轉換表內每個文字欄位（保留索引與可否為 null，既有 `utf8mb3`／`latin1` 文字讀取結果一致），同時重設表的預設字元集與定序。若有欄位刻意宣告為其他字元集（例如 `ascii`），也會一併被轉換，執行前請先檢視語句。
-- `CONVERT TO` 會將 `TEXT` 欄位升級為 `MEDIUMTEXT`（在 MySQL 8.4 與 MariaDB 11.8 對 `latin1` 與 `utf8mb3` 皆如此），轉換後 `migrate:check` 對該欄位沒有任何回報。核心表不含 `TEXT` 欄位，但 fork 自訂表若曾用 `AsString`（8193–65535）或 `AsFixedLengthString`（256–65535）建立則可能包含 `TEXT`。
+- **整表文字欄位一併轉換**：`CONVERT TO` 會轉換表內所有文字欄位（保留索引與可否為 null，既有 `utf8mb3`／`latin1` 文字讀取結果不變）並重設表的預設字元集與定序。若有欄位刻意宣告為其他字元集（如 `ascii`），也會被一併轉換，執行前請先檢視語句。
+- **`TEXT` 升級為 `MEDIUMTEXT`**：在 MySQL 8.4 與 MariaDB 11.8（對 `latin1` 與 `utf8mb3` 皆然），`CONVERT TO` 會將 `TEXT` 欄位擴大為 `MEDIUMTEXT`，轉換後 `migrate:check` 不會回報錯誤或警告。核心表不含 `TEXT` 欄位，但 fork 自訂表若用 `AsString`（8193–65535）或 `AsFixedLengthString`（256–65535）建立則可能包含 `TEXT`。
 :::
 
 全部執行完畢後，上方查詢應回傳零筆，`migrate` 可正常執行，`migrate:check` 亦不再出現字元集警告。
@@ -259,8 +266,9 @@ ORDER BY t.TABLE_NAME;
 | `CONVERT TO`（指定 `COLLATE <c>`） | `<c>` |
 | `migrate` 重新宣告欄位 | 該資料表的預設定序 |
 
-字元集的預設定序在 MySQL 8.4 為 `utf8mb4_0900_ai_ci`，在 MariaDB 11.8 為 `utf8mb4_uca1400_ai_ci`（與資料庫定序無關）。下表列出五種起點轉換為這兩種預設定序時的實測比對變化：
+`utf8mb4` 的預設定序在 MySQL 8.4 為 `utf8mb4_0900_ai_ci`，在 MariaDB 11.8 為 `utf8mb4_uca1400_ai_ci`（與資料庫定序無關）。若想評估唯一索引或排序是否因更換定序而改變，可展開下方的實測對照表；若原始定序不在表中或指定了其他 `COLLATE`，請改用[版本紀錄](changelog.md)提供的重複值查詢，以目標定序先行檢查。
 
+::: details 展開：五種常見起點定序的比對變化（MySQL 8.4／MariaDB 11.8）
 - **A**：MySQL 8.4，`utf8mb3_general_ci` → `utf8mb4_0900_ai_ci`
 - **B**：MariaDB 11.8，`utf8mb3_general_ci` → `utf8mb4_uca1400_ai_ci`
 - **C**：MariaDB 11.8，`utf8mb3_uca1400_ai_ci` → `utf8mb4_uca1400_ai_ci`
@@ -274,8 +282,8 @@ ORDER BY t.TABLE_NAME;
 | 成對的值 | A | B | C |
 |---|---|---|---|
 | `a` 與 `a` 加結尾空白 | 是 → 否 | 是 → 是 | 是 → 是 |
-| sharp s 與 `ss` | 否 → 是 | 否 → 是 | 是 → 是 |
-| sharp s 與 `s` | 是 → 否 | 是 → 否 | 否 → 否 |
+| `ß`（sharp s）與 `ss` | 否 → 是 | 否 → 是 | 是 → 是 |
+| `ß`（sharp s）與 `s` | 是 → 否 | 是 → 否 | 否 → 否 |
 | 全形 `Ａ` 與 `A` | 否 → 是 | 否 → 是 | 是 → 是 |
 | `a` 與 `a` 加 U+200B | 否 → 是 | 否 → 是 | 是 → 是 |
 | `a` 排在 `_` 之前 | 是 → 否 | 是 → 否 | 否 → 否 |
@@ -285,13 +293,12 @@ ORDER BY t.TABLE_NAME;
 | 成對的值 | D | E |
 |---|---|---|
 | `a` 與 `a` 加結尾空白 | 是 → 否 | 是 → 是 |
-| sharp s 與 `ss` | 否 → 是 | 否 → 是 |
-| sharp s 與 `s` | 否 → 否 | 否 → 否 |
+| `ß`（sharp s）與 `ss` | 否 → 是 | 否 → 是 |
+| `ß`（sharp s）與 `s` | 否 → 否 | 否 → 否 |
 | 全形 `Ａ` 與 `A` | — | — |
 | `a` 與 `a` 加 U+200B | — | — |
 | `a` 排在 `_` 之前 | 是 → 否 | 是 → 否 |
-
-若原始定序不在上述組合中，或指定了其他 `COLLATE`，請改用[版本紀錄](changelog.md)中 MySQL／MariaDB 字串欄位條目提供的重複值查詢，以目標定序先行檢查。
+:::
 
 ## 升級後的遺留項目
 

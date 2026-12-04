@@ -69,4 +69,12 @@ describe('FileThumbnail', () => {
     expect(w.text()).not.toContain('image/png')
     expect(w.text()).not.toContain('a.png')
   })
+
+  it('shows the image again when the same component is given another file after a load error', async () => {
+    const w = mount(FileThumbnail, { props: { file: image } })
+    await w.get('img').trigger('error')
+    expect(w.find('img').exists()).toBe(false)
+    await w.setProps({ file: { ...image, id: 'f3' } })
+    expect(w.get('img').attributes('src')).toContain('/files/f3/content')
+  })
 })

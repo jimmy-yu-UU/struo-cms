@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.XmlEncryption;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Struo.Application.Configuration;
 
@@ -17,9 +18,10 @@ internal sealed class DataProtectionKeyProtection : IDisposable
     private readonly DataProtectionCertificates? _certificates;
     private readonly ServiceProvider? _decryptionServices;
 
-    public DataProtectionKeyProtection(IOptions<StruoDataProtectionOptions> options, ILoggerFactory loggerFactory)
+    public DataProtectionKeyProtection(
+        IOptions<StruoDataProtectionOptions> options, ILoggerFactory loggerFactory, IHostEnvironment environment)
     {
-        _certificates = DataProtectionCertificates.Load(options.Value);
+        _certificates = DataProtectionCertificates.Load(options.Value, environment.ContentRootPath);
         if (_certificates is null) return;
 
         Encryptor = new CertificateKeyEncryptor(

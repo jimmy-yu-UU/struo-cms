@@ -340,10 +340,10 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
             <output v-if="statusUnsaved" class="md-hint md-unsaved">{{ $t('media.statusUnsaved') }}</output>
           </div>
 
-          <label class="md-field">
-            <span class="text-muted-foreground">{{ $t('media.fileUrl') }}</span>
+          <div class="md-field">
+            <label for="md-file-url" class="text-muted-foreground">{{ $t('media.fileUrl') }}</label>
             <div class="md-url">
-              <Input :model-value="fileUrl" readonly />
+              <Input id="md-file-url" :model-value="fileUrl" readonly />
               <Button
                 type="button" variant="ghost" size="icon"
                 :aria-label="$t('media.copyUrl')" @click="onCopyUrl"
@@ -351,7 +351,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
                 <Copy aria-hidden="true" />
               </Button>
             </div>
-          </label>
+          </div>
 
           <div
             v-if="conflict"
@@ -396,7 +396,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
 .md-preview img { max-width: 100%; max-height: 260px; object-fit: contain; }
 .md-fields { display: grid; gap: 12px; align-content: start; }
 .md-field { display: grid; gap: 4px; }
-.md-field > span { font-size: .8rem; font-weight: 500; }
+.md-field > span, .md-field > label { font-size: .8rem; font-weight: 500; }
 .md-kv { display: flex; justify-content: space-between; gap: 12px; font-size: .85rem; }
 .md-kv b { color: var(--fg); font-weight: 600; }
 .md-url { display: flex; gap: 6px; align-items: center; }

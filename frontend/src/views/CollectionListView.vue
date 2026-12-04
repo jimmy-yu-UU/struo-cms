@@ -49,6 +49,8 @@ const { t } = useI18n()
 
 const name = computed(() => route.params.name as string)
 const meta = computed(() => schema.get(name.value))
+// The schema is neither loaded nor failed: a collection missing from `meta` is not yet known to be absent.
+const schemaPending = computed(() => !schema.loaded && !schema.loadError)
 const canRead = computed(() => auth.canRead(name.value))
 const canWrite = computed(() => auth.canWrite(name.value))
 const canDelete = computed(() => auth.canDelete(name.value))
@@ -380,11 +382,20 @@ const tableColumns = computed<DataTableColumn<Row>[]>(() => {
 // Latest-wins guard: a slow earlier load must not clobber a newer one's state.
 const listLoad = createLatestWins()
 
+// Set when a load bailed because the schema failed to load: a later successful schema load, made
+// anywhere (the sidebar's Retry), runs the load again.
+let awaitingSchema = false
+watch(() => schema.loaded, (loaded) => {
+  if (loaded && awaitingSchema) void loadItems()
+})
+
 async function loadItems(): Promise<void> {
   const token = listLoad.next()
+  awaitingSchema = false
   await schema.load() // dedup via store's `loaded` flag; retries on hard refresh/deep link where the
   // parent's schema.load() hasn't resolved yet when this view's onMounted(loadItems) fires
   if (!meta.value || !canRead.value) {
+    awaitingSchema = !schema.loaded
     // A bail still bumped the token above, so if a prior in-flight load turned the
     // spinner on, this call has orphaned it — its finally now sees a stale token and
     // will skip loading=false. Clear it here when we are the current load.
@@ -507,8 +518,18 @@ async function onPurge(row: Row): Promise<void> {
   }
 }
 
+// Rows whose restore request is still running: a repeated click on the same row sends nothing.
+const restoring = new Set<string>()
+
 async function onRestore(row: Row): Promise<void> {
-  await runAction(async () => { await itemsApi.restore(name.value, rowId(row)) })
+  const id = rowId(row)
+  if (restoring.has(id)) return
+  restoring.add(id)
+  try {
+    await runAction(async () => { await itemsApi.restore(name.value, id) })
+  } finally {
+    restoring.delete(id)
+  }
 }
 
 onMounted(loadItems)
@@ -521,7 +542,12 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
 <template>
   <section class="collection-list">
     <template v-if="!meta">
-      <p class="notice">{{ t('collectionList.notFound') }}</p>
+      <output v-if="schemaPending" class="notice block">{{ t('common.loading') }}</output>
+      <div v-else-if="schema.loadError" class="grid justify-items-start gap-3">
+        <p class="error" role="alert">{{ schema.loadError }}</p>
+        <Button type="button" variant="outline" class="schema-retry" @click="loadItems">{{ t('common.retry') }}</Button>
+      </div>
+      <p v-else class="notice">{{ t('collectionList.notFound') }}</p>
     </template>
     <template v-else-if="!canRead">
       <p class="notice">{{ t('collectionList.noAccess') }}</p>

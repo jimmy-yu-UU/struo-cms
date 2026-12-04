@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Struo.Application.Security;
 
@@ -147,7 +148,15 @@ public static class OidcWiring
 
         var identity = OidcClaimsMapper.Map(external);
         var result = await svc.ResolveOrProvisionAsync(identity, policy, http.RequestAborted);
-        if (!result.Succeeded) return (null, result.Failure);
+        if (!result.Succeeded)
+        {
+            if (result.Failure == ExternalLoginFailure.SuperAdminNotAllowed)
+                http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(OidcWiring)).LogWarning(
+                    "External sign-in through OIDC provider {Provider} refused for super-admin user {UserId}; " +
+                    "set {Key} to true to allow it.",
+                    providerId, result.UserId, $"Oidc:Providers:{providerId}:AllowSuperAdminSignIn");
+            return (null, result.Failure);
+        }
 
         await http.RequestServices.GetRequiredService<SessionRotation>().RevokePresentedAsync(http);
 

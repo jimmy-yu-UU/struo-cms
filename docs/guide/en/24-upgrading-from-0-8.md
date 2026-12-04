@@ -22,7 +22,7 @@ Such a database contains the framework tables without a version table. `migrate:
 
    `.sql` scripts are not executed by the host. Any schema changes they already applied stay in the database; confirm your entity classes accurately describe them.
 
-4. **Before baselining, author migrations for your fork's existing tables.** Run `make:migration` once for each collection, translation sidecar, and junction whose table already exists (the example below uses a rehearsal content project at `samples/Acme.Content`; point `--output` and `--namespace` at your own content project):
+4. **Before baselining, author migrations for your fork's existing tables.** Run `make:migration` once for each collection, translation sidecar, and junction whose table already exists (the example below uses an example content project at `samples/Acme.Content`; point `--output` and `--namespace` at your own content project):
 
    ```
    $ dotnet run --project src/Struo.Api -- make:migration CreateNotes --entity Note --output ../../samples/Acme.Content/Migrations --namespace Acme.Content.Migrations
@@ -31,10 +31,10 @@ Such a database contains the framework tables without a version table. `migrate:
 
    Review the generated files and rebuild (and rebuild container images if you deploy via images). Relative `--output` paths resolve against `src/Struo.Api`, and the directory must already exist ([Chapter 21, "Writing a migration"](21-schema-and-upgrades.md#writing-a-migration)).
 
-::: warning Two critical constraints for step 4
-- **Never generate a migration for a table that does not exist yet**: `migrate:baseline` marks every present fork migration as applied without running it, so a non-existent table would never be created. Add migrations for new tables only after step 5.
-- **Forks with multiple v0.8.x databases**: Baseline **every** pre-migration database before adding any fork migration beyond step 4; otherwise migrations added after the first baseline will be skipped on databases baselined later. Before baselining any database, confirm its live schema already contains everything created by the migrations present at that moment.
-:::
+   ::: warning Two critical constraints for step 4
+   - **Never generate a migration for a table that does not exist yet**: `migrate:baseline` marks every present fork migration as applied without running it, so a non-existent table would never be created. Add migrations for new tables only after step 5.
+   - **Forks with multiple v0.8.x databases**: Baseline **every** pre-migration database before adding any fork migration beyond step 4; otherwise migrations added after the first baseline will be skipped on databases baselined later. Before baselining any database, confirm its live schema already contains everything created by the migrations present at that moment.
+   :::
 
 5. **Run `migrate:baseline` once.** Until you do, both `migrate` and API startup refuse with instructions to run `migrate:baseline`. The command acquires the migration lock, writes version rows in a single transaction — core up through `SeedCoreData`, the sample if enabled, and your fork's migrations — and logs FluentMigrator's SQL:
 
@@ -48,15 +48,17 @@ Such a database contains the framework tables without a version table. `migrate:
    4 migration(s) recorded as applied.
    ```
 
-::: info Safety of `migrate:baseline`
-`SeedCoreData` is recorded without executing, leaving existing users, roles, and languages untouched. Because baseline only creates the version table, it can run while v0.8.x instances are still serving. It refuses with exit code `1` if version records already exist or framework tables are missing.
-:::
+   ::: info Safety of `migrate:baseline`
+   `SeedCoreData` is recorded without executing, leaving existing users, roles, and languages untouched. Because baseline only creates the version table, it can run while v0.8.x instances are still serving. It refuses with exit code `1` if version records already exist or framework tables are missing.
+   :::
 
 6. **MySQL and MariaDB only: convert the database and framework tables to `utf8mb4`.** `migrate` refuses databases whose default (or any framework table's default) is not `utf8mb4`, so complete "MySQL/MariaDB: character set to utf8mb4" below before step 7. PostgreSQL and SQL Server proceed directly to step 7.
 
-7. **Run `migrate`.** Applies core migrations newer than `SeedCoreData` (`AddLanguageCodeUniqueIndex`, `CreateRoleCapabilities`, `DropRoleCapabilities`, `ConvertStringColumnsToUtf8Mb4`, etc.) plus any migrations added after baseline; prints `Nothing to migrate.` if none are pending.
-   - If two language codes compare equal on your database, `AddLanguageCodeUniqueIndex` stops the run. On MySQL/MariaDB, if two values in a unique column compare equal under the `utf8mb4` collation, `ConvertStringColumnsToUtf8Mb4` stops as well. See the [changelog](changelog.md) for queries to locate and deduplicate them.
-   - If step 6 was skipped, `migrate` stops before applying anything and prints the required conversion statements.
+7. **Run `migrate`.** Applies core migrations newer than `SeedCoreData` (`AddLanguageCodeUniqueIndex`, `CreateRoleCapabilities`, `DropRoleCapabilities`, `ConvertStringColumnsToUtf8Mb4`, `AddFileStorageKeyIndex`) plus any migrations added after baseline; prints `Nothing to migrate.` if none are pending.
+   - **Duplicate language codes**: If two language codes compare equal on your database, `AddLanguageCodeUniqueIndex` stops the run.
+   - **MySQL/MariaDB collation collisions**: If two values in a unique column compare equal under the `utf8mb4` collation, `ConvertStringColumnsToUtf8Mb4` stops as well (see the [changelog](changelog.md) for queries to locate and deduplicate them).
+   - **Write locks on large file tables**: `AddFileStorageKeyIndex` (`202612030000`) adds a non-unique index on the files table's `storagekey` column; on a large table, writes may be blocked while the index builds.
+   - **Step 6 skipped**: `migrate` stops before applying anything and prints the required conversion statements.
 
 8. **Run `migrate:check`.**
    - PostgreSQL should report `0 error(s), 0 warning(s)`.
@@ -72,15 +74,17 @@ Such a database contains the framework tables without a version table. `migrate:
 
    Warning counts vary with your tables. Any **error** signals a mismatch between an entity and its live table (typically a column declared on an entity missing from the table, or a `.sql` script change not reflected on the entity). Resolve all errors before starting in Development, where startup checks refuse on errors.
 
-9. **Complete your backend's follow-ups below.** `migrate:check` cannot inspect SQL Server's access-token index or MySQL/MariaDB timestamp precision. On SQL Server, complete the follow-ups before starting the API so Chinese or emoji characters are not corrupted into `?`.
+9. **Complete your backend's Step 9 items under "Per-backend manual SQL steps" below.** `migrate:check` cannot inspect SQL Server's access-token index or MySQL/MariaDB timestamp precision. On SQL Server, complete those steps before starting the API so Chinese or emoji characters are not corrupted into `?`.
 
 10. **Start the API.**
 
-## Per-backend follow-ups
+## Per-backend manual SQL steps
 
-Stop the API before executing these statements. Table and index names assume the default `struo_` prefix; adjust them if you customized `Database:TablePrefix`.
+Stop the API before executing these statements. Table and index names assume the default `struo_` prefix; adjust them if you customized `Database:TablePrefix`. Each subsection notes where it fits in the ten-step sequence above.
 
 ### SQL Server: the access-token index (required)
+
+> **When to run**: Step 9 (after `migrate` and `migrate:check`, before starting the API).
 
 v0.8.x created a unique index on `struo_users.accesstoken`. Because SQL Server unique indexes allow only a single `NULL`, creating a second user without an access token fails. Replace it with a non-unique index:
 
@@ -92,6 +96,8 @@ CREATE INDEX ix_struo_users_accesstoken ON struo_users (accesstoken);
 On PostgreSQL and MySQL/MariaDB, multiple `NULL`s do not collide, so this step is optional (PostgreSQL's `DROP INDEX` omits `ON struo_users`; the rest is identical).
 
 ### SQL Server: `varchar` to `nvarchar`
+
+> **When to run**: Step 9 (after replacing the access-token index above, before starting the API).
 
 ::: danger Convert before storing non-ASCII text
 v0.8.x created string columns as `varchar`. Characters outside the collation's code page (such as Chinese text or emoji under a Latin1 collation) are saved as `?`, and converting to `nvarchar` later cannot recover corrupted values.
@@ -144,6 +150,8 @@ Complete the access-token index change first, review the generated statements, a
 
 ### MySQL/MariaDB: `datetime` to `datetime(6)`
 
+> **When to run**: Step 9 (after `migrate` and `migrate:check`, before starting the API).
+
 Most timestamp columns created by v0.8.x use whole-second `datetime`, whereas new databases use microsecond `datetime(6)`. Without microsecond precision, rows inserted within the same second cannot be ordered consistently by the default `createdAt` sort.
 
 The query below generates one `ALTER TABLE` statement per table across core, sample, and fork tables (skipping columns already at `datetime(6)` and the version table's `appliedon`) while preserving nullability:
@@ -170,9 +178,9 @@ ORDER BY TABLE_NAME;
 
 ### MySQL/MariaDB: character set to utf8mb4
 
-String columns outside `utf8mb4` reject 4-byte characters such as emoji (causing `INTERNAL_SERVER_ERROR`), and `migrate:check` warns on each one. Because columns declared without a character set inherit their table's default, `migrate` converts core string columns only when both the database and every existing framework table default to `utf8mb4`.
+> **When to run**: Step 6 (after `migrate:baseline`, before running `migrate`).
 
-Before applying anything, `migrate` and `Database:MigrateOnStartup` read the database's default character set/collation and each existing framework table's default collation. If any defaults to a non-`utf8mb4` charset (such as `utf8mb3` or `latin1`), nothing is applied or modified, `migrate` exits `1`, the API refuses to start, and the output lists the exact `ALTER` statements to run.
+String columns outside `utf8mb4` reject 4-byte characters such as emoji (causing `INTERNAL_SERVER_ERROR`), and `migrate:check` warns on each one. Because columns declared without a character set inherit their table's default, `migrate` and `Database:MigrateOnStartup` read the database's default character set/collation and each existing framework table's default collation before applying anything — if any defaults to a non-`utf8mb4` charset (such as `utf8mb3` or `latin1`), nothing is applied or modified, `migrate` exits `1`, the API refuses to start, and the output lists the exact `ALTER` statements to run.
 
 ::: details Example output: `migrate` refusal on a MySQL 8.4 `utf8mb3` database
 ```
@@ -216,11 +224,10 @@ Choose statements based on the database's current default:
 | Not `utf8mb4` | Run `ALTER DATABASE` first, then `ALTER TABLE` per table |
 | `utf8mb4` (any collation) | Run `ALTER TABLE` per table with the database collation |
 
-You can run the statements printed by the error, or use the query below to generate `ALTER TABLE` statements covering all tables — including your fork's own tables and any `utf8mb4` table that still holds a non-`utf8mb4` column.
+You can run the statements printed by the error, or use the query below to generate `ALTER TABLE` statements covering all tables — including your fork's own tables and any `utf8mb4` table that still holds a non-`utf8mb4` column:
 
-- When the database default is not `utf8mb4`, **run `ALTER DATABASE` first** before running the `ALTER TABLE` statements or the generator query (the query reads the database's collation, and appending a non-`utf8mb4` collation like `COLLATE latin1_swedish_ci` to `CONVERT TO CHARACTER SET utf8mb4` is rejected). Skip `ALTER DATABASE` if the database already defaults to `utf8mb4`.
-- Either way, converted tables and future tables share the same collation, preventing `Illegal mix of collations` errors when comparing columns.
-- Verified on MySQL 8.4 and MariaDB 11.8 across `utf8mb3` databases, `latin1` databases, and `utf8mb4_unicode_ci` databases with `utf8mb3` tables:
+- **Execution order**: When the database default is not `utf8mb4`, **run `ALTER DATABASE` first** before running the `ALTER TABLE` statements or the generator query (the query reads the database's collation, and appending a non-`utf8mb4` collation like `COLLATE latin1_swedish_ci` to `CONVERT TO CHARACTER SET utf8mb4` is rejected); skip `ALTER DATABASE` if the database already defaults to `utf8mb4`. Either way, converted tables and future tables share the same collation, preventing `Illegal mix of collations` errors when comparing columns.
+- **Verified combinations**: Tested on MySQL 8.4 and MariaDB 11.8 across `utf8mb3` databases, `latin1` databases, and `utf8mb4_unicode_ci` databases with `utf8mb3` tables.
 
 ```sql
 ALTER DATABASE `<your database>` CHARACTER SET utf8mb4;
@@ -243,8 +250,8 @@ ORDER BY t.TABLE_NAME;
 ```
 
 ::: warning Side effects of `CONVERT TO`
-- `CONVERT TO` converts every text column in the table (preserving indexes and nullability, with existing `utf8mb3`/`latin1` text reading identically) and sets the table's default character set and collation. Columns intentionally declared with another charset such as `ascii` are converted too — review generated statements for such tables first.
-- `CONVERT TO` widens `TEXT` columns to `MEDIUMTEXT` (on both MySQL 8.4 and MariaDB 11.8 for both `latin1` and `utf8mb3` columns); `migrate:check` accepts the result cleanly. Core tables have no `TEXT` columns, though fork tables created with `AsString` (8193–65535) or `AsFixedLengthString` (256–65535) may.
+- **All text columns in the table are converted**: `CONVERT TO` converts every text column (preserving indexes and nullability, with existing `utf8mb3`/`latin1` text reading identically) and sets the table's default character set and collation. Columns intentionally declared with another charset such as `ascii` are converted too — review generated statements for such tables first.
+- **`TEXT` widens to `MEDIUMTEXT`**: On both MySQL 8.4 and MariaDB 11.8 (for `latin1` and `utf8mb3`), `CONVERT TO` widens `TEXT` columns to `MEDIUMTEXT`, and `migrate:check` accepts the result cleanly. Core tables have no `TEXT` columns, though fork tables created with `AsString` (8193–65535) or `AsFixedLengthString` (256–65535) may.
 :::
 
 Once executed, the generator query returns zero rows, `migrate` succeeds, and `migrate:check` reports no character-set warnings.
@@ -259,8 +266,9 @@ A converted column's final collation depends on the path taken:
 | `CONVERT TO` with `COLLATE <c>` | `<c>` |
 | Column re-declared by `migrate` | Table's default collation |
 
-The default collation for `utf8mb4` is `utf8mb4_0900_ai_ci` on MySQL 8.4 and `utf8mb4_uca1400_ai_ci` on MariaDB 11.8, regardless of the database collation. The tables below summarize measured equality and sort behavior across five conversions into those defaults:
+The default collation for `utf8mb4` is `utf8mb4_0900_ai_ci` on MySQL 8.4 and `utf8mb4_uca1400_ai_ci` on MariaDB 11.8, regardless of the database collation. Expand the reference tables below to inspect equality and sort changes across five common starting collations; for other starting collations or custom `COLLATE` targets, use the duplicate-value query in the [changelog](changelog.md) entry on MySQL/MariaDB string columns under your target collation to detect colliding pairs beforehand.
 
+::: details Expand: Equality and sort changes across five starting collations (MySQL 8.4 / MariaDB 11.8)
 - **A**: MySQL 8.4, `utf8mb3_general_ci` → `utf8mb4_0900_ai_ci`
 - **B**: MariaDB 11.8, `utf8mb3_general_ci` → `utf8mb4_uca1400_ai_ci`
 - **C**: MariaDB 11.8, `utf8mb3_uca1400_ai_ci` → `utf8mb4_uca1400_ai_ci`
@@ -274,8 +282,8 @@ Each cell shows "before → after", where `yes` means the pair compares equal; t
 | Pair of values | A | B | C |
 |---|---|---|---|
 | `a` and `a` + trailing space | yes → no | yes → yes | yes → yes |
-| sharp s and `ss` | no → yes | no → yes | yes → yes |
-| sharp s and `s` | yes → no | yes → no | no → no |
+| `ß` (sharp s) and `ss` | no → yes | no → yes | yes → yes |
+| `ß` (sharp s) and `s` | yes → no | yes → no | no → no |
 | full-width `Ａ` and `A` | no → yes | no → yes | yes → yes |
 | `a` and `a` + U+200B | no → yes | no → yes | yes → yes |
 | `a` sorts before `_` | yes → no | yes → no | no → no |
@@ -285,13 +293,12 @@ Each cell shows "before → after", where `yes` means the pair compares equal; t
 | Pair of values | D | E |
 |---|---|---|
 | `a` and `a` + trailing space | yes → no | yes → yes |
-| sharp s and `ss` | no → yes | no → yes |
-| sharp s and `s` | no → no | no → no |
+| `ß` (sharp s) and `ss` | no → yes | no → yes |
+| `ß` (sharp s) and `s` | no → no | no → no |
 | full-width `Ａ` and `A` | — | — |
 | `a` and `a` + U+200B | — | — |
 | `a` sorts before `_` | yes → no | yes → no |
-
-Other starting collations or custom `COLLATE` targets are not covered above; use the duplicate-value query in the [changelog](changelog.md) entry on MySQL/MariaDB string columns under your target collation to detect colliding pairs beforehand.
+:::
 
 ## Leftovers
 

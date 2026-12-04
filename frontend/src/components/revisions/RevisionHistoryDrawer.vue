@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -50,6 +50,8 @@ function isActiveRev(rev: RevisionInfo): boolean {
 }
 
 const detailLoad = createLatestWins()
+// Latest-wins for the list: a load that a newer one replaced changes nothing when it settles.
+const listLoad = createLatestWins()
 
 function nodeLabel(rev: RevisionInfo): string {
   return revisionOperationLabel(rev.operation, rev.sourceRevisionNumber, t)
@@ -59,6 +61,7 @@ function whenLabel(iso: string): string {
 }
 
 async function load(): Promise<void> {
+  const token = listLoad.next()
   listLoading.value = true
   listError.value = ''
   selected.value = null
@@ -67,11 +70,12 @@ async function load(): Promise<void> {
   detailError.value = ''
   detailLoading.value = false
   try {
-    revisions.value = await itemsApi.listRevisions(props.collection, props.itemId)
+    const res = await itemsApi.listRevisions(props.collection, props.itemId)
+    if (listLoad.isCurrent(token)) revisions.value = res
   } catch {
-    listError.value = t('revisions.loadError')
+    if (listLoad.isCurrent(token)) listError.value = t('revisions.loadError')
   } finally {
-    listLoading.value = false
+    if (listLoad.isCurrent(token)) listLoading.value = false
   }
 }
 
@@ -156,6 +160,7 @@ defineExpose({ load, select, onRevert, revisions, selected, detail, listLoading,
     <SheetContent side="right" class="w-[46rem] max-w-[100vw] sm:max-w-[100vw]" @close-auto-focus="onCloseAutoFocus">
       <SheetHeader class="px-6">
         <SheetTitle>{{ t('revisions.title') }}</SheetTitle>
+        <SheetDescription class="sr-only">{{ t('revisions.description') }}</SheetDescription>
       </SheetHeader>
       <div class="rev-layout">
         <aside class="rev-list">
@@ -184,6 +189,7 @@ defineExpose({ load, select, onRevert, revisions, selected, detail, listLoading,
                 type="button"
                 class="rev-item rounded-md"
                 :class="{ 'rev-item--active': isActiveRev(rev), 'bg-primary/10': isActiveRev(rev) }"
+                :aria-current="isActiveRev(rev) ? 'true' : undefined"
                 @click="select(rev)"
               >
                 <span class="rev-item__num">#{{ rev.revisionNumber }}</span>

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useAuthStore } from './authStore'
+import { useAuthStore, SessionNotKeptError } from './authStore'
 import { apiClient, ApiError } from '../api/apiClient'
 
 vi.mock('../api/apiClient', async (importOriginal) => ({
@@ -22,6 +22,14 @@ describe('authStore', () => {
     expect(store.user).toEqual({ id: 'u1', isSuperAdmin: false, permissions: {} })
     expect(store.isAuthenticated).toBe(true)
     expect(apiClient.post).toHaveBeenCalledWith('/auth/login', { email: 'a@b.com', password: 'pw' })
+  })
+
+  it('login throws SessionNotKeptError when the login succeeds but /auth/me answers 401', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ id: 'u1' })
+    vi.mocked(apiClient.get).mockRejectedValue(new ApiError(401, 'Unauthorized', 'UNAUTHORIZED'))
+    const store = useAuthStore()
+    await expect(store.login('a@b.com', 'pw')).rejects.toBeInstanceOf(SessionNotKeptError)
+    expect(store.isAuthenticated).toBe(false)
   })
 
   it('login failure leaves user null and rethrows', async () => {

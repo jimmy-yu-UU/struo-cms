@@ -24,20 +24,20 @@ describe('performMove', () => {
 
   it('moves folders by setting parentId', async () => {
     const r = await performMove({ files: [], folders: ['b'] }, 'd', folders)
-    expect(update).toHaveBeenCalledWith('mediafolder', 'b', { parentId: 'd' })
+    expect(update).toHaveBeenCalledWith('mediaFolder', 'b', { parentId: 'd' })
     expect(r).toEqual({ moved: 1, skipped: 0 })
   })
 
   it('sends null for a move to the root', async () => {
     await performMove({ files: ['f1'], folders: ['b'] }, null, folders)
     expect(update).toHaveBeenCalledWith('file', 'f1', { folderId: null })
-    expect(update).toHaveBeenCalledWith('mediafolder', 'b', { parentId: null })
+    expect(update).toHaveBeenCalledWith('mediaFolder', 'b', { parentId: null })
   })
 
   it('skips a folder that would form a cycle and still moves the rest', async () => {
     const r = await performMove({ files: ['f1'], folders: ['a'] }, 'b', folders)
     expect(update).toHaveBeenCalledWith('file', 'f1', { folderId: 'b' })
-    expect(update).not.toHaveBeenCalledWith('mediafolder', 'a', expect.anything())
+    expect(update).not.toHaveBeenCalledWith('mediaFolder', 'a', expect.anything())
     expect(r).toEqual({ moved: 1, skipped: 1 })
   })
 

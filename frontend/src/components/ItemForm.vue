@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, useId, nextTick } from 'vue'
+import { ref, computed, useId, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import FieldInput from './fields/FieldInput.vue'
 import RelationInput from './fields/RelationInput.vue'
 import { splitFields } from '../lib/splitFields'
+import { isEditableField } from '../lib/fieldTypes/registry'
 import { hasLocaleContent } from '../lib/localeCompleteness'
 import { localeHasErrors, translationErrorKey } from '../lib/translationErrors'
 import type { CollectionMeta, LanguageInfo } from '../types/schema'
@@ -48,7 +49,11 @@ function optionHintFor(relation: string): ((raw: Record<string, unknown>) => str
   return hint ? (raw) => hint(relation, raw) : undefined
 }
 const defaultCode = computed(() => props.locales.find((l) => l.isDefault)?.code ?? props.locales[0]?.code ?? '')
-const activeLocale = ref(props.locales[0]?.code ?? '')
+const activeLocale = ref(defaultCode.value)
+// A locale list that arrives or changes after mount leaves the user's tab alone while it still exists, else lands on the default.
+watch(() => props.locales, (list) => {
+  if (!list.some((l) => l.code === activeLocale.value)) activeLocale.value = defaultCode.value
+})
 // Dots only carry information when there is more than one locale AND translatable fields exist.
 const showDots = computed(() => fields.value.translatable.length > 0 && props.locales.length > 1)
 function localeFilled(code: string): boolean {
@@ -198,7 +203,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
             :data-field-key="translationErrorKey(loc.code, f.name, defaultCode)"
           >
             <div class="lbl-row flex items-center gap-2">
-              <FieldLabel :for="translatableFieldId(f.name, loc.code)">{{ f.label }}<span v-if="f.required && (loc.isDefault || localeFilled(loc.code))" class="text-destructive ml-0.5">*</span></FieldLabel>
+              <FieldLabel :for="translatableFieldId(f.name, loc.code)">{{ f.label }}<span v-if="f.required && isEditableField(f) && !isFileFieldUnreadable(f, canReadCollection) && (loc.isDefault || localeFilled(loc.code))" class="text-destructive ml-0.5">*</span></FieldLabel>
               <Badge variant="secondary" class="tr-badge" :title="t('itemForm.translatableBadgeHint')">{{ t('itemForm.translatableBadge') }}</Badge>
             </div>
             <template v-if="isFileFieldUnreadable(f, canReadCollection)">
@@ -220,6 +225,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
               :aria-describedby="describedByAttr(translationErrorKey(loc.code, f.name, defaultCode))"
               @update:draft="(d) => emit('draft', translationErrorKey(loc.code, f.name, defaultCode), d)"
             />
+            <FieldDescription v-if="f.helpText">{{ f.helpText }}</FieldDescription>
             <FieldError
               v-if="fieldError(loc.code, f.name)"
               :id="errorId(translationErrorKey(loc.code, f.name, defaultCode))"
@@ -231,7 +237,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
     </Tabs>
 
     <Field v-for="f in fields.shared" :key="f.name" class="field" :data-field-key="f.name">
-      <FieldLabel :for="sharedFieldId(f.name)">{{ f.label }}<span v-if="f.required" class="text-destructive ml-0.5">*</span></FieldLabel>
+      <FieldLabel :for="sharedFieldId(f.name)">{{ f.label }}<span v-if="f.required && isEditableField(f) && !isFileFieldUnreadable(f, canReadCollection)" class="text-destructive ml-0.5">*</span></FieldLabel>
       <template v-if="isFileFieldUnreadable(f, canReadCollection)">
         <Input :id="sharedFieldId(f.name)" disabled :aria-describedby="unreadableNoteId(f.name)" />
         <FieldDescription :id="unreadableNoteId(f.name)">{{ unreadableNote(FILE_COLLECTION) }}</FieldDescription>

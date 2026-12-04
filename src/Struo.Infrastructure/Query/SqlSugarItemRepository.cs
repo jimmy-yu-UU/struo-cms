@@ -71,8 +71,8 @@ public sealed class SqlSugarItemRepository(
     private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, CancellationToken, Task<object>>> CreateDispatcher =
         new(typeof(SqlSugarItemRepository), nameof(CreateGenericAsync), [typeof(object), typeof(CancellationToken)]);
 
-    private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, CancellationToken, Task>> UpdateDispatcher =
-        new(typeof(SqlSugarItemRepository), nameof(UpdateGenericAsync), [typeof(object), typeof(CancellationToken)]);
+    private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, string, CancellationToken, Task<bool>>> UpdateDispatcher =
+        new(typeof(SqlSugarItemRepository), nameof(UpdateGenericAsync), [typeof(object), typeof(string), typeof(CancellationToken)]);
 
     private static readonly GenericDispatcher<Func<SqlSugarItemRepository, object, CancellationToken, Task>> DeleteDispatcher =
         new(typeof(SqlSugarItemRepository), nameof(DeleteGenericAsync), [typeof(object), typeof(CancellationToken)]);
@@ -182,11 +182,13 @@ public sealed class SqlSugarItemRepository(
         var clone = CloneEntity(entity, d.EntityType);
         d.EntityType.GetProperty(d.IdProperty)!.SetValue(clone, RepositoryHelpers.ConvertId(id, d));
 
-        await UpdateDispatcher.For(d.EntityType)(this, clone, ct);
+        // A guarded UPDATE that changed no row means the row is gone or trashed. The answer is null without a
+        // re-read: inside a transaction on InnoDB (REPEATABLE READ) the re-read could still show the live row.
+        if (!await UpdateDispatcher.For(d.EntityType)(this, clone, d.IdProperty, ct)) return null;
         return await GetByIdAsync(collection, id, ct: ct);
     }
 
-    private async Task UpdateGenericAsync<T>(object entity, CancellationToken ct) where T : class, new()
+    private async Task<bool> UpdateGenericAsync<T>(object entity, string idProperty, CancellationToken ct) where T : class, new()
     {
         // Optimistic concurrency: for auditable collection entities, bump the version and update
         // WHERE id = ? AND version = expected. If a concurrent writer already advanced the version, zero
@@ -204,10 +206,22 @@ public sealed class SqlSugarItemRepository(
             if (affected == 0)
                 throw new Struo.Domain.Query.ConcurrencyConflictException(
                     "The record was modified by someone else since you loaded it. Reload and try again.");
-            return;
+            return true;
         }
 
-        await db.Updateable((T)entity).ExecuteCommandAsync(ct);
+        // No version to guard on (last write wins). A soft-deletable row is still written only while it is
+        // live: SqlSugar's Updateable ignores the global soft-delete filter, so without this condition an
+        // update that raced a trash would write the trashed row. Zero affected rows leaves the row as it is
+        // and reports false, which the caller answers as not found.
+        var updateable = db.Updateable((T)entity);
+        if (entity is Struo.Domain.Auditing.ISoftDeletable)
+        {
+            var id = typeof(T).GetProperty(idProperty)!.GetValue(entity)!;
+            updateable = updateable.Where(TypedPredicates.EqualAndNullState<T>(
+                idProperty, id, nameof(Struo.Domain.Auditing.ISoftDeletable.DeletedAt), mustBeNull: true));
+        }
+        var written = await updateable.ExecuteCommandAsync(ct);
+        return written > 0 || entity is not Struo.Domain.Auditing.ISoftDeletable;
     }
 
     public async Task<bool> DeleteAsync(string collection, string id, CancellationToken ct = default)
@@ -267,6 +281,16 @@ public sealed class SqlSugarItemRepository(
         string collection, string property, IReadOnlyList<object> values,
         FilterNode? extraFilter, string? queryLocale, int? maxRows = null, CancellationToken ct = default) =>
         whereIn.QueryWhereInFilteredAsync(collection, property, values, extraFilter, queryLocale, maxRows, ct);
+
+    public Task<IReadOnlyList<object>> QueryColumnWhereInAsync(
+        Type entityType, string filterProperty, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default) =>
+        whereIn.QueryColumnWhereInAsync(entityType, filterProperty, values, selectProperty, DeletedFilter.Exclude, ct);
+
+    public Task<IReadOnlyList<object>> QueryColumnWhereInWithDeletedAsync(
+        string collection, string property, IReadOnlyList<object> values, string selectProperty,
+        CancellationToken ct = default) =>
+        whereIn.QueryColumnWhereInWithDeletedAsync(collection, property, values, selectProperty, ct);
 
     public Task<IReadOnlyList<object>?> QueryWhereInWindowAsync(
         WhereInWindowRequest request, CancellationToken ct = default) =>

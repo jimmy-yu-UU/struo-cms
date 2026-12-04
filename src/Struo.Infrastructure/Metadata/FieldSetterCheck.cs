@@ -48,7 +48,7 @@ internal static class FieldSetterCheck
         var constructor = RequestConstructor(type);
         var settable = FieldsOf(type).FirstOrDefault(p =>
             p.GetCustomAttribute<CmsFieldAttribute>() is { ReadOnly: true }
-            && (HasPublicSetter(p) || BoundByConstructor(constructor, p) || IsJsonIncluded(p)));
+            && IsSettableBy(constructor, p));
         if (settable is null) return;
 
         throw new MetadataException(
@@ -57,6 +57,16 @@ internal static class FieldSetterCheck
             "true, or, when the type computes the value, declare the property get-only, without a matching " +
             "constructor parameter or [JsonInclude].");
     }
+
+    /// <summary>
+    /// Whether a request body can set <paramref name="prop"/> of the repeater row type
+    /// <paramref name="rowType"/>, by the rule <see cref="RequireReadOnlyRowFieldsUnbound"/> applies.
+    /// </summary>
+    public static bool CanBeSetByRequest(Type rowType, PropertyInfo prop) =>
+        IsSettableBy(RequestConstructor(rowType), prop);
+
+    private static bool IsSettableBy(ConstructorInfo? constructor, PropertyInfo prop) =>
+        HasPublicSetter(prop) || BoundByConstructor(constructor, prop) || IsJsonIncluded(prop);
 
     /// <summary>
     /// A <c>[CmsField]</c> property of a translation class (<paramref name="type"/>) has a setter it can

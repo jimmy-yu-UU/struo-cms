@@ -36,4 +36,31 @@ public class FieldValueRulesTests
 
     [Fact]
     public void Non_blank_string_is_not_missing() => FieldValueRules.IsMissing("x").Should().BeFalse();
+
+    [Fact]
+    public void An_unsent_default_long_is_missing() => FieldValueRules.IsUnsentDefault(typeof(long), 0L, sent: false).Should().BeTrue();
+
+    [Fact]
+    public void An_unsent_default_float_is_missing() => FieldValueRules.IsUnsentDefault(typeof(float), 0f, sent: false).Should().BeTrue();
+
+    [Fact]
+    public void An_unsent_default_double_is_missing() => FieldValueRules.IsUnsentDefault(typeof(double), 0d, sent: false).Should().BeTrue();
+
+    [Fact]
+    public void An_unsent_negative_zero_double_is_the_default() => FieldValueRules.IsUnsentDefault(typeof(double), -0.0, sent: false).Should().BeTrue();
+
+    [Fact]
+    public void An_unsent_NaN_double_is_not_the_default() => FieldValueRules.IsUnsentDefault(typeof(double), double.NaN, sent: false).Should().BeFalse();
+
+    [Fact]
+    public void An_unsent_decimal_with_trailing_zeros_is_the_default() => FieldValueRules.IsUnsentDefault(typeof(decimal), 0.00m, sent: false).Should().BeTrue();
+
+    [Fact]
+    public void A_sent_default_is_a_value() => FieldValueRules.IsUnsentDefault(typeof(int), 0, sent: true).Should().BeFalse();
+
+    [Fact]
+    public void A_nullable_type_is_never_an_unsent_default() => FieldValueRules.IsUnsentDefault(typeof(int?), 0, sent: false).Should().BeFalse();
+
+    [Fact]
+    public void A_guid_is_never_an_unsent_default() => FieldValueRules.IsUnsentDefault(typeof(Guid), Guid.Empty, sent: false).Should().BeFalse();
 }

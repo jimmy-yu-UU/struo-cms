@@ -48,7 +48,8 @@ A nested `filter` inside `deep` only filters the expanded child rows; it **never
 
 - **Validation and shared budgets**: Nested `filter` and `sort` run through `QueryValidator` against the target collection's metadata. Nested `sort` shares the `Query:MaxSortFields` limit; nested `filter` conditions and `_in`/`_nin` values share the request-wide `Query:MaxFilterConditions` and `Query:MaxInValues` budgets with the root `filter`.
 - **No dotted paths in nested `sort`**: Nested list sorting does not accept relation paths and returns `Sort across relations is not supported for nested lists: '<field>'.` (distinct from top-level `sort=` returning `Sort across to-many relations is not supported: '<path>'.` when crossing to-many relations).
-- **Translations and batching**: Expanded items on translatable collections always carry `translations` (unaffected by nested `fields`). Relations expanded on the same set of parent rows targeting the same collection share a single translation query, while further nested `deep` levels run their own batch. Junction payloads (`_junction`) are covered in [Chapter 8: Relations](08-relations.md) and shown in the complete example below.
+- **Translations**: Expanded items on translatable collections always carry `translations` (unaffected by nested `fields`). For the `_junction` payload shape on many-to-many links, see [Chapter 8](08-relations.md) and the full example at the end of this chapter.
+- **Translation batching**: Relations expanded on the same set of parent rows targeting the same collection share a single translation query, while further nested `deep` levels run their own batch; sorting a nested list by a translatable field (in-memory path) adds one batched translation query per relation.
 
 ### Depth, breadth, and row limits
 
@@ -78,7 +79,7 @@ Exceeding `Query:MaxDeepRelations` returns `Too many relations in deep (max 20).
 - **Single-parent one-to-many pushdown (bypasses the cap)**: When a page expands **exactly one** parent row across a **one-to-many** relation and the nested list specifies a `limit`, the database executes the nested `filter`, `sort`, `offset`, and `limit` directly, reading only that window. Parents with more than `Query:MaxExpandRows` children can therefore still be queried.
   - Ordering matches list queries (`id` appended as the final tiebreaker; newest first when no nested `sort` is given).
   - **Subtle ordering difference**: Pushdown delegates `NULL` placement and text collation to the database, whereas multi-parent in-memory sorting always places `NULL` first. The same nested `sort` may therefore order ties or `NULL`s differently between single-parent and multi-parent pages.
-  - A nested `sort` on a translatable field with no `locale=` in the request is not pushed down and remains subject to `Query:MaxExpandRows`.
+  - Both REST and GraphQL always supply the site's default locale when `locale=` is omitted, so a single-parent nested `sort` on a translatable field still pushes down and sorts cleanly; with multiple parents, it sorts in memory using that locale's translation values. Missing a locale occurs only when calling the repository directly without one, which throws a query error.
   - Whenever there are multiple parents, no nested `limit`, or a many-to-many relation, nested `limit` applies *after* fetching and does not reduce the row count checked against the cap.
 - **Many-to-many counts junction rows**: For many-to-many relations, the row count measures every junction row linking the page's parents to their targets, read *before* any nested `filter` runs. Because a nested `filter` cannot lower that count, reduce the parent page's `limit` (or links per parent) instead. Exceeding it returns: `Relation 'tags' has more than 1000 rows to expand; the count is junction rows linking this page's parents to their targets; a nested filter does not lower it, so request fewer parent rows.`.
 :::
@@ -87,7 +88,7 @@ Exceeding `Query:MaxDeepRelations` returns `Too many relations in deep (max 20).
 
 `facets=` computes value distribution summaries over the same filtered result set without altering `data` or pagination. When omitted, no facet queries run and `facets` is absent from `meta` (not `null`).
 
-Pass a comma-separated list in query strings or a string array in JSON. Duplicate paths are deduplicated to their first occurrence using exact ordinal comparison (`StringComparer.Ordinal`) — neither rejected nor double-counted. Because matching is case-sensitive, `status` and `Status` are treated as two distinct paths and computed separately.
+Pass a comma-separated list in query strings or a string array in JSON. Duplicate paths are deduplicated to their first occurrence using exact case-sensitive matching — neither rejected nor double-counted. Because matching is case-sensitive, `status` and `Status` are treated as two distinct paths and computed separately.
 
 ### Four path forms and supported interfaces
 
@@ -134,11 +135,13 @@ HTTP_STATUS:200
 
 - **Distinct root rows**: `count` counts distinct root rows rather than raw join rows. Bare-relation to-many facets group by target ID with `COUNT(DISTINCT ...)`, preventing duplicate counts when one root links to multiple targets; own fields and foreign keys belong to one group per row and need no `DISTINCT`.
 - **Ordering and truncation**: Every facet sorts by `count DESC, value ASC` and truncates to `Query:MaxFacetValues` (default 50, with no `otherCount`). Own-field, foreign-key, and bare-relation facets sort and truncate in SQL (database decides `NULL` tie placement); one-hop leaf facets re-sort and truncate in memory with `null` always sorted last.
-- **Per-request caps**: Limited by `Query:MaxFacets` (default 10) facet paths and `Query:MaxAggregates` (default 10) aggregate op/field pairs.
-- **Soft delete and custom search providers**: `deleted=` governs only root rows. Any facet crossing a relation always enforces the target collection's soft-delete filter — except a many-to-one foreign-key facet, which reads the root row's own column and still counts IDs pointing to trashed targets. If a fork replaces the `search=` candidate-ID source (see [Chapter 18: Extension Points](18-extension-points.md)), facets and aggregates still operate on the `deleted=`-filtered candidate set and cannot leak trashed rows.
+- **Per-request cap**: Limited by `Query:MaxFacets` (default 10) facet paths per request.
+- **Soft-delete filtering**: `deleted=` governs only root rows. Any facet crossing a relation always enforces the target collection's soft-delete filter — except a many-to-one foreign-key facet, which reads the root row's own column and still counts IDs pointing to trashed targets.
+- **Custom search providers**: If a fork replaces the `search=` candidate-ID source (see [Chapter 18: Extension Points](18-extension-points.md)), facets (and aggregates below) still operate on the `deleted=`-filtered candidate set and cannot leak trashed rows.
 
 ::: warning Caution: One-hop leaf merging and the four `null` bucket meanings
-- **Double counting and two-stage truncation**: One-hop relation + leaf facets run an ID/count query first, fetch leaf values second, and merge equal leaf values in memory. Consequently, a root row linked to two distinct targets sharing the same leaf value is counted twice. In addition, `Query:MaxFacetValues` (default 50) truncates once on the first-stage target-ID grouping and again after merging, so values that only become equal after merging can still be dropped if their target IDs fall past the first-stage cap.
+- **Double counting**: One-hop relation + leaf facets run an ID/count query first, fetch leaf values second, and merge equal leaf values in memory. Consequently, a root row linked to two distinct targets sharing the same leaf value is counted twice.
+- **Two-stage truncation**: `Query:MaxFacetValues` (default 50) truncates once on the first-stage target-ID grouping and again after merging, so values that only become equal after merging can still be dropped if their target IDs fall past the first-stage cap.
 - **Different meanings of `null` across forms**:
   1. **Own field / many-to-one foreign key**: Root rows where the column is `NULL`.
   2. **Bare relation name**: **No** "unlinked" bucket exists (no anti-join is run; use `_none` to count unlinked rows).
@@ -146,17 +149,9 @@ HTTP_STATUS:200
   4. **One-hop + non-translatable leaf**: If the target row was hard-deleted or the ID resolves to no row, that group is dropped entirely rather than merged into `null`.
 :::
 
-::: details Advanced details: Additional SQL query cost
-A standard list query executes 2 SQL statements (one `COUNT`, one paginated `SELECT`). Facets and aggregates leave those untouched and run additional queries:
-
-- **Own field, foreign key, or bare relation**: +1 query each (a bare relation on a soft-deletable target adds +1 more query to filter out trashed targets, except for one-to-many whose query already applies soft-delete filtering).
-- **One-hop relation + leaf field**: +2 queries (or +3 if the target is soft-deletable and the leaf is translatable, to check live target IDs first).
-- **Aggregates**: Batched in groups of 10 `(op, field)` pairs — the batch size of 10 is a hard-coded constant independent of `Query:MaxAggregates`, so a default request adds just 1 query unless you raise the cap above 10.
-:::
-
 ## Aggregates (`aggregate[<op>]`)
 
-Aggregates compute only when requested, never alter `data` or pagination, and are **never pruned** — even alongside `facets`, aggregates always run against the request's complete, unpruned `filter`.
+Aggregates compute only when requested, never alter `data` or pagination, and are **never pruned** — even alongside `facets`, aggregates always run against the request's complete, unpruned `filter`. A single request accepts at most `Query:MaxAggregates` (default 10) `(op, field)` pairs.
 
 In query strings, each op is a key holding a comma-separated field list (`aggregate[sum]=price&aggregate[max]=price,rating`); in JSON, pass an object mapping each op to an array of field names.
 
@@ -167,7 +162,7 @@ In query strings, each op is a key holding a comma-separated field list (`aggreg
 | `min` / `max` | The three above plus `Date`, `DateTime` | `null` |
 
 - **Return types**: `sum` preserves the field's numeric family (integers widen to a larger integer type, `decimal` stays `decimal`, `double`/`float` become `double`); `avg` is always `double`.
-- **Foreign keys and translatable fields**: A many-to-one foreign key without `[CmsField]` supports only `count` (the validator defaults it to `Uuid`, intentionally preventing nonsensical sums or averages). Translatable own fields cannot be aggregated with any op, including `count`.
+- **Foreign keys and translatable fields**: A many-to-one foreign key without `[CmsField]` supports only `count` (the validator defaults it to `Uuid`, intentionally preventing nonsensical sums or averages) and requires read permission on the target collection (see [Chapter 10](10-query-basics.md)). Translatable own fields cannot be aggregated with any op, including `count`.
 
 ::: warning Caution: Cross-database `avg` and `sum` precision
 - **MySQL / MariaDB `avg` truncation**: Averages return only `div_precision_increment` extra decimal places beyond the column's scale (default 4), so averaging `1, 2, 2` returns `1.6667`. PostgreSQL, SQL Server, and SQLite do not impose this four-decimal cut.
@@ -182,6 +177,14 @@ HTTP_STATUS:200
 ```
 
 Only two of the three articles have a `publishedAt` value (`count: 2`), and `max` returns the later timestamp; the draft article's null `publishedAt` affects neither result.
+
+::: details Advanced details: Additional SQL query cost for facets and aggregates
+A standard list query executes 2 SQL statements (one `COUNT`, one paginated `SELECT`). Facets and aggregates leave those untouched and run additional queries:
+
+- **Own field, foreign key, or bare relation**: +1 query each (a bare relation on a soft-deletable target adds +1 more query to filter out trashed targets, except for one-to-many whose query already applies soft-delete filtering).
+- **One-hop relation + leaf field**: +2 queries (or +3 if the target is soft-deletable and the leaf is translatable, to check live target IDs first).
+- **Aggregates**: Batched in groups of 10 `(op, field)` pairs — the batch size of 10 is a hard-coded constant independent of `Query:MaxAggregates`, so a default request adds just 1 query unless you raise the cap above 10.
+:::
 
 ## Validation errors
 

@@ -56,11 +56,13 @@ internal static class StruoCmsPipeline
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseMiddleware<Struo.Api.Auth.CsrfProtectionMiddleware>();
+        // After authentication (the "password" partition keys on the authenticated user id) and CSRF, and
+        // ahead of permission resolution, so a request answered 429 never pays for the role queries.
+        app.UseRateLimiter();
         // Health probes never touch the role/permission store, so a database blip cannot fail liveness.
         app.UseWhen(
             ctx => !ctx.Request.Path.StartsWithSegments("/health"),
             branch => branch.UseMiddleware<Struo.Api.Auth.PermissionResolutionMiddleware>());
-        app.UseRateLimiter();
     }
 
     internal static void MapStruoEndpoints(this WebApplication app)

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Serilog;
 using Serilog.Formatting.Compact;
@@ -24,13 +25,13 @@ internal static class StruoCmsLogging
     /// <summary>
     /// Applies <c>Serilog:*</c> and the services' enrichers first, so a sink under <c>Serilog:WriteTo</c>
     /// loads, then adds the Console and File sinks the options ask for. <paramref name="logDirectory"/> is
-    /// relative to the working directory unless rooted.
+    /// the directory the File sink writes into; the host passes <see cref="ResolveLogDirectory"/>.
     /// </summary>
     internal static LoggerConfiguration Configure(
         LoggerConfiguration logger,
         IConfiguration configuration,
         IServiceProvider services,
-        string logDirectory = DefaultLogDirectory)
+        string logDirectory)
     {
         var options = configuration.GetSection(LoggingOptions.SectionName).Get<LoggingOptions>() ?? new LoggingOptions();
 
@@ -38,6 +39,8 @@ internal static class StruoCmsLogging
         if (!Enum.IsDefined(options.ConsoleFormat))
             throw new InvalidOperationException(
                 $"{LoggingOptions.SectionName}:ConsoleFormat must be one of: {string.Join(", ", Enum.GetNames<ConsoleLogFormat>())}.");
+
+        ValidateRollingKeys(options);
 
         logger.ReadFrom.Configuration(configuration).ReadFrom.Services(services);
 
@@ -54,10 +57,24 @@ internal static class StruoCmsLogging
             logger.WriteTo.File(
                 System.IO.Path.Combine(logDirectory, FileName),
                 rollingInterval: RollingInterval.Day,
+                fileSizeLimitBytes: options.FileSizeLimitBytes,
+                rollOnFileSizeLimit: true,
+                retainedFileCountLimit: options.RetainedFileCountLimit,
                 shared: true,
                 outputTemplate: FileOutputTemplate);
         }
 
         return logger;
+    }
+
+    /// <summary>The directory of the file sink: <see cref="DefaultLogDirectory"/> under the content root.</summary>
+    internal static string ResolveLogDirectory(string contentRootPath) =>
+        ContentRootPaths.Resolve(DefaultLogDirectory, contentRootPath);
+
+    private static void ValidateRollingKeys(LoggingOptions options)
+    {
+        var results = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(options, new ValidationContext(options), results, validateAllProperties: true))
+            throw new InvalidOperationException(string.Join(" ", results.Select(r => r.ErrorMessage)));
     }
 }

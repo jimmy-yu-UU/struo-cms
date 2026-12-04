@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationRaw } from 'vue-router'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -105,7 +105,7 @@ const matrix = ref<InstanceType<typeof PermissionMatrix> | null>(null)
 // against yet) — onSubmit's create path flushes the buffer once the role exists.
 const showMatrix = computed(() => name.value === ROLE_COLLECTION && auth.canRead(ROLE_COLLECTION))
 function rolePanelsDirty(): boolean {
-  return matrix.value?.dirty ?? false
+  return !deleted.value && (matrix.value?.dirty ?? false)
 }
 const isExistingUser = computed(() => !isCreate.value && name.value === USER_COLLECTION)
 // The saved account or role is a super-admin one, or the public role, and the caller is not a super-admin.
@@ -179,8 +179,10 @@ function onDraft(key: string, draft: FieldDraft | null): void {
     errors.value = rest
   }
 }
+// The item was deleted on the server: no unsaved edit of it is left to lose.
+const deleted = ref(false)
 function hasUnsavedEdits(): boolean {
-  return isDirty(baseline.value, model) || hasDrafts(drafts.value)
+  return !deleted.value && (isDirty(baseline.value, model) || hasDrafts(drafts.value))
 }
 const serverError = ref('')
 const itemForm = ref<InstanceType<typeof ItemForm> | null>(null)
@@ -215,6 +217,12 @@ const notFound = ref(false)
 // sentence, shown folded under the page's own sentence so a real defect stays diagnosable. Null when the load was
 // not rejected.
 const loadRejected = ref<string | null>(null)
+// The item GET failed for a reason other than NOT_FOUND or a 400 (server error, network): the sentence to
+// show. Null when the load did not fail that way. The form stays closed, so the blank starting model is
+// never offered for saving over the real item.
+const itemLoadError = ref<string | null>(null)
+// True once an existing item's model was set from the server.
+const itemLoaded = ref(false)
 const conflict = ref(false)
 // The permission matrix's save met a role that has moved on while the form held no unsaved edits: the form
 // already shows the latest fields, and the banner offers to reload the grants.
@@ -250,12 +258,23 @@ function setModel(next: FormModel): void {
   captureBaseline()
 }
 
+// Set when init bailed because the schema failed to load: a later successful schema load, made
+// anywhere (the sidebar's Retry), runs init again.
+let awaitingSchema = false
+watch(() => schema.loaded, (loaded) => {
+  if (loaded && awaitingSchema) void init()
+})
+
 async function init(): Promise<void> {
+  awaitingSchema = false
   recoveryGuard.next()
   loading.value = true
+  deleted.value = false
   serverError.value = ''
   notFound.value = false
   loadRejected.value = null
+  itemLoadError.value = null
+  itemLoaded.value = false
   errors.value = {}
   // A re-run init starts from no 409-recovery state: no cached server copy and no conflict banner.
   conflict.value = false
@@ -264,7 +283,7 @@ async function init(): Promise<void> {
   latestFromServer = null
   await Promise.all([schema.load(), langStore.load()])
   const itemId = id.value
-  if (!meta.value) { loading.value = false; return }
+  if (!meta.value) { awaitingSchema = !schema.loaded; loading.value = false; return }
   if (itemId === undefined) setModel(blankItemForm(meta.value, langStore.languages, resolveCollection))
   else await loadItem(meta.value, itemId)
   loading.value = false
@@ -274,6 +293,7 @@ async function loadItem(m: CollectionMeta, itemId: string): Promise<void> {
   try {
     const item = await itemsApi.get(name.value, itemId, { deep: editableRelations.value })
     setModel(parseItemToForm(m, item, langStore.languages, resolveCollection))
+    itemLoaded.value = true
     // The matrix's super-admin notice reflects the last-SAVED state, not the unsaved checkbox.
     if (name.value === ROLE_COLLECTION) captureSavedRole()
     if (name.value === USER_COLLECTION) void captureSavedUser(itemId)
@@ -283,11 +303,11 @@ async function loadItem(m: CollectionMeta, itemId: string): Promise<void> {
 }
 
 // NOT_FOUND is an item that does not exist. A 400 is a request the server rejected: an id the collection cannot
-// hold, but also a malformed query, so its sentence is shown. Anything else is a load error on the form.
+// hold, but also a malformed query, so its sentence is shown. Anything else is a load error with a retry.
 function onItemLoadFailed(e: unknown): void {
   if (e instanceof ApiError && e.code === 'NOT_FOUND') notFound.value = true
   else if (e instanceof ApiError && e.status === 400) loadRejected.value = e.message
-  else serverError.value = e instanceof Error ? e.message : t('common.loadFailed')
+  else itemLoadError.value = e instanceof Error ? e.message : t('common.loadFailed')
 }
 
 // Opens `target` after a successful save. A navigation that does not complete is not a failed save: an
@@ -325,6 +345,8 @@ async function finishAfterSave(created: Record<string, unknown> | undefined): Pr
 async function onSubmit(): Promise<void> {
   // A second trigger (Enter in a lone input, a double click) must not send a second request.
   if (formBusy.value || !meta.value) return
+  // An existing item that was never loaded has only the blank starting model: saving would overwrite it.
+  if (!isCreate.value && !itemLoaded.value) return
   serverError.value = ''
   errors.value = validateItem(meta.value, model, langStore.defaultCode, resolveCollection, canWriteJunctionFor, t, canReadCollection)
   if (Object.keys(errors.value).length > 0 || hasDrafts(drafts.value)) {
@@ -633,7 +655,7 @@ async function deleteAfterConfirm(): Promise<void> {
     await itemsApi.remove(name.value, id.value!)
     // Editing the Language collection changes which locale tabs every other form shows.
     if (name.value === LANGUAGE_COLLECTION) await langStore.reload()
-    captureBaseline() // item is gone: nothing to lose, so leaving must not prompt
+    deleted.value = true
     void router.push({ name: 'collection-list', params: { name: name.value } })
   } catch (e) {
     serverError.value = writeFailureMessage(e, t, 'common.deleteFailed')
@@ -688,12 +710,16 @@ onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 onMounted(init)
-defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onRevertConflict, revertConflict, showHistory, model, errors, serverError, notFound, loading, conflict, guardLeave })
+defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onRevertConflict, revertConflict, showHistory, model, errors, serverError, itemLoadError, notFound, loading, conflict, guardLeave })
 </script>
 
 <template>
   <section class="item-form-view grid gap-1">
     <p v-if="loading" class="text-muted-foreground">{{ t('itemForm.loading') }}</p>
+    <div v-else-if="!meta && schema.loadError" class="grid justify-items-start gap-3">
+      <p class="error" role="alert">{{ schema.loadError }}</p>
+      <Button type="button" variant="outline" class="schema-retry" @click="init">{{ t('common.retry') }}</Button>
+    </div>
     <div v-else-if="!meta" class="grid justify-items-start gap-3">
       <PageHeader :title="t('itemForm.collectionNotFound')" />
       <Button type="button" variant="outline" @click="onBackToDashboard">{{ t('itemForm.backToDashboard') }}</Button>
@@ -710,6 +736,10 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
         <p>{{ loadRejected }}</p>
       </details>
       <Button type="button" variant="outline" @click="onCancel">{{ t('itemForm.back') }}</Button>
+    </div>
+    <div v-else-if="itemLoadError !== null" class="grid justify-items-start gap-3">
+      <p class="error" role="alert">{{ itemLoadError }}</p>
+      <Button type="button" variant="outline" class="item-retry" @click="init">{{ t('common.retry') }}</Button>
     </div>
     <div v-else-if="isCreate && !canWrite" class="grid justify-items-start gap-3">
       <PageHeader :title="t('itemForm.noCreatePermissionTitle')" />

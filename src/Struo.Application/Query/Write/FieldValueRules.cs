@@ -19,6 +19,16 @@ internal static class FieldValueRules
         // legal values for a Required field.
         || (value is Guid g && g == Guid.Empty);
 
+    // A non-nullable value type other than Guid never binds null, so an omitted key leaves the type's default;
+    // that default is a value only when the request sent the key.
+    internal static bool IsUnsentDefault(Type propertyType, object? value, bool sent) =>
+        !sent
+        && propertyType.IsValueType
+        && propertyType != typeof(Guid)
+        && Nullable.GetUnderlyingType(propertyType) is null
+        && value is not null
+        && value.Equals(Activator.CreateInstance(propertyType));
+
     internal static void RequireParent(string fieldName, object? value)
     {
         if (IsMissing(value))

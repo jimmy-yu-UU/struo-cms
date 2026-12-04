@@ -46,6 +46,7 @@ export const useSchemaStore = defineStore('schema', () => {
   function load(): Promise<void> {
     if (loaded.value) return Promise.resolve()
     if (loadPromise.value) return loadPromise.value
+    loadError.value = ''
     loadPromise.value = loader.run(() => schemaApi.getAll(), {
       apply: (result) => {
         raw.value = result

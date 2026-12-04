@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { filesApi } from '../../api/filesApi'
 import { fileTypeDisplay } from '../../lib/fileTypeDisplay'
 import { resolveIcon } from '../../lib/icons'
@@ -22,6 +22,8 @@ export type FileRow = {
 // so the image carries an empty alt.
 const props = withDefaults(defineProps<{ file: FileRow; size?: 'tile' | 'sm' }>(), { size: 'tile' })
 const broken = ref(false)
+// A load error belongs to one file; another file starts unbroken.
+watch(() => props.file.id, () => { broken.value = false })
 const isImage = computed(() => props.file.contentType.startsWith('image/') && !broken.value)
 const src = computed(() => filesApi.contentUrl(props.file.id))
 const typeDisplay = computed(() => fileTypeDisplay(props.file.contentType, props.file.fileName))

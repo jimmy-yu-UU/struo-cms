@@ -13,7 +13,7 @@
 - **`tests/Struo.Tests.InvalidFixtures`**：僅供測試使用的無效集合專案，用於驗證 metadata 掃描會在啟動期拒絕錯誤宣告。
 - **`tests/Struo.Tests.Support`**：共用輔助程式庫（非測試專案）。
 
-預設測試後端為 SQLite：單元測試皆透過 `TestBackend.CreateUnitDatabase()` 取得資料庫，未切換後端時會建立獨立的暫存 SQLite 檔案並於測試結束後刪除，彼此不共用狀態。為確保所有測試都能跟隨後端切換，`SqliteTestDatabaseUsageTests` 會攔截直接使用 `SqliteTestDatabase` 的測試（僅允許 `Struo.Tests.Support` 與各專案頂層 `Support/` 目錄使用）。
+預設測試後端為 SQLite：單元測試皆透過 `TestBackend.CreateUnitDatabase()` 取得資料庫，未切換後端時會建立獨立的暫存 SQLite 檔案並於測試結束後刪除，彼此不共用狀態。
 
 ### Support 類別庫
 
@@ -30,10 +30,12 @@
 ::: info 測試環境隔離機制（`TestHostEnvironment.Pin` 與 User Secrets）
 - `Pin` 會透過環境變數（唯一早於 `AddStruoCms` 生效的覆寫方式）關閉 Redis 連線與內建的 `microsoft`、`google` 兩個 OIDC 提供者，避免本機未納版控的 Development 設定干擾測試（fork 自行新增的提供者不受影響）。
 - 測試不會讀取開發者的 user secrets：`Pin` 會將 `APPDATA` 指向不存在的目錄（所有子行程亦繼承此設定），`StruoApiFactory` 建置主機時也會主動移除 user-secrets 設定來源。若自行直接繼承 `WebApplicationFactory<Program>`，請在 `ConfigureAppConfiguration` 呼叫 `HostIsolation.RemoveUserSecrets`。
-- 在 Development 環境下，`StruoApiFactory` 會載入 API 專案目錄中未納版控的 `appsettings.Development.json`（若存在）；`ForkHost` 則載入建置時複製至測試輸出目錄的副本。
+- 在 Development 環境下，`StruoApiFactory` 會載入 API 專案目錄中未納版控的 `appsettings.Development.json`（若存在）；模擬 fork 啟動流程的測試輔助 `ForkHost` 則載入建置時複製至測試輸出目錄的副本。
 :::
 
-`tests/Struo.Tests` 中的 `ApiFactory` 繼承自 `StruoApiFactory` 並指定公開可讀集合；fork 的測試專案採用相同模式（設定步驟見[第 25 章](25-after-forking.md)）。單元測試使用 CodeFirst 建立資料表，若 fork 的測試 entity 宣告了唯一群組索引，名稱請控制在 63 字元以內（見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)）。
+`tests/Struo.Tests` 中的 `ApiFactory` 繼承自 `StruoApiFactory` 並指定公開可讀集合；fork 的測試專案可採用相同模式（設定步驟見[第 25 章](25-after-forking.md)）。
+
+單元測試使用 CodeFirst 建立資料表，若 fork 的測試 entity 宣告了唯一群組索引，名稱請控制在 63 字元以內（見[第 21 章〈各後端的差異〉](21-schema-and-upgrades.md#各後端的差異)）。
 
 ### 實機後端的測試
 
@@ -53,7 +55,7 @@
 ::: tip PostgreSQL 實機測試連線建議
 - 建議加上 `GSS Encryption Mode=Disable`，避免每條新連線嘗試 GSS 導致有逾時限制的測試（如 migration 鎖測試）逾時。
 - 由於測試行程將 `APPDATA` 指向不存在的目錄（見 [Support 類別庫](#support-類別庫)），Windows 上的 Npgsql 無法讀取 `%APPDATA%\postgresql\` 中的 `pgpass.conf` 與憑證檔。請在連線字串中直接提供密碼，或透過 `Passfile`、`SSL Certificate`、`SSL Key`、`Root Certificate` 明確指定檔案路徑。
-- `PgTestConnectionString.DisablePooling` 會關閉 Npgsql 連線池，用於隔離測試主機環境中觀測到的 socket 中斷現象（這是在測試主機上量到的現象，不是正式環境也有同樣風險的證據）。
+- `PgTestConnectionString.DisablePooling` 會關閉 Npgsql 連線池，用於隔離測試主機環境才觀察到的 socket 中斷現象（並非正式環境的已知問題）。
 :::
 
 ### 將整套測試切換至實機後端
@@ -68,10 +70,10 @@ STRUO_TEST_BACKEND=MySql dotnet test
 
 - **API 測試主機**（`ApiFactory` 與 CORS 測試主機）：每個主機建立專屬資料庫，結束時自行刪除。
 - **單元測試**：從各後端的資料庫池租用資料庫（首次讀取連線字串或名稱時建立，命名為 `<名稱>_unit_<序號>_<執行 id>`）；每次租用皆為空庫，歸還時清除所有資料表。
+- **MySQL／MariaDB 編碼與嚴格模式**：測試資料庫會以 `utf8mb4` 建立，請確認 MySQL 維持預設嚴格 `sql_mode`（非嚴格模式會靜默截斷或替換值，掩蓋長度與字元集缺陷）。
+- **SQLite 專屬測試**：僅適用於 SQLite 的測試會標註 `[SqliteOnlyFact]` 或 `[SqliteOnlyTheory]`，在實機後端會以 `SQLite-only:` 開頭的理由自動略過。
 
-使用 MySQL／MariaDB 時，測試資料庫會以 `utf8mb4` 建立，請確認 MySQL 維持預設嚴格 `sql_mode`（非嚴格模式會靜默截斷或替換值，掩蓋長度與字元集缺陷）。僅適用於 SQLite 的測試會標註 `[SqliteOnlyFact]` 或 `[SqliteOnlyTheory]`，在實機後端會以 `SQLite-only:` 開頭的理由自動略過。
-
-資料庫池在測試結束時自動清理。若執行途中意外中止而殘留測試庫（MySQL／MariaDB 上遭棄用的資料庫亦會在連線關閉前存留），可執行以下指令清除殘留資料庫：
+資料庫池在測試結束時自動清理。若執行途中意外中止而殘留測試庫（在 MySQL／MariaDB 上，因連線仍開啟而刪除失敗的測試資料庫也會存留至連線關閉），可執行以下指令清除殘留資料庫：
 
 ```bash
 STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "FullyQualifiedName~Drop_leftover_databases_on_request"
@@ -92,12 +94,13 @@ STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "Fu
 - 在翻譯 sidecar 上宣告 `Hidden` 清單欄位的詞彙表
 - 兩個純類別（分別作為 `Repeater` 子型別與 stash 自訂類別）
 
-此專案附帶兩支 migration，並由 `tests/Struo.Tests` 透過 `ContentAssemblyEnvBootstrap` 釘選為內容組件。其集合帶有 `fx` 前綴、資料表命名為 `fx_*`，不會出現在任何正式發布主機中，也絕不與 fork 的業務集合撞名。核心測試完全不參照 `samples/`（`tests/Struo.Tests.Template` 有對應守衛測試），因此移除範例無須更動 `tests/`（步驟見[第 23 章：範例專案導覽](23-sample-walkthrough.md)）。
+此專案附帶兩支 migration，並由 `tests/Struo.Tests` 透過 `ContentAssemblyEnvBootstrap` 固定指定為內容組件。其集合帶有 `fx` 前綴、資料表命名為 `fx_*`，不會出現在任何正式發布主機中，也絕不與 fork 的業務集合撞名。核心測試完全不參照 `samples/`（`tests/Struo.Tests.Template` 有對應守衛測試），因此移除範例無須更動 `tests/`（步驟見[第 23 章：範例專案導覽](23-sample-walkthrough.md)）。
 
 ### 規則守衛測試
 
 以下測試專門用於固定系統不變式與契約，而非驗證單一功能：
 
+- **`SqliteTestDatabaseUsageTests`**：確保所有單元測試都透過 `TestBackend.CreateUnitDatabase()` 取得資料庫以支援後端切換，攔截直接使用 `SqliteTestDatabase` 的測試（僅允許 `Struo.Tests.Support` 與各專案頂層 `Support/` 目錄使用）。
 - **`CodeCitationConventionTests`**（`tests/Struo.Tests.Template`）：確保手冊與程式碼中的引用皆指向程式建構，而非行號。
 - **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_samples`**（`tests/Struo.Tests.Template`）：確認 `Struo.Api` 未直接參照任何範例專案。
 - **`OptionsValidationTests`**：啟動真實主機流程，驗證設定錯誤（缺少連線字串、`Query:MaxLimit` 為 `0`、啟用 OIDC 但缺 `ClientId`）會在啟動當下即失敗，而非延至第一個請求。
@@ -112,7 +115,10 @@ STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "Fu
 
 ## 前端測試
 
-前端測試使用 Vitest（設定於 `frontend/vite.config.ts` 的 `test` 區塊：環境為 `jsdom`，啟用 `globals`、`restoreMocks`、`clearMocks`，`setupFiles` 指向 `vitest.setup.ts`）。本節所有指令均於 `frontend/` 目錄下執行。元件與 `lib/` 的 `*.test.ts` 就近置於原始碼旁；跨檔案守衛測試主要位於 `frontend/tests/`（語系測試則置於 `frontend/src/locales/`）。
+前端測試使用 Vitest，本節所有指令均於 `frontend/` 目錄下執行：
+
+- **測試設定**：定義於 `frontend/vite.config.ts` 的 `test` 區塊（環境為 `jsdom`，啟用 `globals`、`restoreMocks`、`clearMocks`，`setupFiles` 指向 `vitest.setup.ts`）。
+- **檔案擺放**：元件與 `lib/` 的 `*.test.ts` 就近置於原始碼旁；跨檔案守衛測試主要位於 `frontend/tests/`，語系測試則置於 `frontend/src/locales/`。
 
 四個核心前端守衛測試：
 
@@ -176,7 +182,7 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 3. `check-table-width.mjs`：阻擋超過 4 欄的表格，以及顯示寬度超過 60 的儲存格（CJK 字元寬度計為 2）。
 4. `capture/capture.mjs --check`：不連網檢查手冊中所有實測擷取區塊的標記完整性，並驗證中英兩版逐位元組一致。
 
-同一目錄下的 `pnpm test`（`node --test "scripts/**/*.test.mjs"`）則執行守衛腳本本身的單元測試。CI 會執行它，但它不屬於 standing gate。
+同一目錄下的 `pnpm test`（`node --test "scripts/**/*.test.mjs"`）則執行守衛腳本本身的單元測試。CI 會執行它，但它不屬於下方的五道基本關卡。
 
 ## CI 執行的工作
 
@@ -192,25 +198,30 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 | `sonar-backend` | 儲存庫根目錄 | 收集覆蓋率並送交 SonarQube Cloud（須設定變數與 secret） |
 | `sonar-frontend` | `frontend/` | 產生 LCOV 覆蓋率並送交 SonarQube Cloud |
 
-- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`。因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試。
-- **`frontend`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`、`pnpm build`（`vue-tsc -b && vite build`），於建置階段完成 TypeScript 型別檢查。
+各工作實際執行的指令與流程如下：
+
+- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`（因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試）。
+- **`frontend`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`、`pnpm build`（`vue-tsc -b && vite build`，於建置階段完成 TypeScript 型別檢查）。
 - **`docs`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`，接著執行四段式的 `pnpm build`。
-- **`docker`**：不需要任何 secret（fork PR 與 Dependabot 皆可完整執行）。
+- **`docker`**（不需任何 secret，fork PR 與 Dependabot 皆可完整執行）：
   - 建置並標記 `struo-api:ci` 與 `struo-admin:ci`（不同於[第 20 章](20-deployment.md)本機慣用的 `:local` 標籤）。
   - API 映像以 SQLite（`Data Source=/app/App_Data/struo-ci.db` 掛載於具名 volume `struo-ci-data`）執行 `migrate`，隨後啟動 API 並輪詢 `/health/ready`。
   - 後台映像啟動後輪詢首頁，確認回應包含 `assets/index-` 以驗證靜態資源可經 nginx 存取。
   - Trivy 掃描兩個映像：凡有上游修補版本的 `HIGH` 或 `CRITICAL` 漏洞即阻擋合併（尚無修補版本者忽略）。
   - 最後以 `docker compose up --wait` 啟動整套 Compose stack，依序驗證 `8081` 埠的 `/health/ready`、`8080` 埠的 `assets/index-`，以及經 nginx 轉送的匿名 `/api/config`；失敗時先輸出 `docker compose logs`，結束一律執行 `docker compose down --volumes`。
-- **`e2e`**：不依賴 `docker` job 且不需 secret。安裝前端依賴與 Playwright Chromium 後，使用隨機 `STRUO_ADMIN_PASSWORD` 啟動 `docker compose up --wait`，並以 `E2E_BASE_URL` 與 `E2E_API` 皆指向 `http://localhost:8080`（經 admin 容器共享來源與 cookie）、`E2E_PASSWORD` 為同一隨機密碼執行 `pnpm e2e`（list + HTML reporter，保留失敗 trace）。失敗時印出 `docker compose ps` 與 `logs` 並上傳 `playwright-report/` 與 `test-results/` 產物（通過時不上傳）；結束一律執行 `docker compose down --volumes`。
+- **`e2e`**（不依賴 `docker` job 且不需 secret）：
+  - 安裝前端依賴與 Playwright Chromium，以隨機 `STRUO_ADMIN_PASSWORD` 啟動 `docker compose up --wait`。
+  - 將 `E2E_BASE_URL` 與 `E2E_API` 皆指向 `http://localhost:8080`（經 admin 容器共享來源與 cookie）、`E2E_PASSWORD` 設為同一隨機密碼，執行 `pnpm e2e`（list + HTML reporter，保留失敗 trace）。
+  - 失敗時印出 `docker compose ps` 與 `logs` 並上傳 `playwright-report/` 與 `test-results/` 產物（通過時不上傳）；結束一律執行 `docker compose down --volumes`。
 
 ::: details 進階細節：Trivy SARIF 上傳條件與 SonarQube Cloud Job
 - **Trivy SARIF 上傳**：阻擋性掃描會在所有環境執行，但上傳 SARIF 至 Security 分頁（code scanning）僅在公開儲存庫的 push 與同儲存庫 PR 執行（私有儲存庫缺少 GitHub Advanced Security 時上傳會失敗；已啟用 code scanning 的私有儲存庫可移除 `sarif-gate` 步驟中的 `github.event.repository.private` 條件）。
 - **`sonar-backend` 與 `sonar-frontend`**：皆需要 `SONAR_TOKEN` secret 及儲存庫變數 `SONAR_ORGANIZATION`、`SONAR_BACKEND_PROJECT_KEY`、`SONAR_FRONTEND_PROJECT_KEY`。未設 `SONAR_ORGANIZATION`、Dependabot 更新，或來自外部 fork 的 PR 都會略過。
   - `sonar-backend` 依 `.config/dotnet-tools.json` 還原 `dotnet-sonarscanner` 與 `dotnet-coverage`，依序執行 `begin`、建置、`dotnet dotnet-coverage collect` 包覆 `dotnet test` 產出 `coverage.xml`，最後 `end` 送出。
-  - `sonar-frontend` 執行 `pnpm install --frozen-lockfile --ignore-scripts` 與 `pnpm vitest run --coverage --coverage.reporter=lcov`，再透過以 commit SHA 釘住（由 Dependabot 更新）的 `sonarqube-scan-action` 上傳。
+  - `sonar-frontend` 執行 `pnpm install --frozen-lockfile --ignore-scripts` 與 `pnpm vitest run --coverage --coverage.reporter=lcov`，再透過以 commit SHA 鎖定（由 Dependabot 更新）的 `sonarqube-scan-action` 上傳。
 :::
 
-## 五個 Standing Gate
+## 五道基本關卡（Standing Gates）
 
 推送變更前應執行的五個標準驗證關卡：
 
@@ -220,7 +231,7 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 - `frontend/` 目錄下的 `pnpm build`
 - `docs/` 目錄下的 `pnpm build`
 
-僅更動單一區域時執行對應關卡即可；若單次變更跨越後端、前端或手冊其中兩個以上區域，推送前應跑完所有五個關卡。`docs/` 的 `pnpm test`、`docker`、`e2e`、`sonar-backend` 與 `sonar-frontend` 雖於 CI 執行，但不計入 standing gate。
+僅更動單一區域時執行對應關卡即可；若單次變更跨越後端、前端或手冊其中兩個以上區域，推送前應跑完所有五個關卡。`docs/` 的 `pnpm test`、`docker`、`e2e`、`sonar-backend` 與 `sonar-frontend` 雖於 CI 執行，但不計入這五道基本關卡。
 
 ## CI 刻意不執行的項目
 
