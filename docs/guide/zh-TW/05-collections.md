@@ -249,7 +249,7 @@ GraphQL 會為集合產生三種輸入型別，每一種都必須至少包含一
 
 Fork 自己的集合與 migration 有兩種放法，兩者都支援：
 
-- **直接放在主機專案**：將集合類別放在 `src/Struo.Api` 底下的 `Content/`、migration 放在 `Migrations/`。掃描器預設會涵蓋 API 主機專案（`Struo.Api`）與框架組件，不需要任何設定或額外參照。`src/Struo.Api` 內的 `Program.cs`、`Content/` 與 `Migrations/` 屬於 fork，上游範本會讓 `Content/` 與 `Migrations/` 保持空白（並以守門測試保護），因此合併上游更新時不會動到這兩個目錄。
+- **直接放在主機專案**：將集合類別放在 `src/Struo.Api` 底下的 `Content/`、migration 放在 `Migrations/`。掃描器預設會涵蓋 API 主機專案（`Struo.Api`）與框架組件，不需要任何設定或額外參照。`src/Struo.Api` 內的 `Program.cs`、`Content/` 與 `Migrations/` 屬於 fork，上游範本會讓 `Content/` 與 `Migrations/` 保持空白（由範本儲存庫的 CI 檢查，不在 fork 執行），因此合併上游更新時不會動到這兩個目錄，fork 也可以放心把自己的內容提交進這兩個目錄。
 - **獨立為內容類別庫**：若希望將內容模型抽離至獨立的類別庫，則必須同時完成兩項設定（缺一不可，僅將 DLL 放在輸出目錄旁不會被載入）：
 
 1. 在 `Struo.Api` 加入指向該類別庫的 `ProjectReference`。

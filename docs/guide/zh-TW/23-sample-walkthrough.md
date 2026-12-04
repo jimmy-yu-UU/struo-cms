@@ -49,7 +49,7 @@ Applied 202612041338  CreateBlogSchema
 ```
 
 ::: info 安裝後的 Schema 集合數
-重新啟動後，`GET /api/schema` 會列出 11 個集合——七個框架集合加上範例的四個集合（`article`、`articleTag`、`category`、`tag`）。`ArticleTranslation` 屬於 sidecar 而非獨立集合；`articleTag` 雖於後台側欄標示為 `Hidden`，仍會出現在 `/api/schema` 中。安裝範例不會讓任何測試（包含 `TemplateInvariantsTests`）失敗。
+重新啟動後，`GET /api/schema` 會列出 11 個集合——七個框架集合加上範例的四個集合（`article`、`articleTag`、`category`、`tag`）。`ArticleTranslation` 屬於 sidecar 而非獨立集合；`articleTag` 雖於後台側欄標示為 `Hidden`，仍會出現在 `/api/schema` 中。安裝範例不會讓任何測試（包含 `TemplateInvariantsTests`）失敗，把安裝好的檔案提交進 fork 也同樣不影響測試與 CI。
 :::
 
 ## 逐檔導覽

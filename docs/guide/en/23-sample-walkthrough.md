@@ -49,7 +49,7 @@ Applied 202612041338  CreateBlogSchema
 ```
 
 ::: info Expected schema count
-After restarting, `GET /api/schema` lists 11 collections — the seven framework collections plus the sample's four (`article`, `articleTag`, `category`, `tag`). `ArticleTranslation` is a sidecar rather than a standalone collection; `articleTag` is hidden in the admin sidebar yet still appears in `/api/schema`. Installing the sample keeps every test (including `TemplateInvariantsTests`) green.
+After restarting, `GET /api/schema` lists 11 collections — the seven framework collections plus the sample's four (`article`, `articleTag`, `category`, `tag`). `ArticleTranslation` is a sidecar rather than a standalone collection; `articleTag` is hidden in the admin sidebar yet still appears in `/api/schema`. Installing the sample keeps every test (including `TemplateInvariantsTests`) green, and committing the installed files into your fork leaves both tests and CI unaffected.
 :::
 
 ## File by file

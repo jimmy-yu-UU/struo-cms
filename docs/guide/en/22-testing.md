@@ -102,7 +102,7 @@ Several tests guard architectural invariants rather than individual features:
 
 - **`SqliteTestDatabaseUsageTests`**: Ensures every unit test requests its database through `TestBackend.CreateUnitDatabase()` so backend switching works everywhere, rejecting direct `SqliteTestDatabase` references outside `Struo.Tests.Support` and each project's top-level `Support/` folder.
 - **`CodeCitationConventionTests`** (`tests/Struo.Tests.Template`): Ensures citations in docs and code reference constructs, never line numbers.
-- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates`** (`tests/Struo.Tests.Template`): Guarantees `Struo.Api` has no project reference into `templates/`. Installing the blog sample does not break this or any other guard test.
+- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates`** (`tests/Struo.Tests.Template`): Guarantees `Struo.Api` has no project reference into `templates/`. Installing the blog sample does not break this or any other guard test, and committing the installed files into your fork leaves both tests and CI unaffected.
 - **`OptionsValidationTests`**: Runs real startup to verify invalid config (missing connection string, `Query:MaxLimit` = `0`, enabled OIDC without `ClientId`) fails immediately at startup rather than on the first request.
 - **`CoreSchemaSnapshotTests`**: Pins the core schema to committed snapshots (see "The schema contract" below).
 
@@ -200,7 +200,7 @@ Running `pnpm test` in `docs/` executes the guard scripts' own unit tests (`node
 
 Exact commands and steps for each job:
 
-- **`backend`**: Runs `dotnet restore`, `dotnet build --no-restore --configuration Release`, and `dotnet test --no-build --configuration Release --verbosity normal` (with no `STRUO_TEST_*` or `STRUO_TEST_BACKEND` set, so only SQLite runs); as its final step it also runs `./struo sample:install`, builds the host, and executes `migrate`, `migrate:status`, and `migrate:check`.
+- **`backend`**: Runs `dotnet restore`, `dotnet build --no-restore --configuration Release`, and `dotnet test --no-build --configuration Release --verbosity normal` (with no `STRUO_TEST_*` or `STRUO_TEST_BACKEND` set, so only SQLite runs). In the template repository only (skipped in forks), its final two steps verify that the host's `Content/` and `Migrations/` directories stay empty, then run `./struo sample:install`, build the host, and execute `migrate`, `migrate:status`, and `migrate:check`.
 - **`frontend`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build` (`vue-tsc -b && vite build`, which runs TypeScript type checking during the build step).
 - **`docs`**: Runs `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and the four-part `pnpm build`.
 - **`docker`** (requires no secrets — works on fork PRs and Dependabot updates):
@@ -235,7 +235,7 @@ Run the gates for whichever stack your change touches; if a change spans more th
 
 ## What CI deliberately does not run
 
-- **`pnpm e2e:sample` and `pnpm e2e:all`**: CI runs only the `core` project (`pnpm e2e`) because the `sample` project requires running `./struo sample:install` and `./struo migrate` first, whereas the shipped template contains no sample code (the `backend` job already verifies sample installation, host build, and migration checks in its final step). Run `pnpm e2e:sample` locally before merging changes that affect sample UI flows.
+- **`pnpm e2e:sample` and `pnpm e2e:all`**: CI runs only the `core` project (`pnpm e2e`) because the `sample` project requires running `./struo sample:install` and `./struo migrate` first, whereas the shipped template contains no sample code (the `backend` job verifies sample installation, host build, and migration checks in its final step, which runs in the template repository only). Run `pnpm e2e:sample` locally before merging changes that affect sample UI flows.
 - **Live database tests**: CI sets no `STRUO_TEST_*` connections, so all live backend tests report as skipped.
 - **Dedicated schema-contract job**: Unnecessary because both sides already execute inside `backend` (`dotnet test`) and `frontend` (`pnpm test`).
 

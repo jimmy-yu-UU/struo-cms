@@ -102,7 +102,7 @@ STRUO_TEST_BACKEND=<後端> STRUO_TEST_DROP_LEFTOVERS=1 dotnet test --filter "Fu
 
 - **`SqliteTestDatabaseUsageTests`**：確保所有單元測試都透過 `TestBackend.CreateUnitDatabase()` 取得資料庫以支援後端切換，攔截直接使用 `SqliteTestDatabase` 的測試（僅允許 `Struo.Tests.Support` 與各專案頂層 `Support/` 目錄使用）。
 - **`CodeCitationConventionTests`**（`tests/Struo.Tests.Template`）：確保手冊與程式碼中的引用皆指向程式建構，而非行號。
-- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates`**（`tests/Struo.Tests.Template`）：確認 `Struo.Api` 未參照 `templates/` 底下的任何專案。安裝部落格範例不會讓這個或任何其他守衛測試失敗。
+- **`TemplateInvariantsTests.Host_project_has_no_project_reference_into_templates`**（`tests/Struo.Tests.Template`）：確認 `Struo.Api` 未參照 `templates/` 底下的任何專案。安裝部落格範例不會讓這個或任何其他守衛測試失敗，把安裝好的檔案提交進 fork 也同樣不影響測試與 CI。
 - **`OptionsValidationTests`**：啟動真實主機流程，驗證設定錯誤（缺少連線字串、`Query:MaxLimit` 為 `0`、啟用 OIDC 但缺 `ClientId`）會在啟動當下即失敗，而非延至第一個請求。
 - **`CoreSchemaSnapshotTests`**：將核心 schema 鎖定於版控快照（詳見下方「Schema 契約」）。
 
@@ -200,7 +200,7 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 
 各工作實際執行的指令與流程如下：
 
-- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`（因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試）；最後一步會實際執行 `./struo sample:install`、建置主機，以及 `migrate`、`migrate:status` 與 `migrate:check`。
+- **`backend`**：執行 `dotnet restore`、`dotnet build --no-restore --configuration Release`、`dotnet test --no-build --configuration Release --verbosity normal`（因未設定 `STRUO_TEST_*` 與 `STRUO_TEST_BACKEND`，僅執行 SQLite 測試）。另外在範本儲存庫中（僅範本儲存庫執行，fork 不執行），最後兩步會檢查主機的 `Content/` 與 `Migrations/` 維持空白，並實際執行 `./struo sample:install`、建置主機，以及 `migrate`、`migrate:status` 與 `migrate:check`。
 - **`frontend`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`、`pnpm build`（`vue-tsc -b && vite build`，於建置階段完成 TypeScript 型別檢查）。
 - **`docs`**：執行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm test`，接著執行四段式的 `pnpm build`。
 - **`docker`**（不需任何 secret，fork PR 與 Dependabot 皆可完整執行）：
@@ -235,7 +235,7 @@ Remove-Item Env:UPDATE_SCHEMA_SNAPSHOT
 
 ## CI 刻意不執行的項目
 
-- **`pnpm e2e:sample` 與 `pnpm e2e:all`**：CI 的 `e2e` job 僅執行核心的 `pnpm e2e`，因為 `sample` 專案需先執行 `./struo sample:install` 與 `./struo migrate` 安裝部落格範例，而出廠範本預設不含範例程式碼（後端 `backend` job 則已在最後一步驗證範例的安裝、建置與 migration 檢查）。凡涉及範例前端流程的修改，合併前請於本機手動驗證。
+- **`pnpm e2e:sample` 與 `pnpm e2e:all`**：CI 的 `e2e` job 僅執行核心的 `pnpm e2e`，因為 `sample` 專案需先執行 `./struo sample:install` 與 `./struo migrate` 安裝部落格範例，而出廠範本預設不含範例程式碼（`backend` job 的最後一步會驗證範例的安裝、建置與 migration 檢查，但這一步只在範本儲存庫執行）。凡涉及範例前端流程的修改，合併前請於本機手動驗證。
 - **實機資料庫測試**：CI 未設定任何 `STRUO_TEST_*` 連線，因此實機測試在 CI 中一律顯示為略過。
 - **獨立 Schema 契約 Job**：不需額外建立 job，前後端契約驗證已分別內建於 `backend`（`dotnet test`）與 `frontend`（`pnpm test`）之中。
 

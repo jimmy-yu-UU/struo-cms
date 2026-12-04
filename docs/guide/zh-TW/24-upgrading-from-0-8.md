@@ -36,7 +36,7 @@
    - **擁有多套 v0.8.x 資料庫的 fork**：請先將**所有**既有資料庫都完成 baseline，再加入第 4 步以外的新 fork migration；否則較晚執行 baseline 的資料庫會直接跳過這些新增的 migration。對任一資料庫執行 baseline 前，請先確認其結構已涵蓋當下所有 fork migration 所建立的內容。
    :::
 
-5. **執行一次 `migrate:baseline`**：在此之前，`migrate` 與 API 啟動都會拒絕執行並提示先跑 `migrate:baseline`。命令會取得 migration 鎖，在單一交易內寫入核心（截至 `SeedCoreData`）、範例（若啟用）與 fork 的版本紀錄，並印出 FluentMigrator 執行的 SQL：
+5. **執行一次 `migrate:baseline`**：在此之前，`migrate` 與 API 啟動都會拒絕執行並提示先跑 `migrate:baseline`。命令會取得 migration 鎖，在單一交易內寫入核心（截至 `SeedCoreData`）與 fork 的版本紀錄，並印出 FluentMigrator 執行的 SQL：
 
    ```
    $ ./struo migrate:baseline

@@ -43,6 +43,8 @@ Migration 分佈於三個位置：
 - **`files:sweep`**：預設為試跑模式，加 `--apply` 才會刪除，`--force` 允許孤兒比例超過 50% 時強制刪除，`--min-age-hours N` 設定寬限期（預設 `24`）；除標準結束代碼外，另以 `3` 表示被 50% 防呆機制拒絕（詳見[清除孤兒 blob](20-deployment.md#清除孤兒-blob)）。
 - **`auth:unlock`**：供所有管理員都無法登入時應急使用，需要設定 `Redis:ConnectionString`（未設 Redis 時計數存於 API 應用程式行程的記憶體中，命令會說明此事並以 `1` 結束，須重啟 API 才能清除）；`--email` 缺失或無效時以 `2` 結束（詳見[帳號被鎖住時怎麼恢復](16-authentication.md#帳號被鎖住時怎麼恢復)）。
 
+此外，`Struo.Api` 也提供 `sample:install [blog]` 命令（`blog` 是目前唯一的名稱，同時為預設值），用來將部落格範例的原始碼複製進主機專案；它只寫入原始檔、不連線資料庫，且僅能在原始碼樹中執行（詳見[第 23 章：部落格範例導覽](23-sample-walkthrough.md)）。
+
 若第一個參數是單純的字詞（不以 `-` 或 `/` 開頭且不含 `=`），但不符合任何已知命令（例如 `migrat`、`migrate-status`、`bogus:cmd`），程式會在 stderr 印出 `Unknown command '<字詞>'. Available: …` 並以代碼 `2` 結束，不會啟動主機。以 `-` 或 `/` 開頭、或含有 `=` 的參數（如 `--urls …`、`--Key:Sub=v`、`Key:Sub=v`）則視為一般主機設定，會照常啟動主機。
 
 ### 執行方式與共用規則
@@ -221,7 +223,7 @@ StruoCMS 仍會套用此類亂序（out-of-order）migration，並清楚標示�
 - `migrate:status` 會在該列加上 `(out of order)` 標記。
 - 關閉 `MigrateOnStartup` 時，主機在因待套用 migration 而拒絕啟動前，亦會先記錄同一則警告。
 
-以下為先在未啟用範例的情況下完成 migration、日後再啟用範例時的狀態輸出：
+以下為七支核心 migration 皆已套用後，才加入一支版本較舊的 fork migration（`CreateNotes`，版本號 `202611100000`）時的狀態輸出：
 
 ```
 $ ./struo migrate:status

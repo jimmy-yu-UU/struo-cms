@@ -36,7 +36,7 @@ Such a database contains the framework tables without a version table. `migrate:
    - **Forks with multiple v0.8.x databases**: Baseline **every** pre-migration database before adding any fork migration beyond step 4; otherwise migrations added after the first baseline will be skipped on databases baselined later. Before baselining any database, confirm its live schema already contains everything created by the migrations present at that moment.
    :::
 
-5. **Run `migrate:baseline` once.** Until you do, both `migrate` and API startup refuse with instructions to run `migrate:baseline`. The command acquires the migration lock, writes version rows in a single transaction — core up through `SeedCoreData`, the sample if enabled, and your fork's migrations — and logs FluentMigrator's SQL:
+5. **Run `migrate:baseline` once.** Until you do, both `migrate` and API startup refuse with instructions to run `migrate:baseline`. The command acquires the migration lock, writes version rows in a single transaction — core up through `SeedCoreData` plus your fork's migrations — and logs FluentMigrator's SQL:
 
    ```
    $ ./struo migrate:baseline

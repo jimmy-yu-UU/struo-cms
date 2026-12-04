@@ -249,7 +249,7 @@ In practice, the first four require options to offer selectable choices (`MultiS
 
 A fork can place its collections and migrations in either of two supported layouts:
 
-- **Directly in the host project**: Put collection classes in `Content/` and migrations in `Migrations/` inside `src/Struo.Api`. The metadata scanner always covers the host project (`Struo.Api`) and the framework assembly automatically, so no configuration or extra references are needed. `Program.cs`, `Content/`, and `Migrations/` in `src/Struo.Api` belong to the fork; the upstream template keeps `Content/` and `Migrations/` empty (enforced by a guard test) so merging upstream updates does not touch them.
+- **Directly in the host project**: Put collection classes in `Content/` and migrations in `Migrations/` inside `src/Struo.Api`. The metadata scanner always covers the host project (`Struo.Api`) and the framework assembly automatically, so no configuration or extra references are needed. `Program.cs`, `Content/`, and `Migrations/` in `src/Struo.Api` belong to the fork; the upstream template keeps `Content/` and `Migrations/` empty (checked by CI in the template repository only, never in forks), so merging upstream updates does not touch them and your fork can commit its own files there freely.
 - **In a separate content class library**: To keep content models in their own project, both of the following are required (simply placing a DLL alongside the host will not load it):
 
 1. Add a `ProjectReference` from `Struo.Api` to your class library.

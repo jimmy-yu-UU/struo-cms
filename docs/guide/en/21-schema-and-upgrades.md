@@ -43,6 +43,8 @@ Alongside the schema commands, `Struo.Api` exposes two operational commands:
 - **`files:sweep`**: Dry run unless `--apply` is passed; `--force` allows deletion when over 50% of blobs are orphans; `--min-age-hours N` sets the grace period (default `24`). Uses the exit codes below plus `3` when blocked by the 50% safeguard (see [Removing orphaned blobs](20-deployment.md#removing-orphaned-blobs)).
 - **`auth:unlock`**: Recovery path when no administrator can sign in. Requires `Redis:ConnectionString` (without Redis, counts live in the API process's memory — the command reports this, exits `1`, and requires an API restart to clear); missing or unusable `--email` exits `2` (see [Recovering a locked account](16-authentication.md#recovering-a-locked-account)).
 
+`Struo.Api` also provides `sample:install [blog]` (`blog` is the only name and the default), which copies the blog sample's source files into the host project; it writes source files only, never connects to the database, and runs only inside a source tree (see [Chapter 23: Blog Sample Walkthrough](23-sample-walkthrough.md)).
+
 If the first argument is a plain word (not starting with `-` or `/` and containing no `=`) that does not match a known command (such as `migrat`, `migrate-status`, or `bogus:cmd`), the CLI prints `Unknown command '<word>'. Available: …` to stderr and exits `2` without starting the host. Arguments starting with `-` or `/` or containing `=` (such as `--urls …`, `--Key:Sub=v`, or `Key:Sub=v`) are treated as host configuration and start the host as usual.
 
 ### Invocation and shared behavior
@@ -221,7 +223,7 @@ StruoCMS still applies out-of-order migrations while flagging them clearly:
 - `migrate:status` annotates the row with `(out of order)`.
 - When `MigrateOnStartup` is `false`, startup logs the same warning before refusing to start on the pending migration.
 
-For example, enabling the blog sample on a database that was migrated without it:
+For example, when an older fork migration (`CreateNotes`, version `202611100000`) is introduced after all seven core migrations have already been applied:
 
 ```
 $ ./struo migrate:status
