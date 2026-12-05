@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.41.0
+## 0.41.0 — 2026-12-06
 
 > [!CAUTION]
 > **Breaking**
