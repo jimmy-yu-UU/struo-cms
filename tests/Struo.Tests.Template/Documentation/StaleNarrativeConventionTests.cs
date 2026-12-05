@@ -26,13 +26,12 @@ public sealed class StaleNarrativeConventionTests
     }
 
     /// <summary>
-    /// Scans the repository's prose and code plus the manual at <paramref name="manual"/>. An in-repo
-    /// manual keeps its locale changelogs out of the scan; an external manual has none.
+    /// Scans the repository's prose and code plus the manual at <paramref name="manual"/>, when there is one.
     /// </summary>
     internal static IReadOnlyList<StaleNarrativeRules.Violation> FindProseViolations(
         string repoRoot, ManualLocation manual)
     {
-        var manualFiles = ManualFiles.Enumerate(manual).Where(f => !f.IsLocaleChangelog);
+        var manualFiles = ManualFiles.Enumerate(manual);
         var scanFiles = RepositoryFiles.Enumerate(repoRoot, ScanRootFiles, ScanRootDirs, NarrativeScanScope.Includes)
             .Select(path => (Label: path, FullPath: Path.Combine(repoRoot, path)))
             .Concat(manualFiles.Select(f => (f.Label, f.FullPath)));

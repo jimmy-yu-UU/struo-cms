@@ -24,7 +24,7 @@ name: Dependabot auto-merge
 # updated tool happens after the merge, in the environment that holds SONAR_TOKEN.
 #
 # Note this only enables auto-merge - it does not merge. The ruleset on main still
-# has to be satisfied: the checks backend, frontend, e2e, docker, docs,
+# has to be satisfied: the checks backend, frontend, e2e, docker,
 # sonar-backend and sonar-frontend, and the branch up to date with main (strict
 # policy). Dependabot rebases its own branches when main moves, so a pull request
 # that goes stale resolves itself at the cost of another CI run.

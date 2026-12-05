@@ -69,14 +69,6 @@ public sealed class BarePathCitationsTests
     public void Every_stale_path_on_a_line_is_reported_in_order() =>
         Find("`src/A/Gone.cs` and `docs/B/Gone.md`").Should().Equal("src/A/Gone.cs", "docs/B/Gone.md"); // citation-guard:allow: literal fixture, not a real citation
 
-    [Theory]
-    [InlineData("docs/guide/en/changelog.md", true)]
-    [InlineData("docs/guide/zh-TW/changelog.md", true)]
-    [InlineData("docs/guide/en/22-testing.md", false)]
-    [InlineData("docs/ai/changelog.md", false)] // citation-guard:allow: literal fixture, not a real citation
-    public void The_locale_changelogs_are_the_files_the_guard_exempts(string path, bool exempt) =>
-        NarrativeScanScope.IsLocaleChangelog(path).Should().Be(exempt);
-
     [Fact]
     public void A_path_counts_as_existing_when_its_example_twin_exists()
     {

@@ -33,21 +33,6 @@ public sealed class ManualDeploymentChapterTests
     }
 
     [Fact]
-    public void An_in_repo_manual_labels_chapters_by_repo_relative_path()
-    {
-        using var repo = new TempTree();
-        repo.Write("docs/guide/en/20-deployment.md");
-        repo.Write("docs/guide/zh-TW/20-deployment.md");
-        var location = ManualRoot.Decide(null, repo.Root);
-
-        var chapters = StaticHostHeadersGuideTests.FindChapters(location);
-
-        chapters.Select(c => c.Label).Should().Equal(
-            "docs/guide/en/20-deployment.md", "docs/guide/zh-TW/20-deployment.md");
-        StaticHostHeadersGuideTests.MissingLocales(chapters, location).Should().BeEmpty();
-    }
-
-    [Fact]
     public void No_manual_has_no_chapters_and_nothing_missing()
     {
         var none = new ManualLocation(ManualKind.None, null);

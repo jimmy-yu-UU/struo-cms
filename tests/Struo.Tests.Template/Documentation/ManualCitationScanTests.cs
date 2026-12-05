@@ -8,11 +8,10 @@ public sealed class ManualCitationScanTests
     private static ManualLocation External(TempTree manual) => new(ManualKind.External, manual.Root);
 
     [Fact]
-    public void An_external_manual_is_scanned_and_the_in_repo_docs_guide_is_not()
+    public void A_manual_is_scanned_under_manual_labels_after_the_repository_files()
     {
         using var repo = new TempTree();
         repo.Write("AGENTS.md");
-        repo.Write("docs/guide/en/01-in-repo.md"); // citation-guard:allow: literal fixture, not a real citation
         using var manual = new TempTree();
         manual.Write("en/guide/01-external.md");
 
@@ -22,22 +21,25 @@ public sealed class ManualCitationScanTests
     }
 
     [Fact]
-    public void An_in_repo_manual_is_scanned_under_its_repo_relative_path_and_its_changelog_is_exempt()
+    public void The_root_changelogs_are_outside_both_citation_checks()
     {
         using var repo = new TempTree();
-        repo.Write("docs/guide/en/01-in-repo.md"); // citation-guard:allow: literal fixture, not a real citation
-        repo.Write("docs/guide/en/changelog.md");
+        repo.Write("AGENTS.md");
+        const string citing = "See `src/Gone.cs` and Program.cs:12.\n"; // citation-guard:allow: literal fixture, not a real citation
+        repo.Write("CHANGELOG.md", citing);
+        repo.Write("CHANGELOG.zh-TW.md", citing);
+        repo.Write("src/Struo.Api/Program.cs");
         var location = ManualRoot.Decide(null, repo.Root);
 
-        var (files, _) = CodeCitationConventionTests.CollectScanSet(repo.Root, location);
+        var (files, index) = CodeCitationConventionTests.CollectScanSet(repo.Root, location);
 
-        files.Select(f => f.Label).Should().Equal("docs/guide/en/01-in-repo.md", "docs/guide/en/changelog.md"); // citation-guard:allow: literal fixture, not a real citation
-        files.Single(f => f.Label.EndsWith("changelog.md")).ExemptFromBarePaths.Should().BeTrue();
-        files.Single(f => f.Label.EndsWith("01-in-repo.md")).ExemptFromBarePaths.Should().BeFalse();
+        files.Select(f => f.Label).Should().NotContain(["CHANGELOG.md", "CHANGELOG.zh-TW.md"]).And.Contain("AGENTS.md");
+        CodeCitationConventionTests.LineNumberFindings(files, index).Should().BeEmpty();
+        CodeCitationConventionTests.BarePathFindings(files, repo.Root).Should().BeEmpty();
     }
 
     [Fact]
-    public void A_line_citation_of_a_sibling_chapter_file_name_in_an_external_manual_is_reported()
+    public void A_line_citation_of_a_sibling_chapter_file_name_in_a_manual_is_reported()
     {
         using var repo = new TempTree();
         using var manual = new TempTree();
@@ -52,17 +54,28 @@ public sealed class ManualCitationScanTests
     }
 
     [Fact]
-    public void A_dead_bare_path_citation_in_an_external_manual_is_reported_and_a_live_one_is_not()
+    public void A_dead_bare_path_citation_in_a_manual_is_reported_and_a_live_one_is_not()
     {
         using var repo = new TempTree();
         repo.Write("src/Real.cs"); // citation-guard:allow: literal fixture, not a real citation
         using var manual = new TempTree();
-        manual.Write("zh-TW/10-a.md", "See `src/Real.cs` and `src/Gone.cs`.\n"); // citation-guard:allow: literal fixture, not a real citation
+        manual.Write("zh-TW/guide/10-a.md", "See `src/Real.cs` and `src/Gone.cs`.\n"); // citation-guard:allow: literal fixture, not a real citation
         var (files, _) = CodeCitationConventionTests.CollectScanSet(repo.Root, External(manual));
 
         var findings = CodeCitationConventionTests.BarePathFindings(files, repo.Root);
 
-        findings.Should().Equal("manual:zh-TW/10-a.md:1 → src/Gone.cs"); // citation-guard:allow: literal fixture, not a real citation
+        findings.Should().Equal("manual:zh-TW/guide/10-a.md:1 \u2192 src/Gone.cs"); // citation-guard:allow: literal fixture, not a real citation
+    }
+
+    [Fact]
+    public void A_manual_file_named_changelog_is_checked_for_dead_paths()
+    {
+        using var repo = new TempTree();
+        using var manual = new TempTree();
+        manual.Write("en/changelog.md", "See `src/Gone.cs`.\n"); // citation-guard:allow: literal fixture, not a real citation
+        var (files, _) = CodeCitationConventionTests.CollectScanSet(repo.Root, External(manual));
+
+        CodeCitationConventionTests.BarePathFindings(files, repo.Root).Should().ContainSingle();
     }
 
     [Fact]

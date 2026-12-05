@@ -37,12 +37,25 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           ./struo migrate:status "--Database:ConnectionString=Data Source=$scratch/wrapper-check.db" | tee "$scratch/status.txt"
           grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
-      # The two steps below run in the template repository only: a fork commits its own content
-      # under Content/ and Migrations/ of the host project, and may have installed the sample.
+      # The three steps below run in the template repository only: a fork commits its own content
+      # under Content/ and Migrations/ of the host project, may have installed the sample, and may keep
+      # its own manual in its tree.
       - name: The template tracks nothing in the fork-owned host directories
         if: github.repository == 'jimmy-yu-UU/struo-cms'
         shell: bash
         run: test -z "$(git ls-files -- src/Struo.Api/Content src/Struo.Api/Migrations)"
+      # The user manual is written in its own repository, so no tracked file here may name a path into an
+      # in-repository manual; only the two root changelogs, which describe past versions, may. The needle
+      # is split so this file does not match itself. git grep exits 1 when nothing matches: the passing case.
+      - name: The template names no path into an in-repository manual
+        if: github.repository == 'jimmy-yu-UU/struo-cms'
+        shell: bash
+        run: |
+          needle="docs/gu""ide"
+          if git grep -n -I -F -e "$needle" -- . ':(exclude)CHANGELOG.md' ':(exclude)CHANGELOG.zh-TW.md'; then
+            echo "Tracked files name a path into an in-repository manual; the manual is written in its own repository (AGENTS.md, Where to read more)."
+            exit 1
+          fi
       # Last step of the job: the install writes files into src/Struo.Api, which no later step may see.
       # It compiles the uncompiled template, applies its migration and compares the schema with the entities.
       # An empty bootstrap admin email seeds no admin, so the throwaway database needs no password.
@@ -92,59 +105,9 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # `pnpm build` is the manual's gate, in three parts. `vitepress build` resolves
-  # every cross-chapter link and fails on a dead one — nothing else in this repo
-  # checks them. check-rendered-chapters.mjs then asserts every chapter actually
-  # rendered: vitepress exits 0 even when a page comes out with an empty body, so
-  # the exit code alone is not a gate. check-table-width.mjs finally fails any
-  # table the content column cannot show without scrolling. `pnpm test` runs
-  # the unit tests of check-table-width.mjs and its table-measuring library. A
-  # few seconds of work in total.
-  #
-  # A fork that deleted docs/ has nothing to build. GitHub's hashFiles() cannot be
-  # used in the job-level `if` (it is only available inside steps, and the workspace
-  # does not exist yet at that point), so the first step after checkout looks for
-  # docs/package.json and the later steps run only when it is there. The job then
-  # passes without doing anything.
-  docs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: docs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - id: docs
-        working-directory: .
-        run: |
-          if [ -f docs/package.json ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "docs/package.json is absent; skipping the docs gates."
-          fi
-      - if: steps.docs.outputs.present == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10
-      - if: steps.docs.outputs.present == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24'
-          cache: pnpm
-          cache-dependency-path: docs/pnpm-lock.yaml
-      # Same reasoning as the frontend job: --ignore-scripts keeps a dependency's
-      # postinstall from executing on the runner.
-      - if: steps.docs.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - if: steps.docs.outputs.present == 'true'
-        run: pnpm test
-      - if: steps.docs.outputs.present == 'true'
-        run: pnpm build
-
   # Builds the two container images (root Dockerfile for the API, frontend/Dockerfile
   # for the admin SPA) and smoke-tests each one, then smoke-tests the Compose stack
-  # built from the same Dockerfiles. It is deliberately not a sixth standing gate:
+  # built from the same Dockerfiles. It is deliberately not a fifth standing gate:
   # contributors do not need Docker installed locally to work on this repo, so this
   # job only confirms the images build and boot in CI.
   #
@@ -346,7 +309,7 @@ jobs:
           retention-days: 7
 
   # The two jobs below report to SonarQube Cloud. They are deliberately separate
-  # from the five standing gates above rather than wrapping them: the gates must
+  # from the four standing gates above rather than wrapping them: the gates must
   # stay green or red on their own evidence, not on whether an external service
   # or its token happens to be reachable. The cost of that independence is one
   # extra build and test run.
@@ -416,16 +379,6 @@ jobs:
         # and must word-split. It is built by the step above from environment
         # variables rather than by interpolating ${{ }} into the shell, so a
         # branch name cannot inject anything here.
-        #
-        # docs/ is excluded from coverage, not from analysis. The .NET scanner
-        # indexes every file this project does not exclude, so the documentation
-        # site's build tooling under docs/ lands in this project - there is no
-        # third Sonar project for it. Its issues are still worth seeing, but the
-        # only coverage report here is C# (coverage.xml), so those JS/TS lines
-        # would otherwise count as new code at 0% and fail the gate. The ones
-        # that have unit tests run them with node:test in the docs job above,
-        # and no coverage file is produced, so excluding them from coverage
-        # here is what keeps the gate honest.
         run: >
           dotnet dotnet-sonarscanner begin
           /k:"$SONAR_PROJECT_KEY"
@@ -434,7 +387,6 @@ jobs:
           /d:sonar.host.url="https://sonarcloud.io"
           /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,**/dist/**,**/coverage/**,**/playwright-report/**,**/test-results/**,**/.playwright-mcp/**,**/.sonarqube/**,frontend/**"
           /d:sonar.test.exclusions="frontend/**"
-          /d:sonar.coverage.exclusions="docs/**"
           /d:sonar.cs.vscoveragexml.reportsPaths="coverage.xml"
           $SONAR_ARGS
       # The build has to sit between begin and end: the C# rules run as Roslyn

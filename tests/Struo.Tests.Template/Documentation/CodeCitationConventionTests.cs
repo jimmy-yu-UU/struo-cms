@@ -89,12 +89,12 @@ public sealed partial class CodeCitationConventionTests
     }
 
     /// <summary>A file the guard reads. <see cref="Label"/> names it in failure messages.</summary>
-    internal sealed record ScanFile(string Label, string FullPath, bool ExemptFromBarePaths);
+    internal sealed record ScanFile(string Label, string FullPath);
 
     /// <summary>
-    /// The files to scan and the resolution index. The manual comes from <paramref name="manual"/>: an
-    /// external manual replaces <c>docs/guide</c> as the scanned manual, and its files also resolve
-    /// citations, so a chapter naming a sibling chapter's file name resolves.
+    /// The files to scan and the resolution index. The manual, when there is one, comes from
+    /// <paramref name="manual"/>; its files also resolve citations, so a chapter naming a sibling
+    /// chapter's file name resolves.
     /// </summary>
     internal static (IReadOnlyList<ScanFile> Files, Dictionary<string, List<string>> Index) CollectScanSet(
         string repoRoot, ManualLocation manual)
@@ -103,16 +103,13 @@ public sealed partial class CodeCitationConventionTests
         var (repoFiles, index) = WalkRepositoryOnce(repoRoot);
 
         var files = repoFiles
-            .Select(path => new ScanFile(path, Path.Combine(repoRoot, path), false))
-            .Concat(manualFiles.Select(f => new ScanFile(f.Label, f.FullPath, f.IsLocaleChangelog)))
+            .Select(path => new ScanFile(path, Path.Combine(repoRoot, path)))
+            .Concat(manualFiles.Select(f => new ScanFile(f.Label, f.FullPath)))
             .OrderBy(f => f.Label, StringComparer.Ordinal)
             .ToList();
 
-        if (manual.IsExternal)
-        {
-            foreach (var file in manualFiles)
-                AddBasename(index, Path.GetFileName(file.FullPath), file.RootRelativePath);
-        }
+        foreach (var file in manualFiles)
+            AddBasename(index, Path.GetFileName(file.FullPath), file.RootRelativePath);
 
         return (files, index);
     }
@@ -140,7 +137,7 @@ public sealed partial class CodeCitationConventionTests
     internal static IReadOnlyList<string> BarePathFindings(IEnumerable<ScanFile> files, string repoRoot)
     {
         var violations = new List<string>();
-        foreach (var file in files.Where(f => !f.ExemptFromBarePaths)) // a changelog names paths absent from the current tree.
+        foreach (var file in files)
         {
             var lines = File.ReadAllLines(file.FullPath);
             for (var i = 0; i < lines.Length; i++)
@@ -284,7 +281,7 @@ public sealed partial class CodeCitationConventionTests
     /// upstream one. The two root sets overlap (<c>src/**/*.cs</c> and <c>tests/**/*.cs</c> are both
     /// scanned AND resolved against) but neither is a subset of the other (<c>schema/</c>, <c>db/</c>,
     /// <c>docs/</c> and <c>templates/</c> resolve but are not scanned; <c>docs/ai/**</c> scans but
-    /// resolving against only that subdirectory would miss e.g. a stray citation into <c>docs/README.md</c>,
+    /// resolving against only that subdirectory would miss a citation into any other file of <c>docs/</c>,
     /// so all of <c>docs/</c> resolves), so both checks are evaluated independently per file rather than
     /// one being derived from the other. The manual is not scanned here; <see cref="CollectScanSet"/> adds it.
     /// </summary>

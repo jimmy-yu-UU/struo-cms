@@ -6,17 +6,18 @@ that plainly instead of implying enforcement that does not exist.
 
 ## How documentation is written
 
-This repository has two documentation audiences with different needs. Writing for the wrong one is
-the most common documentation defect here. Decide which you are writing for before you write, and
-apply that audience's rules only.
+This repository has two documentation audiences with different needs; the user manual is a third
+surface, written in its own repository. Writing for the wrong audience is the most common
+documentation defect here. Decide which you are writing for before you write, and apply that
+audience's rules only.
 
 | Surface | Audience | Rules |
 |---|---|---|
-| `docs/guide/` (both locales, except the changelog), every `README.md` | A developer meeting StruoCMS for the first time | "For the manual" below |
-| `docs/guide/<locale>/changelog.md` | A developer merging a newer core into a fork | "The changelog" below |
+| `CHANGELOG.md`, `CHANGELOG.zh-TW.md` | A developer merging a newer core into a fork | "The changelog" below |
 | `AGENTS.md`, `CLAUDE.md`, `docs/ai/`, code and test comments | An AI agent or maintainer working on this codebase | "For the agent reference set" below |
+| Every `README.md` | A developer meeting StruoCMS for the first time | Plain language, short paragraphs, current state only |
 
-Both audiences share three rules. First, **write only what the reader needs in order to act.** A fact
+Every surface shares three rules. First, **write only what the reader needs in order to act.** A fact
 earns a paragraph if acting without it would go wrong, and earns zero lines if it only records how the
 repository got here.
 
@@ -28,39 +29,16 @@ the text you are cutting, move it somewhere durable first.
 
 Third, **cite constructs, not lines** — a class, method, branch or distinguishing property, never a
 line range; the rule and its one exception are in "Citing code from docs and comments" below, and
-`CodeCitationConventionTests` enforces it on the manual chapters, the reference set, and the code's own
-comments (`src/**/*.cs`, `tests/**/*.cs`, `frontend/src/**`).
+`CodeCitationConventionTests` enforces it on the reference set and the code's own
+comments (`src/**/*.cs`, `tests/**/*.cs`, `frontend/src/**`). With `STRUO_MANUAL_ROOT` set, it also
+scans the `.md` files of the manual that variable names.
 
-### For the manual
+### The manual
 
-Enforced mechanically where noted; otherwise a reviewer reads the page as a first-time user and
-rejects what fails.
-
-- **Voice.** Write the way a colleague explains the system. Short sentences. Use the technical term
-  directly — headless, template, fork, junction, sidecar — with no gloss in the other language and
-  no bracketed English after a Chinese term. Never introduce the product by what it is *not*; say
-  what it is, what it includes, and what the reader does next.
-- **Content.** Describe current behavior only. No history, no
-  "this used to" <!-- narrative-guard:allow: the rule quotes the phrase it bans -->, no closed
-  defects, no explanation of internal branch order inside a hook. Cite a source file only when the
-  reader must open it, at most one per sentence.
-- **Layout.** One idea per paragraph, normally four or five lines. Parallel items become a list.
-  Each chapter opens with one sentence saying what problem it solves and closes by pointing at the
-  next chapter. A chapter stays under about 350 lines; split it when it grows past that.
-- **Tables.** At most four columns; each cell fits on one line and holds a value or a phrase, never a
-  sentence of explanation. Anything larger becomes a list or a subsection. **Enforced:**
-  `docs/scripts/check-table-width.mjs` fails `pnpm -C docs build` on more than 4 columns or any cell
-  whose display width exceeds 60 (CJK counts 2). There is no exemption; rewrite the table. It finds
-  tables by their delimiter row, as the renderer does, so neither missing outer pipes nor list
-  indentation hides a table from it. A table inside a fenced code block is not measured — it is a
-  sample, not a rendered table — and every markdown file under `docs/guide/`, not only the chapters,
-  is checked.
-- **Transcripts.** Keep a command or HTTP transcript only when it shows something prose cannot, and
-  capture it from a real run. Never hand-edit one. Marked blocks are written by the capture tool
-  (`docs/ai/task-playbooks.md`, Playbook 6).
-- **Locales.** Traditional Chinese is the master text. The English chapter follows the Chinese
-  chapter's section structure and content, written in natural English, not translated sentence by
-  sentence. Both locales use the same filename.
+The user manual is written in its own repository, `jimmy-yu-UU/struo-cms-official-site`; the rules
+for writing it — voice, layout, tables, transcripts, locales, the template syntax, links — are in
+`AGENTS.md` there. This repository holds none of its text. A change here that alters behaviour the
+manual documents is handed over as a manual fix list: `AGENTS.md`, "Where to read more".
 
 ### For the agent reference set
 
@@ -130,14 +108,12 @@ sentence that describes it.
 
 **What breaks.** `StaleNarrativeConventionTests` fails `dotnet test` on any banned word or bare date
 without a marker, and on any PR/issue reference, in a comment or in prose across `AGENTS.md`,
-`CLAUDE.md`, `docs/ai/**`, `docs/guide/**`, `src/**`, `tests/**`, `frontend/src/**`, and
-`frontend/e2e/**`. The two changelog files, `docs/guide/<locale>/changelog.md`, are outside the scan
-(`NarrativeScanScope` decides); everything else under `docs/guide/` is read. The manual files the guards
-read are the `.md` files under the manual root (the extension matches in any case): `docs/guide`, or,
-when `STRUO_MANUAL_ROOT` is set, the directory it names, which lies outside this repository's own
-scanned directories. A value that resolves to `docs/guide` is the in-repo manual. An external manual is
-scanned instead of `docs/guide` and has no changelog exemption; a set variable naming a missing path or
-a file fails the guards. The guard reads comment
+`CLAUDE.md`, `docs/ai/**`, `src/**`, `tests/**`, the `.cs.template` files under `templates/`,
+`frontend/src/**`, and `frontend/e2e/**`. The two root changelogs, `CHANGELOG.md` and `CHANGELOG.zh-TW.md`, are outside the
+scan (`NarrativeScanScope` decides). This repository holds no manual. When `STRUO_MANUAL_ROOT` is
+set, the guards also read the `.md` files under the directory it names (the extension matches in any
+case), so the manual's repository runs them over its own text; a set variable naming a missing path
+or a file fails the guards. The guard reads comment
 bodies and markdown prose only. A quote-parity heuristic locates each comment start (`//`, `/*`,
 `<!--`), and code outside comments — including string literals — is skipped by that heuristic; a
 date in test data normally needs no marker. In markdown, fenced code blocks and inline code spans
@@ -155,7 +131,7 @@ the guard and is the reviewer's to catch.
 | Anti-pattern | Instead |
 |---|---|
 | Change narrative: "this used to be X, now Y" | State the current behavior; see "Only the current state" above <!-- narrative-guard:allow: the rule quotes the phrase it bans --> |
-| Investigation journal in a chapter | Doc comment of the class, plus a pointer |
+| Investigation journal in prose | Doc comment of the class, plus a pointer |
 | Same rule in N places | One home, links elsewhere |
 | A summary that re-explains its own section | A checklist of steps |
 | A note justifying a feature *not* built | Cut it |
@@ -166,7 +142,7 @@ of code that exists ("never reorders rows client-side") guards a real path and s
 
 ### The changelog
 
-`docs/guide/zh-TW/changelog.md` and `docs/guide/en/changelog.md` are the one place in this
+`CHANGELOG.zh-TW.md` and `CHANGELOG.md` at the repository root are the one place in this
 repository whose subject is the difference between versions, so the guard above does not scan them.
 Their own rule: an entry tells the reader what this version changed relative to the one before it,
 not what the earlier version was like in detail. Describe the earlier situation in one clause only
@@ -178,13 +154,13 @@ Layout: an H1 and nothing else before the first version heading; newest version 
 heading carries the version and the date (`## 0.7.0 — 2026-09-23`; the example's date is in inline
 code only because this file is scanned — the changelog itself is exempt and writes the heading bare).
 Inside a version, breaking changes come first, as a list inside a `::: danger Breaking` container
-(Chinese: `::: danger 破壞性變更`), which VitePress renders as a red box so they cannot be missed;
+(Chinese: `::: danger 破壞性變更`), so they cannot be missed;
 then `### Added`, `### Changed`, `### Fixed` (Chinese: `### 新增`, `### 變更`, `### 修正`), only those
 with content. There is no "unreleased" section: a change that alters behaviour a fork can observe — a
 configuration key, a table or index name, an endpoint's shape, a public method's signature — adds
 its entry, in the same pull request, under the heading of the version it will ship in; that heading's
 date is written when the version is tagged. The Chinese file is the master text and the English file
-follows its structure, as for the chapters.
+follows its structure.
 
 ## Citing code from docs and comments
 
@@ -227,63 +203,18 @@ URL or `../src/x`, is not a candidate.
 
 Not checked: globs; `<placeholder>` and `{placeholder}` segments; paths with a path segment equal to
 `MyFork`, `MyApp`, `MyProject` or `Acme`, or starting with that name and a dot (the fork example
-names); anything under `docs/_archive-local/`; a path with a `:line` suffix (owned by the check
-above); and the two `docs/guide/<locale>/changelog.md` files, which name paths that do not exist in
-the current tree (the same exemption `NarrativeScanScope` gives them). The manual files scanned are
-the `.md` files under the manual root (`docs/guide`, or the directory `STRUO_MANUAL_ROOT` names, which
-lies outside this repository's own scanned directories); a chapter's citation of a sibling chapter's
-file name resolves against those files. A cited path that does not exist is reported wherever it sits,
-including a `docs/guide/...` path in a tree that has no `docs/guide`.
+names); anything under `docs/_archive-local/`; and a path with a `:line` suffix (owned by the check
+above). The two root changelogs, `CHANGELOG.md` and `CHANGELOG.zh-TW.md`, are outside the scan, since
+they name paths that do not exist in the current tree. This repository holds no manual; when
+`STRUO_MANUAL_ROOT` is set, the `.md` files under the directory it names are scanned too, labelled
+`manual:<path under the root>`, and a chapter's citation of a sibling chapter's file name resolves
+against those files. A cited path that does not exist is reported wherever it sits.
 
 Every file under `docs/_archive-local/` — including this repository's own specs and audit
 records — is excluded from the walk entirely (`CodeCitationConventionTests`'s
 `ExcludedRelativePrefix`), which cuts two ways: a line citation written in a spec is never scanned, and
 a citation elsewhere that points at a file under that directory never resolves, so it is never reported
 either. A green run says nothing about that directory's own citations.
-
-## Mustache syntax in the manual
-
-The documentation site compiles every chapter into a Vue component, so Vue's template compiler sees the
-rendered text — including the contents of inline `` `code` `` spans. A literal `{{ ... }}` there is
-parsed as an expression, and neither outcome is a build failure:
-
-- **`{{ something.property }}` empties the whole chapter.** `vitepress build` **exits 0** and prints
-  `build complete`, while that chapter is written out with its navigation and page frame intact and its
-  body gone. It also drops out of the search index, which is built from rendered content, and the page
-  count stays right. Only stderr says anything, and it names neither the markdown file nor the cause:
-
-  ```
-  TypeError: Cannot read properties of undefined (reading 'label')
-  ```
-
-  `pnpm build` catches this one, because `docs/scripts/check-rendered-chapters.mjs` runs after the build
-  and fails when a rendered chapter has no heading.
-
-- **`{{ something }}` — a bare identifier — empties only that sentence.** It interpolates to the empty
-  string, nothing throws, and `vitepress build` is green — the rendered-output check above sees a heading
-  and passes. `pnpm build` still catches it: `check-rendered-chapters.mjs` also scans every chapter
-  *source* for a bare `{{` outside a fenced code block and unwrapped by `<span v-pre>` — a source-side
-  scan that needs no rendered output of its own and is the only one of the two checks in that script that
-  catches this form (any `v-pre` anywhere on the line exempts every `{{` on that line, not just the one
-  it wraps). The script still needs `.vitepress/dist` for its other half (the rendered-heading check
-  above), so run it through `pnpm build`, not standalone; `check-table-width.mjs` is the one guard script
-  that can be run on its own while editing a chapter.
-
-Wrap the span:
-
-```md
-<span v-pre>`<span class="readonly-relation">{{ relation.label }}</span>`</span>
-```
-
-Fenced code blocks need nothing — VitePress applies `v-pre` to them already — with one exception: a
-fence whose language ends in `-vue` (` ```js-vue `) is the opt-in VitePress uses to *enable*
-interpolation, so it gets no `v-pre`, and the source-side guard above skips fenced lines regardless. The
-manual uses no `-vue` fence today.
-
-A related constraint from the same config (`docs/.vitepress/config.mts`'s `srcDir: 'guide'` plus
-`ignoreDeadLinks: false`): a chapter may only markdown-link to another chapter, since anything outside
-`docs/guide/` is outside the site entirely. A link like `[AGENTS.md](../../AGENTS.md)` fails the build
-with a dead-link error. Reference a repo path in a bare code span instead — every chapter already does.
 
 ## Naming
 
@@ -902,7 +833,7 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
   needs the Blog sample installed (`./struo sample:install`) and migrated first and is added to the config only while `e2e/sample/` exists.
   Both need a live API and database, not just a build. CI's `e2e` job runs `core` against the
   Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); `sample` is not run by
-  CI. See `AGENTS.md`, "Verification", for the five standing gates CI also runs. `ci.yml` also runs
+  CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
   a `docker` job (builds and smoke-tests the two container images and the Compose stack —
   the manual's chapter "Deployment", sections "The two container images" and "The local Compose
   stack") and two `sonar-*` jobs; none of these is a standing gate. The root `Dockerfile`'s floating

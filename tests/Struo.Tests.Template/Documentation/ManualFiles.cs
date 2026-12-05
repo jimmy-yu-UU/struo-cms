@@ -1,21 +1,16 @@
 namespace Struo.Tests.Template.Documentation;
 
 /// <summary>
-/// A manual file to scan. <see cref="Label"/> names it in failure messages: the repo-relative path for
-/// an in-repo manual, <c>manual:&lt;path under the manual root&gt;</c> for an external one.
-/// <see cref="RootRelativePath"/> is the forward-slash path under the manual root.
+/// A manual file to scan. <see cref="Label"/> names it in failure messages as
+/// <c>manual:&lt;path under the manual root&gt;</c>. <see cref="RootRelativePath"/> is the forward-slash
+/// path under the manual root.
 /// </summary>
-internal sealed record ManualFile(string Label, string FullPath, string RootRelativePath)
-{
-    // An external manual has no changelog.
-    public bool IsLocaleChangelog => NarrativeScanScope.IsLocaleChangelog(Label);
-}
+internal sealed record ManualFile(string Label, string FullPath, string RootRelativePath);
 
 /// <summary>Lists the <c>.md</c> files of the manual at a <see cref="ManualLocation"/>, ordinally sorted.</summary>
 internal static class ManualFiles
 {
-    private const string ExternalLabelPrefix = "manual:";
-    private const string InRepoLabelPrefix = "docs/guide/";
+    private const string LabelPrefix = "manual:";
     // The extension matches whatever its case, on every platform.
     private static readonly EnumerationOptions MarkdownMatching = new() { MatchCasing = MatchCasing.CaseInsensitive };
     private static readonly string[] ExcludedDirNames = ["obj", "bin", "node_modules", ".git"];
@@ -28,9 +23,8 @@ internal static class ManualFiles
         if (location.Directory is null)
             return [];
 
-        var prefix = location.IsExternal ? ExternalLabelPrefix : InRepoLabelPrefix;
         var files = new List<ManualFile>();
-        Walk(new DirectoryInfo(location.Directory), location.Directory, prefix, files);
+        Walk(new DirectoryInfo(location.Directory), location.Directory, LabelPrefix, files);
         return files.OrderBy(f => f.Label, StringComparer.Ordinal).ToList();
     }
 
