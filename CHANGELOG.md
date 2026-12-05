@@ -2,44 +2,45 @@
 
 ## 0.41.0
 
-::: danger Breaking
-- A first command-line argument that is a bare word starts no host: one that is not a command
-  (`migrat`, `migrate-status`, `bogus:cmd`) prints `Unknown command` to stderr and exits with
-  code 2. It used to be ignored, and the web host started. An argument that starts with `-` or
-  `/`, or contains `=` (`--urls …`, `--Key:Sub=v`, `Key:Sub=v`), is host configuration as before.
-  A fork that passes its own bare word as the first argument handles it before
-  `MigrationCli.Parse` in `Program.cs`. A fork that keeps its own `Program.cs` adds the
-  `StruoCmsCommands.TryRejectUnknownCommand` call from the template's, so the command is rejected
-  before the host is built.
-- The blog sample is no longer a project. `samples/Struo.Sample.Blog` and
-  `samples/Struo.Sample.Blog.Tests` are removed from the repository and from `StruoCMS.slnx`; the
-  sample ships as template files in `templates/samples/blog/` that `./struo sample:install` copies
-  into the host project. A fork that uses the sample project keeps its own `samples/` directory and
-  solution entries when it merges this release (the project keeps working, with its
-  `ProjectReference` and `Struo:ContentAssemblies` entry), or moves the entity files and the
-  migration into `src/Struo.Api/Content/` and `src/Struo.Api/Migrations/` without changing the
-  migration's version, so the database sees the same migration. Do not run `sample:install` against
-  a database that already holds the sample's tables.
-- The template guards `Host_project_has_no_project_reference_into_samples` and its test-project
-  counterpart are named `…_into_templates` and check `templates/`.
-- The manual is not part of this repository. `docs/guide/`, `docs/scripts/`, `docs/.vitepress/` and
-  the `docs/` package files are removed; `docs/` holds `ai/` only. The manual is published at
-  <https://jimmy-yu-uu.github.io/struo-cms-official-site/> and written in the repository
-  `struo-cms-official-site`, which also holds the capture tool and the manual's build checks.
-  Merging this release deletes the files a fork left unchanged; a file the fork edited comes up as
-  a modify/delete conflict, where the fork chooses to keep it.
-- A fork that keeps its own manual: the documentation guards read a manual only from the directory
-  `STRUO_MANUAL_ROOT` names, so without the variable `docs/guide/` is not checked. Set
-  `STRUO_MANUAL_ROOT=docs/guide` where `dotnet test` runs. Every `.md` file under that directory is
-  then checked, a `changelog.md` among them.
-- `.github/dependabot.yml` has no entry for `/docs`. A fork that keeps the VitePress project there
-  adds the entry back to keep its dependency updates.
-- The `docs` job is removed from `.github/workflows/ci.yml`. A fork whose branch protection
-  requires a check named `docs` removes that requirement, or keeps its own job.
-- The changelog files are `CHANGELOG.md` and `CHANGELOG.zh-TW.md` at the repository root.
-- The standing gates are four: `dotnet build`, `dotnet test`, and `pnpm test` and `pnpm build` in
-  `frontend/`. `pnpm build` in `docs/` is not one of them.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A first command-line argument that is a bare word starts no host: one that is not a command
+>   (`migrat`, `migrate-status`, `bogus:cmd`) prints `Unknown command` to stderr and exits with
+>   code 2. It used to be ignored, and the web host started. An argument that starts with `-` or
+>   `/`, or contains `=` (`--urls …`, `--Key:Sub=v`, `Key:Sub=v`), is host configuration as before.
+>   A fork that passes its own bare word as the first argument handles it before
+>   `MigrationCli.Parse` in `Program.cs`. A fork that keeps its own `Program.cs` adds the
+>   `StruoCmsCommands.TryRejectUnknownCommand` call from the template's, so the command is rejected
+>   before the host is built.
+> - The blog sample is no longer a project. `samples/Struo.Sample.Blog` and
+>   `samples/Struo.Sample.Blog.Tests` are removed from the repository and from `StruoCMS.slnx`; the
+>   sample ships as template files in `templates/samples/blog/` that `./struo sample:install` copies
+>   into the host project. A fork that uses the sample project keeps its own `samples/` directory and
+>   solution entries when it merges this release (the project keeps working, with its
+>   `ProjectReference` and `Struo:ContentAssemblies` entry), or moves the entity files and the
+>   migration into `src/Struo.Api/Content/` and `src/Struo.Api/Migrations/` without changing the
+>   migration's version, so the database sees the same migration. Do not run `sample:install` against
+>   a database that already holds the sample's tables.
+> - The template guards `Host_project_has_no_project_reference_into_samples` and its test-project
+>   counterpart are named `…_into_templates` and check `templates/`.
+> - The manual is not part of this repository. `docs/guide/`, `docs/scripts/`, `docs/.vitepress/` and
+>   the `docs/` package files are removed; `docs/` holds `ai/` only. The manual is published at
+>   <https://jimmy-yu-uu.github.io/struo-cms-official-site/> and written in the repository
+>   `struo-cms-official-site`, which also holds the capture tool and the manual's build checks.
+>   Merging this release deletes the files a fork left unchanged; a file the fork edited comes up as
+>   a modify/delete conflict, where the fork chooses to keep it.
+> - A fork that keeps its own manual: the documentation guards read a manual only from the directory
+>   `STRUO_MANUAL_ROOT` names, so without the variable `docs/guide/` is not checked. Set
+>   `STRUO_MANUAL_ROOT=docs/guide` where `dotnet test` runs. Every `.md` file under that directory is
+>   then checked, a `changelog.md` among them.
+> - `.github/dependabot.yml` has no entry for `/docs`. A fork that keeps the VitePress project there
+>   adds the entry back to keep its dependency updates.
+> - The `docs` job is removed from `.github/workflows/ci.yml`. A fork whose branch protection
+>   requires a check named `docs` removes that requirement, or keeps its own job.
+> - The changelog files are `CHANGELOG.md` and `CHANGELOG.zh-TW.md` at the repository root.
+> - The standing gates are four: `dotnet build`, `dotnet test`, and `pnpm test` and `pnpm build` in
+>   `frontend/`. `pnpm build` in `docs/` is not one of them.
 
 ### Added
 
@@ -78,71 +79,72 @@
 
 ## 0.40.0 — 2026-12-04
 
-::: danger Breaking
-- An existing local account in a super-admin role does not sign in through an external (OIDC)
-  provider by default; the sign-in is refused. A super-admin who signs in only through SSO and has
-  no password is locked out after the upgrade: set
-  `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before upgrading, or give the account a
-  password first.
-- An address taken from the `preferred_username` claim (when there is no `email` claim) never
-  counts as a verified email. A provider with `RequireEmailVerified` set to `true` no longer maps
-  such a sign-in to an existing local account.
-- These settings used to start the host and now stop it at startup, with a message naming the key
-  ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)):
-  - A `REPLACE_ME` placeholder from the shipped settings left in place.
-  - A `Struo:Cors:AllowedOrigins` entry that is not an explicit origin: the wildcard `*`, a path,
-    an empty or zero-padded port, or the scheme's default port written out
-    (`https://example.com:443`). Write it the way the browser sends `Origin`.
-  - An S3 `Endpoint` that is not an absolute `http`/`https` URL, has surrounding whitespace, or
-    carries credentials; a `PresignTtlSeconds` out of range.
-  - A `Struo:Files:AllowedContentTypes` entry that can never match an upload: one with parameters
-    (`text/plain; charset=utf-8`), with surrounding whitespace, or a media range (`image/*`). Write
-    the bare media type.
-  - A blank or placeholder `AllowedTenantId`, or a blank entry in `AllowedEmailDomains`, on an
-    enabled OIDC provider.
-  - A storage, image cache, log or certificate path written drive-relative (`C:uploads`).
-- Relative storage, image cache, log and certificate paths resolve against the content root, not
-  the process working directory. A deployment that starts the host from another directory makes
-  these paths absolute, or moves the existing files under the content root.
-- A `[CmsField]` property of a Repeater sub-type declared as a non-nullable value type (`int`,
-  `bool`, `DateTime`, `Guid`, …) stops the host at startup with a message naming the property.
-  Make it nullable (`int?`); a Repeater is stored as JSON, so no migration is needed
-  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- A create that does not send the key of a `Required` field of a non-nullable value type answers
-  `400`. It used to store the type's default (`0`, `false`). Server-filled and read-only fields are
-  not checked. Send the key from the client ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- A filter, sort or aggregate on a many-to-one foreign key needs read permission on the target
-  collection, and answers `403` without it. Only the permission on the collection holding the key
-  was checked. Grant the roles that need such queries read on the target
-  ([Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions)).
-- A `permission` row written through the item API must name a known collection, or the write
-  answers `400`; the name is stored in the collection's declared casing.
-- An upload whose `Content-Type` cannot be parsed answers `400`; the stored type is the bare media
-  type. A download whose stored type is not a valid media type is sent as
-  `application/octet-stream` ([Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media)).
-- The number of variable sets one GraphQL request carries is bounded by `GraphQl:MaxBatchSize`
-  (default 50). A larger request is refused; a fork that needs larger batches raises the key
-  ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
-- The admin's `Date` interface stores the calendar day (`YYYY-MM-DDT00:00:00Z`) and the `Time`
-  interface the clock time (`1970-01-01THH:mm:00Z`), both independent of the editor's time zone.
-  The stored value used to depend on the editor's time zone. Existing values are not rewritten; a
-  fork that uses these interfaces decides whether its stored data needs correcting.
-- The Docker build context excludes `appsettings.Production.json` and SQLite database files. A
-  deployment that baked production settings into the image through that file uses environment
-  variables or a mounted settings file; the bootstrap admin password comes from
-  `Auth__BootstrapAdmin__Password` or a secret manager ([Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment)).
-- The new migration `AddFileStorageKeyIndex` creates an index on the `storagekey` column of
-  `files`. On a large table writes can be blocked while the index builds; upgrade off-peak
-  ([Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades)).
-- Every command of a migration runs under `Database:MigrationCommandTimeoutSeconds` (default 300
-  seconds, `0` for no limit), which takes precedence over a command timeout written in the
-  connection string. Raise the key for a migration that needs longer.
-- The built-in log file starts a new file when `Struo:Logging:FileSizeLimitBytes` (default 1 GiB)
-  is reached and keeps only `Struo:Logging:RetainedFileCountLimit` files (default 31). Raise the
-  key to keep more.
-- The `ExternalLoginService` constructor takes a `SuperAdminGuard`; the one taking only an
-  `IExternalUserStore` is removed. A fork that builds the service itself passes the guard.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - An existing local account in a super-admin role does not sign in through an external (OIDC)
+>   provider by default; the sign-in is refused. A super-admin who signs in only through SSO and has
+>   no password is locked out after the upgrade: set
+>   `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before upgrading, or give the account a
+>   password first.
+> - An address taken from the `preferred_username` claim (when there is no `email` claim) never
+>   counts as a verified email. A provider with `RequireEmailVerified` set to `true` no longer maps
+>   such a sign-in to an existing local account.
+> - These settings used to start the host and now stop it at startup, with a message naming the key
+>   ([Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)):
+>   - A `REPLACE_ME` placeholder from the shipped settings left in place.
+>   - A `Struo:Cors:AllowedOrigins` entry that is not an explicit origin: the wildcard `*`, a path,
+>     an empty or zero-padded port, or the scheme's default port written out
+>     (`https://example.com:443`). Write it the way the browser sends `Origin`.
+>   - An S3 `Endpoint` that is not an absolute `http`/`https` URL, has surrounding whitespace, or
+>     carries credentials; a `PresignTtlSeconds` out of range.
+>   - A `Struo:Files:AllowedContentTypes` entry that can never match an upload: one with parameters
+>     (`text/plain; charset=utf-8`), with surrounding whitespace, or a media range (`image/*`). Write
+>     the bare media type.
+>   - A blank or placeholder `AllowedTenantId`, or a blank entry in `AllowedEmailDomains`, on an
+>     enabled OIDC provider.
+>   - A storage, image cache, log or certificate path written drive-relative (`C:uploads`).
+> - Relative storage, image cache, log and certificate paths resolve against the content root, not
+>   the process working directory. A deployment that starts the host from another directory makes
+>   these paths absolute, or moves the existing files under the content root.
+> - A `[CmsField]` property of a Repeater sub-type declared as a non-nullable value type (`int`,
+>   `bool`, `DateTime`, `Guid`, …) stops the host at startup with a message naming the property.
+>   Make it nullable (`int?`); a Repeater is stored as JSON, so no migration is needed
+>   ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - A create that does not send the key of a `Required` field of a non-nullable value type answers
+>   `400`. It used to store the type's default (`0`, `false`). Server-filled and read-only fields are
+>   not checked. Send the key from the client ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - A filter, sort or aggregate on a many-to-one foreign key needs read permission on the target
+>   collection, and answers `403` without it. Only the permission on the collection holding the key
+>   was checked. Grant the roles that need such queries read on the target
+>   ([Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions)).
+> - A `permission` row written through the item API must name a known collection, or the write
+>   answers `400`; the name is stored in the collection's declared casing.
+> - An upload whose `Content-Type` cannot be parsed answers `400`; the stored type is the bare media
+>   type. A download whose stored type is not a valid media type is sent as
+>   `application/octet-stream` ([Chapter 15](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/15-files-and-media)).
+> - The number of variable sets one GraphQL request carries is bounded by `GraphQl:MaxBatchSize`
+>   (default 50). A larger request is refused; a fork that needs larger batches raises the key
+>   ([Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
+> - The admin's `Date` interface stores the calendar day (`YYYY-MM-DDT00:00:00Z`) and the `Time`
+>   interface the clock time (`1970-01-01THH:mm:00Z`), both independent of the editor's time zone.
+>   The stored value used to depend on the editor's time zone. Existing values are not rewritten; a
+>   fork that uses these interfaces decides whether its stored data needs correcting.
+> - The Docker build context excludes `appsettings.Production.json` and SQLite database files. A
+>   deployment that baked production settings into the image through that file uses environment
+>   variables or a mounted settings file; the bootstrap admin password comes from
+>   `Auth__BootstrapAdmin__Password` or a secret manager ([Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment)).
+> - The new migration `AddFileStorageKeyIndex` creates an index on the `storagekey` column of
+>   `files`. On a large table writes can be blocked while the index builds; upgrade off-peak
+>   ([Chapter 21](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/21-schema-and-upgrades)).
+> - Every command of a migration runs under `Database:MigrationCommandTimeoutSeconds` (default 300
+>   seconds, `0` for no limit), which takes precedence over a command timeout written in the
+>   connection string. Raise the key for a migration that needs longer.
+> - The built-in log file starts a new file when `Struo:Logging:FileSizeLimitBytes` (default 1 GiB)
+>   is reached and keeps only `Struo:Logging:RetainedFileCountLimit` files (default 31). Raise the
+>   key to keep more.
+> - The `ExternalLoginService` constructor takes a `SuperAdminGuard`; the one taking only an
+>   `IExternalUserStore` is removed. A fork that builds the service itself passes the guard.
 
 ### Added
 
@@ -299,158 +301,159 @@
 
 ## 0.35.0 — 2026-11-30
 
-::: danger Breaking
-- A `[CmsField]` on a property that is not public (private, protected, internal, or an explicit
-  interface implementation) or on a static property stops the host at start with a
-  `MetadataException` that names the property. Collection classes, translation classes, Repeater
-  child types and their base classes are all checked. A non-public property was not read, so its
-  field silently did not exist; a static property made creating an item throw. Both were measured
-  on SQLite below the HTTP layer. Make it a public instance property, or remove `[CmsField]`
-  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- A fork's own options validation registered with `ValidateOnStart()` runs before the startup
-  migration. A validator that reads the database must not depend on migrated tables.
-- The admin SPA's `DataTablePagination` component requires its `ready` prop. A fork whose own views
-  use the component passes `:ready`: `true` once the total is known, `false` until the first total
-  has arrived. Without it, the type check of `pnpm build` fails.
-- A fork that added its own interface-language catalog adds the `core` namespace to it (the labels
-  of the core collections, fields, relations, options and groups), with the key structure of
-  `en.ts`. Without it, the type check of `pnpm build` and the key-symmetry test both fail
-  ([Chapter 19](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/19-admin-customization#ui-language)).
-- An override of a base class property stops the host at start when the base declaration carries
-  `[SugarColumn]` and the override does not repeat it; the `MetadataException` names the override
-  and the base declaration that carries the attribute. Collection classes, translation classes and
-  many-to-many junction types are checked. The ORM reads only the override's own `[SugarColumn]`,
-  so the two sides disagreed about the column: with `IsNullable = true` on the base the column was
-  `NOT NULL` and a create with `null` failed in the database; with `IsIgnore = true` on the base
-  the ORM created a column the API treated as absent. Repeat `[SugarColumn(...)]` on the override.
-  A property declared again with `new` is not an override ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- A `[CmsField]` property of a base class that a derived class overrides without repeating
-  `[CmsField]`, or hides with a `new` member that carries none, stops the host at start.
-  `[CmsField]` is not inherited, so the field silently did not exist and a value sent for it was
-  ignored. Repeat `[CmsField(...)]` on the override or the `new` member; a collection that does
-  not want the field must not inherit the base class that declares it
-  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- A writable `[CmsField]` (one without `ReadOnly = true`) that a write cannot bind stops the host
-  at start. A field of a collection class needs a public setter (`set` or `init`), or a
-  non-public setter with `[JsonInclude]`; a field of a Repeater child type needs a public setter,
-  or a parameter of the same name and type on the type's one public constructor; a field of a
-  translation class needs a setter. Such a field was listed as writable and the value sent for it
-  was not stored; a translation field with no setter made the write throw. Add a public setter, or,
-  outside a translation class, declare `[CmsField(ReadOnly = true)]` when the server computes the
-  value ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- A navigation property of a base class that a derived class overrides without repeating
-  `[CmsRelation]`, or hides with a `new` member that carries none, stops the host at start.
-  `[CmsRelation]` is not inherited, so the relation silently did not exist: the schema did not list
-  it, a write did not link it, and a read that named it failed (measured on SQLite below the HTTP
-  layer). Repeat `[CmsRelation(...)]`, `[Navigate(...)]` and `[SugarColumn(IsIgnore = true)]` on the
-  override or the `new` member; a collection that does not want the relation must not inherit the
-  base class that declares it ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
-- `[CmsField(ReadOnly = true)]` on a field of a translation class stops the host at start. A
-  `translations` payload wrote the field on create and on update all the same, and only the GraphQL
-  input type left it out (measured on SQLite below the HTTP layer). Remove `ReadOnly = true`, or
-  declare the property on the parent entity when server code owns the value
-  ([Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n)).
-- On create, a `ReadOnly` field of a collection class stores the value the class gives the
-  property: `public string Source { get; set; } = "import";` stores `import`. The value was replaced
-  with `null` whenever the type can hold `null`, and a non-nullable `string` column then failed the
-  create in the database (measured on SQLite below the HTTP layer). A value a write interceptor sets
-  still wins. An interceptor that tests such a field for `null` to decide whether to fill it sees
-  the initial value: test for that value, or remove the initializer
-  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
-- A property with `[CmsField(ReadOnly = true)]` that is also the foreign key of a many-to-one
-  relation is not changed by an update or a revert, and the GraphQL create and update inputs do not
-  list the key. An
-  update body that named the key cleared a nullable foreign key to `NULL` and wrote the value sent
-  into one that cannot be `null`; a revert to an earlier revision cleared a nullable foreign key to
-  `NULL` too (measured on SQLite below the HTTP layer). Remove `ReadOnly = true` when clients are
-  meant to set the key; set it in a write interceptor when the server owns the value
-  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)). The same holds for a relation whose foreign key is an audit
-  field such as `CreatedBy`: an update and a revert cleared it to `NULL`. Both kinds of relation
-  are reported as not editable in the schema, so the admin relation picker is disabled
-  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
-- `[CmsField(ReadOnly = true)]` on a Repeater sub-field that a request body can still set stops the
-  host at start: one with a public setter (`set` or `init`), a matching constructor parameter, or
-  `[JsonInclude]`. A REST create and update stored the value sent for it, while the GraphQL item
-  input left the sub-field out (measured on SQLite below the HTTP layer). Remove `ReadOnly = true`,
-  or make the property get-only when the type computes the value
-  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
-- A junction collection whose key is `ReadOnly`, an audit field or a soft-delete column stops the
-  host at start. Such a key passed the startup check when a many-to-one relation of the junction
-  named it, although a request body never sets it. Use properties a body can set as the two keys,
-  declared as writable `[CmsField]`s ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
-- A `[CmsField]` on `DeletedAt` or `DeletedBy` of a soft-deletable class stops the host at start:
-  the delete and restore operations own those columns. Remove `[CmsField]`
-  ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
-- A create or an update that names a link needs a read grant on the collection the link points at:
-  a many-to-many relation (an empty `[]` included), a many-to-one foreign key (`null` included),
-  either key of a junction row, a `File`, `Image` or `Files` field (inside `translations` too), and
-  `folderId` on an upload. Without it the write is refused with `403` and
-  `Read not permitted on '{target}'.`, before any id is looked at. A link write needed the write
-  grant only, so a caller could link and unlink rows of a collection they could not read. On update,
-  a file field, a junction key or a foreign key that is also a declared field and not `Hidden`,
-  sent with the value it already holds, is let through; a key the server does not write (a
-  `ReadOnly` or system field, a soft-delete column) is not checked. A revert
-  leaves out the links the caller could not write and applies the rest; the admin's confirmation
-  lists the fields that are left out. Give read on the target to a
-  role that writes such links; assigning roles to a user needs read on `role`
-  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)).
-- A many-to-one foreign key, a junction key or a file id that names no row, or a row in the trash,
-  is refused with `400` `BAD_USER_INPUT`: `The id in '{key}' does not exist in '{target}'.` Such an
-  id was stored. On update only an id the stored value does not already hold is checked, and a
-  revert is not checked. An all-zero GUID in a GUID key, an empty string in a string key and `0` in
-  a number key that cannot hold `null` mean "no link" and are not checked. A client that writes the
-  id of a row it creates afterwards creates that row first
-  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)).
-- `GET /api/items/{collection}/{id}/revisions/{n}` and the GraphQL revision query show no more links
-  than an item read shows the caller: a many-to-many relation, and a many-to-one foreign key that is
-  not a declared field, are left out when the caller cannot read the target, and a payload-carrying
-  relation is reduced to ids when the caller cannot read the junction collection. The snapshot was
-  returned whole. Give read on the target to a role that reviews revisions
-  ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
-- A foreign key whose field is `[CmsField(Hidden = true)]` cannot be named by a reader: `filter`,
-  `sort`, `fields`, `facets` and `aggregate` answer `400` `Unknown field '{key}' on collection
-  '{collection}'.`, and the GraphQL create, update and filter inputs do not list it. It was accepted
-  everywhere, unlike a hidden field that is not a key (measured on SQLite through the HTTP
-  pipeline). A collection whose only GraphQL input was such a key does not start. Query through the
-  relation (`filter[relation.field]`, `facets=relation`), or remove `Hidden = true`
-  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
-- A one-to-many relation whose child key field is `Hidden = true` stops the host at start unless
-  the child collection declares a many-to-one relation back to the parent on that key: the admin
-  list of the relation cannot filter by a hidden key. Declare the relation on the child, or remove
-  `Hidden = true` ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
-- A junction collection key whose field is `Hidden = true` stops the host at start. The GraphQL
-  inputs did not list such a key, and a row created through GraphQL stored an empty key (measured
-  on SQLite). Remove `Hidden = true` from the key; the collection-level `Hidden` takes the junction
-  out of the sidebar ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
-- A `File` or `Image` field that is also the key of a relation stops the host at start with a
-  `MetadataException` that names the relation and the key. A relation named like the field without
-  its `Id` suffix already stopped the host, with the GraphQL library's
-  `The following field ... is declared multiple times`; under another name, or with `Hidden = true`
-  on the field, the host started (measured on SQLite). Remove the relation, since the field already
-  resolves to the file, or give the key a non-file interface ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
-- The response of `POST`, `PUT`, `restore` and `revert` on `api/items/{collection}` carries the
-  item only for a caller who can read the collection. A caller with the write grant (the delete
-  grant for a restore) and no read grant gets `{ id, version }`, or `{ id }` on a collection with
-  no `version`; the status code and the `Location` header are unchanged. Each of those writes
-  answered the item's own fields, an update with an empty body included, so the write grant alone
-  read any item of the collection. The GraphQL mutations `create<X>`, `update<X>`, `restore<X>`
-  and `revert<X>` answer that caller `id` and `version`, and `null` for every other field, with no
-  `errors`; they answered the item's scalar fields. A client that reads fields from the response of
-  a write needs the read grant ([Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints),
-  [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
-- A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE`, the
-  message `The database is temporarily unavailable.` and a `Retry-After` header, on REST and on
-  `/graphql`. These requests answered `500` with `INTERNAL_SERVER_ERROR`. It covers a connection
-  that cannot be opened, a connection lost while a command runs, and an error the driver marks as
-  transient, which on PostgreSQL includes the command timeout. On MySQL, MariaDB and SQL Server a
-  command that reaches the command timeout still answers `500`. An alert that counts `500` no
-  longer sees the others, so count `503` as well. A client that retries on `503` should wait for
-  `Retry-After`, and a write that answered `503` may have been applied
-  ([Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions),
-  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#when-the-database-is-unavailable)).
-- The constructor of `StruoExceptionHandler` takes an `IOptions<DatabaseOptions>`. A fork that
-  constructs the handler itself passes it; the container registration needs no change.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A `[CmsField]` on a property that is not public (private, protected, internal, or an explicit
+>   interface implementation) or on a static property stops the host at start with a
+>   `MetadataException` that names the property. Collection classes, translation classes, Repeater
+>   child types and their base classes are all checked. A non-public property was not read, so its
+>   field silently did not exist; a static property made creating an item throw. Both were measured
+>   on SQLite below the HTTP layer. Make it a public instance property, or remove `[CmsField]`
+>   ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - A fork's own options validation registered with `ValidateOnStart()` runs before the startup
+>   migration. A validator that reads the database must not depend on migrated tables.
+> - The admin SPA's `DataTablePagination` component requires its `ready` prop. A fork whose own views
+>   use the component passes `:ready`: `true` once the total is known, `false` until the first total
+>   has arrived. Without it, the type check of `pnpm build` fails.
+> - A fork that added its own interface-language catalog adds the `core` namespace to it (the labels
+>   of the core collections, fields, relations, options and groups), with the key structure of
+>   `en.ts`. Without it, the type check of `pnpm build` and the key-symmetry test both fail
+>   ([Chapter 19](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/19-admin-customization#ui-language)).
+> - An override of a base class property stops the host at start when the base declaration carries
+>   `[SugarColumn]` and the override does not repeat it; the `MetadataException` names the override
+>   and the base declaration that carries the attribute. Collection classes, translation classes and
+>   many-to-many junction types are checked. The ORM reads only the override's own `[SugarColumn]`,
+>   so the two sides disagreed about the column: with `IsNullable = true` on the base the column was
+>   `NOT NULL` and a create with `null` failed in the database; with `IsIgnore = true` on the base
+>   the ORM created a column the API treated as absent. Repeat `[SugarColumn(...)]` on the override.
+>   A property declared again with `new` is not an override ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - A `[CmsField]` property of a base class that a derived class overrides without repeating
+>   `[CmsField]`, or hides with a `new` member that carries none, stops the host at start.
+>   `[CmsField]` is not inherited, so the field silently did not exist and a value sent for it was
+>   ignored. Repeat `[CmsField(...)]` on the override or the `new` member; a collection that does
+>   not want the field must not inherit the base class that declares it
+>   ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - A writable `[CmsField]` (one without `ReadOnly = true`) that a write cannot bind stops the host
+>   at start. A field of a collection class needs a public setter (`set` or `init`), or a
+>   non-public setter with `[JsonInclude]`; a field of a Repeater child type needs a public setter,
+>   or a parameter of the same name and type on the type's one public constructor; a field of a
+>   translation class needs a setter. Such a field was listed as writable and the value sent for it
+>   was not stored; a translation field with no setter made the write throw. Add a public setter, or,
+>   outside a translation class, declare `[CmsField(ReadOnly = true)]` when the server computes the
+>   value ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - A navigation property of a base class that a derived class overrides without repeating
+>   `[CmsRelation]`, or hides with a `new` member that carries none, stops the host at start.
+>   `[CmsRelation]` is not inherited, so the relation silently did not exist: the schema did not list
+>   it, a write did not link it, and a read that named it failed (measured on SQLite below the HTTP
+>   layer). Repeat `[CmsRelation(...)]`, `[Navigate(...)]` and `[SugarColumn(IsIgnore = true)]` on the
+>   override or the `new` member; a collection that does not want the relation must not inherit the
+>   base class that declares it ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
+> - `[CmsField(ReadOnly = true)]` on a field of a translation class stops the host at start. A
+>   `translations` payload wrote the field on create and on update all the same, and only the GraphQL
+>   input type left it out (measured on SQLite below the HTTP layer). Remove `ReadOnly = true`, or
+>   declare the property on the parent entity when server code owns the value
+>   ([Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n)).
+> - On create, a `ReadOnly` field of a collection class stores the value the class gives the
+>   property: `public string Source { get; set; } = "import";` stores `import`. The value was replaced
+>   with `null` whenever the type can hold `null`, and a non-nullable `string` column then failed the
+>   create in the database (measured on SQLite below the HTTP layer). A value a write interceptor sets
+>   still wins. An interceptor that tests such a field for `null` to decide whether to fill it sees
+>   the initial value: test for that value, or remove the initializer
+>   ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
+> - A property with `[CmsField(ReadOnly = true)]` that is also the foreign key of a many-to-one
+>   relation is not changed by an update or a revert, and the GraphQL create and update inputs do not
+>   list the key. An
+>   update body that named the key cleared a nullable foreign key to `NULL` and wrote the value sent
+>   into one that cannot be `null`; a revert to an earlier revision cleared a nullable foreign key to
+>   `NULL` too (measured on SQLite below the HTTP layer). Remove `ReadOnly = true` when clients are
+>   meant to set the key; set it in a write interceptor when the server owns the value
+>   ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)). The same holds for a relation whose foreign key is an audit
+>   field such as `CreatedBy`: an update and a revert cleared it to `NULL`. Both kinds of relation
+>   are reported as not editable in the schema, so the admin relation picker is disabled
+>   ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
+> - `[CmsField(ReadOnly = true)]` on a Repeater sub-field that a request body can still set stops the
+>   host at start: one with a public setter (`set` or `init`), a matching constructor parameter, or
+>   `[JsonInclude]`. A REST create and update stored the value sent for it, while the GraphQL item
+>   input left the sub-field out (measured on SQLite below the HTTP layer). Remove `ReadOnly = true`,
+>   or make the property get-only when the type computes the value
+>   ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
+> - A junction collection whose key is `ReadOnly`, an audit field or a soft-delete column stops the
+>   host at start. Such a key passed the startup check when a many-to-one relation of the junction
+>   named it, although a request body never sets it. Use properties a body can set as the two keys,
+>   declared as writable `[CmsField]`s ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
+> - A `[CmsField]` on `DeletedAt` or `DeletedBy` of a soft-deletable class stops the host at start:
+>   the delete and restore operations own those columns. Remove `[CmsField]`
+>   ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
+> - A create or an update that names a link needs a read grant on the collection the link points at:
+>   a many-to-many relation (an empty `[]` included), a many-to-one foreign key (`null` included),
+>   either key of a junction row, a `File`, `Image` or `Files` field (inside `translations` too), and
+>   `folderId` on an upload. Without it the write is refused with `403` and
+>   `Read not permitted on '{target}'.`, before any id is looked at. A link write needed the write
+>   grant only, so a caller could link and unlink rows of a collection they could not read. On update,
+>   a file field, a junction key or a foreign key that is also a declared field and not `Hidden`,
+>   sent with the value it already holds, is let through; a key the server does not write (a
+>   `ReadOnly` or system field, a soft-delete column) is not checked. A revert
+>   leaves out the links the caller could not write and applies the rest; the admin's confirmation
+>   lists the fields that are left out. Give read on the target to a
+>   role that writes such links; assigning roles to a user needs read on `role`
+>   ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)).
+> - A many-to-one foreign key, a junction key or a file id that names no row, or a row in the trash,
+>   is refused with `400` `BAD_USER_INPUT`: `The id in '{key}' does not exist in '{target}'.` Such an
+>   id was stored. On update only an id the stored value does not already hold is checked, and a
+>   revert is not checked. An all-zero GUID in a GUID key, an empty string in a string key and `0` in
+>   a number key that cannot hold `null` mean "no link" and are not checked. A client that writes the
+>   id of a row it creates afterwards creates that row first
+>   ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations#what-a-link-write-requires)).
+> - `GET /api/items/{collection}/{id}/revisions/{n}` and the GraphQL revision query show no more links
+>   than an item read shows the caller: a many-to-many relation, and a many-to-one foreign key that is
+>   not a declared field, are left out when the caller cannot read the target, and a payload-carrying
+>   relation is reduced to ids when the caller cannot read the junction collection. The snapshot was
+>   returned whole. Give read on the target to a role that reviews revisions
+>   ([Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash)).
+> - A foreign key whose field is `[CmsField(Hidden = true)]` cannot be named by a reader: `filter`,
+>   `sort`, `fields`, `facets` and `aggregate` answer `400` `Unknown field '{key}' on collection
+>   '{collection}'.`, and the GraphQL create, update and filter inputs do not list it. It was accepted
+>   everywhere, unlike a hidden field that is not a key (measured on SQLite through the HTTP
+>   pipeline). A collection whose only GraphQL input was such a key does not start. Query through the
+>   relation (`filter[relation.field]`, `facets=relation`), or remove `Hidden = true`
+>   ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types)).
+> - A one-to-many relation whose child key field is `Hidden = true` stops the host at start unless
+>   the child collection declares a many-to-one relation back to the parent on that key: the admin
+>   list of the relation cannot filter by a hidden key. Declare the relation on the child, or remove
+>   `Hidden = true` ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
+> - A junction collection key whose field is `Hidden = true` stops the host at start. The GraphQL
+>   inputs did not list such a key, and a row created through GraphQL stored an empty key (measured
+>   on SQLite). Remove `Hidden = true` from the key; the collection-level `Hidden` takes the junction
+>   out of the sidebar ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
+> - A `File` or `Image` field that is also the key of a relation stops the host at start with a
+>   `MetadataException` that names the relation and the key. A relation named like the field without
+>   its `Id` suffix already stopped the host, with the GraphQL library's
+>   `The following field ... is declared multiple times`; under another name, or with `Hidden = true`
+>   on the field, the host started (measured on SQLite). Remove the relation, since the field already
+>   resolves to the file, or give the key a non-file interface ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)).
+> - The response of `POST`, `PUT`, `restore` and `revert` on `api/items/{collection}` carries the
+>   item only for a caller who can read the collection. A caller with the write grant (the delete
+>   grant for a restore) and no read grant gets `{ id, version }`, or `{ id }` on a collection with
+>   no `version`; the status code and the `Location` header are unchanged. Each of those writes
+>   answered the item's own fields, an update with an empty body included, so the write grant alone
+>   read any item of the collection. The GraphQL mutations `create<X>`, `update<X>`, `restore<X>`
+>   and `revert<X>` answer that caller `id` and `version`, and `null` for every other field, with no
+>   `errors`; they answered the item's scalar fields. A client that reads fields from the response of
+>   a write needs the read grant ([Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints),
+>   [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql)).
+> - A request the database cannot serve answers `503` with the code `DATABASE_UNAVAILABLE`, the
+>   message `The database is temporarily unavailable.` and a `Retry-After` header, on REST and on
+>   `/graphql`. These requests answered `500` with `INTERNAL_SERVER_ERROR`. It covers a connection
+>   that cannot be opened, a connection lost while a command runs, and an error the driver marks as
+>   transient, which on PostgreSQL includes the command timeout. On MySQL, MariaDB and SQL Server a
+>   command that reaches the command timeout still answers `500`. An alert that counts `500` no
+>   longer sees the others, so count `503` as well. A client that retries on `503` should wait for
+>   `Retry-After`, and a write that answered `503` may have been applied
+>   ([Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions),
+>   [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment#when-the-database-is-unavailable)).
+> - The constructor of `StruoExceptionHandler` takes an `IOptions<DatabaseOptions>`. A fork that
+>   constructs the handler itself passes it; the container registration needs no change.
 
 ### Added
 
@@ -551,43 +554,44 @@
 
 ## 0.34.0 — 2026-11-25
 
-::: danger Breaking
-- The scanner stops the host at start, with a `MetadataException` that names the relation and what
-  to declare, for relation declarations that started the host and then failed, were ignored or
-  damaged data; each was measured on SQLite below the HTTP layer, so the HTTP answers were not
-  observed ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)):
-  - `[CmsRelation]` on a property with no `[Navigate]`, or on a property that is static or not
-    public: the relation was not served, and expanding or filtering by its name answered "Unknown
-    relation". Add the `[Navigate]`, make it a public instance property, or remove `[CmsRelation]`.
-  - A key in `[Navigate]` that names a property with `[SugarColumn(IsIgnore = true)]`: the
-    expansion read back `null` or nothing, and filters, link writes and purges failed with "no such
-    column". Name a property that is stored in a column.
-  - A one-to-many child key written in another letter case than the property. This spelling
-    worked; key names are case-sensitive in every position. Write the key as the property is
-    spelled, with `nameof`.
-  - A many-to-many whose parent key and target key are the same junction property: links stored
-    the wrong ids, the expansion was empty and a purge of the owner left junction rows. Give the
-    junction one key property per side.
-  - `SortField` on a relation that is not a many-to-many, where it had no effect, or naming no
-    property of the junction type, a property in another letter case or one with `IsIgnore`, where
-    the order of the links was ignored. Remove it, or name a junction property stored in a column.
-  - `SortField` naming a junction key or the junction's primary key: with integer keys the
-    position overwrote the key, so links pointed at other rows and were not removed with their
-    owner; with `Guid` keys every link write threw. Give the junction a property of its own for
-    the order.
-  - `SortField` naming a property with no setter, or of a type other than `short`, `ushort`, `int`,
-    `uint`, `long`, `ulong`, `float`, `double`, `decimal` or `string`: a `DateTime`, `Guid`, enum
-    or `char` property, and one with no setter, failed on the first link write; a `bool` lost the
-    order; a `byte` or `sbyte` overflowed past 256 or 128 links. Give the property a setter and one
-    of those types.
-  - `OnDelete = Cascade` or `SetNull` on a one-to-many or many-to-many relation: it had no effect.
-    Remove it.
-  - A relation whose property is typed with a class that only has the name of a collection, when
-    the key does not have the type of that collection's primary key, or, for a one-to-many, when
-    the collection's class does not declare the child key: expansion, sorting, link writes and
-    purges threw, or filters matched nothing. With a key of the collection's type the declaration
-    passes, whatever the class of that name declares.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The scanner stops the host at start, with a `MetadataException` that names the relation and what
+>   to declare, for relation declarations that started the host and then failed, were ignored or
+>   damaged data; each was measured on SQLite below the HTTP layer, so the HTTP answers were not
+>   observed ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)):
+>   - `[CmsRelation]` on a property with no `[Navigate]`, or on a property that is static or not
+>     public: the relation was not served, and expanding or filtering by its name answered "Unknown
+>     relation". Add the `[Navigate]`, make it a public instance property, or remove `[CmsRelation]`.
+>   - A key in `[Navigate]` that names a property with `[SugarColumn(IsIgnore = true)]`: the
+>     expansion read back `null` or nothing, and filters, link writes and purges failed with "no such
+>     column". Name a property that is stored in a column.
+>   - A one-to-many child key written in another letter case than the property. This spelling
+>     worked; key names are case-sensitive in every position. Write the key as the property is
+>     spelled, with `nameof`.
+>   - A many-to-many whose parent key and target key are the same junction property: links stored
+>     the wrong ids, the expansion was empty and a purge of the owner left junction rows. Give the
+>     junction one key property per side.
+>   - `SortField` on a relation that is not a many-to-many, where it had no effect, or naming no
+>     property of the junction type, a property in another letter case or one with `IsIgnore`, where
+>     the order of the links was ignored. Remove it, or name a junction property stored in a column.
+>   - `SortField` naming a junction key or the junction's primary key: with integer keys the
+>     position overwrote the key, so links pointed at other rows and were not removed with their
+>     owner; with `Guid` keys every link write threw. Give the junction a property of its own for
+>     the order.
+>   - `SortField` naming a property with no setter, or of a type other than `short`, `ushort`, `int`,
+>     `uint`, `long`, `ulong`, `float`, `double`, `decimal` or `string`: a `DateTime`, `Guid`, enum
+>     or `char` property, and one with no setter, failed on the first link write; a `bool` lost the
+>     order; a `byte` or `sbyte` overflowed past 256 or 128 links. Give the property a setter and one
+>     of those types.
+>   - `OnDelete = Cascade` or `SetNull` on a one-to-many or many-to-many relation: it had no effect.
+>     Remove it.
+>   - A relation whose property is typed with a class that only has the name of a collection, when
+>     the key does not have the type of that collection's primary key, or, for a one-to-many, when
+>     the collection's class does not declare the child key: expansion, sorting, link writes and
+>     purges threw, or filters matched nothing. With a key of the collection's type the declaration
+>     passes, whatever the class of that name declares.
 
 ### Changed
 
@@ -598,24 +602,25 @@
 
 ## 0.33.0 — 2026-11-24
 
-::: danger Breaking
-- The scanner stops the host at start, with a `MetadataException` that names the class or the
-  relation and what to declare, for three declarations that started the host and failed later;
-  each was measured on SQLite below the HTTP layer, so the HTTP answers were not observed
-  ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections), [Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)):
-  - A collection that does not have exactly one property marked
-    `[SugarColumn(IsPrimaryKey = true)]`. With no marked property and no `Id`, creating, reading
-    and updating an item threw `NullReferenceException`. With an `Id` that is not marked, including
-    an override of a marked `Id` that leaves the attribute out, or with two marked properties, items
-    were created and every read, update and delete by id threw. Mark exactly one property.
-  - A many-to-many whose parent key or target key in `[Navigate]` is written in another letter case
-    than the property of the junction type, or, when the junction is not a collection, names no
-    property of it: writing a link through the relation threw. Write the key as the property is
-    spelled, with `nameof`.
-  - A many-to-one or one-to-one whose foreign key in `[Navigate]` is written in another letter case
-    than the property: reads, writes and filters worked, and the purge of the target under
-    `SetNull` threw `InvalidOperationException`. Write the key as the property is spelled.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The scanner stops the host at start, with a `MetadataException` that names the class or the
+>   relation and what to declare, for three declarations that started the host and failed later;
+>   each was measured on SQLite below the HTTP layer, so the HTTP answers were not observed
+>   ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections), [Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)):
+>   - A collection that does not have exactly one property marked
+>     `[SugarColumn(IsPrimaryKey = true)]`. With no marked property and no `Id`, creating, reading
+>     and updating an item threw `NullReferenceException`. With an `Id` that is not marked, including
+>     an override of a marked `Id` that leaves the attribute out, or with two marked properties, items
+>     were created and every read, update and delete by id threw. Mark exactly one property.
+>   - A many-to-many whose parent key or target key in `[Navigate]` is written in another letter case
+>     than the property of the junction type, or, when the junction is not a collection, names no
+>     property of it: writing a link through the relation threw. Write the key as the property is
+>     spelled, with `nameof`.
+>   - A many-to-one or one-to-one whose foreign key in `[Navigate]` is written in another letter case
+>     than the property: reads, writes and filters worked, and the purge of the target under
+>     `SetNull` threw `InvalidOperationException`. Write the key as the property is spelled.
 
 ### Fixed
 
@@ -643,70 +648,71 @@
 
 ## 0.32.0 — 2026-11-24
 
-::: danger Breaking
-- The scanner stops the host at start, with a `MetadataException` that names "Class.Property", the
-  property type and the declared type, when an explicit `ColumnDataType` puts a `decimal` on a
-  binary floating-point type, a `decimal` on `decimal`, `numeric`, `dec` or `fixed` with no
-  precision, or a `bool` on a string type; each combination used to start the host and then return
-  rounded values or fail on read
-  ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#column-types-that-contradict-the-property) has the table):
-  - A `decimal` or `decimal?` with `real`, `float`, `float4`, `float8`, `double` or
-    `double precision`, with or without a length or precision such as `float(53)`. The column
-    rounds the value. Measured on PostgreSQL 17, SQL Server 2022, MySQL 8.4 and MariaDB 11.8: a
-    single-precision type (`real` on PostgreSQL and SQL Server, `float` on MySQL and MariaDB)
-    returned 12345.6789 as 12345.68 or 12345.7, a double-precision type returned
-    12345678901234.5678 as 12345678901234.6, and filter counts, facet buckets and sums on the
-    column were wrong. `real`, `float` and `double` followed by `unsigned` or `zerofill` are
-    rejected too: on MySQL and MariaDB `float unsigned`, `float zerofill`, `double unsigned` and
-    `real unsigned` returned the same rounded values. Use `decimal(18,4)` or another
-    decimal type with an explicit scale, or remove `ColumnDataType`; a table that exists needs a
-    migration when the column type changes.
-  - A `decimal` or `decimal?` with `decimal`, `numeric`, `dec` or `fixed` and no precision or scale,
-    also with `unsigned` or `zerofill` after it. The column has scale 0: MySQL and MariaDB create
-    `decimal(10,0)`, and SQL Server creates a type of scale 0 for `numeric` and `dec`, so 12345.6789
-    was read back as 12346. A name with a precision, such as `decimal(18,4)`, passes. Write the
-    precision and scale, or remove `ColumnDataType`; a table that exists needs a migration when the
-    column type changes.
-  - A `bool` or `bool?` with `varchar`, `nvarchar`, `char`, `nchar`, `character`,
-    `character varying`, `bpchar`, `text`, `ntext`, `tinytext`, `mediumtext` or `longtext`. The
-    value was stored as `0` or `1` (`false` or `true` on PostgreSQL); where the database accepted
-    the write, reading the row and a facet over the column then failed on SQLite, PostgreSQL, SQL
-    Server, MySQL and MariaDB, and on PostgreSQL a filter failed too. Use `boolean` (PostgreSQL,
-    MySQL, MariaDB) or `bit` (SQL Server), or remove `ColumnDataType`; a table that exists needs a
-    migration when the column type changes.
-  - Every other pair passes, including `decimal(18,4)` and `numeric(18,4)` on a `decimal`;
-    `bit`, `boolean`, `tinyint` and the integer types on a `bool`; the array types such as
-    `float4[]` and `text[]`; and a `double` or `float` property on a floating-point column.
-- The scanner stops the host at start, with a `MetadataException` that names "Class.Property", when
-  a `[CmsField]` with `Searchable = true` or `Sortable = true` sits on a property with
-  `[SugarColumn(IsIgnore = true)]`. Such a property has no column; the host used to start, and a
-  request that filtered or sorted by it answered `500`. Remove `Searchable` or `Sortable` from the
-  property, or remove `IsIgnore` so it is stored in a column; a table that exists needs a migration
-  when a column is added ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
-- The scanner stops the host at start, with a `MetadataException`, when the key of a `[CmsRelation]`
-  has a type other than the primary key it points at, each compared without `?`, so `int` against
-  `long` is refused too; the message names the relation as "Class.Property", the key and the
-  primary key each with its class and type, and the type to declare
-  ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)). The keys are the many-to-one foreign key, the one-to-many child
-  key, and the parent key and the target key of a many-to-many junction. Declare the key with the
-  type of the primary key (`long` or `long?` for a `long` primary key); a table that exists needs a
-  migration when the column type changes. These pairings started the host and went wrong later;
-  each was measured on SQLite below the HTTP layer, so the HTTP answers were not observed:
-  - Many-to-one, `int?` key against a `long` primary key: the `deep` expansion of the relation
-    returned `null`. Writing the key, filtering on it or on a field of the target, and purging the
-    target under Restrict, SetNull and Cascade behaved as declared.
-  - Many-to-one, `string` key against a `Guid` primary key: the `deep` expansion and every purge of
-    the target threw `InvalidOperationException`; writing the key and filtering worked.
-  - Many-to-one, `Guid` key against a `long` primary key: the `deep` expansion and every purge of
-    the target threw `InvalidOperationException`, and a filter on a field of the target matched no
-    row.
-  - One-to-many, `int?` child key against a `long` primary key: the `deep` expansion returned an
-    empty list for a parent that had a child.
-  - Many-to-many, junction key of type `int` against a `long` primary key, on the parent side or
-    the target side: the link was stored, and the `deep` expansion returned an empty list.
-  - Many-to-many, junction parent key of type `string` against a `Guid` primary key: the write of a
-    link threw `InvalidOperationException`.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The scanner stops the host at start, with a `MetadataException` that names "Class.Property", the
+>   property type and the declared type, when an explicit `ColumnDataType` puts a `decimal` on a
+>   binary floating-point type, a `decimal` on `decimal`, `numeric`, `dec` or `fixed` with no
+>   precision, or a `bool` on a string type; each combination used to start the host and then return
+>   rounded values or fail on read
+>   ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#column-types-that-contradict-the-property) has the table):
+>   - A `decimal` or `decimal?` with `real`, `float`, `float4`, `float8`, `double` or
+>     `double precision`, with or without a length or precision such as `float(53)`. The column
+>     rounds the value. Measured on PostgreSQL 17, SQL Server 2022, MySQL 8.4 and MariaDB 11.8: a
+>     single-precision type (`real` on PostgreSQL and SQL Server, `float` on MySQL and MariaDB)
+>     returned 12345.6789 as 12345.68 or 12345.7, a double-precision type returned
+>     12345678901234.5678 as 12345678901234.6, and filter counts, facet buckets and sums on the
+>     column were wrong. `real`, `float` and `double` followed by `unsigned` or `zerofill` are
+>     rejected too: on MySQL and MariaDB `float unsigned`, `float zerofill`, `double unsigned` and
+>     `real unsigned` returned the same rounded values. Use `decimal(18,4)` or another
+>     decimal type with an explicit scale, or remove `ColumnDataType`; a table that exists needs a
+>     migration when the column type changes.
+>   - A `decimal` or `decimal?` with `decimal`, `numeric`, `dec` or `fixed` and no precision or scale,
+>     also with `unsigned` or `zerofill` after it. The column has scale 0: MySQL and MariaDB create
+>     `decimal(10,0)`, and SQL Server creates a type of scale 0 for `numeric` and `dec`, so 12345.6789
+>     was read back as 12346. A name with a precision, such as `decimal(18,4)`, passes. Write the
+>     precision and scale, or remove `ColumnDataType`; a table that exists needs a migration when the
+>     column type changes.
+>   - A `bool` or `bool?` with `varchar`, `nvarchar`, `char`, `nchar`, `character`,
+>     `character varying`, `bpchar`, `text`, `ntext`, `tinytext`, `mediumtext` or `longtext`. The
+>     value was stored as `0` or `1` (`false` or `true` on PostgreSQL); where the database accepted
+>     the write, reading the row and a facet over the column then failed on SQLite, PostgreSQL, SQL
+>     Server, MySQL and MariaDB, and on PostgreSQL a filter failed too. Use `boolean` (PostgreSQL,
+>     MySQL, MariaDB) or `bit` (SQL Server), or remove `ColumnDataType`; a table that exists needs a
+>     migration when the column type changes.
+>   - Every other pair passes, including `decimal(18,4)` and `numeric(18,4)` on a `decimal`;
+>     `bit`, `boolean`, `tinyint` and the integer types on a `bool`; the array types such as
+>     `float4[]` and `text[]`; and a `double` or `float` property on a floating-point column.
+> - The scanner stops the host at start, with a `MetadataException` that names "Class.Property", when
+>   a `[CmsField]` with `Searchable = true` or `Sortable = true` sits on a property with
+>   `[SugarColumn(IsIgnore = true)]`. Such a property has no column; the host used to start, and a
+>   request that filtered or sorted by it answered `500`. Remove `Searchable` or `Sortable` from the
+>   property, or remove `IsIgnore` so it is stored in a column; a table that exists needs a migration
+>   when a column is added ([Chapter 5](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/05-collections)).
+> - The scanner stops the host at start, with a `MetadataException`, when the key of a `[CmsRelation]`
+>   has a type other than the primary key it points at, each compared without `?`, so `int` against
+>   `long` is refused too; the message names the relation as "Class.Property", the key and the
+>   primary key each with its class and type, and the type to declare
+>   ([Chapter 8](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/08-relations)). The keys are the many-to-one foreign key, the one-to-many child
+>   key, and the parent key and the target key of a many-to-many junction. Declare the key with the
+>   type of the primary key (`long` or `long?` for a `long` primary key); a table that exists needs a
+>   migration when the column type changes. These pairings started the host and went wrong later;
+>   each was measured on SQLite below the HTTP layer, so the HTTP answers were not observed:
+>   - Many-to-one, `int?` key against a `long` primary key: the `deep` expansion of the relation
+>     returned `null`. Writing the key, filtering on it or on a field of the target, and purging the
+>     target under Restrict, SetNull and Cascade behaved as declared.
+>   - Many-to-one, `string` key against a `Guid` primary key: the `deep` expansion and every purge of
+>     the target threw `InvalidOperationException`; writing the key and filtering worked.
+>   - Many-to-one, `Guid` key against a `long` primary key: the `deep` expansion and every purge of
+>     the target threw `InvalidOperationException`, and a filter on a field of the target matched no
+>     row.
+>   - One-to-many, `int?` child key against a `long` primary key: the `deep` expansion returned an
+>     empty list for a parent that had a child.
+>   - Many-to-many, junction key of type `int` against a `long` primary key, on the parent side or
+>     the target side: the link was stored, and the `deep` expansion returned an empty list.
+>   - Many-to-many, junction parent key of type `string` against a `Guid` primary key: the write of a
+>     link threw `InvalidOperationException`.
 
 ### Added
 
@@ -756,540 +762,541 @@
 
 ## 0.31.0 — 2026-11-23
 
-::: danger Breaking
-- GraphQL reads and writes go through `IItemUseCases`, the interface REST uses, so a replacement
-  registered for it serves both. The GraphQL data source class is renamed from
-  `ItemServiceGraphQlDataSource` to `ItemUseCasesGraphQlDataSource`; a fork that registers it by the
-  old name renames the registration to `ItemUseCasesGraphQlDataSource`.
-- `IItemUseCases.QueryAsync` and `GetAsync` require delete permission when called with
-  `DeletedFilter.Only` or `With`, where they used to check read permission only and left the delete
-  check to the REST controller and the GraphQL resolver. A fork's own implementation of the interface
-  must call `DeletedAccessGuard.EnsureCanViewDeleted` for those two values. REST and GraphQL responses
-  are unchanged.
-- `UserCredential` and `ExternalUserMatch` take a required `Email` parameter, the email stored on the
-  database row. A fork that implements `IUserCredentialStore` or `IExternalUserStore`, or builds
-  either type itself, supplies it; `FindByEmailAsync` still returns the row the database found.
-  `ExternalLoginFailure` gains `AccountMismatch`, which a fork that switches over it must handle.
-- The eight numeric keys of `RateLimiting:Login`, `RateLimiting:LoginAccount`,
-  `RateLimiting:LoginConcurrency` and `RateLimiting:Password` are validated at start whatever
-  `Enabled` says; a value out of range stops the host, with the full key and the allowed range in the
-  message (ranges in [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)). Such values used to let the host start. While
-  `Enabled` was true, an invalid value of `Login` or `LoginConcurrency` made every login request answer
-  `500`, and one of `Password` did the same to every password-change request; nothing was limited
-  while `Enabled=false`. A `LoginAccount` `PermitLimit` of `0` or below let the first attempt of a
-  window through and answered `429` to the rest on the in-memory and distributed-cache throttle, and
-  answered `429` to every attempt on the Redis throttle; a `WindowSeconds` of `0` or below never
-  locked. A fork that sets such a value changes it to one in range; no value means "no limit", so a
-  limiter is switched off with `Enabled=false`.
-- On MySQL, MariaDB and SQL Server, an account whose stored email differs from the address the user
-  types, or the address the OIDC provider sends, by something the collation folds but trimming and
-  lowercasing do not (accents, full-width forms, invisible characters) can no longer sign in: password
-  login answers as for an unknown account, and external login is refused with
-  `external_login_AccountMismatch`. Check for such rows before upgrading and correct the stored email.
-- The OIDC remote sign-out endpoint `/signout-oidc-{id}` is removed, and so is
-  `OidcProviderOptions.RemoteSignOutPathFor`; a fork that references the method deletes the reference.
-  The API answers `404` on that path and leaves the session alone. A front-channel logout URL
-  registered with the provider is removed there. `signin-oidc-{id}` and `signout-callback-oidc-{id}`
-  are unchanged. The admin image's nginx template and the Vite dev proxy no longer forward paths that
-  start with `/signout-oidc`; a rule for them in your own reverse proxy can go.
-- The scanner accepts two `[Navigate]` forms on a `[CmsRelation]` property, `(NavigateType, foreignKey)`
-  for many-to-one and one-to-many and `(junctionType, parentKey, targetKey)` for many-to-many, and
-  stops the host at start on any other, naming the entity class and the property. The others are a
-  second key after `NavigateType`, a `whereSql` or `mappingSql` argument (even `null`), the two class
-  keys of a many-to-many, a `NavigateType` other than `OneToOne` or `ManyToOne` on a single-entity
-  property and `OneToMany` on a list property, a junction form on a single-entity property, a null,
-  empty or blank key or junction type, and a subclass of `Navigate`. They used to start, with the
-  scanner reading only the first key and the query layer treating it as pointing at the target's
-  primary key: `deep` expansion and deleting the target answered `500`, a one-to-many `(Id, ParentId)`
-  expanded to an empty array, a filter on the relation answered `500` or matched nothing, and a
-  `whereSql` condition was ignored. A fork that declares one rewrites it to a supported form; a
-  relation to a non-primary-key column is not supported. A `[Navigate]` without `[CmsRelation]` is not
-  a relation and never stops the host for its shape; a many-to-many one is read only for its junction
-  type, as before.
-- A `string` field with no `MaxLength` is limited to the width of its column: 255, or the
-  `Length` of its `[SugarColumn]`, also when that sets a `ColumnDataType` (a long-text interface
-  needs the explicit `ColumnDataType` for its `Length` to count, and an interface stored as JSON
-  ignores `Length`). A column that states no length has no limit: multi-value interfaces,
-  `[ColumnShape]`, `IsJson = true`, LongText interfaces with no `ColumnDataType`, an explicit
-  `ColumnDataType` with no `Length`; a length written inside the type string, as in
-  `varchar(500)`, is not read, so such a field needs `Length`, or `MaxLength` on the field.
-  `Hidden`, `Time` and a `Uuid` declared on a `string` had no limit, so a value over 255
-  characters was stored on SQLite and answered `500` on PostgreSQL, MySQL and SQL Server; it is
-  now a `400`, `Field '{name}' exceeds maximum length 255.` A fork whose migration made such a
-  column wider than 255 declares `[SugarColumn(Length = n)]` on the property, and the default
-  `MaxLength` follows it; setting only `[CmsField(MaxLength = n)]` stops the host at start, see
-  the next entry. No core field is affected and `schema/core-collections.json` is unchanged.
-- An explicit `[CmsField(MaxLength = n)]` wider than the column width the property declares stops
-  the host at start with a `MetadataException` naming the entity class and the property, the
-  declared `MaxLength` and the column width. The width is 255, the `Length` of the `[SugarColumn]`,
-  or the `Length` beside a `ColumnDataType` (not on an interface stored as JSON); a `MaxLength`
-  equal to it starts as before, and a column that states no length is not checked. Fields of
-  collection entities, translation entities and junction payloads are covered; a `Repeater`
-  sub-field lives inside a JSON value, has no column of its own, and is not checked, and neither
-  is a property with `[SugarColumn(IsIgnore = true)]`. Such a field used to start: a value over
-  the column width passed write validation and answered `500` on PostgreSQL, MySQL and SQL
-  Server, and was stored on SQLite. A fork that declares one lowers `MaxLength`, or widens the
-  column with `[SugarColumn(Length = n)]` or `[ColumnShape(ColumnShape.LongText)]`; only when the
-  declaration is widened and the table already exists with the narrower column does it also need
-  a migration that widens the column, and lowering `MaxLength`, or adding the matching
-  `[SugarColumn(Length = n)]` to a column that is already that wide, needs none. The comparison
-  uses the width declared on the property, not the width of the database column. Neither a core
-  field nor the Blog sample is affected.
-- The query DSL and the metadata scan are stricter about what a request or a declaration may
-  hold, so each case below answers `400`, stops the host at start, or compares differently, and a
-  client, a fork or a stored query changes what the case names ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)
-  lists the operators each field takes):
-  - `_contains`, `_starts_with` and `_ends_with` on a field that is not text answer `400` in REST,
-    `POST /query` and GraphQL, date-time fields included. A text field is a `string` property; a
-    field stored as JSON (a multi-value interface, or a structured type on `Hidden`) keeps them and
-    matches its stored text. They used to answer `200` with a match on the column's text form that
-    differed per backend, and `500` on PostgreSQL. The admin list offers "contains" on text
-    interfaces only, so it also leaves it out for `Select`, `Radio` and `Password` fields, which the
-    API accepts it on when the property is a `string`. Send `_eq` or a range instead (`_gte` with
-    `_lt`; to match a date, `_gte` the day and `_lt` the next).
-  - `_eq` with the text `null` or `[null]` on a `string` property or a field stored as JSON compares
-    the column with that text. It used to test for NULL (`null`), or to count the rows holding the
-    text and return none (`[null]`). A client that relied on `_eq=null` to find NULL rows sends
-    `_null` or `_nnull`.
-  - `_eq` with the text `null` or `[null]` on a `DateOnly`, `TimeOnly` or `TimeSpan` column answers
-    `400` and points to `_null` or `_nnull`, because the ORM reads exactly those two texts as a null
-    test; every other value is unchanged. The two words used to test for NULL or to return no row. A
-    client that relied on them sends `_null` or `_nnull`.
-  - The value of `_contains`, `_starts_with` and `_ends_with`, and the term of `search=` when the
-    database runs it, is matched as plain text on SQLite, PostgreSQL, MySQL, MariaDB and SQL Server:
-    `%`, `_`, `[` and a backslash in it stand for themselves ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)).
-    They used to be read as pattern characters: `%` and `_` were wildcards on all five, `[` opened a
-    character class on SQL Server, and a backslash escaped the next character on PostgreSQL, MySQL
-    and MariaDB. Upper and lower case compare as before, and no operator reads a pattern. A client
-    that relied on `%` or `_` (or `[ab]` on SQL Server) matching more than itself sends the fixed
-    part of the text with `_starts_with` or `_ends_with`, lists the exact values with `_in`, or
-    filters on another field.
-  - A JSON `null` as the value of any operator but `_null` and `_nnull` answers `400` and says to
-    use those two. It used to compare the column with `NULL`, with `0`, `false` or the earliest
-    date, or answer `500` for a `Guid`; GraphQL still skips an operator whose value is `null`. A
-    client that sends `null` sends `_null` or `_nnull`.
-  - A JSON object as a value, alone or inside a list, and a list given to an operator other than
-    `_in`, `_nin`, `_null` and `_nnull` answer `400`. The object used to be compared as its raw JSON
-    text, and a text field joined the list with commas; a query string is unchanged, since it
-    carries strings and `_in`/`_nin` read a comma list. A client sends a string, a number or a
-    boolean, and a list only to `_in` or `_nin`.
-  - A `POST /query` body whose `filter` or `deep` is not an object (nor each relation inside
-    `deep`), or whose `sort` or `fields` is not an array of strings, answers `400` and names the
-    key, also inside a `deep` relation; `null` for a key means the key is not given. Such a key used
-    to be ignored, so the caller got every row. A caller that sent one fixes the body so the key has
-    its kind, or leaves the key out.
-  - A `POST /query` body key the parser does not read, at the top level or inside a `deep` relation
-    entry, answers `400` that names the key and lists the accepted ones (`fields`, `filter`, `sort`,
-    `limit`, `offset`, `search`, `deep`, `facets`, `aggregate` in the body; the same without
-    `search`, `facets` and `aggregate` in a relation entry); a key that is not valid text gets the
-    not-valid-text answer instead. Such a key, a misspelled `filter` for one, used to be ignored, so
-    the caller got every row. A caller that sent one corrects or removes the key.
-  - `Searchable = true` on a field whose column is not text (a number, boolean, `Guid`, enum or
-    date-time property), or on a Repeater sub-field, stops the host at start with a
-    `MetadataException` that names the property. It used to start: every `search=` request on that
-    collection answered `500` on PostgreSQL in the first case, and the flag did nothing in the
-    second. No core or Blog field is affected. A fork removes `Searchable` from that field, or makes
-    the property a `string`.
-  - `Searchable = true` together with `Hidden = true` stops the host at start with a
-    `MetadataException` that names the property, whatever the property type. A hidden field is never
-    searched, so the declaration used to do nothing. No core, Blog or fixture field declares both. A
-    fork removes `Searchable` or `Hidden = true` from that field.
-- The scanner rejects contradicting column declarations at startup with a `MetadataException` that
-  names "Class.Property" and the two declarations, for the `[CmsField]` properties of collections,
-  translation entities and junction payloads in every environment (a `Repeater` sub-field and a
-  property with `[SugarColumn(IsIgnore = true)]` are not checked, except that an `object` inside a
-  Repeater child type is rejected), so a fork that declares one of these combinations can no longer
-  start the host; [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#declarations-rejected-at-startup) has the rules and
-  defines the terms multi-value interface, single-value interface and structured type used below:
-  - A multi-value interface (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`,
-    `Repeater`) with `[ColumnShape]`. The column is the framework's JSON long-text type either way,
-    so it does not change; remove `[ColumnShape]`.
-  - A multi-value interface with an explicit `ColumnDataType`. The column is the framework's JSON
-    long-text type either way, so it does not change; remove `ColumnDataType`.
-  - `[ColumnShape]` with `ColumnDataType`. The column follows `[ColumnShape]`; to keep it, remove
-    `ColumnDataType`, or to use your own type remove `[ColumnShape]` instead and the column type
-    changes with it.
-  - `IsJson = true`, or a structured-type property, with `ColumnDataType`. The column becomes the
-    framework's JSON long-text type once `ColumnDataType` is gone, and a table built with another
-    type needs a migration that changes the column to long text; remove `ColumnDataType`.
-  - `IsJson = true` with `[ColumnShape]`. The column becomes the framework's JSON long-text type
-    once `[ColumnShape]` is gone, and a table built with another type needs a migration that changes
-    the column to long text; remove `[ColumnShape]`.
-  - A structured-type property with `[ColumnShape]` and no `IsJson`. The column becomes the
-    framework's JSON long-text type once `[ColumnShape]` is gone; remove `[ColumnShape]`, and when
-    the table was built with a shape type other than long text, add a migration that changes the
-    column to long text.
-  - A structured-type property on a single-value interface (for example `Text` or `Select`; a
-    `[CmsField]` without `Interface` is `Text`), with no `IsJson`. The earlier release started the
-    host and derived a `varchar(1)` column for the property (`varchar(max)` on SQL Server). On
-    SQLite, PostgreSQL, MySQL, MariaDB and SQL Server a `List<string>` property with two elements
-    failed to write and one with a single element read back empty (SQLite and SQL Server accepted
-    any element, PostgreSQL, MySQL and MariaDB only one of at most one character), and a
-    `Dictionary<string, string>` or custom class property failed every write. A table that has the
-    `varchar(1)` column needs a migration that changes it to long text: `migrate:check` reports it
-    as an error on PostgreSQL, MySQL and MariaDB, SQLite does not compare types, and SQL Server's
-    `varchar(max)` is a warning only. On `Hidden` the field leaves the GraphQL schema, is not a
-    column of the admin list, and is a read-only display in the admin form, while REST still returns
-    and accepts it; a multi-value interface brings its own admin editor. The rows the earlier
-    release wrote hold text that is not JSON: on SQLite and PostgreSQL they held the element's text,
-    or `-1` for an empty list on SQLite, and the current release failed to read them. Move the
-    property to a multi-value interface or to `Hidden`, which makes the column the framework's JSON
-    long-text type, or declare a single-value property, which gives the column the property's type
-    and needs a migration for a table that exists, and rewrite such rows as JSON before the current
-    release reads them: a JSON array holding the element keeps it, `[]` discards it.
-  - A structured-type property on a single-value interface, with `IsJson = true`. The column is JSON
-    long text and stays so, so no migration is needed. On `Hidden` the field leaves the GraphQL
-    schema, is not a column of the admin list, and is a read-only display in the admin form, while
-    REST still returns and accepts it; a multi-value interface brings its own admin editor. Move the
-    property to a multi-value interface or to `Hidden`.
-  - A `Json` interface property that is not a `string` (a list or a number, for example), with or
-    without `IsJson`. The `Json` interface stores raw JSON text in a long-text column, and a table
-    built with another type needs its own migration; declare the property as `string`.
-  - A property declared `object`, or declared as a non-generic collection (`ArrayList`, `Hashtable`,
-    `IList`, any type that implements `IEnumerable` without `IEnumerable<T>`), whose elements are
-    untyped. A structured replacement type on `Hidden` or a multi-value interface is the framework's
-    JSON long-text type, and a table whose column has another type needs a migration that changes it
-    to long text; a single-value replacement type gives the column that type, and a table whose
-    column has another type needs a migration. Declare the concrete type of the value (`string`, a
-    `List<>`, a custom class).
-  - A property whose type contains `object` or a non-generic collection as a type argument
-    (`Dictionary<string, object>`, `List<object>`), as an array element type, or as a public
-    property of a custom class or struct, at any depth; the properties of a `Repeater` child type
-    count too, with or without `[CmsField]`. The property stays structured, so its column stays the
-    framework's JSON long-text type and no migration is needed, except for a table the earlier
-    release built with a `varchar(1)` column, which needs a migration that changes it to long text.
-    Declare the type argument, the element or the property with its concrete type.
-  - A `Nullable<T>` (`Guid?`, `int?`) or `string?` property with
-    `[SugarColumn(IsNullable = false)]`. A nullable property always gets a nullable column, so
-    removing `IsNullable = false` changes nothing; for NOT NULL declare the property non-nullable
-    (`Guid`, `string`), which changes the column and needs a migration for a table that exists.
-- The scanner checks the type of each `[CmsField]` property, its column shape, and its `IsJson` and
-  `[CmsOptions]` declarations, and throws a `MetadataException` that names "Class.Property" when one
-  does not fit; each declaration below used to start the host and then fail later or store a wrong
-  value, so a fork that has one can no longer start the host, and [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types) has
-  the type each interface accepts.
-  - A property type the interface does not accept; the match is on the exact type (the check covers
-    the properties of collections, translation entities and junction payloads, and `Repeater`
-    sub-fields; a property with `[SugarColumn(IsIgnore = true)]` is not checked, and neither are the
-    sub-fields of a `Repeater` property that carries it). Examples are `List<string>` on `Tags`,
-    `int` on `Text`, an enum on `Select`, and `string[]` or `IList<string>` on `MultiSelect`.
-    Declare a type the interface accepts (`List<TagItem>` for `Tags`), or change to an interface
-    that accepts the type.
-  - A type no interface accepts: `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `DateTimeOffset`, an
-    enum, `short`, `byte`, the unsigned integers, and the `Nullable<T>` of each. Use `DateTime`
-    (`Date`, `Time` or `DateTime`) for `DateOnly` and `DateTimeOffset`; `DateTime` (`Time`) or a
-    `string` (`Text`) for `TimeOnly` and `TimeSpan`; `string` for `char`; `string` with `Select` or
-    `Radio` and the values in `[CmsOptions]` for an enum; `int` or `long` for the small integers. A
-    table that already exists needs a migration when the column type follows the property type.
-  - `[SugarColumn(IsJson = true)]` on a single-value property, on any interface. The value is stored
-    as JSON text and read back with an extra layer of quotes; remove `IsJson`, or declare a
-    structured type.
-  - `[ColumnShape(LongText)]` on a property that is not `string`, or `Timestamp` or
-    `TimestampWithTimeZone` on one that is not `DateTime` or `DateTime?`. Remove `[ColumnShape]`, or
-    declare the matching type.
-  - `MultiSelect` or `CheckboxGroup` without `[CmsOptions]`, or with a `[CmsOptions]` that lists no
-    value. With no options every value is rejected; add `[CmsOptions]` listing the allowed values.
-- The scanner stops the host at start, with a `MetadataException` that names "Class.Property", the
-  property type and the declared type, when an explicit `ColumnDataType` contradicts the property's
-  CLR type in one of the combinations below; each combination used to start the host and then
-  misbehave ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#column-types-that-contradict-the-property) has the
-  table):
-  - A `DateTime` or `DateTime?` with `timestamptz`, `timestamp with time zone` or `datetimeoffset`
-    and no `[ColumnShape]`. Only the shape makes the framework read and write the column as a UTC
-    instant, on PostgreSQL and SQL Server. Without it the database took the clock digits of the
-    value, in the PostgreSQL server's time zone and as UTC on SQL Server. Measured on PostgreSQL 17
-    and SQL Server 2022:
-    - On PostgreSQL with a server time zone that is not UTC (`Asia/Taipei`), a `Kind = Utc` value
-      was stored at the wrong instant: 05:06 UTC as 21:06 UTC of the day before. A JSON request
-      body is read as `Kind = Utc`, so the API alone caused it. `Kind = Unspecified` was stored
-      the same way. With a UTC server time zone, and on SQL Server, both were stored correctly.
-    - A `Kind = Local` value written by server-side code (a hook, an interceptor, a seed) was
-      stored off by the host's UTC offset on SQL Server and on PostgreSQL with a UTC server time
-      zone. On a host at UTC+8, 13:06 local time (05:06 UTC) was stored as 13:06 UTC.
-    - PostgreSQL returned the column as `Kind = Local` values on every read, whoever wrote the
-      row, where the shaped column returns `Kind = Utc`.
-    - On SQL Server, a facet over the column and a facet over a zone-less `DateTime` column in
-      the same process made each other fail with a bind error, in either order.
-  - The fix for the `DateTime` case is to declare `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`
-    and remove `ColumnDataType`. A table built with `timestamptz` on PostgreSQL or
-    `datetimeoffset` on SQL Server already has the column type the shape gives, so the column
-    needs no migration. Rows already written keep the instant they were stored at, and the fork
-    has to correct those that are off.
-  - An `int` or `int?` on `bigint` or `smallint`, and a `long` or `long?` on `int`, `integer` or
-    `smallint`. These are the integer type names SQL Server has and reads as integer types that
-    share one entry of the ORM's reader cache. On SQL Server, a facet of such a column failed with
-    a bind error when a facet of a column of the property's own width had already run in the same
-    process; the reverse order, reads and filters worked, and no other backend failed. The check
-    is the same on every backend. Declare the property with the column's width (`long` for
-    `bigint`, `int` for `int` and `integer`) or remove `ColumnDataType`. A table that exists needs
-    a migration when the column type changes.
-  - An `int`, `int?`, `long` or `long?` on `tinyint(1)`. The MySQL driver reads a `tinyint(1)`
-    column as a boolean, on MySQL and on MariaDB, so a stored 7 came back as 1 from a read and a
-    facet, while a filter for 7 still matched the row. Write `tinyint` with no length.
-  - Every other pair passes, including `tinyint`, `mediumint`, `int2`, `int8`, `int unsigned`,
-    `bigint unsigned`, the array types such as `int[]`, and `timestamp with local time zone`. The
-    type name is compared by its words, without letter case; a length or precision in parentheses
-    is ignored except for `tinyint(1)`; a word wrapped whole in brackets, double quotes or
-    backticks counts as one word; and words after the type such as `not null` are column
-    modifiers. The check covers the `[CmsField]` properties of collections, translation entities
-    and junction payloads; a property with `[SugarColumn(IsIgnore = true)]` is not checked, and
-    `[ColumnShape]` beside `ColumnDataType` is rejected by its own rule.
-- The `[Navigate]` foreign-key name on a `[CmsRelation]` property must be a property, or the host
-  fails at startup with a message that names the relation, the foreign key and the type to look in.
-  For many-to-one and one-to-one it is a property of the declaring entity, for one-to-many a
-  property of the list's element type, compared without regard to case; the keys of a many-to-many
-  are not part of the check. Startup did not check it, and queries and writes failed later. Name a
-  property that exists, or add the key property to the type.
-- A type that cannot load in a scanned assembly (a content assembly, the framework's or the host's)
-  stops the host at start with a `MetadataException`. The cause is a missing or mismatched dependency;
-  the message names the assembly, the number of failed types, the type names the loader reports and
-  the distinct loader errors, five of each at most, then a count of the rest. A `[CmsCollection]` type
-  that loads but whose members or attributes cannot be read is reported with its name and assembly
-  instead. Such a type used to be skipped without a log: with an internal `[CmsCollection]` type the
-  host started with the collection missing and `/api/items/{name}` answered `404`, with a public one
-  startup failed later, in the migration step, with an error that named no collection, and a relation
-  that targeted it failed with `Relation '{a.b}' targets unknown collection`. A fork that has such an
-  assembly deploys the missing dependency or removes the type. The public
-  `MetadataScanner.SafeGetTypes` is renamed `LoadTypes`, since it no longer tolerates a failure; a
-  fork that calls it renames the call.
-- A request the database picks as a deadlock victim now answers `409 CONFLICT`, where it used to
-  answer `500`. The error codes per database:
-  - PostgreSQL: `40P01`
-  - MySQL and MariaDB: `1213`
-  - SQL Server: `1205`
-  - MariaDB also: `1020` (record changed since last read)
-
-  The message is fixed: `The request lost a database deadlock.` This holds for every write, not
-  only tree moves. A deadlock inside the write transaction writes nothing. A deadlock in work done
-  after the commit (a write interceptor's `AfterCommitAsync`) leaves the write applied, so check
-  before sending the request again. A client or monitor that treats `500` as the deadlock signal
-  handles `409` instead. Lock wait timeouts and SQLite's `database is locked` are unchanged.
-- The self-reference cycle check runs inside the write transaction and uses row locks. It is now
-  two steps: `SelfReferenceCycleGuard.LockMovedRowAsync` before the row write and
-  `EnsureNoCycleAsync` after it (its signature changed). Both must be called inside a transaction.
-  The second takes only what the first returned in the same transaction.
-  Because the check follows the row write, some answers change:
-  - A stale `version` plus a cycle: `409 VERSION_CONFLICT`, where it used to be `400`.
-  - A row another request deleted after it was loaded, plus a cycle: `404`, where it used to be
-    `400`.
-  - A unique-key violation on the row write, plus a cycle: `409 CONFLICT`, where it used to be
-    `400`.
-  - The cycle check itself can lose a deadlock: `409`.
-
-  An update that does not change the self-reference key locks only the row being updated.
-  An update that changes it also locks the new parent and its whole ancestor chain.
-- `IItemRepository` gains four members. Their defaults throw `NotSupportedException`:
-  - `GetByIdLockedAsync`: reads one row inside a transaction and locks it, returning the latest
-    committed values. It throws `InvalidOperationException` without a transaction.
-  - `CountTrashedWhereInAsync`: counts the matching rows in the trash with a COUNT, loading no
-    entity.
-  - `SetForeignKeyNullForTrashedAsync`: sets the foreign key to `null` on rows in the trash only.
-  - `IsForeignKeyNullable`: says whether the column accepts NULL, from the ORM's column metadata.
-
-  A fork that implements or wraps `IItemRepository` implements or forwards all four. Otherwise two
-  things fail:
-  - Updating a row of a self-referencing collection.
-  - Purging a row that an `OnDelete.Restrict` relation points at, unless a live referencing row
-    blocks it first.
-- Purging an item now deals with the rows in the trash that point at it through an
-  `OnDelete.Restrict` relation. Their foreign key used to stay, pointing at a row that no longer
-  existed.
-  - A nullable key is set to `null` in the purge transaction.
-  - A key that cannot be null makes the purge answer `409 CONFLICT` and change nothing, until those
-    rows are purged.
-  - Whether a key can be null follows the column itself, as the ORM builds it (nullable annotations
-    and `[SugarColumn(IsNullable = ...)]`).
-
-  A fork with a soft-deletable collection that has such a non-null key checks its purge flows.
-  The core and the sample have none.
-- A duplicate language code answers `409` `CONFLICT` on every backend.
-  - SQLite and PostgreSQL: a duplicate that differs only in letter case answered `400` and now
-    answers `409` with the same message (`Language code '{code}' already exists.`). The other
-    backends, and an identical code, already answered `409`.
-  - The code format, at-least-one-enabled and exactly-one-default rules still answer `400`. The
-    unique index on `struo_languages` is unchanged.
-  - An `ILanguageCollectionRules` implementation throws `ConflictException` for a duplicate code and
-    `QueryException` for any other violation.
-- The fix for a login racing "revoke all sessions" changes these public types.
-  - `IUserSessionStore`: `RemoveAllForUserAsync` is removed and
-    `RemoveByTicketKeysAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken)` is added;
-    it deletes only the index rows of the given keys. A fork that implements the interface changes
-    it; the built-in `SqlSugarUserSessionStore` already has.
-  - `IAuthService`: gains `ConfirmUnchangedAsync(AuthResult, CancellationToken)`. It says whether
-    the password hash a login verified is still the stored one and the user still exists and is
-    active. A fork with its own implementation adds the method.
-  - `AuthResult`: gains a third positional member, `Proof` (an optional `PasswordProof`). The
-    constructor and `AuthResult.Ok` have new signatures, so an assembly compiled against the earlier
-    ones is rebuilt. Code that deconstructs a result into two values (`var (id, failure) = result`)
-    takes three (`var (id, failure, _) = result`).
-  - `PasswordProof` (new type): a fork with its own `IAuthService` returns
-    `AuthResult.Ok(userId, PasswordProof.From(storedHash))` on success, where `storedHash` is the
-    hash from the database that the password was verified against. `ConfirmUnchangedAsync` reads
-    the user again, decides with `proof.Matches(currentStoredHash)` (an ordinal comparison), and
-    checks that the user exists and is active. Nothing public reads the hash, and `ToString()`
-    prints only the type name.
-  - `AuthController`: the constructor takes new `SessionCookieName` and `ILogger<AuthController>`
-    parameters; a fork that builds the controller itself adds them. `Login` calls
-    `ConfirmUnchangedAsync` after the session is written. The built-in `AuthService` answers `false`
-    for a result that carries no `PasswordProof`.
-- The image variant cache keeps one directory per file, which changes these public types.
-  - `IImageVariantCache`: gains `RemoveAllForFileAsync(Guid fileId, CancellationToken)`, which
-    deletes all variants of one file. The `SetAsync` contract gains a rule: writing a variant of a
-    file also deletes that file's variants of other versions. The key `DeriveKey` returns is now
-    three parts, `<file id>/<version hash>/<variant hash>`, so it always carries the file id. A
-    fork with its own implementation adds the method, follows the rule and accepts the new key
-    shape.
-  - `FileService`: the constructor takes a new optional last parameter,
-    `IImageVariantCache? variantCache`, and the class gains the public method
-    `ExistsAsync(Guid id, CancellationToken)` (a file in the trash exists).
-  - `DiskImageVariantCache`: gains the public method `RunMaintenance()`, which the API calls in
-    the background at every start. Files are laid out as
-    `<CachePath>/<file id>/<version hash>/<variant hash>`.
-
-At the first start after the upgrade, the API deletes, in the background, the cache files under
-`CachePath` shaped `<2 hex>/<64 hex>`, the `.<64 hex>.<32 hex>.tmp` temp files beside them, and
-the directories that leaves empty. It touches nothing else. Those variants are not moved; they are
-transformed again on the first request.
-
-  A directory named like a canonical lowercase GUID belongs to the cache, and everything in it is
-  deleted when that file is permanently deleted.
-- On MySQL and MariaDB, `AsString` and `AsFixedLengthString` columns are utf8mb4 instead of the
-  national types (`NVARCHAR`, `NCHAR`), which both servers store as utf8mb3, and `migrate` converts
-  the string columns of the core tables where the database and those tables default to utf8mb4. A
-  new database needs nothing; on an existing one, find your case below before you run `migrate`.
-  - The database and the core tables already default to utf8mb4: the core migration
-    `ConvertStringColumnsToUtf8Mb4` (`202611170000`) alters 22 columns, the 21 string columns of the
-    core tables and the `description` column of the version table. On MySQL 8.4 it rebuilds the
-    seven tables that have an indexed string column (`struo_users`, `struo_roles`,
-    `struo_languages`, `struo_file_translations`, `struo_permissions`, `struo_revisions`,
-    `struo_user_sessions`), and the time grows with their size; on MariaDB 11.8 it converts them
-    without a rebuild. Back up the database, stop the API, and run `migrate` when those tables can
-    be unavailable.
-  - Collation: a column converted by `migrate` or by
-    `ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4` changes collation, and which comparisons
-    change depends on the collation it had. Converting from `utf8mb3_general_ci` (the MySQL 8.4
-    default, and a MariaDB column whose collation is `utf8mb3_general_ci`) changes German sharp s,
-    full-width letter and zero-width space comparisons and the order of punctuation in sorted
-    results on both servers, and trailing-space comparisons on MySQL 8.4 only, not on MariaDB.
-    Converting from `latin1_swedish_ci` changes the sharp s comparison with `ss` and the order of
-    punctuation on both servers, and trailing-space comparisons on MySQL 8.4 only; latin1 cannot
-    store a full-width letter or a zero-width space. Converting from `utf8mb3_uca1400_ai_ci` (the
-    MariaDB 11.8 default) changes none of them. Whether each pair of values is equal before and
-    after is in the tables in
-    [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#comparison-after-the-conversion). Before you convert, look
-    in the unique columns for pairs of values that become equal, and check the code that relies on
-    those comparisons.
-  - Duplicate values: if `migrate` or a `CONVERT TO` statement stops with
-    `Duplicate entry '<value>' for key '<table>.<index>'`, two values of that unique column are
-    equal under the new collation; the message names the value and the index. A conversion can stop
-    here when it makes some pair of values equal, a row that goes from "no" to "yes" in the
-    tables of Chapter 24: A, B, D and E do, and C makes none equal. Find the pairs, here for
-    `struo_roles.name` (add the other key columns for a composite index). Use in the query the
-    collation the column will have: the one in the statement's `COLLATE`; for a `CONVERT TO` without
-    `COLLATE`, the default of the character set (`utf8mb4_0900_ai_ci` on MySQL,
-    `utf8mb4_uca1400_ai_ci` on MariaDB); for a column `migrate` re-declares, the default collation
-    of its table:
-
-    ```sql
-    SELECT a.name AS value_a, b.name AS value_b
-    FROM struo_roles a JOIN struo_roles b
-      ON CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_0900_ai_ci
-       = CONVERT(b.name USING utf8mb4) COLLATE utf8mb4_0900_ai_ci
-      AND a.id < b.id;
-    ```
-
-    Change or delete one value of each pair, then run `migrate`, or the statement, again.
-  - The database or a core table does not default to utf8mb4: `migrate` and
-    `Database:MigrateOnStartup` read those defaults before they apply anything. If one is not
-    utf8mb4 they apply nothing, change nothing, exit `1` or stop the host, and print what they found
-    and the statements to run. A database whose default is utf8mb3 or latin1 is refused, for example
-    one created without `CHARACTER SET utf8mb4` on a server whose default is latin1. This is
-    `migrate` on an empty latin1 database:
-
-    ```
-    $ dotnet run --project src/Struo.Api -- migrate
-    migrate failed: migrations on MySQL and MariaDB need utf8mb4 as the default character set of the database and the framework tables, and the items below do not have it, so nothing was applied or changed.
-    Database `struo` has the default character set latin1.
-    Run these statements, then run 'migrate' again:
-    ALTER DATABASE `struo` CHARACTER SET utf8mb4;
-    Convert tables of your own that do not default to utf8mb4 with ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4;
-    'migrate:check' lists their columns.
-    ```
-
-    Each core table that does not default to utf8mb4 adds a
-    `Table ... has the default collation ...` line and an
-    `ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4` statement. When the database itself is
-    already utf8mb4 and only tables are not, the message has no `ALTER DATABASE` and each
-    `ALTER TABLE` ends in the collation of the database. The last two lines of the message give the
-    `ALTER TABLE` statement for tables of your own that do not default to utf8mb4, with the same
-    `COLLATE` as the table statements, and say that `migrate:check` lists their columns. Run the
-    statements the message prints, as
-    [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#mysql-mariadb-character-set-to-utf8mb4) explains, read the
-    collation and duplicate-value items above first, then run `migrate`.
-  - Your fork's own tables are not converted by `migrate`, and the refusal looks only at the
-    database and the core tables. Its migrations that call `AsString` create utf8mb4 columns from
-    this release on, but the columns that already exist stay as they are. `migrate:check` prints one
-    warning per such column (`FindingKind.NonUtf8Mb4String`; a warning, never an error). Until a
-    column is converted, a supplementary-plane character such as an emoji cannot be stored in it or
-    compared with it. List the columns with `migrate:check`, read the collation item above, then
-    convert each table with the statement in
-    [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#mysql-mariadb-character-set-to-utf8mb4).
-- A test host built on `Struo.Tests.Support` does not read the user secrets of the developer's
-  machine. `TestHostEnvironment.Pin` points `APPDATA` of the test process and of the processes it
-  starts at a directory that holds no file, and `StruoApiFactory` removes the user-secrets source
-  from its host's configuration once the host is built.
-  - A fork whose tests relied on a setting stored in user secrets supplies it from the test
-    settings or an environment variable.
-  - A PostgreSQL test connection that relied on `pgpass.conf` or on certificates under
-    `%APPDATA%\postgresql\` on Windows carries its password, or names the files with the connection
-    string keys `Passfile`, `SSL Certificate`, `SSL Key` and `Root Certificate`.
-  - A test host of your own that derives `WebApplicationFactory<Program>` directly calls
-    `HostIsolation.RemoveUserSecrets` from `ConfigureAppConfiguration`.
-- Expanded objects carry `translations`, which changes one public member of
-  `DeepExpansionCoordinator`.
-  - `ExpandPreparedAsync` takes an `attachTranslations` parameter after `locale`, of the same type
-    as `EntityAccessors.AttachTranslations`. A fork that calls it adds the argument: a delegate
-    that adds `translations` to the expanded rows, or `null` to add none.
-- `Struo:Files:MaxUploadBytes` is validated at start: a value outside the accepted range stops the
-  host.
-  - The range is `1` to `9223372036854710271`; the message names the key and the range. Such
-    values used to start: `0` or a negative number refused every upload as too large.
-  - A fork that sets one changes it to a value in range.
-- Each image build copies its notices file, so `docker build` fails in a fork that deleted
-  `THIRD-PARTY-NOTICES.md` (API image) or `frontend/THIRD-PARTY-NOTICES.md` (admin image).
-  - The fork restores the file, or removes the matching `COPY` line from its `Dockerfile`
-    (`frontend/Dockerfile` for the admin image).
-- The admin image forwards `/graphql`, so the GraphQL endpoint is reachable on the admin origin.
-  - A deployment that relied on GraphQL not being reachable through the admin origin removes the
-    `/graphql` `location` block from `frontend/nginx/default.conf.template`.
-  - The access rules are the API's own: the API decides who may read and write, and
-    `GraphQl:ExposeSchema` governs introspection and the schema routes. No setting switches the
-    endpoint off.
-- A successful grants save advances the role's `version` by one, so an API client that echoes
-  `version` on `PUT /api/items/role/{id}` has to take the new value:
-  - After `PUT /api/roles/{id}/permissions`, it reads `meta.version` from the response, or re-reads
-    the role.
-  - An update that carries the version read before the grants save answers `409`
-    `VERSION_CONFLICT`.
-- `IPermissionGrantStore.ReplaceAsync` takes an expected version and returns the role's new one.
-  - It returns `Task<long?>` where it returned `Task`, and takes `long? expectedVersion = null`
-    between `grants` and the `CancellationToken`.
-  - A fork's implementation compares `expectedVersion` with the role's `Version` and advances it by
-    one in a single conditional update, the first statement of the save. It throws
-    `ConcurrencyConflictException` when they differ, returns `null` for a role that does not exist,
-    and otherwise returns the new version.
-  - A caller that passed the token as the third argument passes it by name (`ct:`) or as the
-    fourth argument.
-- The API image is a runtime-specific publish, so a fork that uses the shipped `Dockerfile`
-  unchanged has nothing to do, a fork that changed it checks the three points below, and the build
-  stops with a message when the native files in `/app` do not match the runtime image.
-  - A musl (alpine) runtime stage needs the musl runtime identifiers, `linux-musl-x64` or
-    `linux-musl-arm64`, in the build stage; the shipped mapping produces `linux-x64` and
-    `linux-arm64`.
-  - A build stage pinned to the build platform (`FROM --platform=$BUILDPLATFORM`) must publish for
-    the target platform; the `Dockerfile` reads `TARGETARCH` for that.
-  - Paths under `/app/runtimes/` do not exist; the native files are in `/app`.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - GraphQL reads and writes go through `IItemUseCases`, the interface REST uses, so a replacement
+>   registered for it serves both. The GraphQL data source class is renamed from
+>   `ItemServiceGraphQlDataSource` to `ItemUseCasesGraphQlDataSource`; a fork that registers it by the
+>   old name renames the registration to `ItemUseCasesGraphQlDataSource`.
+> - `IItemUseCases.QueryAsync` and `GetAsync` require delete permission when called with
+>   `DeletedFilter.Only` or `With`, where they used to check read permission only and left the delete
+>   check to the REST controller and the GraphQL resolver. A fork's own implementation of the interface
+>   must call `DeletedAccessGuard.EnsureCanViewDeleted` for those two values. REST and GraphQL responses
+>   are unchanged.
+> - `UserCredential` and `ExternalUserMatch` take a required `Email` parameter, the email stored on the
+>   database row. A fork that implements `IUserCredentialStore` or `IExternalUserStore`, or builds
+>   either type itself, supplies it; `FindByEmailAsync` still returns the row the database found.
+>   `ExternalLoginFailure` gains `AccountMismatch`, which a fork that switches over it must handle.
+> - The eight numeric keys of `RateLimiting:Login`, `RateLimiting:LoginAccount`,
+>   `RateLimiting:LoginConcurrency` and `RateLimiting:Password` are validated at start whatever
+>   `Enabled` says; a value out of range stops the host, with the full key and the allowed range in the
+>   message (ranges in [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration)). Such values used to let the host start. While
+>   `Enabled` was true, an invalid value of `Login` or `LoginConcurrency` made every login request answer
+>   `500`, and one of `Password` did the same to every password-change request; nothing was limited
+>   while `Enabled=false`. A `LoginAccount` `PermitLimit` of `0` or below let the first attempt of a
+>   window through and answered `429` to the rest on the in-memory and distributed-cache throttle, and
+>   answered `429` to every attempt on the Redis throttle; a `WindowSeconds` of `0` or below never
+>   locked. A fork that sets such a value changes it to one in range; no value means "no limit", so a
+>   limiter is switched off with `Enabled=false`.
+> - On MySQL, MariaDB and SQL Server, an account whose stored email differs from the address the user
+>   types, or the address the OIDC provider sends, by something the collation folds but trimming and
+>   lowercasing do not (accents, full-width forms, invisible characters) can no longer sign in: password
+>   login answers as for an unknown account, and external login is refused with
+>   `external_login_AccountMismatch`. Check for such rows before upgrading and correct the stored email.
+> - The OIDC remote sign-out endpoint `/signout-oidc-{id}` is removed, and so is
+>   `OidcProviderOptions.RemoteSignOutPathFor`; a fork that references the method deletes the reference.
+>   The API answers `404` on that path and leaves the session alone. A front-channel logout URL
+>   registered with the provider is removed there. `signin-oidc-{id}` and `signout-callback-oidc-{id}`
+>   are unchanged. The admin image's nginx template and the Vite dev proxy no longer forward paths that
+>   start with `/signout-oidc`; a rule for them in your own reverse proxy can go.
+> - The scanner accepts two `[Navigate]` forms on a `[CmsRelation]` property, `(NavigateType, foreignKey)`
+>   for many-to-one and one-to-many and `(junctionType, parentKey, targetKey)` for many-to-many, and
+>   stops the host at start on any other, naming the entity class and the property. The others are a
+>   second key after `NavigateType`, a `whereSql` or `mappingSql` argument (even `null`), the two class
+>   keys of a many-to-many, a `NavigateType` other than `OneToOne` or `ManyToOne` on a single-entity
+>   property and `OneToMany` on a list property, a junction form on a single-entity property, a null,
+>   empty or blank key or junction type, and a subclass of `Navigate`. They used to start, with the
+>   scanner reading only the first key and the query layer treating it as pointing at the target's
+>   primary key: `deep` expansion and deleting the target answered `500`, a one-to-many `(Id, ParentId)`
+>   expanded to an empty array, a filter on the relation answered `500` or matched nothing, and a
+>   `whereSql` condition was ignored. A fork that declares one rewrites it to a supported form; a
+>   relation to a non-primary-key column is not supported. A `[Navigate]` without `[CmsRelation]` is not
+>   a relation and never stops the host for its shape; a many-to-many one is read only for its junction
+>   type, as before.
+> - A `string` field with no `MaxLength` is limited to the width of its column: 255, or the
+>   `Length` of its `[SugarColumn]`, also when that sets a `ColumnDataType` (a long-text interface
+>   needs the explicit `ColumnDataType` for its `Length` to count, and an interface stored as JSON
+>   ignores `Length`). A column that states no length has no limit: multi-value interfaces,
+>   `[ColumnShape]`, `IsJson = true`, LongText interfaces with no `ColumnDataType`, an explicit
+>   `ColumnDataType` with no `Length`; a length written inside the type string, as in
+>   `varchar(500)`, is not read, so such a field needs `Length`, or `MaxLength` on the field.
+>   `Hidden`, `Time` and a `Uuid` declared on a `string` had no limit, so a value over 255
+>   characters was stored on SQLite and answered `500` on PostgreSQL, MySQL and SQL Server; it is
+>   now a `400`, `Field '{name}' exceeds maximum length 255.` A fork whose migration made such a
+>   column wider than 255 declares `[SugarColumn(Length = n)]` on the property, and the default
+>   `MaxLength` follows it; setting only `[CmsField(MaxLength = n)]` stops the host at start, see
+>   the next entry. No core field is affected and `schema/core-collections.json` is unchanged.
+> - An explicit `[CmsField(MaxLength = n)]` wider than the column width the property declares stops
+>   the host at start with a `MetadataException` naming the entity class and the property, the
+>   declared `MaxLength` and the column width. The width is 255, the `Length` of the `[SugarColumn]`,
+>   or the `Length` beside a `ColumnDataType` (not on an interface stored as JSON); a `MaxLength`
+>   equal to it starts as before, and a column that states no length is not checked. Fields of
+>   collection entities, translation entities and junction payloads are covered; a `Repeater`
+>   sub-field lives inside a JSON value, has no column of its own, and is not checked, and neither
+>   is a property with `[SugarColumn(IsIgnore = true)]`. Such a field used to start: a value over
+>   the column width passed write validation and answered `500` on PostgreSQL, MySQL and SQL
+>   Server, and was stored on SQLite. A fork that declares one lowers `MaxLength`, or widens the
+>   column with `[SugarColumn(Length = n)]` or `[ColumnShape(ColumnShape.LongText)]`; only when the
+>   declaration is widened and the table already exists with the narrower column does it also need
+>   a migration that widens the column, and lowering `MaxLength`, or adding the matching
+>   `[SugarColumn(Length = n)]` to a column that is already that wide, needs none. The comparison
+>   uses the width declared on the property, not the width of the database column. Neither a core
+>   field nor the Blog sample is affected.
+> - The query DSL and the metadata scan are stricter about what a request or a declaration may
+>   hold, so each case below answers `400`, stops the host at start, or compares differently, and a
+>   client, a fork or a stored query changes what the case names ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)
+>   lists the operators each field takes):
+>   - `_contains`, `_starts_with` and `_ends_with` on a field that is not text answer `400` in REST,
+>     `POST /query` and GraphQL, date-time fields included. A text field is a `string` property; a
+>     field stored as JSON (a multi-value interface, or a structured type on `Hidden`) keeps them and
+>     matches its stored text. They used to answer `200` with a match on the column's text form that
+>     differed per backend, and `500` on PostgreSQL. The admin list offers "contains" on text
+>     interfaces only, so it also leaves it out for `Select`, `Radio` and `Password` fields, which the
+>     API accepts it on when the property is a `string`. Send `_eq` or a range instead (`_gte` with
+>     `_lt`; to match a date, `_gte` the day and `_lt` the next).
+>   - `_eq` with the text `null` or `[null]` on a `string` property or a field stored as JSON compares
+>     the column with that text. It used to test for NULL (`null`), or to count the rows holding the
+>     text and return none (`[null]`). A client that relied on `_eq=null` to find NULL rows sends
+>     `_null` or `_nnull`.
+>   - `_eq` with the text `null` or `[null]` on a `DateOnly`, `TimeOnly` or `TimeSpan` column answers
+>     `400` and points to `_null` or `_nnull`, because the ORM reads exactly those two texts as a null
+>     test; every other value is unchanged. The two words used to test for NULL or to return no row. A
+>     client that relied on them sends `_null` or `_nnull`.
+>   - The value of `_contains`, `_starts_with` and `_ends_with`, and the term of `search=` when the
+>     database runs it, is matched as plain text on SQLite, PostgreSQL, MySQL, MariaDB and SQL Server:
+>     `%`, `_`, `[` and a backslash in it stand for themselves ([Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics)).
+>     They used to be read as pattern characters: `%` and `_` were wildcards on all five, `[` opened a
+>     character class on SQL Server, and a backslash escaped the next character on PostgreSQL, MySQL
+>     and MariaDB. Upper and lower case compare as before, and no operator reads a pattern. A client
+>     that relied on `%` or `_` (or `[ab]` on SQL Server) matching more than itself sends the fixed
+>     part of the text with `_starts_with` or `_ends_with`, lists the exact values with `_in`, or
+>     filters on another field.
+>   - A JSON `null` as the value of any operator but `_null` and `_nnull` answers `400` and says to
+>     use those two. It used to compare the column with `NULL`, with `0`, `false` or the earliest
+>     date, or answer `500` for a `Guid`; GraphQL still skips an operator whose value is `null`. A
+>     client that sends `null` sends `_null` or `_nnull`.
+>   - A JSON object as a value, alone or inside a list, and a list given to an operator other than
+>     `_in`, `_nin`, `_null` and `_nnull` answer `400`. The object used to be compared as its raw JSON
+>     text, and a text field joined the list with commas; a query string is unchanged, since it
+>     carries strings and `_in`/`_nin` read a comma list. A client sends a string, a number or a
+>     boolean, and a list only to `_in` or `_nin`.
+>   - A `POST /query` body whose `filter` or `deep` is not an object (nor each relation inside
+>     `deep`), or whose `sort` or `fields` is not an array of strings, answers `400` and names the
+>     key, also inside a `deep` relation; `null` for a key means the key is not given. Such a key used
+>     to be ignored, so the caller got every row. A caller that sent one fixes the body so the key has
+>     its kind, or leaves the key out.
+>   - A `POST /query` body key the parser does not read, at the top level or inside a `deep` relation
+>     entry, answers `400` that names the key and lists the accepted ones (`fields`, `filter`, `sort`,
+>     `limit`, `offset`, `search`, `deep`, `facets`, `aggregate` in the body; the same without
+>     `search`, `facets` and `aggregate` in a relation entry); a key that is not valid text gets the
+>     not-valid-text answer instead. Such a key, a misspelled `filter` for one, used to be ignored, so
+>     the caller got every row. A caller that sent one corrects or removes the key.
+>   - `Searchable = true` on a field whose column is not text (a number, boolean, `Guid`, enum or
+>     date-time property), or on a Repeater sub-field, stops the host at start with a
+>     `MetadataException` that names the property. It used to start: every `search=` request on that
+>     collection answered `500` on PostgreSQL in the first case, and the flag did nothing in the
+>     second. No core or Blog field is affected. A fork removes `Searchable` from that field, or makes
+>     the property a `string`.
+>   - `Searchable = true` together with `Hidden = true` stops the host at start with a
+>     `MetadataException` that names the property, whatever the property type. A hidden field is never
+>     searched, so the declaration used to do nothing. No core, Blog or fixture field declares both. A
+>     fork removes `Searchable` or `Hidden = true` from that field.
+> - The scanner rejects contradicting column declarations at startup with a `MetadataException` that
+>   names "Class.Property" and the two declarations, for the `[CmsField]` properties of collections,
+>   translation entities and junction payloads in every environment (a `Repeater` sub-field and a
+>   property with `[SugarColumn(IsIgnore = true)]` are not checked, except that an `object` inside a
+>   Repeater child type is rejected), so a fork that declares one of these combinations can no longer
+>   start the host; [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#declarations-rejected-at-startup) has the rules and
+>   defines the terms multi-value interface, single-value interface and structured type used below:
+>   - A multi-value interface (`MultiSelect`, `CheckboxGroup`, `Tags`, `KeyValue`, `Files`,
+>     `Repeater`) with `[ColumnShape]`. The column is the framework's JSON long-text type either way,
+>     so it does not change; remove `[ColumnShape]`.
+>   - A multi-value interface with an explicit `ColumnDataType`. The column is the framework's JSON
+>     long-text type either way, so it does not change; remove `ColumnDataType`.
+>   - `[ColumnShape]` with `ColumnDataType`. The column follows `[ColumnShape]`; to keep it, remove
+>     `ColumnDataType`, or to use your own type remove `[ColumnShape]` instead and the column type
+>     changes with it.
+>   - `IsJson = true`, or a structured-type property, with `ColumnDataType`. The column becomes the
+>     framework's JSON long-text type once `ColumnDataType` is gone, and a table built with another
+>     type needs a migration that changes the column to long text; remove `ColumnDataType`.
+>   - `IsJson = true` with `[ColumnShape]`. The column becomes the framework's JSON long-text type
+>     once `[ColumnShape]` is gone, and a table built with another type needs a migration that changes
+>     the column to long text; remove `[ColumnShape]`.
+>   - A structured-type property with `[ColumnShape]` and no `IsJson`. The column becomes the
+>     framework's JSON long-text type once `[ColumnShape]` is gone; remove `[ColumnShape]`, and when
+>     the table was built with a shape type other than long text, add a migration that changes the
+>     column to long text.
+>   - A structured-type property on a single-value interface (for example `Text` or `Select`; a
+>     `[CmsField]` without `Interface` is `Text`), with no `IsJson`. The earlier release started the
+>     host and derived a `varchar(1)` column for the property (`varchar(max)` on SQL Server). On
+>     SQLite, PostgreSQL, MySQL, MariaDB and SQL Server a `List<string>` property with two elements
+>     failed to write and one with a single element read back empty (SQLite and SQL Server accepted
+>     any element, PostgreSQL, MySQL and MariaDB only one of at most one character), and a
+>     `Dictionary<string, string>` or custom class property failed every write. A table that has the
+>     `varchar(1)` column needs a migration that changes it to long text: `migrate:check` reports it
+>     as an error on PostgreSQL, MySQL and MariaDB, SQLite does not compare types, and SQL Server's
+>     `varchar(max)` is a warning only. On `Hidden` the field leaves the GraphQL schema, is not a
+>     column of the admin list, and is a read-only display in the admin form, while REST still returns
+>     and accepts it; a multi-value interface brings its own admin editor. The rows the earlier
+>     release wrote hold text that is not JSON: on SQLite and PostgreSQL they held the element's text,
+>     or `-1` for an empty list on SQLite, and the current release failed to read them. Move the
+>     property to a multi-value interface or to `Hidden`, which makes the column the framework's JSON
+>     long-text type, or declare a single-value property, which gives the column the property's type
+>     and needs a migration for a table that exists, and rewrite such rows as JSON before the current
+>     release reads them: a JSON array holding the element keeps it, `[]` discards it.
+>   - A structured-type property on a single-value interface, with `IsJson = true`. The column is JSON
+>     long text and stays so, so no migration is needed. On `Hidden` the field leaves the GraphQL
+>     schema, is not a column of the admin list, and is a read-only display in the admin form, while
+>     REST still returns and accepts it; a multi-value interface brings its own admin editor. Move the
+>     property to a multi-value interface or to `Hidden`.
+>   - A `Json` interface property that is not a `string` (a list or a number, for example), with or
+>     without `IsJson`. The `Json` interface stores raw JSON text in a long-text column, and a table
+>     built with another type needs its own migration; declare the property as `string`.
+>   - A property declared `object`, or declared as a non-generic collection (`ArrayList`, `Hashtable`,
+>     `IList`, any type that implements `IEnumerable` without `IEnumerable<T>`), whose elements are
+>     untyped. A structured replacement type on `Hidden` or a multi-value interface is the framework's
+>     JSON long-text type, and a table whose column has another type needs a migration that changes it
+>     to long text; a single-value replacement type gives the column that type, and a table whose
+>     column has another type needs a migration. Declare the concrete type of the value (`string`, a
+>     `List<>`, a custom class).
+>   - A property whose type contains `object` or a non-generic collection as a type argument
+>     (`Dictionary<string, object>`, `List<object>`), as an array element type, or as a public
+>     property of a custom class or struct, at any depth; the properties of a `Repeater` child type
+>     count too, with or without `[CmsField]`. The property stays structured, so its column stays the
+>     framework's JSON long-text type and no migration is needed, except for a table the earlier
+>     release built with a `varchar(1)` column, which needs a migration that changes it to long text.
+>     Declare the type argument, the element or the property with its concrete type.
+>   - A `Nullable<T>` (`Guid?`, `int?`) or `string?` property with
+>     `[SugarColumn(IsNullable = false)]`. A nullable property always gets a nullable column, so
+>     removing `IsNullable = false` changes nothing; for NOT NULL declare the property non-nullable
+>     (`Guid`, `string`), which changes the column and needs a migration for a table that exists.
+> - The scanner checks the type of each `[CmsField]` property, its column shape, and its `IsJson` and
+>   `[CmsOptions]` declarations, and throws a `MetadataException` that names "Class.Property" when one
+>   does not fit; each declaration below used to start the host and then fail later or store a wrong
+>   value, so a fork that has one can no longer start the host, and [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types) has
+>   the type each interface accepts.
+>   - A property type the interface does not accept; the match is on the exact type (the check covers
+>     the properties of collections, translation entities and junction payloads, and `Repeater`
+>     sub-fields; a property with `[SugarColumn(IsIgnore = true)]` is not checked, and neither are the
+>     sub-fields of a `Repeater` property that carries it). Examples are `List<string>` on `Tags`,
+>     `int` on `Text`, an enum on `Select`, and `string[]` or `IList<string>` on `MultiSelect`.
+>     Declare a type the interface accepts (`List<TagItem>` for `Tags`), or change to an interface
+>     that accepts the type.
+>   - A type no interface accepts: `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `DateTimeOffset`, an
+>     enum, `short`, `byte`, the unsigned integers, and the `Nullable<T>` of each. Use `DateTime`
+>     (`Date`, `Time` or `DateTime`) for `DateOnly` and `DateTimeOffset`; `DateTime` (`Time`) or a
+>     `string` (`Text`) for `TimeOnly` and `TimeSpan`; `string` for `char`; `string` with `Select` or
+>     `Radio` and the values in `[CmsOptions]` for an enum; `int` or `long` for the small integers. A
+>     table that already exists needs a migration when the column type follows the property type.
+>   - `[SugarColumn(IsJson = true)]` on a single-value property, on any interface. The value is stored
+>     as JSON text and read back with an extra layer of quotes; remove `IsJson`, or declare a
+>     structured type.
+>   - `[ColumnShape(LongText)]` on a property that is not `string`, or `Timestamp` or
+>     `TimestampWithTimeZone` on one that is not `DateTime` or `DateTime?`. Remove `[ColumnShape]`, or
+>     declare the matching type.
+>   - `MultiSelect` or `CheckboxGroup` without `[CmsOptions]`, or with a `[CmsOptions]` that lists no
+>     value. With no options every value is rejected; add `[CmsOptions]` listing the allowed values.
+> - The scanner stops the host at start, with a `MetadataException` that names "Class.Property", the
+>   property type and the declared type, when an explicit `ColumnDataType` contradicts the property's
+>   CLR type in one of the combinations below; each combination used to start the host and then
+>   misbehave ([Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types#column-types-that-contradict-the-property) has the
+>   table):
+>   - A `DateTime` or `DateTime?` with `timestamptz`, `timestamp with time zone` or `datetimeoffset`
+>     and no `[ColumnShape]`. Only the shape makes the framework read and write the column as a UTC
+>     instant, on PostgreSQL and SQL Server. Without it the database took the clock digits of the
+>     value, in the PostgreSQL server's time zone and as UTC on SQL Server. Measured on PostgreSQL 17
+>     and SQL Server 2022:
+>     - On PostgreSQL with a server time zone that is not UTC (`Asia/Taipei`), a `Kind = Utc` value
+>       was stored at the wrong instant: 05:06 UTC as 21:06 UTC of the day before. A JSON request
+>       body is read as `Kind = Utc`, so the API alone caused it. `Kind = Unspecified` was stored
+>       the same way. With a UTC server time zone, and on SQL Server, both were stored correctly.
+>     - A `Kind = Local` value written by server-side code (a hook, an interceptor, a seed) was
+>       stored off by the host's UTC offset on SQL Server and on PostgreSQL with a UTC server time
+>       zone. On a host at UTC+8, 13:06 local time (05:06 UTC) was stored as 13:06 UTC.
+>     - PostgreSQL returned the column as `Kind = Local` values on every read, whoever wrote the
+>       row, where the shaped column returns `Kind = Utc`.
+>     - On SQL Server, a facet over the column and a facet over a zone-less `DateTime` column in
+>       the same process made each other fail with a bind error, in either order.
+>   - The fix for the `DateTime` case is to declare `[ColumnShape(ColumnShape.TimestampWithTimeZone)]`
+>     and remove `ColumnDataType`. A table built with `timestamptz` on PostgreSQL or
+>     `datetimeoffset` on SQL Server already has the column type the shape gives, so the column
+>     needs no migration. Rows already written keep the instant they were stored at, and the fork
+>     has to correct those that are off.
+>   - An `int` or `int?` on `bigint` or `smallint`, and a `long` or `long?` on `int`, `integer` or
+>     `smallint`. These are the integer type names SQL Server has and reads as integer types that
+>     share one entry of the ORM's reader cache. On SQL Server, a facet of such a column failed with
+>     a bind error when a facet of a column of the property's own width had already run in the same
+>     process; the reverse order, reads and filters worked, and no other backend failed. The check
+>     is the same on every backend. Declare the property with the column's width (`long` for
+>     `bigint`, `int` for `int` and `integer`) or remove `ColumnDataType`. A table that exists needs
+>     a migration when the column type changes.
+>   - An `int`, `int?`, `long` or `long?` on `tinyint(1)`. The MySQL driver reads a `tinyint(1)`
+>     column as a boolean, on MySQL and on MariaDB, so a stored 7 came back as 1 from a read and a
+>     facet, while a filter for 7 still matched the row. Write `tinyint` with no length.
+>   - Every other pair passes, including `tinyint`, `mediumint`, `int2`, `int8`, `int unsigned`,
+>     `bigint unsigned`, the array types such as `int[]`, and `timestamp with local time zone`. The
+>     type name is compared by its words, without letter case; a length or precision in parentheses
+>     is ignored except for `tinyint(1)`; a word wrapped whole in brackets, double quotes or
+>     backticks counts as one word; and words after the type such as `not null` are column
+>     modifiers. The check covers the `[CmsField]` properties of collections, translation entities
+>     and junction payloads; a property with `[SugarColumn(IsIgnore = true)]` is not checked, and
+>     `[ColumnShape]` beside `ColumnDataType` is rejected by its own rule.
+> - The `[Navigate]` foreign-key name on a `[CmsRelation]` property must be a property, or the host
+>   fails at startup with a message that names the relation, the foreign key and the type to look in.
+>   For many-to-one and one-to-one it is a property of the declaring entity, for one-to-many a
+>   property of the list's element type, compared without regard to case; the keys of a many-to-many
+>   are not part of the check. Startup did not check it, and queries and writes failed later. Name a
+>   property that exists, or add the key property to the type.
+> - A type that cannot load in a scanned assembly (a content assembly, the framework's or the host's)
+>   stops the host at start with a `MetadataException`. The cause is a missing or mismatched dependency;
+>   the message names the assembly, the number of failed types, the type names the loader reports and
+>   the distinct loader errors, five of each at most, then a count of the rest. A `[CmsCollection]` type
+>   that loads but whose members or attributes cannot be read is reported with its name and assembly
+>   instead. Such a type used to be skipped without a log: with an internal `[CmsCollection]` type the
+>   host started with the collection missing and `/api/items/{name}` answered `404`, with a public one
+>   startup failed later, in the migration step, with an error that named no collection, and a relation
+>   that targeted it failed with `Relation '{a.b}' targets unknown collection`. A fork that has such an
+>   assembly deploys the missing dependency or removes the type. The public
+>   `MetadataScanner.SafeGetTypes` is renamed `LoadTypes`, since it no longer tolerates a failure; a
+>   fork that calls it renames the call.
+> - A request the database picks as a deadlock victim now answers `409 CONFLICT`, where it used to
+>   answer `500`. The error codes per database:
+>   - PostgreSQL: `40P01`
+>   - MySQL and MariaDB: `1213`
+>   - SQL Server: `1205`
+>   - MariaDB also: `1020` (record changed since last read)
+>
+>   The message is fixed: `The request lost a database deadlock.` This holds for every write, not
+>   only tree moves. A deadlock inside the write transaction writes nothing. A deadlock in work done
+>   after the commit (a write interceptor's `AfterCommitAsync`) leaves the write applied, so check
+>   before sending the request again. A client or monitor that treats `500` as the deadlock signal
+>   handles `409` instead. Lock wait timeouts and SQLite's `database is locked` are unchanged.
+> - The self-reference cycle check runs inside the write transaction and uses row locks. It is now
+>   two steps: `SelfReferenceCycleGuard.LockMovedRowAsync` before the row write and
+>   `EnsureNoCycleAsync` after it (its signature changed). Both must be called inside a transaction.
+>   The second takes only what the first returned in the same transaction.
+>   Because the check follows the row write, some answers change:
+>   - A stale `version` plus a cycle: `409 VERSION_CONFLICT`, where it used to be `400`.
+>   - A row another request deleted after it was loaded, plus a cycle: `404`, where it used to be
+>     `400`.
+>   - A unique-key violation on the row write, plus a cycle: `409 CONFLICT`, where it used to be
+>     `400`.
+>   - The cycle check itself can lose a deadlock: `409`.
+>
+>   An update that does not change the self-reference key locks only the row being updated.
+>   An update that changes it also locks the new parent and its whole ancestor chain.
+> - `IItemRepository` gains four members. Their defaults throw `NotSupportedException`:
+>   - `GetByIdLockedAsync`: reads one row inside a transaction and locks it, returning the latest
+>     committed values. It throws `InvalidOperationException` without a transaction.
+>   - `CountTrashedWhereInAsync`: counts the matching rows in the trash with a COUNT, loading no
+>     entity.
+>   - `SetForeignKeyNullForTrashedAsync`: sets the foreign key to `null` on rows in the trash only.
+>   - `IsForeignKeyNullable`: says whether the column accepts NULL, from the ORM's column metadata.
+>
+>   A fork that implements or wraps `IItemRepository` implements or forwards all four. Otherwise two
+>   things fail:
+>   - Updating a row of a self-referencing collection.
+>   - Purging a row that an `OnDelete.Restrict` relation points at, unless a live referencing row
+>     blocks it first.
+> - Purging an item now deals with the rows in the trash that point at it through an
+>   `OnDelete.Restrict` relation. Their foreign key used to stay, pointing at a row that no longer
+>   existed.
+>   - A nullable key is set to `null` in the purge transaction.
+>   - A key that cannot be null makes the purge answer `409 CONFLICT` and change nothing, until those
+>     rows are purged.
+>   - Whether a key can be null follows the column itself, as the ORM builds it (nullable annotations
+>     and `[SugarColumn(IsNullable = ...)]`).
+>
+>   A fork with a soft-deletable collection that has such a non-null key checks its purge flows.
+>   The core and the sample have none.
+> - A duplicate language code answers `409` `CONFLICT` on every backend.
+>   - SQLite and PostgreSQL: a duplicate that differs only in letter case answered `400` and now
+>     answers `409` with the same message (`Language code '{code}' already exists.`). The other
+>     backends, and an identical code, already answered `409`.
+>   - The code format, at-least-one-enabled and exactly-one-default rules still answer `400`. The
+>     unique index on `struo_languages` is unchanged.
+>   - An `ILanguageCollectionRules` implementation throws `ConflictException` for a duplicate code and
+>     `QueryException` for any other violation.
+> - The fix for a login racing "revoke all sessions" changes these public types.
+>   - `IUserSessionStore`: `RemoveAllForUserAsync` is removed and
+>     `RemoveByTicketKeysAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken)` is added;
+>     it deletes only the index rows of the given keys. A fork that implements the interface changes
+>     it; the built-in `SqlSugarUserSessionStore` already has.
+>   - `IAuthService`: gains `ConfirmUnchangedAsync(AuthResult, CancellationToken)`. It says whether
+>     the password hash a login verified is still the stored one and the user still exists and is
+>     active. A fork with its own implementation adds the method.
+>   - `AuthResult`: gains a third positional member, `Proof` (an optional `PasswordProof`). The
+>     constructor and `AuthResult.Ok` have new signatures, so an assembly compiled against the earlier
+>     ones is rebuilt. Code that deconstructs a result into two values (`var (id, failure) = result`)
+>     takes three (`var (id, failure, _) = result`).
+>   - `PasswordProof` (new type): a fork with its own `IAuthService` returns
+>     `AuthResult.Ok(userId, PasswordProof.From(storedHash))` on success, where `storedHash` is the
+>     hash from the database that the password was verified against. `ConfirmUnchangedAsync` reads
+>     the user again, decides with `proof.Matches(currentStoredHash)` (an ordinal comparison), and
+>     checks that the user exists and is active. Nothing public reads the hash, and `ToString()`
+>     prints only the type name.
+>   - `AuthController`: the constructor takes new `SessionCookieName` and `ILogger<AuthController>`
+>     parameters; a fork that builds the controller itself adds them. `Login` calls
+>     `ConfirmUnchangedAsync` after the session is written. The built-in `AuthService` answers `false`
+>     for a result that carries no `PasswordProof`.
+> - The image variant cache keeps one directory per file, which changes these public types.
+>   - `IImageVariantCache`: gains `RemoveAllForFileAsync(Guid fileId, CancellationToken)`, which
+>     deletes all variants of one file. The `SetAsync` contract gains a rule: writing a variant of a
+>     file also deletes that file's variants of other versions. The key `DeriveKey` returns is now
+>     three parts, `<file id>/<version hash>/<variant hash>`, so it always carries the file id. A
+>     fork with its own implementation adds the method, follows the rule and accepts the new key
+>     shape.
+>   - `FileService`: the constructor takes a new optional last parameter,
+>     `IImageVariantCache? variantCache`, and the class gains the public method
+>     `ExistsAsync(Guid id, CancellationToken)` (a file in the trash exists).
+>   - `DiskImageVariantCache`: gains the public method `RunMaintenance()`, which the API calls in
+>     the background at every start. Files are laid out as
+>     `<CachePath>/<file id>/<version hash>/<variant hash>`.
+>
+> At the first start after the upgrade, the API deletes, in the background, the cache files under
+> `CachePath` shaped `<2 hex>/<64 hex>`, the `.<64 hex>.<32 hex>.tmp` temp files beside them, and
+> the directories that leaves empty. It touches nothing else. Those variants are not moved; they are
+> transformed again on the first request.
+>
+>   A directory named like a canonical lowercase GUID belongs to the cache, and everything in it is
+>   deleted when that file is permanently deleted.
+> - On MySQL and MariaDB, `AsString` and `AsFixedLengthString` columns are utf8mb4 instead of the
+>   national types (`NVARCHAR`, `NCHAR`), which both servers store as utf8mb3, and `migrate` converts
+>   the string columns of the core tables where the database and those tables default to utf8mb4. A
+>   new database needs nothing; on an existing one, find your case below before you run `migrate`.
+>   - The database and the core tables already default to utf8mb4: the core migration
+>     `ConvertStringColumnsToUtf8Mb4` (`202611170000`) alters 22 columns, the 21 string columns of the
+>     core tables and the `description` column of the version table. On MySQL 8.4 it rebuilds the
+>     seven tables that have an indexed string column (`struo_users`, `struo_roles`,
+>     `struo_languages`, `struo_file_translations`, `struo_permissions`, `struo_revisions`,
+>     `struo_user_sessions`), and the time grows with their size; on MariaDB 11.8 it converts them
+>     without a rebuild. Back up the database, stop the API, and run `migrate` when those tables can
+>     be unavailable.
+>   - Collation: a column converted by `migrate` or by
+>     `ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4` changes collation, and which comparisons
+>     change depends on the collation it had. Converting from `utf8mb3_general_ci` (the MySQL 8.4
+>     default, and a MariaDB column whose collation is `utf8mb3_general_ci`) changes German sharp s,
+>     full-width letter and zero-width space comparisons and the order of punctuation in sorted
+>     results on both servers, and trailing-space comparisons on MySQL 8.4 only, not on MariaDB.
+>     Converting from `latin1_swedish_ci` changes the sharp s comparison with `ss` and the order of
+>     punctuation on both servers, and trailing-space comparisons on MySQL 8.4 only; latin1 cannot
+>     store a full-width letter or a zero-width space. Converting from `utf8mb3_uca1400_ai_ci` (the
+>     MariaDB 11.8 default) changes none of them. Whether each pair of values is equal before and
+>     after is in the tables in
+>     [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#comparison-after-the-conversion). Before you convert, look
+>     in the unique columns for pairs of values that become equal, and check the code that relies on
+>     those comparisons.
+>   - Duplicate values: if `migrate` or a `CONVERT TO` statement stops with
+>     `Duplicate entry '<value>' for key '<table>.<index>'`, two values of that unique column are
+>     equal under the new collation; the message names the value and the index. A conversion can stop
+>     here when it makes some pair of values equal, a row that goes from "no" to "yes" in the
+>     tables of Chapter 24: A, B, D and E do, and C makes none equal. Find the pairs, here for
+>     `struo_roles.name` (add the other key columns for a composite index). Use in the query the
+>     collation the column will have: the one in the statement's `COLLATE`; for a `CONVERT TO` without
+>     `COLLATE`, the default of the character set (`utf8mb4_0900_ai_ci` on MySQL,
+>     `utf8mb4_uca1400_ai_ci` on MariaDB); for a column `migrate` re-declares, the default collation
+>     of its table:
+>
+>     ```sql
+>     SELECT a.name AS value_a, b.name AS value_b
+>     FROM struo_roles a JOIN struo_roles b
+>       ON CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_0900_ai_ci
+>        = CONVERT(b.name USING utf8mb4) COLLATE utf8mb4_0900_ai_ci
+>       AND a.id < b.id;
+>     ```
+>
+>     Change or delete one value of each pair, then run `migrate`, or the statement, again.
+>   - The database or a core table does not default to utf8mb4: `migrate` and
+>     `Database:MigrateOnStartup` read those defaults before they apply anything. If one is not
+>     utf8mb4 they apply nothing, change nothing, exit `1` or stop the host, and print what they found
+>     and the statements to run. A database whose default is utf8mb3 or latin1 is refused, for example
+>     one created without `CHARACTER SET utf8mb4` on a server whose default is latin1. This is
+>     `migrate` on an empty latin1 database:
+>
+>     ```
+>     $ dotnet run --project src/Struo.Api -- migrate
+>     migrate failed: migrations on MySQL and MariaDB need utf8mb4 as the default character set of the database and the framework tables, and the items below do not have it, so nothing was applied or changed.
+>     Database `struo` has the default character set latin1.
+>     Run these statements, then run 'migrate' again:
+>     ALTER DATABASE `struo` CHARACTER SET utf8mb4;
+>     Convert tables of your own that do not default to utf8mb4 with ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4;
+>     'migrate:check' lists their columns.
+>     ```
+>
+>     Each core table that does not default to utf8mb4 adds a
+>     `Table ... has the default collation ...` line and an
+>     `ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4` statement. When the database itself is
+>     already utf8mb4 and only tables are not, the message has no `ALTER DATABASE` and each
+>     `ALTER TABLE` ends in the collation of the database. The last two lines of the message give the
+>     `ALTER TABLE` statement for tables of your own that do not default to utf8mb4, with the same
+>     `COLLATE` as the table statements, and say that `migrate:check` lists their columns. Run the
+>     statements the message prints, as
+>     [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#mysql-mariadb-character-set-to-utf8mb4) explains, read the
+>     collation and duplicate-value items above first, then run `migrate`.
+>   - Your fork's own tables are not converted by `migrate`, and the refusal looks only at the
+>     database and the core tables. Its migrations that call `AsString` create utf8mb4 columns from
+>     this release on, but the columns that already exist stay as they are. `migrate:check` prints one
+>     warning per such column (`FindingKind.NonUtf8Mb4String`; a warning, never an error). Until a
+>     column is converted, a supplementary-plane character such as an emoji cannot be stored in it or
+>     compared with it. List the columns with `migrate:check`, read the collation item above, then
+>     convert each table with the statement in
+>     [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8#mysql-mariadb-character-set-to-utf8mb4).
+> - A test host built on `Struo.Tests.Support` does not read the user secrets of the developer's
+>   machine. `TestHostEnvironment.Pin` points `APPDATA` of the test process and of the processes it
+>   starts at a directory that holds no file, and `StruoApiFactory` removes the user-secrets source
+>   from its host's configuration once the host is built.
+>   - A fork whose tests relied on a setting stored in user secrets supplies it from the test
+>     settings or an environment variable.
+>   - A PostgreSQL test connection that relied on `pgpass.conf` or on certificates under
+>     `%APPDATA%\postgresql\` on Windows carries its password, or names the files with the connection
+>     string keys `Passfile`, `SSL Certificate`, `SSL Key` and `Root Certificate`.
+>   - A test host of your own that derives `WebApplicationFactory<Program>` directly calls
+>     `HostIsolation.RemoveUserSecrets` from `ConfigureAppConfiguration`.
+> - Expanded objects carry `translations`, which changes one public member of
+>   `DeepExpansionCoordinator`.
+>   - `ExpandPreparedAsync` takes an `attachTranslations` parameter after `locale`, of the same type
+>     as `EntityAccessors.AttachTranslations`. A fork that calls it adds the argument: a delegate
+>     that adds `translations` to the expanded rows, or `null` to add none.
+> - `Struo:Files:MaxUploadBytes` is validated at start: a value outside the accepted range stops the
+>   host.
+>   - The range is `1` to `9223372036854710271`; the message names the key and the range. Such
+>     values used to start: `0` or a negative number refused every upload as too large.
+>   - A fork that sets one changes it to a value in range.
+> - Each image build copies its notices file, so `docker build` fails in a fork that deleted
+>   `THIRD-PARTY-NOTICES.md` (API image) or `frontend/THIRD-PARTY-NOTICES.md` (admin image).
+>   - The fork restores the file, or removes the matching `COPY` line from its `Dockerfile`
+>     (`frontend/Dockerfile` for the admin image).
+> - The admin image forwards `/graphql`, so the GraphQL endpoint is reachable on the admin origin.
+>   - A deployment that relied on GraphQL not being reachable through the admin origin removes the
+>     `/graphql` `location` block from `frontend/nginx/default.conf.template`.
+>   - The access rules are the API's own: the API decides who may read and write, and
+>     `GraphQl:ExposeSchema` governs introspection and the schema routes. No setting switches the
+>     endpoint off.
+> - A successful grants save advances the role's `version` by one, so an API client that echoes
+>   `version` on `PUT /api/items/role/{id}` has to take the new value:
+>   - After `PUT /api/roles/{id}/permissions`, it reads `meta.version` from the response, or re-reads
+>     the role.
+>   - An update that carries the version read before the grants save answers `409`
+>     `VERSION_CONFLICT`.
+> - `IPermissionGrantStore.ReplaceAsync` takes an expected version and returns the role's new one.
+>   - It returns `Task<long?>` where it returned `Task`, and takes `long? expectedVersion = null`
+>     between `grants` and the `CancellationToken`.
+>   - A fork's implementation compares `expectedVersion` with the role's `Version` and advances it by
+>     one in a single conditional update, the first statement of the save. It throws
+>     `ConcurrencyConflictException` when they differ, returns `null` for a role that does not exist,
+>     and otherwise returns the new version.
+>   - A caller that passed the token as the third argument passes it by name (`ct:`) or as the
+>     fourth argument.
+> - The API image is a runtime-specific publish, so a fork that uses the shipped `Dockerfile`
+>   unchanged has nothing to do, a fork that changed it checks the three points below, and the build
+>   stops with a message when the native files in `/app` do not match the runtime image.
+>   - A musl (alpine) runtime stage needs the musl runtime identifiers, `linux-musl-x64` or
+>     `linux-musl-arm64`, in the build stage; the shipped mapping produces `linux-x64` and
+>     `linux-arm64`.
+>   - A build stage pinned to the build platform (`FROM --platform=$BUILDPLATFORM`) must publish for
+>     the target platform; the `Dockerfile` reads `TARGETARCH` for that.
+>   - Paths under `/app/runtimes/` do not exist; the native files are in `/app`.
 
 ### Added
 
@@ -1668,31 +1675,32 @@ transformed again on the first request.
 
 ## 0.30.0 — 2026-11-10
 
-::: danger Breaking
-- The shipped `Serilog:WriteTo` entries are gone: the host adds the Console and File sinks in code,
-  from the new `Struo:Logging:ConsoleEnabled` (default `true`), `Struo:Logging:ConsoleFormat`
-  (`Text`, the default, or `Json`) and `Struo:Logging:FileEnabled` (default `true`). The default
-  output is unchanged. The keys cover format and on/off only. A fork that changed a Console
-  or File setting these keys don't cover (template, path, rolling) sets the matching `Enabled` key to
-  `false` and adds its own sink under
-  `Serilog:WriteTo`, which loads on top of the built-in ones. Any `Serilog:WriteTo:0` or `:1`
-  override of the old entries, in a settings file or as `Serilog__WriteTo__0__...` in the
-  environment, must be removed: one that sets only `Args` stops startup with
-  `The configuration value in Serilog:WriteTo:<n>:Name has no 'Name' element`, and one that sets a
-  `Name` adds one more sink beside the built-in one.
-- A GraphQL filter on a `long` field takes `LongFilter` instead of `IntFilter`; in core this is the
-  `size` field of `file`. Its operands are `Long`, so a value above 2^31 - 1 filters instead of
-  failing. A client that declared such a filter variable as `IntFilter` must declare `LongFilter`.
-  `LongFilter` is a reserved GraphQL type name, so a collection named `longFilter` is refused at
-  startup.
-- `POST /api/items/{collection}/{id}/revisions/{n}/revert` answers `400` `INVALID_VERSION`, not
-  `400` `VALIDATION`, for a `?version=` that is not an integer. An empty `?version=` and a `version`
-  given twice (`?version=1&version=2`) are refused the same way; an empty one used to read as no
-  version, so a client that sent it to mean "no version" must omit the parameter.
-- `GET /api/users/{id}/effective-permissions?roles=...`, the preview of an unsaved role selection,
-  needs write on `user` instead of read. A read-only caller gets `403` `FORBIDDEN`; the call without
-  `?roles=` still needs only read.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The shipped `Serilog:WriteTo` entries are gone: the host adds the Console and File sinks in code,
+>   from the new `Struo:Logging:ConsoleEnabled` (default `true`), `Struo:Logging:ConsoleFormat`
+>   (`Text`, the default, or `Json`) and `Struo:Logging:FileEnabled` (default `true`). The default
+>   output is unchanged. The keys cover format and on/off only. A fork that changed a Console
+>   or File setting these keys don't cover (template, path, rolling) sets the matching `Enabled` key to
+>   `false` and adds its own sink under
+>   `Serilog:WriteTo`, which loads on top of the built-in ones. Any `Serilog:WriteTo:0` or `:1`
+>   override of the old entries, in a settings file or as `Serilog__WriteTo__0__...` in the
+>   environment, must be removed: one that sets only `Args` stops startup with
+>   `The configuration value in Serilog:WriteTo:<n>:Name has no 'Name' element`, and one that sets a
+>   `Name` adds one more sink beside the built-in one.
+> - A GraphQL filter on a `long` field takes `LongFilter` instead of `IntFilter`; in core this is the
+>   `size` field of `file`. Its operands are `Long`, so a value above 2^31 - 1 filters instead of
+>   failing. A client that declared such a filter variable as `IntFilter` must declare `LongFilter`.
+>   `LongFilter` is a reserved GraphQL type name, so a collection named `longFilter` is refused at
+>   startup.
+> - `POST /api/items/{collection}/{id}/revisions/{n}/revert` answers `400` `INVALID_VERSION`, not
+>   `400` `VALIDATION`, for a `?version=` that is not an integer. An empty `?version=` and a `version`
+>   given twice (`?version=1&version=2`) are refused the same way; an empty one used to read as no
+>   version, so a client that sent it to mean "no version" must omit the parameter.
+> - `GET /api/users/{id}/effective-permissions?roles=...`, the preview of an unsaved role selection,
+>   needs write on `user` instead of read. A read-only caller gets `403` `FORBIDDEN`; the call without
+>   `?roles=` still needs only read.
 
 ### Changed
 
@@ -1755,19 +1763,20 @@ transformed again on the first request.
 
 ## 0.29.0 — 2026-11-09
 
-::: danger Breaking
-- A write that would leave no active account in a super-admin role (deactivating, deleting or removing
-  the last one from the role) is refused with `409` `LAST_SUPER_ADMIN` instead of `409` `CONFLICT`, on
-  REST and GraphQL. A client that matched `CONFLICT` for this refusal must match `LAST_SUPER_ADMIN`; the
-  message is unchanged. `SuperAdminGuard.EnsureActiveSuperAdminAsync` throws the new
-  `LastSuperAdminException` instead of `ConflictException`.
-- A file upload over `Struo:Files:MaxUploadBytes` is refused with `413` `PAYLOAD_TOO_LARGE` instead of
-  `400` `BAD_USER_INPUT`, when the declared length is over the limit; streamed bytes over the limit were
-  already `413`. The error carries one `details` entry, `{"field":"file","message":"…","maxBytes":n}`;
-  `ValidationDetail` gains the optional `maxBytes`, and `PayloadTooLargeException` an optional field and limit.
-  `FileService.UploadAsync` throws `PayloadTooLargeException` instead of `QueryException` for an
-  over-limit length.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A write that would leave no active account in a super-admin role (deactivating, deleting or removing
+>   the last one from the role) is refused with `409` `LAST_SUPER_ADMIN` instead of `409` `CONFLICT`, on
+>   REST and GraphQL. A client that matched `CONFLICT` for this refusal must match `LAST_SUPER_ADMIN`; the
+>   message is unchanged. `SuperAdminGuard.EnsureActiveSuperAdminAsync` throws the new
+>   `LastSuperAdminException` instead of `ConflictException`.
+> - A file upload over `Struo:Files:MaxUploadBytes` is refused with `413` `PAYLOAD_TOO_LARGE` instead of
+>   `400` `BAD_USER_INPUT`, when the declared length is over the limit; streamed bytes over the limit were
+>   already `413`. The error carries one `details` entry, `{"field":"file","message":"…","maxBytes":n}`;
+>   `ValidationDetail` gains the optional `maxBytes`, and `PayloadTooLargeException` an optional field and limit.
+>   `FileService.UploadAsync` throws `PayloadTooLargeException` instead of `QueryException` for an
+>   over-limit length.
 
 ### Changed
 
@@ -1819,40 +1828,41 @@ transformed again on the first request.
 
 ## 0.28.0 — 2026-11-07
 
-::: danger Breaking
-- System capabilities are removed. `ISystemCapabilitySource`, `IRoleCapabilityStore`, `SystemCapabilities`,
-  `SystemCapabilityCatalog`, the `RoleCapability` entity, `EffectivePermissions.HasCapability` and the
-  capability members of `IRolePermissionStore` and `RolePermissionData` are gone, and so are
-  `GET api/capabilities`, `GET`/`PUT api/roles/{id}/capabilities` and the `capabilities` field of
-  `GET api/auth/me`. The core migration `DropRoleCapabilities` (`202611060000`) drops the
-  `role_capabilities` table and every capability row in it; `migrate` or `Database:MigrateOnStartup`
-  applies it. A fork that registered a source or called `HasCapability` must express the permission
-  as a grant on a collection instead.
-- `GET api/login-locks?email=…` is removed. A login lock is read with `POST api/login-locks/query` and
-  needs read on the `user` collection, and `DELETE api/login-locks?email=…` needs write on it. The
-  `login.unlock` capability does not exist any more.
-- `user`, `role`, `permission` and `userRole` are ordinary collections: they no longer declare
-  `AdminOnly`. A role can be given read, write or delete on `user` and `role` in the permission matrix,
-  and the endpoints that were super-admin only now take those grants: `POST api/users`, resetting
-  another user's password, issuing and revoking an access token (write on `user`), reading a token's
-  state and `effective-permissions` (read on `user`), and the role permission endpoints (read and write
-  on `role`). `userRole` follows the grant of `user` and `permission` that of `role`; neither has a
-  matrix row, and a grant stored under either name is ignored. A caller who is not a super-admin gets
-  `403` for a super-admin account or role, and for assigning a super-admin role. See
-  [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions) and [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints).
-- `Role.IsSuperAdmin` is read-only. No request can set or clear it: a body that carries it is accepted
-  and the field ignored. The seeded `admin` role is the super-admin role, and a role created through the
-  API never is one.
-- A super-admin role cannot be deleted (`409` `CONFLICT`), and the last active account in a super-admin
-  role cannot be removed from it, deactivated or deleted (`409` `CONFLICT`); the write is rolled back.
-  The `AdminOnly` attribute stays available to a fork for its own collections.
-- The seeded `public` role cannot be deleted, even by a super-admin (`409` `CONFLICT`). It is protected like
-  a super-admin role: a caller who is not a super-admin gets `403` when updating, restoring or reverting it,
-  changing its permission grants, or naming a role `public`, even with a grant on `role`.
-  A deployment that let a non-super-admin edit the public grants must give that work to a super-admin.
-- A JSON body that names the same top-level property twice is refused with `400` `BAD_USER_INPUT` on the
-  item create and update paths; a client that sent such a body must send each property once.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - System capabilities are removed. `ISystemCapabilitySource`, `IRoleCapabilityStore`, `SystemCapabilities`,
+>   `SystemCapabilityCatalog`, the `RoleCapability` entity, `EffectivePermissions.HasCapability` and the
+>   capability members of `IRolePermissionStore` and `RolePermissionData` are gone, and so are
+>   `GET api/capabilities`, `GET`/`PUT api/roles/{id}/capabilities` and the `capabilities` field of
+>   `GET api/auth/me`. The core migration `DropRoleCapabilities` (`202611060000`) drops the
+>   `role_capabilities` table and every capability row in it; `migrate` or `Database:MigrateOnStartup`
+>   applies it. A fork that registered a source or called `HasCapability` must express the permission
+>   as a grant on a collection instead.
+> - `GET api/login-locks?email=…` is removed. A login lock is read with `POST api/login-locks/query` and
+>   needs read on the `user` collection, and `DELETE api/login-locks?email=…` needs write on it. The
+>   `login.unlock` capability does not exist any more.
+> - `user`, `role`, `permission` and `userRole` are ordinary collections: they no longer declare
+>   `AdminOnly`. A role can be given read, write or delete on `user` and `role` in the permission matrix,
+>   and the endpoints that were super-admin only now take those grants: `POST api/users`, resetting
+>   another user's password, issuing and revoking an access token (write on `user`), reading a token's
+>   state and `effective-permissions` (read on `user`), and the role permission endpoints (read and write
+>   on `role`). `userRole` follows the grant of `user` and `permission` that of `role`; neither has a
+>   matrix row, and a grant stored under either name is ignored. A caller who is not a super-admin gets
+>   `403` for a super-admin account or role, and for assigning a super-admin role. See
+>   [Chapter 17](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/17-roles-and-permissions) and [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints).
+> - `Role.IsSuperAdmin` is read-only. No request can set or clear it: a body that carries it is accepted
+>   and the field ignored. The seeded `admin` role is the super-admin role, and a role created through the
+>   API never is one.
+> - A super-admin role cannot be deleted (`409` `CONFLICT`), and the last active account in a super-admin
+>   role cannot be removed from it, deactivated or deleted (`409` `CONFLICT`); the write is rolled back.
+>   The `AdminOnly` attribute stays available to a fork for its own collections.
+> - The seeded `public` role cannot be deleted, even by a super-admin (`409` `CONFLICT`). It is protected like
+>   a super-admin role: a caller who is not a super-admin gets `403` when updating, restoring or reverting it,
+>   changing its permission grants, or naming a role `public`, even with a grant on `role`.
+>   A deployment that let a non-super-admin edit the public grants must give that work to a super-admin.
+> - A JSON body that names the same top-level property twice is refused with `400` `BAD_USER_INPUT` on the
+>   item create and update paths; a client that sent such a body must send each property once.
 
 ### Added
 
@@ -1879,13 +1889,14 @@ account stays a super-admin's to clear.
 
 ## 0.27.0 — 2026-11-06
 
-::: danger Breaking
-- A JSON request body over `Api:MaxJsonBodyBytes` (default 4 MB) is answered with `413` and the error
-  code `PAYLOAD_TOO_LARGE`. It applies to every REST endpoint that takes JSON and to `POST /graphql`;
-  file uploads keep `Struo:Files:MaxUploadBytes`. A client that sends JSON bodies over 4 MB must raise
-  the key (`Api__MaxJsonBodyBytes`). See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
-  [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions).
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A JSON request body over `Api:MaxJsonBodyBytes` (default 4 MB) is answered with `413` and the error
+>   code `PAYLOAD_TOO_LARGE`. It applies to every REST endpoint that takes JSON and to `POST /graphql`;
+>   file uploads keep `Struo:Files:MaxUploadBytes`. A client that sends JSON bodies over 4 MB must raise
+>   the key (`Api__MaxJsonBodyBytes`). See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+>   [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions).
 
 ### Added
 
@@ -1905,11 +1916,12 @@ account stays a super-admin's to clear.
 
 ## 0.26.0 — 2026-11-05
 
-::: danger Breaking
-- `IPermissionGrantStore` and `IRoleCapabilityStore` each have a new member,
-  `Task DeleteForRoleAsync(Guid, CancellationToken)`; a fork's own implementation must add it to
-  compile.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - `IPermissionGrantStore` and `IRoleCapabilityStore` each have a new member,
+>   `Task DeleteForRoleAsync(Guid, CancellationToken)`; a fork's own implementation must add it to
+>   compile.
 
 ### Added
 
@@ -1937,22 +1949,23 @@ account stays a super-admin's to clear.
 
 ## 0.25.0 — 2026-11-05
 
-::: danger Breaking
-- A write that sends an `Email` or `Url` value failing its rule, or a top-level `Select` or `Radio`
-  value outside its options, answers `400 BAD_USER_INPUT` and writes nothing. This applies to
-  translation values and `Repeater` rows too. Stored values are not checked until a write sends that
-  field. A fork that stores relative paths in a `Url` field changes the field to `Text`.
-- The admin item editor sends every field on save, so an item that holds a value these rules reject
-  cannot be saved until that value is fixed, and reverting to a revision that holds such a value
-  fails too. This includes a user whose email does not meet the rule.
-- `POST /api/users` applies the `Email` rule to the normalized (trimmed, lowercased) email and
-  answers `400 BAD_USER_INPUT` for one that fails. SSO provisioning and login lookup are unchanged.
-- `translations` returns structured JSON for a translatable `Json` field, like a root `Json` field,
-  in REST, GraphQL and revision snapshots; stored text that is not valid JSON still comes back as the
-  raw string. A write stores every non-null value as its raw JSON text, so a string value is stored
-  as a JSON string. Stored values need no migration. Reverting to a revision taken before this
-  version stores such a string value verbatim, as it was stored then.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A write that sends an `Email` or `Url` value failing its rule, or a top-level `Select` or `Radio`
+>   value outside its options, answers `400 BAD_USER_INPUT` and writes nothing. This applies to
+>   translation values and `Repeater` rows too. Stored values are not checked until a write sends that
+>   field. A fork that stores relative paths in a `Url` field changes the field to `Text`.
+> - The admin item editor sends every field on save, so an item that holds a value these rules reject
+>   cannot be saved until that value is fixed, and reverting to a revision that holds such a value
+>   fails too. This includes a user whose email does not meet the rule.
+> - `POST /api/users` applies the `Email` rule to the normalized (trimmed, lowercased) email and
+>   answers `400 BAD_USER_INPUT` for one that fails. SSO provisioning and login lookup are unchanged.
+> - `translations` returns structured JSON for a translatable `Json` field, like a root `Json` field,
+>   in REST, GraphQL and revision snapshots; stored text that is not valid JSON still comes back as the
+>   raw string. A write stores every non-null value as its raw JSON text, so a string value is stored
+>   as a JSON string. Stored values need no migration. Reverting to a revision taken before this
+>   version stores such a string value verbatim, as it was stored then.
 
 ### Changed
 
@@ -1965,14 +1978,15 @@ account stays a super-admin's to clear.
 
 ## 0.24.0 — 2026-11-05
 
-::: danger Breaking
-- `ILoginAttemptThrottle` has a new member, `Task<LoginThrottleState> GetStateAsync(string,
-  CancellationToken)`, which reads the lock without counting an attempt; a fork's own implementation
-  must add it to compile.
-- `RolePermissionData` has a third member, `Capabilities`; a fork's own `IRolePermissionStore` must
-  fill it, or no caller other than a super-admin holds a capability. `PermissionResolver` drops the
-  rows of the `public` role whatever the store returns.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - `ILoginAttemptThrottle` has a new member, `Task<LoginThrottleState> GetStateAsync(string,
+>   CancellationToken)`, which reads the lock without counting an attempt; a fork's own implementation
+>   must add it to compile.
+> - `RolePermissionData` has a third member, `Capabilities`; a fork's own `IRolePermissionStore` must
+>   fill it, or no caller other than a super-admin holds a capability. `PermissionResolver` drops the
+>   rows of the `public` role whatever the store returns.
 
 ### Added
 
@@ -2022,32 +2036,33 @@ account stays a super-admin's to clear.
 
 ## 0.23.0 — 2026-11-04
 
-::: danger Breaking
-- A REST update whose `version` is present, not `null`, and not an integer or an integer string
-  returns `400` `INVALID_VERSION` and writes nothing; it applies to a collection that carries a `version`. GraphQL
-  rejects such a value at the type layer. A client that sends one drops it or sends the integer it
-  read. An integer string such as `"3"`, `null` and an absent `version` are accepted. See
-  [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions), [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints) and
-  [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
-- A translation field value of the wrong shape for its sidecar property (a number, object or array
-  sent to a string field, a non-GUID string to a `Guid?` field) returns `400` `BAD_USER_INPUT` naming
-  the field and the locale, by the same rules as a root field. `null` clears the field. See
-  [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
-- A locale named twice in one `translations` payload returns `400` and writes nothing, whether the
-  keys are identical, differ only in case, or one is `null`; GraphQL rejects an identical repeat the
-  same way. A client that repeats a locale sends it once. See
-  [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n) and [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
-- A list request whose `offset` is above `Query:MaxOffset` (default `100000`) returns `400` naming the
-  cap, in REST, `POST .../query` and GraphQL alike; a nested list's `offset` inside `deep` has the
-  same cap and the `400` names the relation. A client that pages deeper narrows the result set
-  with `filter`, or the operator raises `Query:MaxOffset`. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
-  [Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics).
-- `migrate:baseline` records the core migrations only up to and including `SeedCoreData`
-  (`202610080001`), the last one that matches the schema v0.8.x built; the sample's and a fork's
-  migrations are all recorded as before. A core migration newer than `SeedCoreData`, such as
-  `AddLanguageCodeUniqueIndex`, stays pending after the baseline and the next `migrate` applies it. A
-  database baselined by an earlier release is unaffected. See [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8).
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A REST update whose `version` is present, not `null`, and not an integer or an integer string
+>   returns `400` `INVALID_VERSION` and writes nothing; it applies to a collection that carries a `version`. GraphQL
+>   rejects such a value at the type layer. A client that sends one drops it or sends the integer it
+>   read. An integer string such as `"3"`, `null` and an absent `version` are accepted. See
+>   [Chapter 12](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/12-rest-conventions), [Chapter 13](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/13-rest-endpoints) and
+>   [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
+> - A translation field value of the wrong shape for its sidecar property (a number, object or array
+>   sent to a string field, a non-GUID string to a `Guid?` field) returns `400` `BAD_USER_INPUT` naming
+>   the field and the locale, by the same rules as a root field. `null` clears the field. See
+>   [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
+> - A locale named twice in one `translations` payload returns `400` and writes nothing, whether the
+>   keys are identical, differ only in case, or one is `null`; GraphQL rejects an identical repeat the
+>   same way. A client that repeats a locale sends it once. See
+>   [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n) and [Chapter 14](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/14-graphql).
+> - A list request whose `offset` is above `Query:MaxOffset` (default `100000`) returns `400` naming the
+>   cap, in REST, `POST .../query` and GraphQL alike; a nested list's `offset` inside `deep` has the
+>   same cap and the `400` names the relation. A client that pages deeper narrows the result set
+>   with `filter`, or the operator raises `Query:MaxOffset`. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+>   [Chapter 10](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/10-query-basics).
+> - `migrate:baseline` records the core migrations only up to and including `SeedCoreData`
+>   (`202610080001`), the last one that matches the schema v0.8.x built; the sample's and a fork's
+>   migrations are all recorded as before. A core migration newer than `SeedCoreData`, such as
+>   `AddLanguageCodeUniqueIndex`, stays pending after the baseline and the next `migrate` applies it. A
+>   database baselined by an earlier release is unaffected. See [Chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8).
 
 ### Added
 
@@ -2078,16 +2093,17 @@ account stays a super-admin's to clear.
 
 ## 0.22.0 — 2026-11-03
 
-::: danger Breaking
-- A password change, by the user or by a super-admin, revokes that user's API access token. An
-  integration that authenticates with the token needs a newly issued one. A fork that implements
-  `IUserAccountStore` makes `SetPasswordAsync` clear the token in the same write. See
-  [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication).
-- In Production and every other environment where the cookie is always `Secure`, the default session
-  cookie name is `__Host-struo.session` (it was `struo.session`). Users sign in once more after the
-  upgrade; a deployment that sets `Auth:Cookie:Name` is unaffected. See
-  [Chapter 25](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking).
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A password change, by the user or by a super-admin, revokes that user's API access token. An
+>   integration that authenticates with the token needs a newly issued one. A fork that implements
+>   `IUserAccountStore` makes `SetPasswordAsync` clear the token in the same write. See
+>   [Chapter 16](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/16-authentication).
+> - In Production and every other environment where the cookie is always `Secure`, the default session
+>   cookie name is `__Host-struo.session` (it was `struo.session`). Users sign in once more after the
+>   upgrade; a deployment that sets `Auth:Cookie:Name` is unaffected. See
+>   [Chapter 25](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/25-after-forking).
 
 ### Added
 
@@ -2109,16 +2125,17 @@ account stays a super-admin's to clear.
 
 ## 0.21.0 — 2026-11-03
 
-::: danger Breaking
-- A revert deletes the enabled non-default locales the item has but the snapshot lacks, so the
-  translations match the snapshot. A client that relied on a revert leaving such a locale in place
-  loses its translation row. See [Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash).
-- A cleared rich text field is saved as `null`. A fork whose rich text column is `NOT NULL` fails
-  that save. See [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types).
-- `IItemRepository.SyncTranslationsAsync` takes a `TranslationSyncRequest`, which also carries the
-  locales to delete, in place of the separate arguments. A fork that implements `IItemRepository`
-  updates its implementation.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - A revert deletes the enabled non-default locales the item has but the snapshot lacks, so the
+>   translations match the snapshot. A client that relied on a revert leaving such a locale in place
+>   loses its translation row. See [Chapter 9](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/09-revisions-and-trash).
+> - A cleared rich text field is saved as `null`. A fork whose rich text column is `NOT NULL` fails
+>   that save. See [Chapter 6](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/06-field-types).
+> - `IItemRepository.SyncTranslationsAsync` takes a `TranslationSyncRequest`, which also carries the
+>   locales to delete, in place of the separate arguments. A fork that implements `IItemRepository`
+>   updates its implementation.
 
 ### Added
 
@@ -2175,18 +2192,19 @@ account stays a super-admin's to clear.
 
 ## 0.19.0 — 2026-10-30
 
-::: danger Breaking
-- With `Struo:Cors:AllowedOrigins` set, the session cookie is `SameSite=Lax` (it used to be
-  `SameSite=None`); `Secure` stays forced to `Always`. A deployment where the admin and the API
-  are on the same site, such as sibling subdomains of one registrable domain (`admin.example.com` and
-  `api.example.com`), keeps working.
-  A deployment on different registrable domains, which relied on `SameSite=None`, can no longer
-  sign in; that setup is not supported. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
-  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
-- `Oidc:ReturnUrlDefault` must be a site-relative path starting with `/`, or an absolute URL whose
-  origin is listed in `Struo:Cors:AllowedOrigins`. Any other value stops startup with an error naming
-  the key, whether or not CORS is configured.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - With `Struo:Cors:AllowedOrigins` set, the session cookie is `SameSite=Lax` (it used to be
+>   `SameSite=None`); `Secure` stays forced to `Always`. A deployment where the admin and the API
+>   are on the same site, such as sibling subdomains of one registrable domain (`admin.example.com` and
+>   `api.example.com`), keeps working.
+>   A deployment on different registrable domains, which relied on `SameSite=None`, can no longer
+>   sign in; that setup is not supported. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and
+>   [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
+> - `Oidc:ReturnUrlDefault` must be a site-relative path starting with `/`, or an absolute URL whose
+>   origin is listed in `Struo:Cors:AllowedOrigins`. Any other value stops startup with an error naming
+>   the key, whether or not CORS is configured.
 
 ### Added
 
@@ -2203,15 +2221,16 @@ account stays a super-admin's to clear.
 
 ## 0.18.0 — 2026-10-30
 
-::: danger Breaking
-- The PostgreSQL driver is upgraded: Npgsql is now referenced directly at 10.0.3, where it used to
-  come in as 5.0.18 through SqlSugarCore. `SSL Mode=Require` only encrypts and no longer validates
-  the server certificate. `Trust Server Certificate` has no effect, and `Root Certificate` does not
-  turn validation back on under `Require`. A deployment that relied on `Require` for certificate
-  validation must switch to `SSL Mode=VerifyFull`, plus `Root Certificate=/path/to/ca.crt` when the
-  server's certificate comes from a private CA or the hosting provider's own CA. See
-  [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The PostgreSQL driver is upgraded: Npgsql is now referenced directly at 10.0.3, where it used to
+>   come in as 5.0.18 through SqlSugarCore. `SSL Mode=Require` only encrypts and no longer validates
+>   the server certificate. `Trust Server Certificate` has no effect, and `Root Certificate` does not
+>   turn validation back on under `Require`. A deployment that relied on `Require` for certificate
+>   validation must switch to `SSL Mode=VerifyFull`, plus `Root Certificate=/path/to/ca.crt` when the
+>   server's certificate comes from a private CA or the hosting provider's own CA. See
+>   [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 
 ### Changed
 
@@ -2221,28 +2240,29 @@ account stays a super-admin's to clear.
 
 ## 0.17.0 — 2026-10-29
 
-::: danger Breaking
-- An item update merges `translations` per field instead of replacing each locale's row. A field the
-  request leaves out keeps its stored value, where it used to fall back to the property default. A
-  client that cleared a field by omitting it must send an explicit `null`. This applies to
-  `PUT /api/items/{collection}/{id}` and to the GraphQL `update<X>` mutation. A required
-  translatable field is judged on the stored and sent values together, so an update no longer has to
-  resend it for a locale that already holds it. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
-- `IItemUseCases.RevertAsync` gains `long? expectedVersion = null` before `CancellationToken ct`, and
-  `IGraphQlDataSource.RevertAsync` gains a required `long? expectedVersion` before `ct`. A fork that
-  implements either interface must add the parameter (a custom `IItemUseCases` can ignore it or pass it
-  on to `ItemService`). A caller that passes `ct` as the fourth positional argument to
-  `IItemUseCases.RevertAsync` must pass `ct: ct` or insert the version (`null` for none) before it. The HTTP
-  and GraphQL wire contract is unchanged for existing clients.
-- The core seed no longer generates a bootstrap admin password, in any environment, and no password
-  is logged any more. Creating the admin now requires `Auth:BootstrapAdmin:Password`
-  (`Auth__BootstrapAdmin__Password`); an empty value makes `migrate`, `migrate:preview` and a
-  `Database:MigrateOnStartup` start fail with an error that names that key, on a database where the
-  seed has yet to run. `docker-compose.yml` now requires `STRUO_ADMIN_PASSWORD` and refuses to start
-  without it. Set the password before the next `migrate` or `docker compose up`. A fork's own test
-  hosts that run the core migrations need to supply one too. The default email `admin@admin.com` is
-  kept; change it. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - An item update merges `translations` per field instead of replacing each locale's row. A field the
+>   request leaves out keeps its stored value, where it used to fall back to the property default. A
+>   client that cleared a field by omitting it must send an explicit `null`. This applies to
+>   `PUT /api/items/{collection}/{id}` and to the GraphQL `update<X>` mutation. A required
+>   translatable field is judged on the stored and sent values together, so an update no longer has to
+>   resend it for a locale that already holds it. See [Chapter 7](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/07-i18n).
+> - `IItemUseCases.RevertAsync` gains `long? expectedVersion = null` before `CancellationToken ct`, and
+>   `IGraphQlDataSource.RevertAsync` gains a required `long? expectedVersion` before `ct`. A fork that
+>   implements either interface must add the parameter (a custom `IItemUseCases` can ignore it or pass it
+>   on to `ItemService`). A caller that passes `ct` as the fourth positional argument to
+>   `IItemUseCases.RevertAsync` must pass `ct: ct` or insert the version (`null` for none) before it. The HTTP
+>   and GraphQL wire contract is unchanged for existing clients.
+> - The core seed no longer generates a bootstrap admin password, in any environment, and no password
+>   is logged any more. Creating the admin now requires `Auth:BootstrapAdmin:Password`
+>   (`Auth__BootstrapAdmin__Password`); an empty value makes `migrate`, `migrate:preview` and a
+>   `Database:MigrateOnStartup` start fail with an error that names that key, on a database where the
+>   seed has yet to run. `docker-compose.yml` now requires `STRUO_ADMIN_PASSWORD` and refuses to start
+>   without it. Set the password before the next `migrate` or `docker compose up`. A fork's own test
+>   hosts that run the core migrations need to supply one too. The default email `admin@admin.com` is
+>   kept; change it. See [Chapter 4](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/04-configuration) and [Chapter 20](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/20-deployment).
 
 ### Added
 
@@ -2323,28 +2343,29 @@ account stays a super-admin's to clear.
 
 ## 0.15.0 — 2026-10-28
 
-::: danger Breaking
-- The `ItemService` constructor changed. The `IUserSessionRevocationService`, `ILanguageCollectionRules`,
-  `IUserCredentialStore` and `IFileLifecycle` parameters are gone, and it takes
-  `IEnumerable<IItemWriteInterceptor>? interceptors = null` and
-  `IEnumerable<ICollectionDeleteHandler>? deleteHandlers = null` at the end. The core's rules for the
-  `file`, `user` and `language` collections moved into registered interceptors and a delete handler.
-  DI builds `ItemService` for you, so a fork only notices if it constructs `ItemService` itself, for
-  example in tests: pass the interceptors and handlers it needs (or none) instead of the removed
-  services. See [Chapter 18](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/18-extension-points).
-- Creating an item in a collection that is not creatable now answers `400` `BAD_USER_INPUT` with
-  `Items cannot be created in collection '<name>' through the generic items API.` The messages that
-  named `POST /api/files` and `POST /api/users` are gone, so a client that matched on them must match
-  the code or the new text. `/api/schema` gains a `creatable` flag on every collection.
-- The admin UI's `NON_CREATABLE_COLLECTIONS` constant is gone, and `createRouteGuard` takes a second
-  `creatable` parameter. A fork that added a collection to the constant must set `Creatable = false` on
-  the collection instead. `ItemDeserializer.Deserialize` is gone too: `DeserializeForCreate` replaces
-  it and no longer checks scalar Required fields, which `ItemService` now checks after
-  `BeforeWriteAsync`. A fork that called `Deserialize` directly must check its scalar Required fields itself, because `EnforceRequiredFields` is internal.
-- `CmsFieldAttribute.Display`, `CmsRelationAttribute.DisplayColumns` and `CmsRelationAttribute.MaxDepth`
-  are removed. They were `[Obsolete]` since 0.14.0 and nothing read them. A collection that still sets
-  one fails to build: delete the argument.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The `ItemService` constructor changed. The `IUserSessionRevocationService`, `ILanguageCollectionRules`,
+>   `IUserCredentialStore` and `IFileLifecycle` parameters are gone, and it takes
+>   `IEnumerable<IItemWriteInterceptor>? interceptors = null` and
+>   `IEnumerable<ICollectionDeleteHandler>? deleteHandlers = null` at the end. The core's rules for the
+>   `file`, `user` and `language` collections moved into registered interceptors and a delete handler.
+>   DI builds `ItemService` for you, so a fork only notices if it constructs `ItemService` itself, for
+>   example in tests: pass the interceptors and handlers it needs (or none) instead of the removed
+>   services. See [Chapter 18](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/18-extension-points).
+> - Creating an item in a collection that is not creatable now answers `400` `BAD_USER_INPUT` with
+>   `Items cannot be created in collection '<name>' through the generic items API.` The messages that
+>   named `POST /api/files` and `POST /api/users` are gone, so a client that matched on them must match
+>   the code or the new text. `/api/schema` gains a `creatable` flag on every collection.
+> - The admin UI's `NON_CREATABLE_COLLECTIONS` constant is gone, and `createRouteGuard` takes a second
+>   `creatable` parameter. A fork that added a collection to the constant must set `Creatable = false` on
+>   the collection instead. `ItemDeserializer.Deserialize` is gone too: `DeserializeForCreate` replaces
+>   it and no longer checks scalar Required fields, which `ItemService` now checks after
+>   `BeforeWriteAsync`. A fork that called `Deserialize` directly must check its scalar Required fields itself, because `EnforceRequiredFields` is internal.
+> - `CmsFieldAttribute.Display`, `CmsRelationAttribute.DisplayColumns` and `CmsRelationAttribute.MaxDepth`
+>   are removed. They were `[Obsolete]` since 0.14.0 and nothing read them. A collection that still sets
+>   one fails to build: delete the argument.
 
 ### Added
 
@@ -2372,60 +2393,61 @@ account stays a super-admin's to clear.
 
 ## 0.14.0 — 2026-10-27
 
-::: danger Breaking
-- `Program.cs` no longer holds the host composition. Service registration, the rate limiters, the
-  request pipeline and the startup checks moved into `Struo.Api` behind two calls,
-  `builder.AddStruoCms()` and `app.UseStruoCmsAsync()`. `Program.cs` is now a short file that your
-  fork owns: upstream does not change the composition inside it, and the file itself is yours to edit.
-
-  If your fork edited the old `Program.cs`, take the new one from this release and move your own
-  registrations after `AddStruoCms()`; a registration made there wins over the core default. Add
-  configuration sources before the call. The core registers `ISearchProvider`, `IItemChangeNotifier`,
-  `IHtmlSanitizer`, `IPasswordHasher`, `IFileAccessPolicy` and `IFileStorage` with `TryAdd`, so a
-  registration made before `AddStruoCms()` is kept for those too.
-  Before:
-
-  ```csharp
-  builder.Services.AddStruoInfrastructure();
-  builder.Services.AddStruoMetadata(builder.Configuration, typeof(Program).Assembly);
-  builder.Services.AddStruoData();
-  // ... the rest of the registrations, the rate limiters, then:
-  builder.Services.AddScoped<ISearchProvider, MySearchProvider>();
-  var app = builder.Build();
-  app.UseStruoForwardedHeaders();
-  // ... the rest of the pipeline, the migration gate, the migration-CLI branch
-  await app.RunAsync();
-  ```
-
-  After:
-
-  ```csharp
-  var cli = MigrationCli.Parse(args);
-  var builder = WebApplication.CreateBuilder(cli.HostArgs);
-
-  builder.AddStruoCms();
-  builder.Services.AddScoped<ISearchProvider, MySearchProvider>();
-
-  var app = builder.Build();
-  if (await app.TryRunStruoCommandAsync(cli)) return;
-  await app.UseStruoCmsAsync();
-  await app.RunAsync();
-  ```
-- `IHtmlSanitizer`, `IPasswordHasher`, `IFileAccessPolicy` and `IFileStorage` are registered with
-  `TryAdd`. A fork that registered its own implementation before `AddStruoCms()` now keeps it; before,
-  the core default won over a registration made that early.
-- The `AuthSchemes.SessionCookieName` constant is gone. A fork that edited it (as Chapter 25 used to
-  say, for `__Host-struo.session`) must set `Auth:Cookie:Name` instead, for example
-  `Auth__Cookie__Name=__Host-struo.session`; if the merge takes the upstream file without that, the
-  cookie silently goes back to `struo.session`. Code that read the constant resolves `SessionCookieName`
-  and reads its `Value`, or uses `SessionCookieName.Default`. A `__Host-` or `__Secure-` name now needs
-  a cookie that is always `Secure`: set `Auth:Cookie:RequireSecure` to `true` wherever it is not already
-  `Always`, Development included, or startup fails.
-- Setting `CmsFieldAttribute.Display`, `CmsRelationAttribute.DisplayColumns` or
-  `CmsRelationAttribute.MaxDepth` fails the build: they are now `[Obsolete]`, and the template's
-  `TreatWarningsAsErrors` turns the warning into an error. Delete the property from your collections; it
-  never had an effect.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - `Program.cs` no longer holds the host composition. Service registration, the rate limiters, the
+>   request pipeline and the startup checks moved into `Struo.Api` behind two calls,
+>   `builder.AddStruoCms()` and `app.UseStruoCmsAsync()`. `Program.cs` is now a short file that your
+>   fork owns: upstream does not change the composition inside it, and the file itself is yours to edit.
+>
+>   If your fork edited the old `Program.cs`, take the new one from this release and move your own
+>   registrations after `AddStruoCms()`; a registration made there wins over the core default. Add
+>   configuration sources before the call. The core registers `ISearchProvider`, `IItemChangeNotifier`,
+>   `IHtmlSanitizer`, `IPasswordHasher`, `IFileAccessPolicy` and `IFileStorage` with `TryAdd`, so a
+>   registration made before `AddStruoCms()` is kept for those too.
+>   Before:
+>
+>   ```csharp
+>   builder.Services.AddStruoInfrastructure();
+>   builder.Services.AddStruoMetadata(builder.Configuration, typeof(Program).Assembly);
+>   builder.Services.AddStruoData();
+>   // ... the rest of the registrations, the rate limiters, then:
+>   builder.Services.AddScoped<ISearchProvider, MySearchProvider>();
+>   var app = builder.Build();
+>   app.UseStruoForwardedHeaders();
+>   // ... the rest of the pipeline, the migration gate, the migration-CLI branch
+>   await app.RunAsync();
+>   ```
+>
+>   After:
+>
+>   ```csharp
+>   var cli = MigrationCli.Parse(args);
+>   var builder = WebApplication.CreateBuilder(cli.HostArgs);
+>
+>   builder.AddStruoCms();
+>   builder.Services.AddScoped<ISearchProvider, MySearchProvider>();
+>
+>   var app = builder.Build();
+>   if (await app.TryRunStruoCommandAsync(cli)) return;
+>   await app.UseStruoCmsAsync();
+>   await app.RunAsync();
+>   ```
+> - `IHtmlSanitizer`, `IPasswordHasher`, `IFileAccessPolicy` and `IFileStorage` are registered with
+>   `TryAdd`. A fork that registered its own implementation before `AddStruoCms()` now keeps it; before,
+>   the core default won over a registration made that early.
+> - The `AuthSchemes.SessionCookieName` constant is gone. A fork that edited it (as Chapter 25 used to
+>   say, for `__Host-struo.session`) must set `Auth:Cookie:Name` instead, for example
+>   `Auth__Cookie__Name=__Host-struo.session`; if the merge takes the upstream file without that, the
+>   cookie silently goes back to `struo.session`. Code that read the constant resolves `SessionCookieName`
+>   and reads its `Value`, or uses `SessionCookieName.Default`. A `__Host-` or `__Secure-` name now needs
+>   a cookie that is always `Secure`: set `Auth:Cookie:RequireSecure` to `true` wherever it is not already
+>   `Always`, Development included, or startup fails.
+> - Setting `CmsFieldAttribute.Display`, `CmsRelationAttribute.DisplayColumns` or
+>   `CmsRelationAttribute.MaxDepth` fails the build: they are now `[Obsolete]`, and the template's
+>   `TreatWarningsAsErrors` turns the warning into an error. Delete the property from your collections; it
+>   never had an effect.
 
 ### Added
 
@@ -2498,64 +2520,65 @@ account stays a super-admin's to clear.
 
 ## 0.13.0 — 2026-10-22
 
-::: danger Breaking
-- The `Oidc` section of `appsettings.json` has a new shape: shared `Oidc:ReturnUrlDefault`, plus one
-  entry per identity provider under `Oidc:Providers:{id}` (id: lowercase letters, digits, hyphens).
-  The per-provider keys are `Enabled`, `DisplayName`, `Icon`, `Order`, `Authority`, `ClientId`,
-  `ClientSecret`, `CallbackPath`, `Scopes`, `Prompt`, `RequireEmailVerified`, `AllowedTenantId` and
-  `AllowedEmailDomains`. Move your settings under a provider id, and rename the secret's environment
-  variable the same way (`Oidc__ClientSecret` becomes `Oidc__Providers__microsoft__ClientSecret`;
-  the user-secrets or `appsettings.Development.json` key `Oidc:ClientSecret` becomes
-  `Oidc:Providers:microsoft:ClientSecret`).
-  The old flat keys directly under `Oidc` are ignored; a startup warning lists the ones found.
-  Before:
-
-  ```json
-  "Oidc": {
-    "Enabled": true,
-    "Authority": "https://login.microsoftonline.com/<tenant-id>/v2.0",
-    "ClientId": "<client-id>",
-    "AllowedTenantId": "<tenant-id>"
-  }
-  ```
-
-  After:
-
-  ```json
-  "Oidc": {
-    "Providers": {
-      "microsoft": {
-        "Enabled": true,
-        "DisplayName": "Microsoft 365",
-        "Icon": "microsoft",
-        "Authority": "https://login.microsoftonline.com/<tenant-id>/v2.0",
-        "ClientId": "<client-id>",
-        "CallbackPath": "/signin-oidc",
-        "AllowedTenantId": "<tenant-id>"
-      }
-    }
-  }
-  ```
-- Code-level renames for forks that compile against them: `appConfigStore.oidcEnabled` becomes
-  `oidcProviders`; `AuthSchemes.Oidc` becomes `AuthSchemes.OidcFor(id)`, so scheme names are
-  `oidc-{id}`; the flat properties of `OidcOptions` move to `OidcProviderOptions` under
-  `OidcOptions.Providers`; `OidcWiring.ResolveLocalPrincipalAsync` takes a `providerId` argument.
-- `GET /api/auth/login/oidc` is replaced by `GET /api/auth/login/oidc/{provider}`, which returns `404`
-  for an unknown or disabled provider.
-- `GET /api/config` no longer returns `oidcEnabled`; it returns `oidcProviders`, an array of
-  `{ id, displayName, icon }` in button order.
-- The default callback path is per provider: `/signin-oidc-{id}` instead of `/signin-oidc`. The shipped
-  `microsoft` entry sets `CallbackPath` to `/signin-oidc`, so a registered Entra redirect URI keeps
-  working, and the shipped `google` entry uses `/signin-oidc-google`. A provider entry without
-  `CallbackPath` uses `/signin-oidc-{id}`; register that redirect URI at the identity provider, or set
-  `CallbackPath` to the path already registered. Each provider needs its own path. Each provider also
-  gets its own sign-out paths, `/signout-callback-oidc-{id}` and `/signout-oidc-{id}`; register the
-  sign-out callback again if you use it. A reverse proxy in front of the API must forward these paths;
-  the admin image's nginx and the Vite dev server already do.
-- An enabled provider whose `Authority` is Google (`https://accounts.google.com`) must set a non-empty
-  `Oidc:Providers:{id}:AllowedEmailDomains`, or startup fails with an error naming that key. Google has
-  no tenant to pin, and without a domain any Google account could sign in and get a new account.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The `Oidc` section of `appsettings.json` has a new shape: shared `Oidc:ReturnUrlDefault`, plus one
+>   entry per identity provider under `Oidc:Providers:{id}` (id: lowercase letters, digits, hyphens).
+>   The per-provider keys are `Enabled`, `DisplayName`, `Icon`, `Order`, `Authority`, `ClientId`,
+>   `ClientSecret`, `CallbackPath`, `Scopes`, `Prompt`, `RequireEmailVerified`, `AllowedTenantId` and
+>   `AllowedEmailDomains`. Move your settings under a provider id, and rename the secret's environment
+>   variable the same way (`Oidc__ClientSecret` becomes `Oidc__Providers__microsoft__ClientSecret`;
+>   the user-secrets or `appsettings.Development.json` key `Oidc:ClientSecret` becomes
+>   `Oidc:Providers:microsoft:ClientSecret`).
+>   The old flat keys directly under `Oidc` are ignored; a startup warning lists the ones found.
+>   Before:
+>
+>   ```json
+>   "Oidc": {
+>     "Enabled": true,
+>     "Authority": "https://login.microsoftonline.com/<tenant-id>/v2.0",
+>     "ClientId": "<client-id>",
+>     "AllowedTenantId": "<tenant-id>"
+>   }
+>   ```
+>
+>   After:
+>
+>   ```json
+>   "Oidc": {
+>     "Providers": {
+>       "microsoft": {
+>         "Enabled": true,
+>         "DisplayName": "Microsoft 365",
+>         "Icon": "microsoft",
+>         "Authority": "https://login.microsoftonline.com/<tenant-id>/v2.0",
+>         "ClientId": "<client-id>",
+>         "CallbackPath": "/signin-oidc",
+>         "AllowedTenantId": "<tenant-id>"
+>       }
+>     }
+>   }
+>   ```
+> - Code-level renames for forks that compile against them: `appConfigStore.oidcEnabled` becomes
+>   `oidcProviders`; `AuthSchemes.Oidc` becomes `AuthSchemes.OidcFor(id)`, so scheme names are
+>   `oidc-{id}`; the flat properties of `OidcOptions` move to `OidcProviderOptions` under
+>   `OidcOptions.Providers`; `OidcWiring.ResolveLocalPrincipalAsync` takes a `providerId` argument.
+> - `GET /api/auth/login/oidc` is replaced by `GET /api/auth/login/oidc/{provider}`, which returns `404`
+>   for an unknown or disabled provider.
+> - `GET /api/config` no longer returns `oidcEnabled`; it returns `oidcProviders`, an array of
+>   `{ id, displayName, icon }` in button order.
+> - The default callback path is per provider: `/signin-oidc-{id}` instead of `/signin-oidc`. The shipped
+>   `microsoft` entry sets `CallbackPath` to `/signin-oidc`, so a registered Entra redirect URI keeps
+>   working, and the shipped `google` entry uses `/signin-oidc-google`. A provider entry without
+>   `CallbackPath` uses `/signin-oidc-{id}`; register that redirect URI at the identity provider, or set
+>   `CallbackPath` to the path already registered. Each provider needs its own path. Each provider also
+>   gets its own sign-out paths, `/signout-callback-oidc-{id}` and `/signout-oidc-{id}`; register the
+>   sign-out callback again if you use it. A reverse proxy in front of the API must forward these paths;
+>   the admin image's nginx and the Vite dev server already do.
+> - An enabled provider whose `Authority` is Google (`https://accounts.google.com`) must set a non-empty
+>   `Oidc:Providers:{id}:AllowedEmailDomains`, or startup fails with an error naming that key. Google has
+>   no tenant to pin, and without a domain any Google account could sign in and get a new account.
 
 ### Added
 
@@ -2618,44 +2641,45 @@ account stays a super-admin's to clear.
 
 ## 0.12.0 — 2026-10-21
 
-::: danger Breaking
-- The `AdminUi` section of `appsettings.json` is removed, with `AdminUiOptions` and its startup
-  validation, and `GET /api/config` no longer returns `uiLocales` or `uiDefaultLocale`. The admin UI
-  offers every message catalog registered in `frontend/src/locales` and defaults to `en` instead of
-  `zh-TW`. To keep Chinese as the default, set `VITE_DEFAULT_UI_LOCALE=zh-TW` in `frontend/.env` (dev
-  server) or a committed `frontend/.env.production` (image build) and rebuild the SPA; a language a
-  user picked in the switcher still wins. Remove `AdminUi__*` environment variables and `AdminUi` keys
-  from your configuration; the host ignores them.
-- `uiLocaleStore.configure(enabled, default)` is now `uiLocaleStore.init()`, and `appConfigStore` no
-  longer has `uiLocales` or `uiDefaultLocale`. The i18n fallback locale is the build's default catalog.
-- The admin image is built on `nginxinc/nginx-unprivileged`, runs nginx as a non-root user and listens
-  on container port `8080` instead of `80`. Compose maps `${STRUO_ADMIN_PORT:-8080}:8080`, so the host
-  port is unchanged; a fork's own manifest, `docker run --publish` command or reverse-proxy upstream
-  must point at container port `8080`.
-- `IFileStorage` has a new member, `IAsyncEnumerable<StoredBlob> ListAsync(CancellationToken)`; a
-  fork's own storage implementation must add it to compile. It returns every stored blob as
-  `StoredBlob(Key, LastModifiedUtc)`: the key as passed to `SaveAsync`, and the last-modified time in
-  UTC, or `DateTime.MaxValue` when the backend cannot report one (an age-based sweep then keeps the
-  blob). Stream it page by page instead of materialising it; `files:sweep` reads it once or twice per
-  run.
-- `Struo:Files:ImageTransform:MaxConcurrentTransforms` must be at least `2`; `1` stops startup with an
-  error naming the key. Anonymous requests hold at most `MaxConcurrentTransforms - 1` slots, so an
-  authenticated request (session cookie or bearer token) always has one left; an anonymous request
-  past that cap waits `QueueTimeoutSeconds`, then gets `503` `IMAGE_TRANSFORM_BUSY`. With the default
-  of `2`, anonymous cold transforms run one at a time; a fork that serves public images and wants more
-  of them in parallel raises the setting.
-- `POST /api/items/user` and the GraphQL `createUser` mutation return `400` `BAD_USER_INPUT`: creating
-  a user needs the password hashing and password policy that only `POST /api/users` applies. Create
-  users there, or as a super-admin from the "New" dialog on the admin UI's user list.
-- `ISqlSugarClient` is a singleton, one `SqlSugarScope` for the whole process instead of one per
-  request, so memory no longer grows with every request (about 150 bytes each, and about 2.5 KB per
-  `/health/ready` call). Each async flow still gets its own connection and transaction, but database
-  work must run in async methods (no DB access from a sync lambda in `Task.Run`, a timer callback or a
-  sync job), and `CopyNew()` skips audit stamping and SQL Server cancellation translation. A fork that
-  overrides the registration as scoped, or relies on the client being disposed at the end of a
-  request, behaves differently. A fork's own `ICurrentUserAccessor` must not be scoped (startup fails
-  otherwise) and must read the user on each call.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The `AdminUi` section of `appsettings.json` is removed, with `AdminUiOptions` and its startup
+>   validation, and `GET /api/config` no longer returns `uiLocales` or `uiDefaultLocale`. The admin UI
+>   offers every message catalog registered in `frontend/src/locales` and defaults to `en` instead of
+>   `zh-TW`. To keep Chinese as the default, set `VITE_DEFAULT_UI_LOCALE=zh-TW` in `frontend/.env` (dev
+>   server) or a committed `frontend/.env.production` (image build) and rebuild the SPA; a language a
+>   user picked in the switcher still wins. Remove `AdminUi__*` environment variables and `AdminUi` keys
+>   from your configuration; the host ignores them.
+> - `uiLocaleStore.configure(enabled, default)` is now `uiLocaleStore.init()`, and `appConfigStore` no
+>   longer has `uiLocales` or `uiDefaultLocale`. The i18n fallback locale is the build's default catalog.
+> - The admin image is built on `nginxinc/nginx-unprivileged`, runs nginx as a non-root user and listens
+>   on container port `8080` instead of `80`. Compose maps `${STRUO_ADMIN_PORT:-8080}:8080`, so the host
+>   port is unchanged; a fork's own manifest, `docker run --publish` command or reverse-proxy upstream
+>   must point at container port `8080`.
+> - `IFileStorage` has a new member, `IAsyncEnumerable<StoredBlob> ListAsync(CancellationToken)`; a
+>   fork's own storage implementation must add it to compile. It returns every stored blob as
+>   `StoredBlob(Key, LastModifiedUtc)`: the key as passed to `SaveAsync`, and the last-modified time in
+>   UTC, or `DateTime.MaxValue` when the backend cannot report one (an age-based sweep then keeps the
+>   blob). Stream it page by page instead of materialising it; `files:sweep` reads it once or twice per
+>   run.
+> - `Struo:Files:ImageTransform:MaxConcurrentTransforms` must be at least `2`; `1` stops startup with an
+>   error naming the key. Anonymous requests hold at most `MaxConcurrentTransforms - 1` slots, so an
+>   authenticated request (session cookie or bearer token) always has one left; an anonymous request
+>   past that cap waits `QueueTimeoutSeconds`, then gets `503` `IMAGE_TRANSFORM_BUSY`. With the default
+>   of `2`, anonymous cold transforms run one at a time; a fork that serves public images and wants more
+>   of them in parallel raises the setting.
+> - `POST /api/items/user` and the GraphQL `createUser` mutation return `400` `BAD_USER_INPUT`: creating
+>   a user needs the password hashing and password policy that only `POST /api/users` applies. Create
+>   users there, or as a super-admin from the "New" dialog on the admin UI's user list.
+> - `ISqlSugarClient` is a singleton, one `SqlSugarScope` for the whole process instead of one per
+>   request, so memory no longer grows with every request (about 150 bytes each, and about 2.5 KB per
+>   `/health/ready` call). Each async flow still gets its own connection and transaction, but database
+>   work must run in async methods (no DB access from a sync lambda in `Task.Run`, a timer callback or a
+>   sync job), and `CopyNew()` skips audit stamping and SQL Server cancellation translation. A fork that
+>   overrides the registration as scoped, or relies on the client being disposed at the end of a
+>   request, behaves differently. A fork's own `ICurrentUserAccessor` must not be scoped (startup fails
+>   otherwise) and must read the user on each call.
 
 ### Added
 
@@ -2708,139 +2732,140 @@ account stays a super-admin's to clear.
 
 ## 0.11.0 — 2026-10-20
 
-::: danger Breaking
-- `Errors` and `Warnings` on `SchemaCheckReport` are methods: `GetErrors()` and `GetWarnings()`. Code that
-  reads them as properties must call the methods.
-- `IRelationExpander.ExpandAsync` and `RelationExpander.ExpandAsync` take one `EntityAccessors` in place of
-  the three delegates, right after `deep`. Its members are `ProjectTarget`, `ParentId` and `ReadProp`. A
-  fork that implements `IRelationExpander` must change its `ExpandAsync` signature to accept
-  `EntityAccessors`; a fork that calls `ExpandAsync` directly must pass `new EntityAccessors(...)`.
-- `GraphQlQueryBuilder.BuildQuery` takes a `GraphQlQueryArgs` (filter, sort, paging, search, `deep`,
-  facets, aggregate), followed by `collection` and `relationTarget`. Code that calls it directly must
-  build a `GraphQlQueryArgs` first.
-- The `FileService` constructor takes one `FileServiceCollaborators` (`Repository`, `Languages`,
-  `CurrentUser`) in place of the three parameters after `storage`, followed by the optional `notifier`,
-  `logger` and `references` (an `ItemPurgePipeline`). Dependency injection resolves it; a fork that
-  constructs `FileService` by hand must pass `new FileServiceCollaborators(...)`.
-- `SchemaTypeMapper.TagItemInputName` is a constant, not a method. Change `TagItemInputName()` to
-  `TagItemInputName`.
-- The template no longer ships a bootstrap admin password. `Auth:BootstrapAdmin:Password` is `""` in
-  `appsettings.json` and `STRUO_ADMIN_PASSWORD` defaults to empty in `docker-compose.yml`. When the
-  password is empty, the run that creates the admin generates a random password of at least 24
-  characters and logs it once as a Warning. A configured password that fails `Auth:Password` or equals
-  `admin` in any letter case is refused in
-  every environment: `migrate`, `migrate:preview` and a `Database:MigrateOnStartup` start fail with an
-  error naming `Auth__BootstrapAdmin__Password`, even on a database that is already seeded, until the
-  value is fixed or removed. The Production-only default-password warning is gone. The Playwright suites
-  read the password from `E2E_PASSWORD`, which is required. A fork that relied on
-  `admin@admin.com` / `admin` must set a password or read the generated one from the `migrate` output.
-- An enabled `Oidc` section whose `Authority` has a path segment of `common`, `organizations` or
-  `consumers`, or is the consumers tenant GUID, is refused at startup unless `Oidc:AllowedTenantId` or
-  `Oidc:AllowedEmailDomains` is set. The error names both keys. A fork with a multi-tenant authority and no pin must set one of them or
-  switch to a single-tenant authority.
-- OIDC sign-in now sends `prompt=select_account` by default, so an existing OIDC deployment shows the
-  provider's account picker at every sign-in. Set `Oidc:Prompt` to an empty string to keep the previous
-  behavior (see Added).
-- `GET /api/items/{collection}/{id}/revisions` returns 404 for an unknown item id; it returned an empty
-  array. The revisions of a trashed item (list and single revision, REST and GraphQL) need delete
-  permission on the collection; a caller without it gets 404 on REST and an empty list or `null` on
-  GraphQL. `IItemUseCases.ListRevisionsAsync` and `IGraphQlDataSource.ListRevisionsAsync` return a
-  nullable list, where `null` means the item is unknown or hidden. Code that reads the result must handle
-  `null`, and a fork's own implementation must return `null` for a hidden item, or it will not hide
-  trashed items.
-- `/openapi/v1.json` and `/scalar` are mapped in Development only, and the session cookie is always
-  `Secure` in every environment except Development; both were gated on Production alone, so a
-  Staging-like environment (Staging, UAT, ...) exposed the API spec and sent cookies over plain HTTP.
-  The new `OpenApi:Enabled` and `Auth:Cookie:RequireSecure` keys override each default. A fork that
-  serves OpenAPI outside Development must set `OpenApi__Enabled=true`, and one that runs over HTTP
-  outside Development must set `Auth__Cookie__RequireSecure=false`.
-- Every GraphQL mutation requires a signed-in caller. An anonymous mutation is refused with
-  `UNAUTHORIZED` even when the `public` role holds a write grant on the collection; queries are
-  unchanged. This matches the REST write endpoints, which already require sign-in. A client that wrote
-  through GraphQL without a session cookie or bearer token must sign in first.
-- User emails are stored trimmed and lowercase, on every write path: `POST /api/users`, create and update
-  of the `user` collection through the items API and GraphQL, accounts created by OIDC sign-in, and the
-  bootstrap admin. An email that matches another user's in any letter case is refused with `409`
-  `CONFLICT`. Sign-in still matches in any letter case, so rows stored with mixed case keep working, and
-  no existing row is rewritten. A client that expects the casing it sent to come back now receives
-  lowercase. Before upgrading, an operator can list pre-existing case-duplicates with
-  `SELECT lower(email), count(*) FROM struo_users GROUP BY lower(email) HAVING count(*) > 1;` (adjust the
-  table name to your `Database:TablePrefix`) and merge or delete the extra rows.
-- `ILoginAttemptThrottle` has `TryReserveAsync` in place of `CheckAsync` and `RecordFailureAsync`;
-  `ResetAsync` is unchanged. `TryReserveAsync` counts the attempt and reports whether it may proceed,
-  and the caller invokes it before verifying the password. A fork that implements the interface must
-  provide it, and a fork that calls the old methods must call it instead.
-- Every login attempt counts against `RateLimiting:LoginAccount:PermitLimit`, not only failed ones (a
-  successful sign-in still resets the count), and with `Redis:ConnectionString` set a login fails with a
-  5xx error while Redis is unreachable.
-- `ILanguageProvider` is asynchronous: `Enabled()`, `DefaultCode()` and `IsEnabled(code)` are replaced by
-  `GetEnabledAsync()`, `DefaultCodeAsync()` and `IsEnabledAsync(code)`, and `CanonicalizeAsync(code)`
-  returns the configured spelling of an enabled language, or `null`. A fork that implements the
-  interface must change those signatures and add `CanonicalizeAsync`, and a fork that calls the old
-  methods must call the async ones.
-- A locale key in a translations payload and a `?locale=` value are stored and queried in the language
-  row's configured spelling (`ZH-tw` becomes `zh-TW`). No existing row is rewritten. On PostgreSQL and
-  SQLite, where locale comparison is case-sensitive (and on Oracle, which is case-sensitive by default and
-  is documented as unverified), a database that already holds translation rows for one item under two
-  spellings of the same locale keeps both; an operator can find them with
-  `SELECT <foreign key column>, lower(locale), count(*) FROM <translation table> GROUP BY <foreign key column>, lower(locale) HAVING count(*) > 1;`
-  (substitute the translation table's foreign key column) and delete the extra row. A row with a single
-  spelling that is not exactly a configured language code (`zh-tw` where the language is `zh-TW`) is no
-  longer found on those backends, and the next update of its item inserts a second row beside it. After
-  removing duplicates as above, find such rows with
-  `SELECT DISTINCT locale FROM <translation table> WHERE locale NOT IN (SELECT code FROM <language table>);`
-  and fix each one with
-  `UPDATE <translation table> SET locale = '<configured code>' WHERE locale = '<stored spelling>';`
-  The framework's own tables carry the `Database:TablePrefix` (default `struo_`); a table of your own
-  keeps the name you gave it.
-- Three new `Query` keys bound the cost of one request. `MaxSortFields` (default 5) caps the fields of a
-  top-level sort and of each nested list's `sort`, `MaxDeepRelations` (default 20) caps the relation
-  nodes in a `deep` tree, and `MaxExpandRows` (default 1000) caps the rows one relation fetch may read.
-  There is no cap on `offset`.
-  `MaxFilterConditions` is now one budget shared by the root filter and every nested `deep` filter, where
-  each nested filter used to count on its own. A request over any of these limits is refused with 400;
-  a relation fetch over `MaxExpandRows` is refused, never truncated.
-  `IItemRepository.QueryWhereInFilteredAsync` and `QueryEntityWhereInAsync` take an optional `int? maxRows` before the cancellation token, so a fork
-  that implements the interface must add it, and a call that passed the token positionally must name it
-  (`ct: ct`). `QueryValidator.Validate` takes an optional `FilterBudget`.
-  `DeepExpansionCoordinator.ExpandAsync` is replaced by `Prepare`, which validates the `deep` tree and
-  takes a `FilterBudget?`, and `ExpandPreparedAsync`, which expands the prepared tree; a caller that used
-  `ExpandAsync` calls both. `ItemService` validates the `deep` tree before the search lookup or the root
-  query, so an over-cap `deep` on a `GET` by id returns 400 even when the id does not exist (it returned
-  404 before).
-- The media library's trash and purge of a file (`DELETE /api/files/{id}`, with `?purge=true`) apply the
-  relation rules every other collection's delete applies. A file still referenced through an
-  `OnDelete.Restrict` relation returns `409 CONFLICT` on both, where it was trashed or purged. A purge sets
-  `OnDelete.SetNull` references to null and removes many-to-many junction rows, where it left them
-  pointing at a missing file. The generic items API and GraphQL delete of a file go through the same path
-  (see Fixed).
-- Image transform parameters are normalized, and the transform is bounded. A requested `width` or
-  `height` snaps up to the next value of `Struo:Files:ImageTransform:SizeSteps` (default 64, 128, 256,
-  320, 480, 640, 768, 1024, 1280, 1600, 1920, 2560, 3840, 4096), so `width=100` returns a 128-wide
-  image. With `fit=cover` only the width snaps and the height follows the requested ratio, rounded to a
-  multiple of 8 pixels. `fit` is `inside` or `cover`; any other value is `400`. A client-supplied
-  `quality` rounds to a multiple of 10 within 10 to 100. Only sources in `TransformableContentTypes`
-  (JPEG, PNG, WebP, AVIF, GIF) are transformed. An SVG with `?width=` returns the original bytes, as does
-  a source over `MaxSourcePixels` (50 000 000) or whose header cannot be read. An AVIF grid or overlay
-  image is never transformed. The size libvips reads is checked against the same limit before decoding.
-  At most `MaxConcurrentTransforms` (2) transforms run at once, and a request
-  that waits longer than `QueueTimeoutSeconds` (10) gets `503` `IMAGE_TRANSFORM_BUSY`. The variant cache
-  is capped by `CacheMaxBytes` (2 GB) with least-recently-used eviction. A client that needs an exact
-  pixel size must request a size on the list or configure `SizeSteps`, and one that passed another
-  `fit` value must change it.
-- `IImageTransformer.Transform` takes a `long maxSourcePixels` after the request and returns a nullable
-  `ImageTransformResult?`, where `null` means the image the decoder would produce is over that limit. A
-  fork that implements the interface must add the parameter and honour the limit, and a fork that calls
-  it must pass the limit and handle `null` (serve the original bytes).
-- The API host loads native libvips at startup (`NetVips.BlockUntrusted` is set during service
-  registration), even with image transforms disabled. A host without a usable libvips fails to start.
-- `Query:DefaultLimit` larger than `Query:MaxLimit` fails startup with an error naming both keys; the host
-  used to start and serve default pages larger than `MaxLimit`.
-- The admin image's Content-Security-Policy blocks images and API calls to any origin other than its own
-  until `CSP_IMG_EXTRA` / `CSP_CONNECT_EXTRA` list them. A fork that serves files from a CDN or presigned
-  bucket URLs (`Struo:Files:PresignedRedirect`), sets an absolute external `Branding:LogoUrl`, or points
-  `VITE_API_BASE_URL` at another origin loses those images or requests on upgrade until it sets them.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - `Errors` and `Warnings` on `SchemaCheckReport` are methods: `GetErrors()` and `GetWarnings()`. Code that
+>   reads them as properties must call the methods.
+> - `IRelationExpander.ExpandAsync` and `RelationExpander.ExpandAsync` take one `EntityAccessors` in place of
+>   the three delegates, right after `deep`. Its members are `ProjectTarget`, `ParentId` and `ReadProp`. A
+>   fork that implements `IRelationExpander` must change its `ExpandAsync` signature to accept
+>   `EntityAccessors`; a fork that calls `ExpandAsync` directly must pass `new EntityAccessors(...)`.
+> - `GraphQlQueryBuilder.BuildQuery` takes a `GraphQlQueryArgs` (filter, sort, paging, search, `deep`,
+>   facets, aggregate), followed by `collection` and `relationTarget`. Code that calls it directly must
+>   build a `GraphQlQueryArgs` first.
+> - The `FileService` constructor takes one `FileServiceCollaborators` (`Repository`, `Languages`,
+>   `CurrentUser`) in place of the three parameters after `storage`, followed by the optional `notifier`,
+>   `logger` and `references` (an `ItemPurgePipeline`). Dependency injection resolves it; a fork that
+>   constructs `FileService` by hand must pass `new FileServiceCollaborators(...)`.
+> - `SchemaTypeMapper.TagItemInputName` is a constant, not a method. Change `TagItemInputName()` to
+>   `TagItemInputName`.
+> - The template no longer ships a bootstrap admin password. `Auth:BootstrapAdmin:Password` is `""` in
+>   `appsettings.json` and `STRUO_ADMIN_PASSWORD` defaults to empty in `docker-compose.yml`. When the
+>   password is empty, the run that creates the admin generates a random password of at least 24
+>   characters and logs it once as a Warning. A configured password that fails `Auth:Password` or equals
+>   `admin` in any letter case is refused in
+>   every environment: `migrate`, `migrate:preview` and a `Database:MigrateOnStartup` start fail with an
+>   error naming `Auth__BootstrapAdmin__Password`, even on a database that is already seeded, until the
+>   value is fixed or removed. The Production-only default-password warning is gone. The Playwright suites
+>   read the password from `E2E_PASSWORD`, which is required. A fork that relied on
+>   `admin@admin.com` / `admin` must set a password or read the generated one from the `migrate` output.
+> - An enabled `Oidc` section whose `Authority` has a path segment of `common`, `organizations` or
+>   `consumers`, or is the consumers tenant GUID, is refused at startup unless `Oidc:AllowedTenantId` or
+>   `Oidc:AllowedEmailDomains` is set. The error names both keys. A fork with a multi-tenant authority and no pin must set one of them or
+>   switch to a single-tenant authority.
+> - OIDC sign-in now sends `prompt=select_account` by default, so an existing OIDC deployment shows the
+>   provider's account picker at every sign-in. Set `Oidc:Prompt` to an empty string to keep the previous
+>   behavior (see Added).
+> - `GET /api/items/{collection}/{id}/revisions` returns 404 for an unknown item id; it returned an empty
+>   array. The revisions of a trashed item (list and single revision, REST and GraphQL) need delete
+>   permission on the collection; a caller without it gets 404 on REST and an empty list or `null` on
+>   GraphQL. `IItemUseCases.ListRevisionsAsync` and `IGraphQlDataSource.ListRevisionsAsync` return a
+>   nullable list, where `null` means the item is unknown or hidden. Code that reads the result must handle
+>   `null`, and a fork's own implementation must return `null` for a hidden item, or it will not hide
+>   trashed items.
+> - `/openapi/v1.json` and `/scalar` are mapped in Development only, and the session cookie is always
+>   `Secure` in every environment except Development; both were gated on Production alone, so a
+>   Staging-like environment (Staging, UAT, ...) exposed the API spec and sent cookies over plain HTTP.
+>   The new `OpenApi:Enabled` and `Auth:Cookie:RequireSecure` keys override each default. A fork that
+>   serves OpenAPI outside Development must set `OpenApi__Enabled=true`, and one that runs over HTTP
+>   outside Development must set `Auth__Cookie__RequireSecure=false`.
+> - Every GraphQL mutation requires a signed-in caller. An anonymous mutation is refused with
+>   `UNAUTHORIZED` even when the `public` role holds a write grant on the collection; queries are
+>   unchanged. This matches the REST write endpoints, which already require sign-in. A client that wrote
+>   through GraphQL without a session cookie or bearer token must sign in first.
+> - User emails are stored trimmed and lowercase, on every write path: `POST /api/users`, create and update
+>   of the `user` collection through the items API and GraphQL, accounts created by OIDC sign-in, and the
+>   bootstrap admin. An email that matches another user's in any letter case is refused with `409`
+>   `CONFLICT`. Sign-in still matches in any letter case, so rows stored with mixed case keep working, and
+>   no existing row is rewritten. A client that expects the casing it sent to come back now receives
+>   lowercase. Before upgrading, an operator can list pre-existing case-duplicates with
+>   `SELECT lower(email), count(*) FROM struo_users GROUP BY lower(email) HAVING count(*) > 1;` (adjust the
+>   table name to your `Database:TablePrefix`) and merge or delete the extra rows.
+> - `ILoginAttemptThrottle` has `TryReserveAsync` in place of `CheckAsync` and `RecordFailureAsync`;
+>   `ResetAsync` is unchanged. `TryReserveAsync` counts the attempt and reports whether it may proceed,
+>   and the caller invokes it before verifying the password. A fork that implements the interface must
+>   provide it, and a fork that calls the old methods must call it instead.
+> - Every login attempt counts against `RateLimiting:LoginAccount:PermitLimit`, not only failed ones (a
+>   successful sign-in still resets the count), and with `Redis:ConnectionString` set a login fails with a
+>   5xx error while Redis is unreachable.
+> - `ILanguageProvider` is asynchronous: `Enabled()`, `DefaultCode()` and `IsEnabled(code)` are replaced by
+>   `GetEnabledAsync()`, `DefaultCodeAsync()` and `IsEnabledAsync(code)`, and `CanonicalizeAsync(code)`
+>   returns the configured spelling of an enabled language, or `null`. A fork that implements the
+>   interface must change those signatures and add `CanonicalizeAsync`, and a fork that calls the old
+>   methods must call the async ones.
+> - A locale key in a translations payload and a `?locale=` value are stored and queried in the language
+>   row's configured spelling (`ZH-tw` becomes `zh-TW`). No existing row is rewritten. On PostgreSQL and
+>   SQLite, where locale comparison is case-sensitive (and on Oracle, which is case-sensitive by default and
+>   is documented as unverified), a database that already holds translation rows for one item under two
+>   spellings of the same locale keeps both; an operator can find them with
+>   `SELECT <foreign key column>, lower(locale), count(*) FROM <translation table> GROUP BY <foreign key column>, lower(locale) HAVING count(*) > 1;`
+>   (substitute the translation table's foreign key column) and delete the extra row. A row with a single
+>   spelling that is not exactly a configured language code (`zh-tw` where the language is `zh-TW`) is no
+>   longer found on those backends, and the next update of its item inserts a second row beside it. After
+>   removing duplicates as above, find such rows with
+>   `SELECT DISTINCT locale FROM <translation table> WHERE locale NOT IN (SELECT code FROM <language table>);`
+>   and fix each one with
+>   `UPDATE <translation table> SET locale = '<configured code>' WHERE locale = '<stored spelling>';`
+>   The framework's own tables carry the `Database:TablePrefix` (default `struo_`); a table of your own
+>   keeps the name you gave it.
+> - Three new `Query` keys bound the cost of one request. `MaxSortFields` (default 5) caps the fields of a
+>   top-level sort and of each nested list's `sort`, `MaxDeepRelations` (default 20) caps the relation
+>   nodes in a `deep` tree, and `MaxExpandRows` (default 1000) caps the rows one relation fetch may read.
+>   There is no cap on `offset`.
+>   `MaxFilterConditions` is now one budget shared by the root filter and every nested `deep` filter, where
+>   each nested filter used to count on its own. A request over any of these limits is refused with 400;
+>   a relation fetch over `MaxExpandRows` is refused, never truncated.
+>   `IItemRepository.QueryWhereInFilteredAsync` and `QueryEntityWhereInAsync` take an optional `int? maxRows` before the cancellation token, so a fork
+>   that implements the interface must add it, and a call that passed the token positionally must name it
+>   (`ct: ct`). `QueryValidator.Validate` takes an optional `FilterBudget`.
+>   `DeepExpansionCoordinator.ExpandAsync` is replaced by `Prepare`, which validates the `deep` tree and
+>   takes a `FilterBudget?`, and `ExpandPreparedAsync`, which expands the prepared tree; a caller that used
+>   `ExpandAsync` calls both. `ItemService` validates the `deep` tree before the search lookup or the root
+>   query, so an over-cap `deep` on a `GET` by id returns 400 even when the id does not exist (it returned
+>   404 before).
+> - The media library's trash and purge of a file (`DELETE /api/files/{id}`, with `?purge=true`) apply the
+>   relation rules every other collection's delete applies. A file still referenced through an
+>   `OnDelete.Restrict` relation returns `409 CONFLICT` on both, where it was trashed or purged. A purge sets
+>   `OnDelete.SetNull` references to null and removes many-to-many junction rows, where it left them
+>   pointing at a missing file. The generic items API and GraphQL delete of a file go through the same path
+>   (see Fixed).
+> - Image transform parameters are normalized, and the transform is bounded. A requested `width` or
+>   `height` snaps up to the next value of `Struo:Files:ImageTransform:SizeSteps` (default 64, 128, 256,
+>   320, 480, 640, 768, 1024, 1280, 1600, 1920, 2560, 3840, 4096), so `width=100` returns a 128-wide
+>   image. With `fit=cover` only the width snaps and the height follows the requested ratio, rounded to a
+>   multiple of 8 pixels. `fit` is `inside` or `cover`; any other value is `400`. A client-supplied
+>   `quality` rounds to a multiple of 10 within 10 to 100. Only sources in `TransformableContentTypes`
+>   (JPEG, PNG, WebP, AVIF, GIF) are transformed. An SVG with `?width=` returns the original bytes, as does
+>   a source over `MaxSourcePixels` (50 000 000) or whose header cannot be read. An AVIF grid or overlay
+>   image is never transformed. The size libvips reads is checked against the same limit before decoding.
+>   At most `MaxConcurrentTransforms` (2) transforms run at once, and a request
+>   that waits longer than `QueueTimeoutSeconds` (10) gets `503` `IMAGE_TRANSFORM_BUSY`. The variant cache
+>   is capped by `CacheMaxBytes` (2 GB) with least-recently-used eviction. A client that needs an exact
+>   pixel size must request a size on the list or configure `SizeSteps`, and one that passed another
+>   `fit` value must change it.
+> - `IImageTransformer.Transform` takes a `long maxSourcePixels` after the request and returns a nullable
+>   `ImageTransformResult?`, where `null` means the image the decoder would produce is over that limit. A
+>   fork that implements the interface must add the parameter and honour the limit, and a fork that calls
+>   it must pass the limit and handle `null` (serve the original bytes).
+> - The API host loads native libvips at startup (`NetVips.BlockUntrusted` is set during service
+>   registration), even with image transforms disabled. A host without a usable libvips fails to start.
+> - `Query:DefaultLimit` larger than `Query:MaxLimit` fails startup with an error naming both keys; the host
+>   used to start and serve default pages larger than `MaxLimit`.
+> - The admin image's Content-Security-Policy blocks images and API calls to any origin other than its own
+>   until `CSP_IMG_EXTRA` / `CSP_CONNECT_EXTRA` list them. A fork that serves files from a CDN or presigned
+>   bucket URLs (`Struo:Files:PresignedRedirect`), sets an absolute external `Branding:LogoUrl`, or points
+>   `VITE_API_BASE_URL` at another origin loses those images or requests on upgrade until it sets them.
 
 ### Added
 
@@ -2988,14 +3013,15 @@ for `Host` and `X-Forwarded-Host`.
 
 ## 0.10.0 — 2026-10-14
 
-::: danger Breaking
-- REST responses carry every `DateTime` as a UTC instant ending in `Z`, such as
-  `2026-10-14T02:00:00Z`. They used to be zone-less for most columns. A client that read those
-  zone-less strings as local time now reads a different time, so check any code that parses these
-  values. Revision snapshots taken in 0.10.0 and later carry `Z` too, over REST and GraphQL.
-- A date-only value written through the API, such as `2026-10-14`, is UTC midnight and comes back as
-  `2026-10-14T00:00:00Z`, so a browser west of UTC shows the previous day.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - REST responses carry every `DateTime` as a UTC instant ending in `Z`, such as
+>   `2026-10-14T02:00:00Z`. They used to be zone-less for most columns. A client that read those
+>   zone-less strings as local time now reads a different time, so check any code that parses these
+>   values. Revision snapshots taken in 0.10.0 and later carry `Z` too, over REST and GraphQL.
+> - A date-only value written through the API, such as `2026-10-14`, is UTC midnight and comes back as
+>   `2026-10-14T00:00:00Z`, so a browser west of UTC shows the previous day.
 
 ### Fixed
 
@@ -3117,13 +3143,14 @@ SQL Server, MySQL, MariaDB and SQLite need no action.
 
 ## 0.9.1 — 2026-10-13
 
-::: danger Breaking
-- Compose publishes every port on `127.0.0.1` by default, so only the machine running the stack
-  reaches PostgreSQL, Redis, the API, the admin and MinIO. Anyone who reached the stack from another
-  machine must set `STRUO_BIND_ADDRESS=0.0.0.0` (in `.env` or the shell), which publishes the ports
-  on all network interfaces. That exposes the fixed dev passwords and the password-less Redis to the
-  network.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - Compose publishes every port on `127.0.0.1` by default, so only the machine running the stack
+>   reaches PostgreSQL, Redis, the API, the admin and MinIO. Anyone who reached the stack from another
+>   machine must set `STRUO_BIND_ADDRESS=0.0.0.0` (in `.env` or the shell), which publishes the ports
+>   on all network interfaces. That exposes the fixed dev passwords and the password-less Redis to the
+>   network.
 
 ### Fixed
 
@@ -3133,34 +3160,35 @@ SQL Server, MySQL, MariaDB and SQLite need no action.
 
 ## 0.9.0 — 2026-10-12
 
-::: danger Breaking
-- Tables come only from FluentMigrator migrations; CodeFirst no longer creates tables at startup. The API
-  refuses to start while migrations are pending. Run `migrate` (`dotnet run --project src/Struo.Api -- migrate`,
-  or `dotnet Struo.Api.dll migrate` in the image) as a deployment step, or set `Database:MigrateOnStartup=true`.
-- Every collection, translation sidecar and junction table needs a migration: generate one with
-  `make:migration <Name> --entity <Type> --output <dir>` and apply it with `migrate`.
-- A database built by v0.8.x makes startup, `migrate` and `MigrateOnStartup` refuse and ask for
-  `migrate:baseline`. Generate migrations for the fork's own existing tables first, run
-  `migrate:baseline` once, then use `migrate`. The full procedure is in
-  [chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8).
-- `Database:MigrationsPath`, `Database:AutoSyncSchema` and `db/migrations/` are removed, and `.sql`
-  scripts are not run; startup logs a warning while either key is still set. Express future schema
-  changes as FluentMigrator migrations deriving `StruoMigration`. The `{prefix}schema_migrations` table
-  is unused; versions are recorded in `{prefix}schema_versions`.
-- Seeding runs in the core seed migration, during `migrate` or `MigrateOnStartup`. It reads
-  `Auth:BootstrapAdmin:*`, `Localization` and `Rbac:PublicReadCollections`; the environment that runs
-  `migrate` must have them.
-- Removed public types: `DatabaseInitializer`, `MigrationRunner`, `SchemaMigration`, `SchemaGuard`
-  (with its `TranslationSidecarDescriptor`), `DataSeeder`, `LanguageSeeder`, `AdminUserSeeder`,
-  `RbacSeeder` (the last three survive only as helpers in the test project). Remove fork code that calls them.
-- In Development, startup runs `SchemaChecker` against the entity model and aborts on any error
-  (it replaces `SchemaGuard`, with broader checks). Use `migrate:check` for the findings.
-- Compose services have no fixed `container_name` any more (`struo-postgres` becomes
-  `<project>-postgres-1`); change scripts that use `docker exec struo-postgres`. Named volumes keep
-  their names, so data carries over.
-- Databases upgraded from v0.8.x need per-backend follow-ups (SQL Server: the access-token index and
-  `varchar` → `nvarchar`; MySQL/MariaDB: `datetime(6)` and utf8mb4); see chapter 24.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - Tables come only from FluentMigrator migrations; CodeFirst no longer creates tables at startup. The API
+>   refuses to start while migrations are pending. Run `migrate` (`dotnet run --project src/Struo.Api -- migrate`,
+>   or `dotnet Struo.Api.dll migrate` in the image) as a deployment step, or set `Database:MigrateOnStartup=true`.
+> - Every collection, translation sidecar and junction table needs a migration: generate one with
+>   `make:migration <Name> --entity <Type> --output <dir>` and apply it with `migrate`.
+> - A database built by v0.8.x makes startup, `migrate` and `MigrateOnStartup` refuse and ask for
+>   `migrate:baseline`. Generate migrations for the fork's own existing tables first, run
+>   `migrate:baseline` once, then use `migrate`. The full procedure is in
+>   [chapter 24](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/24-upgrading-from-0-8).
+> - `Database:MigrationsPath`, `Database:AutoSyncSchema` and `db/migrations/` are removed, and `.sql`
+>   scripts are not run; startup logs a warning while either key is still set. Express future schema
+>   changes as FluentMigrator migrations deriving `StruoMigration`. The `{prefix}schema_migrations` table
+>   is unused; versions are recorded in `{prefix}schema_versions`.
+> - Seeding runs in the core seed migration, during `migrate` or `MigrateOnStartup`. It reads
+>   `Auth:BootstrapAdmin:*`, `Localization` and `Rbac:PublicReadCollections`; the environment that runs
+>   `migrate` must have them.
+> - Removed public types: `DatabaseInitializer`, `MigrationRunner`, `SchemaMigration`, `SchemaGuard`
+>   (with its `TranslationSidecarDescriptor`), `DataSeeder`, `LanguageSeeder`, `AdminUserSeeder`,
+>   `RbacSeeder` (the last three survive only as helpers in the test project). Remove fork code that calls them.
+> - In Development, startup runs `SchemaChecker` against the entity model and aborts on any error
+>   (it replaces `SchemaGuard`, with broader checks). Use `migrate:check` for the findings.
+> - Compose services have no fixed `container_name` any more (`struo-postgres` becomes
+>   `<project>-postgres-1`); change scripts that use `docker exec struo-postgres`. Named volumes keep
+>   their names, so data carries over.
+> - Databases upgraded from v0.8.x need per-backend follow-ups (SQL Server: the access-token index and
+>   `varchar` → `nvarchar`; MySQL/MariaDB: `datetime(6)` and utf8mb4); see chapter 24.
 
 ### Added
 
@@ -3238,33 +3266,34 @@ SQL Server, MySQL, MariaDB and SQLite need no action.
 
 ## 0.8.0 — 2026-10-01
 
-::: danger Breaking
-- The framework's 12 tables carry a prefix set by `Database:TablePrefix`, default `struo_` (`users` →
-  `struo_users`, `schema_migrations` → `struo_schema_migrations`). Sample and fork collections are not
-  prefixed. On an existing database, startup creates a fresh, empty set of framework tables under the
-  new names and seeds them (bootstrap admin included); the existing tables are not read. Pick one: set
-  `Database:TablePrefix` to the empty string to keep the existing tables, or rename them to the
-  prefixed names before starting.
-- Core index and unique-constraint names follow the table name: `ix_<table>_<column>`,
-  `ux_<table>_<meaning>`, for example `ux_struo_revisions_item_no`. Update any migration of yours that
-  refers to a core index by name.
-- Forks with `Database:MigrationsPath` set: the tracking table is prefixed too (`struo_schema_migrations`)
-  and the new one is empty, so starting without acting re-runs every script in the directory, and the
-  first `ALTER` against an existing table fails and aborts startup. Same remedy as above: set the prefix
-  to the empty string, or rename `schema_migrations` along with the other tables.
-- A migration of yours that names a core table (for example `ALTER TABLE users`) must use the prefixed
-  name (`struo_users`). Renaming tables instead of recreating them keeps the existing index names; they
-  do not become `ux_struo_…` on their own.
-- `LanguageSeeder.SeedAsync` and `DataSeeder.SeedAsync` take a `LocalizationOptions` argument; affects only fork code that calls them directly.
-- With no enabled language, `ILanguageProvider.DefaultCode()` throws instead of returning `"en"`. Unreachable in normal operation (see the `language` collection rules below).
-- The admin SPA's UI-locale API changed: the `UiLocale` type moved to `@/locales`; `DEFAULT_UI_LOCALE`
-  is removed; `resolveInitialUiLocale(saved, enabled, fallback)` is pure; `uiLocaleStore.set()` returns
-  a boolean and refuses locales outside the enabled set; `uiLocaleStore.configure()` must run before
-  mount. Forks that edited these files adjust accordingly.
-- The i18n fallback locale is `AdminUi:DefaultLocale` (`zh-TW` as shipped) instead of a fixed `en`.
-- An existing `struo_languages` table that already breaks a rule (zero or two defaults, `en` next to
-  `EN`) refuses any write that leaves it broken; one corrective write fixes it.
-:::
+> [!CAUTION]
+> **Breaking**
+>
+> - The framework's 12 tables carry a prefix set by `Database:TablePrefix`, default `struo_` (`users` →
+>   `struo_users`, `schema_migrations` → `struo_schema_migrations`). Sample and fork collections are not
+>   prefixed. On an existing database, startup creates a fresh, empty set of framework tables under the
+>   new names and seeds them (bootstrap admin included); the existing tables are not read. Pick one: set
+>   `Database:TablePrefix` to the empty string to keep the existing tables, or rename them to the
+>   prefixed names before starting.
+> - Core index and unique-constraint names follow the table name: `ix_<table>_<column>`,
+>   `ux_<table>_<meaning>`, for example `ux_struo_revisions_item_no`. Update any migration of yours that
+>   refers to a core index by name.
+> - Forks with `Database:MigrationsPath` set: the tracking table is prefixed too (`struo_schema_migrations`)
+>   and the new one is empty, so starting without acting re-runs every script in the directory, and the
+>   first `ALTER` against an existing table fails and aborts startup. Same remedy as above: set the prefix
+>   to the empty string, or rename `schema_migrations` along with the other tables.
+> - A migration of yours that names a core table (for example `ALTER TABLE users`) must use the prefixed
+>   name (`struo_users`). Renaming tables instead of recreating them keeps the existing index names; they
+>   do not become `ux_struo_…` on their own.
+> - `LanguageSeeder.SeedAsync` and `DataSeeder.SeedAsync` take a `LocalizationOptions` argument; affects only fork code that calls them directly.
+> - With no enabled language, `ILanguageProvider.DefaultCode()` throws instead of returning `"en"`. Unreachable in normal operation (see the `language` collection rules below).
+> - The admin SPA's UI-locale API changed: the `UiLocale` type moved to `@/locales`; `DEFAULT_UI_LOCALE`
+>   is removed; `resolveInitialUiLocale(saved, enabled, fallback)` is pure; `uiLocaleStore.set()` returns
+>   a boolean and refuses locales outside the enabled set; `uiLocaleStore.configure()` must run before
+>   mount. Forks that edited these files adjust accordingly.
+> - The i18n fallback locale is `AdminUi:DefaultLocale` (`zh-TW` as shipped) instead of a fixed `en`.
+> - An existing `struo_languages` table that already breaks a rule (zero or two defaults, `en` next to
+>   `EN`) refuses any write that leaves it broken; one corrective write fixes it.
 
 ### Added
 
