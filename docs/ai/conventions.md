@@ -153,8 +153,8 @@ configuration key, a chapter), never at line numbers.
 Layout: an H1 and nothing else before the first version heading; newest version first; a version
 heading carries the version and the date (`## 0.7.0 — 2026-09-23`; the example's date is in inline
 code only because this file is scanned — the changelog itself is exempt and writes the heading bare).
-Inside a version, breaking changes come first, as a list inside a `::: danger Breaking` container
-(Chinese: `::: danger 破壞性變更`), so they cannot be missed;
+Inside a version, breaking changes come first, as a GitHub alert: a `> [!CAUTION]` line, a bold `**Breaking**` line
+(Chinese: `**破壞性變更**`), and the list quoted under it, so they cannot be missed;
 then `### Added`, `### Changed`, `### Fixed` (Chinese: `### 新增`, `### 變更`, `### 修正`), only those
 with content. There is no "unreleased" section: a change that alters behaviour a fork can observe — a
 configuration key, a table or index name, an endpoint's shape, a public method's signature — adds
