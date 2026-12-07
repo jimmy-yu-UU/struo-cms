@@ -91,6 +91,34 @@ jobs:
           ./struo migrate:check "$db" | tee "$scratch/check.txt"
           grep -Fxq '0 error(s), 0 warning(s)' "$scratch/check.txt"
 
+  # The root wrapper under macOS's /bin/sh. Template repository only: macOS runner minutes are billed
+  # at a higher rate in a private fork.
+  wrapper-macos:
+    if: github.repository == 'jimmy-yu-UU/struo-cms'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build src/Struo.Api --configuration Release
+      - name: Run a command through the root wrapper against a throwaway SQLite file
+        env:
+          STRUO_RUN_OPTIONS: --no-build --no-launch-profile --configuration Release
+          Database__DbType: Sqlite
+          Redis__ConnectionString: ''
+          Struo__Files__Backend: local
+        shell: sh
+        run: |
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          ./struo migrate:status "--Database:ConnectionString=Data Source=$scratch/wrapper-check.db" | tee "$scratch/status.txt"
+          grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
+          cd src
+          ../struo migrate:status "--Database:ConnectionString=Data Source=$scratch/wrapper-check.db" | tee "$scratch/status-subdir.txt"
+          grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status-subdir.txt"
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
