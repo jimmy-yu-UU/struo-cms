@@ -49,6 +49,19 @@ public class ConfigEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Config_returns_the_project_name_as_the_brand_name_when_nothing_is_configured()
+    {
+        await ClearAsync();
+        using var f = _factory.WithWebHostBuilder(b =>
+            b.ConfigureServices(s => s.AddSingleton(new Struo.Api.Hosting.ProjectIdentity("Acme Project"))));
+
+        var response = await f.CreateClient().GetAsync("/api/config");
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("data").GetProperty("brandName").GetString().Should().Be("Acme Project");
+    }
+
+    [Fact]
     public async Task Config_reflects_configured_branding()
     {
         using var f = _factory.WithWebHostBuilder(b =>

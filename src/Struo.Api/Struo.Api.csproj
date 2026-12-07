@@ -4,8 +4,12 @@
     <!-- Persisted in every certificate-encrypted DataProtection key: docs/ai/decisions/dataprotection-certificate-decryptor-type.md -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
-    <UserSecretsId>146a8519-b264-4411-8481-b400175e4944</UserSecretsId>
+    <UserSecretsId>$(StruoUserSecretsId)</UserSecretsId>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="StruoProjectName" Value="$(StruoProjectName)" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="HotChocolate.AspNetCore" />

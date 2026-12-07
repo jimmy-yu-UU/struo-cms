@@ -303,7 +303,7 @@ public sealed class ShippedConfigurationBindingTests
     /// <item>none of the three is registered by an extension method. <c>Program</c> binds all of them
     /// inline, so there is no callable seam short of booting a host, and a test that re-wrote the same
     /// <c>AddOptions/BindConfiguration</c> pair itself would only assert what the test wrote.</item>
-    /// <item>every value they ship equals its C# default (<c>Name</c> "StruoCMS" / <c>LogoUrl</c> null;
+    /// <item>every value they ship equals its C# default (<c>LogoUrl</c> null;
     /// <c>Enabled</c> false / <c>PermitLimit</c> 5 / <c>WindowSeconds</c> 60; <c>MinLength</c> 8 /
     /// <c>MaxLength</c> 128), so even a real binder comparison would pass whether or not the section
     /// bound at all.</item>
@@ -324,7 +324,7 @@ public sealed class ShippedConfigurationBindingTests
     /// </summary>
     [Fact]
     public void Shipped_appsettings_Branding_keys_match_BrandingOptions() =>
-        AssertShippedKeysMatchProperties<BrandingOptions>(BrandingOptions.SectionName);
+        AssertShippedKeysMatchProperties<BrandingOptions>(BrandingOptions.SectionName, unshipped: [nameof(BrandingOptions.Name)]);
 
     /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
     [Fact]
@@ -358,7 +358,8 @@ public sealed class ShippedConfigurationBindingTests
     public void Shipped_appsettings_database_keys_match_DatabaseOptions() =>
         AssertShippedKeysMatchProperties<DatabaseOptions>(DatabaseOptions.SectionName);
 
-    private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName)
+    /// <param name="unshipped">Properties the shipped file leaves out on purpose: the host fills them in (<c>Name</c> is the project name).</param>
+    private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName, string[]? unshipped = null)
     {
         var keys = ShippedConfiguration().GetSection(sectionName).GetChildren()
             // "// Xxx" keys are this file's own documentation convention (as on Database:MigrationLockTimeoutSeconds).
@@ -371,7 +372,7 @@ public sealed class ShippedConfigurationBindingTests
 
         keys.Should().NotBeEmpty($"the shipped file must have a non-empty '{sectionName}' section");
         keys.Should().BeEquivalentTo(
-            typeof(TOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name),
+            typeof(TOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).Except(unshipped ?? []),
             $"every key under '{sectionName}' must bind to a {typeof(TOptions).Name} property and every " +
             "property must be represented in the shipped file — a misspelled key on either side keeps " +
             "the C# default with no error");

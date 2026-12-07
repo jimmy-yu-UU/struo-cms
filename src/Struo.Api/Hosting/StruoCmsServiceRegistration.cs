@@ -78,6 +78,9 @@ internal static class StruoCmsServiceRegistration
             .ValidateOnStart();
         services.AddOptions<Struo.Application.Configuration.BrandingOptions>()
             .BindConfiguration(Struo.Application.Configuration.BrandingOptions.SectionName);
+        services.DefaultToProjectName<Struo.Application.Configuration.BrandingOptions>(
+            $"{Struo.Application.Configuration.BrandingOptions.SectionName}:{nameof(Struo.Application.Configuration.BrandingOptions.Name)}",
+            (options, name) => options.Name = name);
         // Config-bound tuning for the per-client-IP login rate limiter in StruoCmsRateLimiting (defaults:
         // disabled, 5 attempts / 60s if enabled) — see LoginRateLimitOptions for why it ships off
         services.AddOptions<Struo.Application.Configuration.LoginRateLimitOptions>()
