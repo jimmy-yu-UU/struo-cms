@@ -9,13 +9,13 @@ using Struo.Infrastructure.Metadata;
 
 namespace Struo.Infrastructure.Migrations.Commands;
 
-/// <summary>The command-line commands (<c>migrate*</c>, <c>make:migration</c>, <c>sample:install</c>, <c>files:sweep</c>, <c>auth:unlock</c>). Exit codes: 0 success, 1 failure, 2 usage error, 3 <c>files:sweep --apply</c> refused by its safeguard.</summary>
+/// <summary>The command-line commands (<c>migrate*</c>, <c>make:migration</c>, <c>sample:install</c>, <c>project:init</c>, <c>files:sweep</c>, <c>auth:unlock</c>). Exit codes: 0 success, 1 failure, 2 usage error, 3 <c>files:sweep --apply</c> refused by its safeguard.</summary>
 public static class MigrationCli
 {
     public const int Success = 0, Failure = 1, Usage = 2, Refused = 3;
     private const string MigrateCommand = "migrate";
     private const string PreviewCommand = "migrate:preview";
-    private static readonly string[] Runnable = [MigrateCommand, "migrate:status", PreviewCommand, "migrate:check", "migrate:baseline", "make:migration", SampleInstallCommand.Name, FilesSweepCommand.Name, AuthUnlockCommand.Name];
+    private static readonly string[] Runnable = [MigrateCommand, "migrate:status", PreviewCommand, "migrate:check", "migrate:baseline", "make:migration", SampleInstallCommand.Name, ProjectInitCommand.Name, FilesSweepCommand.Name, AuthUnlockCommand.Name];
 
     /// <summary>Lets tests adjust the host options, for example to restrict the scanned namespace.</summary>
     internal static Func<MigrationHostOptions, MigrationHostOptions> OptionsOverride { get; set; } = o => o;
@@ -102,6 +102,13 @@ public static class MigrationCli
                 new SampleInstallCommand.Target(
                     environment?.ContentRootPath ?? Directory.GetCurrentDirectory(),
                     environment?.ApplicationName ?? ""));
+        }
+
+        if (command == ProjectInitCommand.Name)
+        {
+            var environment = services.GetService<IHostEnvironment>();
+            return await ProjectInitCommand.RunAsync(
+                invocation.CommandArgs, stdout, stderr, environment?.ContentRootPath ?? Directory.GetCurrentDirectory());
         }
 
         if (command == FilesSweepCommand.Name)
