@@ -7,7 +7,7 @@ StruoCMS 是一個 headless CMS template，建構於 .NET 10 與 SqlSugar 之上
 內容模型完全由您定義：全新安裝的 StruoCMS 不包含任何預設內容集合，Article、Tag、Category 等集合皆由您自行宣告。可執行 `./struo sample:install`，選擇性地將一組小型部落格範例（Article、Tag、Category 等實體及其 migration）複製到主機專案，展示如何運用核心機制建立自訂集合；複製後的檔案即屬於您，可自行保留、修改或刪除。
 
 > [!NOTE]
-> **專案狀態**：StruoCMS 目前仍在開發與測試階段，版本間可能包含破壞性變更（例如設定鍵預設值、資料表結構或 API 端點格式異動）。現行版本與所有破壞性變更皆記錄於[版本紀錄](CHANGELOG.zh-TW.md)；將新版核心合併至您的 fork 前，請務必逐項核對影響範圍。
+> **專案狀態**：StruoCMS 目前是 1.0 的候選版本（release candidate）：1.0 規劃的功能已全部完成，正式版之前只進行修正。修正仍可能是破壞性變更（例如設定鍵預設值、資料表結構或 API 端點格式異動）。現行版本與所有破壞性變更皆記錄於[版本紀錄](CHANGELOG.zh-TW.md)；將新版核心合併至您的 fork 前，請務必逐項核對影響範圍。
 
 ## 核心功能
 

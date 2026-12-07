@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-rc.1
+## 1.0.0-rc.1 — 2026-12-07
 
 ### Added
 
@@ -28,6 +28,11 @@
   changed the id in the project file puts its id in `StruoUserSecretsId` instead.
 - Nothing depends on the name of the solution file. The test helper `RepoRoot` finds the repository
   root by `struo.project.props`.
+
+### Fixed
+
+- A `<Version>` with a prerelease suffix, such as `1.0.0-rc.1`, builds. The host's file version is
+  the numeric part of the version.
 
 ## 0.41.0 — 2026-12-06
 
