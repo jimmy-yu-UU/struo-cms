@@ -1,5 +1,31 @@
 # 版本紀錄
 
+## 1.0.0-rc.1
+
+### 新增
+
+- `./struo project:init <名稱>` 讓以範本建立的專案有自己的識別。它把儲存庫根目錄的 solution 檔
+  改名為 `<名稱>.slnx`，把專案名稱寫進 `struo.project.props`，並把其中範本的 user-secrets id
+  換成新的，同一台機器上的兩個專案因此不會共用 user secrets。已經是專案自己的 id 會保留。
+  `<名稱>` 為 1 到 64 個 ASCII 英數字、`.`、`_` 或 `-`，開頭與結尾必須是英數字。這個指令只改
+  檔案，不需要資料庫；任何一步失敗都會還原前面已完成的步驟。這些值編譯進組件，下次建置時生效。
+  執行後要重新設定專案的 user secrets。
+- 儲存庫根目錄的 `struo.project.props` 存放專案名稱（`StruoProjectName`）與 user-secrets id
+  （`StruoUserSecretsId`）。這個檔案屬於 fork：範本維持自己的兩個值不變，合併上游不會動到
+  fork 的值。
+
+### 變更
+
+- `appsettings.json` 不設定 `Branding:Name` 與 `DataProtection:ApplicationName`；兩者預設為
+  專案名稱，在 `project:init` 變更之前是 `StruoCMS`。設定值，以及 fork 在 `AddStruoCms()` 之後
+  以程式碼設定的值，照舊優先。曾在 `appsettings.json` 改過這兩個鍵的 fork，合併時那一行會衝突：
+  保留 fork 的值即可。已有使用者登入的部署變更專案名稱時，使用者會被登出一次；把
+  `DataProtection__ApplicationName` 設為原本的名稱可以避免。
+- `src/Struo.Api/Struo.Api.csproj` 的 `UserSecretsId` 取自 `struo.project.props`。曾在專案檔
+  改過這個 id 的 fork，改把自己的 id 放進 `StruoUserSecretsId`。
+- 沒有任何東西依賴 solution 檔的檔名。測試輔助類別 `RepoRoot` 以 `struo.project.props` 尋找
+  儲存庫根目錄。
+
 ## 0.41.0 — 2026-12-06
 
 > [!CAUTION]

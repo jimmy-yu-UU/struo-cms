@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.0.0-rc.1
+
+### Added
+
+- `./struo project:init <Name>` gives a project built on the template its own identity. It renames
+  the solution file at the repository root to `<Name>.slnx`, writes the project name into
+  `struo.project.props`, and replaces the template's user-secrets id there with a new one, so two
+  projects on one machine do not share user secrets. An id that is already the project's own is
+  kept. `<Name>` is 1 to 64 ASCII letters, digits, `.`, `_` or `-`, starting and ending with a
+  letter or digit. The command edits files only and needs no database; a failed step undoes the
+  ones before it. The values are compiled into the assemblies and take effect at the next build.
+  After it, set the project's user secrets again.
+- `struo.project.props` at the repository root holds the project name (`StruoProjectName`) and the
+  user-secrets id (`StruoUserSecretsId`). The file belongs to the fork: the template keeps its two
+  values as they are, so an upstream merge does not touch a fork's values.
+
+### Changed
+
+- `Branding:Name` and `DataProtection:ApplicationName` are not set in `appsettings.json`; each
+  defaults to the project name, which is `StruoCMS` until `project:init` changes it. A configured
+  value, and a value a fork sets in code after `AddStruoCms()`, take precedence as before. A fork
+  that edited either key in `appsettings.json` gets a merge conflict on that line: keep the fork's
+  value. Changing the project name of a deployment that has signed-in users signs them out once,
+  unless `DataProtection__ApplicationName` is set to the earlier name.
+- `src/Struo.Api/Struo.Api.csproj` takes `UserSecretsId` from `struo.project.props`. A fork that
+  changed the id in the project file puts its id in `StruoUserSecretsId` instead.
+- Nothing depends on the name of the solution file. The test helper `RepoRoot` finds the repository
+  root by `struo.project.props`.
+
 ## 0.41.0 — 2026-12-06
 
 > [!CAUTION]
