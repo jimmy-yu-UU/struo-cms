@@ -56,7 +56,7 @@ referencing the sample content in `templates/*`: `tests/Struo.Tests.Template/Tem
 `Struo:ContentAssemblies` is empty. The blog sample is not a project: `templates/samples/blog/` holds
 uncompiled files that `sample:install` copies into the host project's `Content/` and `Migrations/`
 directories, and `No_test_project_has_a_project_reference_into_templates` fails if a test project references
-`templates/`. Those two directories and `Program.cs` are the fork's own inside `src/Struo.Api`; the
+`templates/`. Those two directories and `Program.cs` are the fork's own inside `src/Struo.Api`, and `struo.project.props` at the repository root is the fork's own project identity (set by `./struo project:init`); the
 template tracks no file in the first two (a step of the CI `backend` job that runs only in the template
 repository fails on one). `tests/Struo.Tests.SampleTemplate` compiles generated copies of the blog templates and
 runs their migration and schema check; its project file is the only one that names `templates/`

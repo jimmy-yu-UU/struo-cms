@@ -26,6 +26,10 @@ runs only in the template repository fails on a tracked file there), and a fork 
 and their migrations there, or in a separate content
 class library listed in `Struo:ContentAssemblies`. Everything else under `src/Struo.*` is core.
 
+`struo.project.props` at the repository root is the fork's own too: it holds the project name and the
+user-secrets id, and a fork's first step is `./struo project:init <Name>`, which sets both and renames
+the solution file.
+
 If you're unsure whether something is core, it's core only if it lives in `src/Struo.*` outside those
 three paths — with a few named exceptions that are core despite living elsewhere, `frontend/` among
 them. `schema/` is core too, despite living outside that path: it holds the
@@ -59,6 +63,18 @@ assembly, it writes nothing, names what is in the way and exits 2. A failed writ
 empty directories the command created, and names any file it cannot remove. The migration gets the next
 free `yyyyMMddHHmm` version, as `make:migration` does.
 
+`project:init <Name>` runs from a source tree, needs no database and writes files only. `<Name>` is 1 to 64
+ASCII characters: a letter or digit first, then letters, digits, `.`, `_` or `-`; a missing name, an extra
+argument, an option or any other name exits 2 with the usage line. It finds the root by walking up from the
+host project's content root to the directory holding `struo.project.props` (none: one line, exit 1). It
+plans first, then applies: the root's only `*.slnx` becomes `<Name>.slnx` (none or several: it fails naming
+what it found), `StruoProjectName` in the props file becomes `<Name>`, and `StruoUserSecretsId` becomes a new
+GUID when it still holds the template's. A failed step undoes the earlier ones. The file keeps its encoding
+and line endings. A run that changes nothing says so and exits 0. `Struo.Api` carries the name as
+`StruoProjectName` assembly metadata (a host without it is named `StruoCMS`); `Branding:Name` and
+`DataProtection:ApplicationName` default to it, and a configured value wins. A host that is already running
+keeps the earlier values.
+
 ## Repo map
 
 | Path | Contents |
@@ -69,6 +85,7 @@ free `yyyyMMddHHmm` version, as `make:migration` does.
 | `src/Struo.Api` | The ASP.NET Core host: controllers, GraphQL, Scalar, Serilog, the host composition (`Hosting/`: `AddStruoCms`, `UseStruoCmsAsync`) and the fork-owned `Program.cs`, `Content/` and `Migrations/` (empty in the template). |
 | `frontend/` | The Vue 3 admin SPA, a separate pnpm workspace, on Tailwind v4 + shadcn-vue. |
 | `templates/samples/blog` | Uncompiled template files of the optional blog sample, copied into the host by `./struo sample:install` — not shipped capability, in no project. |
+| `struo.project.props` | The fork-owned project identity (`StruoProjectName`, `StruoUserSecretsId`), imported by `Directory.Build.props`; `./struo project:init` edits it. Marks the repository root for the test projects. |
 | `schema/` | Committed snapshots the schema contract gate checks both stacks against: core-collection wire shape (`core-collections.json`), the declared interface enums (`interfaces.json`) and the core GraphQL SDL (`core-graphql.graphql`) — `schema/README.md`. |
 | `docs/` | Only `ai/`: `architecture.md`, `conventions.md`, `task-playbooks.md` and `decisions/` — this reference set. |
 | `CHANGELOG.md`, `CHANGELOG.zh-TW.md` | The changelog, one file per language — `docs/ai/conventions.md`, "The changelog". |
@@ -186,7 +203,7 @@ free `yyyyMMddHHmm` version, as `make:migration` does.
 - **Schema changes are FluentMigrator migrations** (`src/Struo.Infrastructure/Migrations/`).
   `MigrationHost` runs them and records them in `{TablePrefix}schema_versions`. The commands are
   `migrate`, `migrate:status`, `migrate:preview`, `migrate:baseline`, `make:migration`,
-  `sample:install` and `migrate:check`, each the first argument to `Struo.Api`. From the repository root run one as
+  `sample:install`, `project:init` and `migrate:check`, each the first argument to `Struo.Api`. From the repository root run one as
   `./struo <command>` (`.\struo <command>` on Windows); the wrapper runs
   `dotnet run --project src/Struo.Api -- <command>`. A published build or container runs
   `dotnet Struo.Api.dll <command>`; for a renamed or moved host project set `STRUO_HOST_PROJECT`.
