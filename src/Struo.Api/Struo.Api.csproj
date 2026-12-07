@@ -3,7 +3,7 @@
   <PropertyGroup>
     <!-- Persisted in every certificate-encrypted DataProtection key: docs/ai/decisions/dataprotection-certificate-decryptor-type.md -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>$(Version)</FileVersion>
+    <FileVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^[^-+]+').Value)</FileVersion>
     <UserSecretsId>$(StruoUserSecretsId)</UserSecretsId>
   </PropertyGroup>
 
