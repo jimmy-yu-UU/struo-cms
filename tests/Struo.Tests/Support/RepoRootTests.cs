@@ -6,22 +6,23 @@ namespace Struo.Tests.Support;
 public sealed class RepoRootTests
 {
     [Fact]
-    public void Find_ReturnsTheDirectoryContainingTheSolutionFile()
+    public void Find_ReturnsTheDirectoryContainingTheProjectIdentityFile()
     {
         var root = RepoRoot.Find();
-        File.Exists(Path.Combine(root, "StruoCMS.slnx")).Should().BeTrue();
+        File.Exists(Path.Combine(root, "struo.project.props")).Should().BeTrue();
     }
 
     [Fact]
-    public void Find_ThrowsWhenNoAncestorContainsTheSolutionFile()
+    public void Find_ThrowsWhenNoAncestorContainsTheProjectIdentityFile()
     {
         var probeDirectory = Path.Combine(Path.GetTempPath(), "RepoRootTests-" + Guid.NewGuid());
         Directory.CreateDirectory(probeDirectory);
 
         try
         {
+            File.WriteAllText(Path.Combine(probeDirectory, "Any.slnx"), "<Solution />");
             var act = () => RepoRoot.Find(probeDirectory);
-            act.Should().Throw<InvalidOperationException>();
+            act.Should().Throw<InvalidOperationException>().WithMessage("*struo.project.props*");
         }
         finally
         {
@@ -41,6 +42,6 @@ public sealed class RepoRootTests
         path.Should().EndWith(Path.Combine("schema", "core-collections.json"));
 
         var root = Path.GetDirectoryName(Path.GetDirectoryName(path));
-        File.Exists(Path.Combine(root!, "StruoCMS.slnx")).Should().BeTrue();
+        File.Exists(Path.Combine(root!, "struo.project.props")).Should().BeTrue();
     }
 }
