@@ -77,9 +77,10 @@ public sealed class ProjectInitCommandTests : IDisposable
         var code = await ProjectInitCommand.RunAsync(["Acme"], o, e, Host);
 
         code.Should().Be(MigrationCli.Success, e.ToString());
-        var id = System.Text.RegularExpressions.Regex.Match(PropsText(), "<StruoUserSecretsId>(.*)</StruoUserSecretsId>").Groups[1].Value;
+        var id = System.Xml.Linq.XDocument.Parse(PropsText()).Descendants("StruoUserSecretsId").Single().Value;
         Guid.TryParseExact(id, "D", out _).Should().BeTrue();
-        id.Should().Be(id.ToLowerInvariant()).And.NotBe(TemplateId);
+        id.Any(char.IsUpper).Should().BeFalse();
+        id.Should().NotBe(TemplateId);
     }
 
     [Theory]
@@ -285,7 +286,7 @@ public sealed class ProjectInitCommandTests : IDisposable
         var (o, e) = (new StringWriter(), new StringWriter());
 
         var code = await MigrationCli.RunAsync(
-            new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None, ConfinedToTheTemporaryTree());
+            new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, ConfinedToTheTemporaryTree(), CancellationToken.None);
 
         code.Should().Be(MigrationCli.Success, e.ToString());
         RootSolutions().Should().Equal("Acme.slnx");
@@ -302,7 +303,7 @@ public sealed class ProjectInitCommandTests : IDisposable
             var (o, e) = (new StringWriter(), new StringWriter());
 
             var code = await MigrationCli.RunAsync(
-                new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None, ConfinedToTheTemporaryTree());
+                new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, ConfinedToTheTemporaryTree(), CancellationToken.None);
 
             code.Should().Be(MigrationCli.Failure);
             e.ToString().Should().Contain(elsewhere);
@@ -359,7 +360,7 @@ public sealed class ProjectInitCommandTests : IDisposable
     [Fact]
     public async Task Two_solution_files_fail_naming_both_and_change_nothing()
     {
-        File.WriteAllText(Path.Combine(_root, "Other.slnx"), "<Solution />");
+        await File.WriteAllTextAsync(Path.Combine(_root, "Other.slnx"), "<Solution />");
 
         var (code, _, stderr) = await Run(["Acme"]);
 

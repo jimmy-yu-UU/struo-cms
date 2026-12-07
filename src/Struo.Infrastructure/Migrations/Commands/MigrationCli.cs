@@ -81,12 +81,12 @@ public static class MigrationCli
     public static Task<int> RunAsync(
         MigrationCliInvocation invocation, IServiceProvider services,
         TextWriter stdout, TextWriter stderr, CancellationToken ct) =>
-        RunAsync(invocation, services, stdout, stderr, ct, null);
+        RunAsync(invocation, services, stdout, stderr, null, ct);
 
     /// <summary>The dispatcher with seams for <c>project:init</c>, so a test can confine what the command may write.</summary>
     internal static async Task<int> RunAsync(
         MigrationCliInvocation invocation, IServiceProvider services,
-        TextWriter stdout, TextWriter stderr, CancellationToken ct, ProjectInitCommand.Seams? projectInitSeams)
+        TextWriter stdout, TextWriter stderr, ProjectInitCommand.Seams? projectInitSeams, CancellationToken ct)
     {
         if (invocation.Command is not { } command || !IsKnownCommand(command))
         {

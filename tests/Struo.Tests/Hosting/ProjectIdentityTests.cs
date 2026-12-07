@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.UserSecrets;
@@ -32,10 +31,10 @@ public sealed class ProjectIdentityTests
     }
 
     private static string PropsValue(string element) =>
-        Regex.Match(File.ReadAllText(Path.Combine(RepoRoot.Find(), "struo.project.props")), $"<{element}>([^<]*)</{element}>")
-            .Groups[1].Value.Trim();
+        System.Xml.Linq.XDocument.Load(Path.Combine(RepoRoot.Find(), "struo.project.props"))
+            .Descendants(element).Single().Value.Trim();
 
-    private static Assembly AssemblyWithName(string? value)
+    private static AssemblyBuilder AssemblyWithName(string? value)
     {
         var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Dyn" + Guid.NewGuid().ToString("N")), AssemblyBuilderAccess.Run);
         if (value is null) return assembly;

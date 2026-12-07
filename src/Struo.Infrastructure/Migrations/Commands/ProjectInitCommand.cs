@@ -13,14 +13,22 @@ internal static partial class ProjectInitCommand
     internal const string Name = "project:init";
     internal const string UsageText = "Usage: project:init <Name>";
     internal const string PropsFileName = "struo.project.props";
-    internal const string TemplateUserSecretsId = "146a8519-b264-4411-8481-b400175e4944";
+    /// <summary>The user-secrets store id the template ships in <c>struo.project.props</c>; a project that still has it gets its own.</summary>
+    internal const string TemplateStoreId = "146a8519-b264-4411-8481-b400175e4944";
 
     private const string NameElement = "StruoProjectName";
     private const string IdElement = "StruoUserSecretsId";
+    private const int MatchTimeoutMilliseconds = 1000;
     private const string SolutionPattern = "*.slnx";
 
-    [GeneratedRegex(@"\A[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?\z", RegexOptions.CultureInvariant, MatchTimeoutMilliseconds)]
     private static partial Regex ValidName();
+
+    [GeneratedRegex("(?<=<StruoProjectName>)[^<]*(?=</StruoProjectName>)", RegexOptions.CultureInvariant, MatchTimeoutMilliseconds)]
+    private static partial Regex NameValue();
+
+    [GeneratedRegex("(?<=<StruoUserSecretsId>)[^<]*(?=</StruoUserSecretsId>)", RegexOptions.CultureInvariant, MatchTimeoutMilliseconds)]
+    private static partial Regex IdValue();
 
     /// <summary>
     /// Lets tests fix the generated id, act before each step (<c>solution</c>, <c>name</c>, <c>secrets-id</c>)
@@ -35,8 +43,8 @@ internal static partial class ProjectInitCommand
     private sealed record Props(string Path, byte[] Original, bool Bom, string Text);
 
     private sealed record Plan(
-        string Root, Props Props, string? SolutionFrom, string? SolutionTo,
-        string Name, bool NameChanges, string? NewId);
+        string Root, Props PropsFile, string? SolutionFrom, string? SolutionTo,
+        string ProjectName, bool NameChanges, string? NewId);
 
     /// <summary>Applies the name in <paramref name="args"/> to the project that contains <paramref name="hostDirectory"/>.</summary>
     public static async Task<int> RunAsync(
@@ -111,7 +119,7 @@ internal static partial class ProjectInitCommand
 
         var solutionTo = name + ".slnx";
         var renames = solutions[0] != solutionTo;
-        var needsNewId = string.Equals(oldId!.Trim(), TemplateUserSecretsId, StringComparison.OrdinalIgnoreCase);
+        var needsNewId = string.Equals(oldId!.Trim(), TemplateStoreId, StringComparison.OrdinalIgnoreCase);
         return (new Plan(
             root, props, renames ? solutions[0] : null, renames ? solutionTo : null,
             name, oldName!.Trim() != name, needsNewId ? newGuid().ToString("D") : null), null);
@@ -139,7 +147,7 @@ internal static partial class ProjectInitCommand
         return new Props(path, bytes, bom, new UTF8Encoding(false).GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)));
     }
 
-    private static Regex Element(string element) => new($"(?<=<{element}>)[^<]*(?=</{element}>)", RegexOptions.CultureInvariant);
+    private static Regex Element(string element) => element == NameElement ? NameValue() : IdValue();
 
     private static string? ElementValue(string text, string element, out string? error)
     {
@@ -151,28 +159,28 @@ internal static partial class ProjectInitCommand
     private static void Apply(
         Plan plan, Stack<Action> undo, Action<string>? beforeStep, Action<string, string> move, Action<string, byte[]> write)
     {
-        var current = plan.Props.Text;
+        var current = plan.PropsFile.Text;
 
         if (plan.SolutionFrom is not null)
         {
             beforeStep?.Invoke("solution");
-            var (from, to) = (Path.Combine(plan.Root, plan.SolutionFrom), Path.Combine(plan.Root, plan.SolutionTo!));
-            MoveFile(from, to, move);
-            undo.Push(() => MoveFile(to, from, move));
+            var (original, renamed) = (Path.Combine(plan.Root, plan.SolutionFrom), Path.Combine(plan.Root, plan.SolutionTo!));
+            MoveFile(original, renamed, move);
+            undo.Push(() => MoveFile(renamed, original, move));
         }
 
         if (plan.NameChanges)
         {
             beforeStep?.Invoke("name");
-            current = Element(NameElement).Replace(current, plan.Name, 1);
-            WriteProps(plan.Props, current, undo, write);
+            current = Element(NameElement).Replace(current, plan.ProjectName, 1);
+            WriteProps(plan.PropsFile, current, undo, write);
         }
 
         if (plan.NewId is not null)
         {
             beforeStep?.Invoke("secrets-id");
             current = Element(IdElement).Replace(current, plan.NewId, 1);
-            WriteProps(plan.Props, current, undo, write);
+            WriteProps(plan.PropsFile, current, undo, write);
         }
     }
 
@@ -189,25 +197,25 @@ internal static partial class ProjectInitCommand
     /// Moves a file. A rename that only changes the case goes through a temporary name so a case-insensitive
     /// file system accepts it; when the second move fails the file goes back to its first name.
     /// </summary>
-    private static void MoveFile(string from, string to, Action<string, string> move)
+    private static void MoveFile(string source, string destination, Action<string, string> move)
     {
-        if (!string.Equals(Path.GetFileName(from), Path.GetFileName(to), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetFileName(source), Path.GetFileName(destination), StringComparison.OrdinalIgnoreCase))
         {
-            move(from, to);
+            move(source, destination);
             return;
         }
 
-        var temporary = Path.Combine(Path.GetDirectoryName(from)!, $".{Guid.NewGuid():N}.tmp");
-        move(from, temporary);
+        var temporary = Path.Combine(Path.GetDirectoryName(source)!, $".{Guid.NewGuid():N}.tmp");
+        move(source, temporary);
         try
         {
-            move(temporary, to);
+            move(temporary, destination);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             try
             {
-                move(temporary, from);
+                move(temporary, source);
             }
             catch (Exception back) when (back is IOException or UnauthorizedAccessException)
             {
@@ -233,13 +241,13 @@ internal static partial class ProjectInitCommand
     {
         if (plan is { SolutionFrom: null, NameChanges: false, NewId: null })
         {
-            await stdout.WriteLineAsync($"Nothing to change: the project is already named '{plan.Name}' and has its own user-secrets id.");
+            await stdout.WriteLineAsync($"Nothing to change: the project is already named '{plan.ProjectName}' and has its own user-secrets id.");
             return;
         }
 
         if (plan.SolutionFrom is not null)
             await stdout.WriteLineAsync($"Renamed {plan.SolutionFrom} to {plan.SolutionTo}");
-        if (plan.NameChanges) await stdout.WriteLineAsync($"Set the project name to {plan.Name}");
+        if (plan.NameChanges) await stdout.WriteLineAsync($"Set the project name to {plan.ProjectName}");
         if (plan.NewId is not null) await stdout.WriteLineAsync($"Set a new user-secrets id {plan.NewId}");
 
         if (plan.NewId is not null)
