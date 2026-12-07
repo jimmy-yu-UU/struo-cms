@@ -1,6 +1,6 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Struo.Application.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Struo.Api.Hosting;
 
@@ -19,7 +19,7 @@ public sealed record ProjectIdentity(string Name)
     {
         var value = assembly?.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(a => a.Key == MetadataKey)?.Value;
-        return new ProjectIdentity(string.IsNullOrWhiteSpace(value) ? DefaultName : value);
+        return new ProjectIdentity(string.IsNullOrWhiteSpace(value) ? DefaultName : value.Trim());
     }
 
     /// <summary>The identity of the process's entry assembly, the host.</summary>
@@ -36,17 +36,13 @@ internal static class ProjectIdentityRegistration
     }
 
     /// <summary>
-    /// Gives <typeparamref name="TOptions"/> the project name when the configuration holds no value for
-    /// <paramref name="key"/>. A configured value, blank or not, is left as bound.
+    /// Adds <typeparamref name="TOptions"/> with the project name assigned first. The caller binds the
+    /// configuration next, so the order is: project name, configuration, then a fork's own <c>Configure</c>.
     /// </summary>
-    internal static IServiceCollection DefaultToProjectName<TOptions>(
-        this IServiceCollection services, string key, Action<TOptions, string> assign) where TOptions : class
+    internal static OptionsBuilder<TOptions> AddOptionsDefaultingToProjectName<TOptions>(
+        this IServiceCollection services, Action<TOptions, string> assign) where TOptions : class
     {
         services.AddStruoProjectIdentity();
-        services.AddOptions<TOptions>().PostConfigure<IConfiguration, ProjectIdentity>((options, configuration, identity) =>
-        {
-            if (configuration[key] is null) assign(options, identity.Name);
-        });
-        return services;
+        return services.AddOptions<TOptions>().Configure<ProjectIdentity>((options, identity) => assign(options, identity.Name));
     }
 }

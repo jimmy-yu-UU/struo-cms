@@ -26,15 +26,12 @@ public static class DataProtectionWiring
 
     public static IServiceCollection AddStruoDataProtection(this IServiceCollection services)
     {
-        services.AddOptions<StruoDataProtectionOptions>()
+        services.AddOptionsDefaultingToProjectName<StruoDataProtectionOptions>((options, name) => options.ApplicationName = name)
             .BindConfiguration(StruoDataProtectionOptions.SectionName)
             .Validate(
                 o => !string.IsNullOrWhiteSpace(o.ApplicationName),
                 "DataProtection:ApplicationName must not be blank.")
             .ValidateOnStart();
-        services.DefaultToProjectName<StruoDataProtectionOptions>(
-            $"{StruoDataProtectionOptions.SectionName}:{nameof(StruoDataProtectionOptions.ApplicationName)}",
-            (options, name) => options.ApplicationName = name);
         services.AddSingleton<IValidateOptions<StruoDataProtectionOptions>, KeyProtectionValidator>();
 
         services.AddDataProtection();

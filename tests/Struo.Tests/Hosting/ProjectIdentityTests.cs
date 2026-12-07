@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Emit;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.UserSecrets;
@@ -9,15 +11,15 @@ using Microsoft.Extensions.Options;
 using Struo.Api.Auth;
 using Struo.Api.Hosting;
 using Struo.Application.Configuration;
+using Struo.Tests.Support;
 using Xunit;
 
 namespace Struo.Tests.Hosting;
 
 public sealed class ProjectIdentityTests
 {
-    private const string TemplateId = "146a8519-b264-4411-8481-b400175e4944";
-
-    private static ServiceProvider Build(Dictionary<string, string?> settings, ProjectIdentity? identity = null)
+    private static ServiceProvider Build(
+        Dictionary<string, string?> settings, ProjectIdentity? identity = null, Action<IServiceCollection>? afterRegistration = null)
     {
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
@@ -25,26 +27,63 @@ public sealed class ProjectIdentityTests
         if (identity is not null) services.AddSingleton(identity);
         services.AddStruoOptions();
         services.AddStruoDataProtection();
+        afterRegistration?.Invoke(services);
         return services.BuildServiceProvider();
+    }
+
+    private static string PropsValue(string element) =>
+        Regex.Match(File.ReadAllText(Path.Combine(RepoRoot.Find(), "struo.project.props")), $"<{element}>([^<]*)</{element}>")
+            .Groups[1].Value.Trim();
+
+    private static Assembly AssemblyWithName(string? value)
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Dyn" + Guid.NewGuid().ToString("N")), AssemblyBuilderAccess.Run);
+        if (value is null) return assembly;
+        var constructor = typeof(AssemblyMetadataAttribute).GetConstructor([typeof(string), typeof(string)])!;
+        assembly.SetCustomAttribute(new CustomAttributeBuilder(constructor, [ProjectIdentity.MetadataKey, value]));
+        return assembly;
     }
 
     [Fact]
     public void The_host_assembly_carries_the_project_name_and_the_user_secrets_id_of_the_props_file()
     {
         var assembly = typeof(Program).Assembly;
+        var name = PropsValue("StruoProjectName");
+        var id = PropsValue("StruoUserSecretsId");
 
-        ProjectIdentity.FromAssembly(assembly).Name.Should().Be("StruoCMS");
+        name.Should().NotBeEmpty();
+        ProjectIdentity.FromAssembly(assembly).Name.Should().Be(name);
         assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Should().ContainSingle(a => a.Key == "StruoProjectName" && a.Value == "StruoCMS");
-        assembly.GetCustomAttribute<UserSecretsIdAttribute>()!.UserSecretsId.Should().Be(TemplateId);
+            .Should().ContainSingle(a => a.Key == "StruoProjectName" && a.Value == name);
+        assembly.GetCustomAttribute<UserSecretsIdAttribute>()!.UserSecretsId.Should().Be(id);
     }
 
     [Fact]
-    public void An_assembly_without_the_metadata_gives_the_name_StruoCMS()
+    public void Every_assembly_built_in_the_tree_carries_the_project_name()
     {
-        ProjectIdentity.FromAssembly(typeof(object).Assembly).Name.Should().Be("StruoCMS");
-        ProjectIdentity.FromAssembly(null).Name.Should().Be("StruoCMS");
+        typeof(Struo.Tests.Support.RepoRoot).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Should().ContainSingle(a => a.Key == "StruoProjectName" && a.Value == PropsValue("StruoProjectName"));
     }
+
+    [Fact]
+    public void An_assembly_without_the_metadata_gives_the_default_name()
+    {
+        ProjectIdentity.FromAssembly(typeof(object).Assembly).Name.Should().Be(ProjectIdentity.DefaultName);
+        ProjectIdentity.FromAssembly(null).Name.Should().Be(ProjectIdentity.DefaultName);
+        ProjectIdentity.FromAssembly(AssemblyWithName(null)).Name.Should().Be(ProjectIdentity.DefaultName);
+    }
+
+    [Theory]
+    [InlineData("Acme", "Acme")]
+    [InlineData("  Acme 	", "Acme")]
+    [InlineData("   ", ProjectIdentity.DefaultName)]
+    [InlineData("", ProjectIdentity.DefaultName)]
+    public void The_name_is_the_trimmed_metadata_value(string value, string expected) =>
+        ProjectIdentity.FromAssembly(AssemblyWithName(value)).Name.Should().Be(expected);
+
+    [Fact]
+    public void Test_hosts_resolve_to_the_default_name_because_their_entry_assembly_is_not_built_in_the_tree() =>
+        ProjectIdentity.FromHost().Name.Should().Be(ProjectIdentity.DefaultName);
 
     [Fact]
     public void With_nothing_configured_both_names_are_the_project_name()
@@ -67,12 +106,43 @@ public sealed class ProjectIdentityTests
     }
 
     [Fact]
-    public void Without_a_registered_identity_both_names_are_StruoCMS()
+    public void Without_a_registered_identity_both_names_are_the_host_name()
     {
         using var provider = Build([]);
 
-        provider.GetRequiredService<IOptions<BrandingOptions>>().Value.Name.Should().Be("StruoCMS");
-        provider.GetRequiredService<IOptions<StruoDataProtectionOptions>>().Value.ApplicationName.Should().Be("StruoCMS");
+        provider.GetRequiredService<IOptions<BrandingOptions>>().Value.Name.Should().Be(ProjectIdentity.FromHost().Name);
+        provider.GetRequiredService<IOptions<StruoDataProtectionOptions>>().Value.ApplicationName.Should().Be(ProjectIdentity.FromHost().Name);
+    }
+
+    [Fact]
+    public void A_value_the_fork_sets_in_code_wins_over_configuration_and_the_project_name()
+    {
+        using var provider = Build(
+            new() { ["Branding:Name"] = "Configured Brand", ["DataProtection:ApplicationName"] = "configured-app" },
+            new ProjectIdentity("Acme"),
+            services =>
+            {
+                services.Configure<BrandingOptions>(o => o.Name = "Code Brand");
+                services.Configure<StruoDataProtectionOptions>(o => o.ApplicationName = "code-app");
+            });
+
+        provider.GetRequiredService<IOptions<BrandingOptions>>().Value.Name.Should().Be("Code Brand");
+        provider.GetRequiredService<IOptions<StruoDataProtectionOptions>>().Value.ApplicationName.Should().Be("code-app");
+    }
+
+    [Fact]
+    public void A_value_the_fork_sets_in_code_wins_when_nothing_is_configured()
+    {
+        using var provider = Build(
+            [], new ProjectIdentity("Acme"),
+            services =>
+            {
+                services.Configure<BrandingOptions>(o => o.Name = "Code Brand");
+                services.Configure<StruoDataProtectionOptions>(o => o.ApplicationName = "code-app");
+            });
+
+        provider.GetRequiredService<IOptions<BrandingOptions>>().Value.Name.Should().Be("Code Brand");
+        provider.GetRequiredService<IOptions<StruoDataProtectionOptions>>().Value.ApplicationName.Should().Be("code-app");
     }
 
     [Theory]
