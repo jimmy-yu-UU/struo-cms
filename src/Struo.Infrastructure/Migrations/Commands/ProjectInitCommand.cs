@@ -19,11 +19,16 @@ internal static partial class ProjectInitCommand
     private const string IdElement = "StruoUserSecretsId";
     private const string SolutionPattern = "*.slnx";
 
-    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?\z", RegexOptions.CultureInvariant)]
     private static partial Regex ValidName();
 
-    /// <summary>Lets tests fix the generated id and act before each step (<c>solution</c>, <c>name</c>, <c>secrets-id</c>).</summary>
-    internal sealed record Seams(Func<Guid>? NewGuid = null, Action<string>? BeforeStep = null);
+    /// <summary>
+    /// Lets tests fix the generated id, act before each step (<c>solution</c>, <c>name</c>, <c>secrets-id</c>)
+    /// and replace the props file write and the file move.
+    /// </summary>
+    internal sealed record Seams(
+        Func<Guid>? NewGuid = null, Action<string>? BeforeStep = null,
+        Action<string, byte[]>? WriteFile = null, Action<string, string>? Move = null);
 
     private sealed record Failed(int Code, string Message);
 
@@ -37,6 +42,8 @@ internal static partial class ProjectInitCommand
     public static async Task<int> RunAsync(
         IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr, string hostDirectory, Seams? seams = null)
     {
+        var move = seams?.Move ?? File.Move;
+        var write = seams?.WriteFile ?? File.WriteAllBytes;
         var (plan, failure) = MakePlan(args, hostDirectory, seams?.NewGuid ?? Guid.NewGuid);
         if (failure is not null)
         {
@@ -48,7 +55,7 @@ internal static partial class ProjectInitCommand
         var undo = new Stack<Action>();
         try
         {
-            Apply(plan!, undo, seams?.BeforeStep);
+            Apply(plan!, undo, seams?.BeforeStep, move, write);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -70,8 +77,20 @@ internal static partial class ProjectInitCommand
         var name = args[0];
         if (!ValidName().IsMatch(name))
             return (null, new Failed(MigrationCli.Usage,
-                $"Invalid project name '{name}': use 1 to 64 ASCII letters, digits, '.', '_' or '-', starting with a letter or digit."));
+                $"Invalid project name '{name}': use 1 to 64 ASCII letters, digits, '.', '_' or '-', starting and ending with a letter or digit."));
 
+        try
+        {
+            return PlanFiles(name, hostDirectory, newGuid);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, new Failed(MigrationCli.Failure, $"{Name} failed: {ex.Message}"));
+        }
+    }
+
+    private static (Plan? Plan, Failed? Error) PlanFiles(string name, string hostDirectory, Func<Guid> newGuid)
+    {
         var root = FindRoot(hostDirectory);
         if (root is null)
             return (null, new Failed(MigrationCli.Failure,
@@ -95,14 +114,21 @@ internal static partial class ProjectInitCommand
         var needsNewId = string.Equals(oldId!.Trim(), TemplateUserSecretsId, StringComparison.OrdinalIgnoreCase);
         return (new Plan(
             root, props, renames ? solutions[0] : null, renames ? solutionTo : null,
-            name, oldName != name, needsNewId ? newGuid().ToString("D") : null), null);
+            name, oldName!.Trim() != name, needsNewId ? newGuid().ToString("D") : null), null);
     }
 
-    /// <summary>The directory at or above <paramref name="start"/> that holds the props file, or null.</summary>
+    /// <summary>
+    /// The directory at or above <paramref name="start"/> that holds the props file, or null. The walk ends
+    /// at the first directory that holds <c>.git</c> (file or directory), which is the last one examined.
+    /// </summary>
     private static string? FindRoot(string start)
     {
         for (var dir = new DirectoryInfo(Path.GetFullPath(start)); dir is not null; dir = dir.Parent)
+        {
             if (File.Exists(Path.Combine(dir.FullName, PropsFileName))) return dir.FullName;
+            var git = Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(git) || File.Exists(git)) return null;
+        }
         return null;
     }
 
@@ -122,7 +148,8 @@ internal static partial class ProjectInitCommand
         return matches.Count == 1 ? matches[0].Value : null;
     }
 
-    private static void Apply(Plan plan, Stack<Action> undo, Action<string>? beforeStep)
+    private static void Apply(
+        Plan plan, Stack<Action> undo, Action<string>? beforeStep, Action<string, string> move, Action<string, byte[]> write)
     {
         var current = plan.Props.Text;
 
@@ -130,45 +157,64 @@ internal static partial class ProjectInitCommand
         {
             beforeStep?.Invoke("solution");
             var (from, to) = (Path.Combine(plan.Root, plan.SolutionFrom), Path.Combine(plan.Root, plan.SolutionTo!));
-            MoveFile(from, to);
-            undo.Push(() => MoveFile(to, from));
+            MoveFile(from, to, move);
+            undo.Push(() => MoveFile(to, from, move));
         }
 
         if (plan.NameChanges)
         {
             beforeStep?.Invoke("name");
             current = Element(NameElement).Replace(current, plan.Name, 1);
-            WriteProps(plan.Props, current, undo);
+            WriteProps(plan.Props, current, undo, write);
         }
 
         if (plan.NewId is not null)
         {
             beforeStep?.Invoke("secrets-id");
             current = Element(IdElement).Replace(current, plan.NewId, 1);
-            WriteProps(plan.Props, current, undo);
+            WriteProps(plan.Props, current, undo, write);
         }
     }
 
-    private static void WriteProps(Props props, string text, Stack<Action> undo)
+    /// <summary>Registers the restore before the write, so a write that fails after truncating the file is undone too.</summary>
+    private static void WriteProps(Props props, string text, Stack<Action> undo, Action<string, byte[]> write)
     {
         var before = File.ReadAllBytes(props.Path);
-        var body = new UTF8Encoding(false).GetBytes(text);
-        File.WriteAllBytes(props.Path, props.Bom ? [.. new byte[] { 0xEF, 0xBB, 0xBF }, .. body] : body);
         undo.Push(() => File.WriteAllBytes(props.Path, before));
+        var body = new UTF8Encoding(false).GetBytes(text);
+        write(props.Path, props.Bom ? [.. new byte[] { 0xEF, 0xBB, 0xBF }, .. body] : body);
     }
 
-    /// <summary>Moves a file; a rename that only changes the case goes through a temporary name so a case-insensitive file system accepts it.</summary>
-    private static void MoveFile(string from, string to)
+    /// <summary>
+    /// Moves a file. A rename that only changes the case goes through a temporary name so a case-insensitive
+    /// file system accepts it; when the second move fails the file goes back to its first name.
+    /// </summary>
+    private static void MoveFile(string from, string to, Action<string, string> move)
     {
         if (!string.Equals(Path.GetFileName(from), Path.GetFileName(to), StringComparison.OrdinalIgnoreCase))
         {
-            File.Move(from, to);
+            move(from, to);
             return;
         }
 
         var temporary = Path.Combine(Path.GetDirectoryName(from)!, $".{Guid.NewGuid():N}.tmp");
-        File.Move(from, temporary);
-        File.Move(temporary, to);
+        move(from, temporary);
+        try
+        {
+            move(temporary, to);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                move(temporary, from);
+            }
+            catch (Exception back) when (back is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException($"{ex.Message} The file remains at {temporary}.", ex);
+            }
+            throw;
+        }
     }
 
     /// <summary>Runs the undo actions, last applied first; returns a description of each one that failed.</summary>

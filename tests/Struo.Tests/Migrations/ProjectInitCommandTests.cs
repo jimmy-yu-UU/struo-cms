@@ -1,5 +1,8 @@
 using System.Text;
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Struo.Infrastructure.Migrations.Commands;
 using Xunit;
 
@@ -92,6 +95,10 @@ public sealed class ProjectInitCommandTests : IDisposable
     [InlineData("Acmé")]
     [InlineData("專案")]
     [InlineData("Acme\n")]
+    [InlineData("Acme.")]
+    [InlineData("Acme-")]
+    [InlineData("Acme_")]
+    [InlineData("a.")]
     public async Task An_invalid_name_is_a_usage_error_and_changes_nothing(string name)
     {
         var (code, stdout, stderr) = await Run([name]);
@@ -108,6 +115,186 @@ public sealed class ProjectInitCommandTests : IDisposable
     {
         (await Run([new string('a', 65)])).Code.Should().Be(MigrationCli.Usage);
         (await Run([new string('a', 64)])).Code.Should().Be(MigrationCli.Success);
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("A1")]
+    [InlineData("a.b")]
+    [InlineData("a-b_c.d9")]
+    public async Task Names_that_start_and_end_with_a_letter_or_digit_are_accepted(string name)
+    {
+        var (code, _, stderr) = await Run([name]);
+
+        code.Should().Be(MigrationCli.Success, stderr);
+        RootSolutions().Should().Equal(name + ".slnx");
+    }
+
+    [Fact]
+    public async Task The_usage_error_for_an_invalid_name_says_it_must_end_with_a_letter_or_digit()
+    {
+        var (_, _, stderr) = await Run(["Acme."]);
+
+        stderr.Should().Contain("starting and ending with a letter or digit");
+    }
+
+    [Theory]
+    [InlineData("  Acme ", "Acme")]
+    [InlineData("\tAcme\r\n  ", "Acme")]
+    public async Task A_name_that_equals_the_request_apart_from_whitespace_is_unchanged(string stored, string requested)
+    {
+        File.Move(Path.Combine(_root, "StruoCMS.slnx"), Path.Combine(_root, "Acme.slnx"));
+        var content = Props(stored, OtherId, "\n");
+        WritePropsText(content);
+
+        var (code, stdout, stderr) = await Run([requested]);
+
+        code.Should().Be(MigrationCli.Success, stderr);
+        stdout.Should().Contain("Nothing to change");
+        PropsText().Should().Be(content);
+    }
+
+    [Fact]
+    public async Task A_changed_name_is_written_bare_over_a_padded_one()
+    {
+        WritePropsText(Props("  Old  ", OtherId, "\n"));
+
+        var (code, _, stderr) = await Run(["Acme"]);
+
+        code.Should().Be(MigrationCli.Success, stderr);
+        PropsText().Should().Be(Props("Acme", OtherId, "\n"));
+    }
+
+    [Fact]
+    public async Task A_write_that_fails_after_truncating_the_file_is_restored()
+    {
+        var before = await File.ReadAllBytesAsync(PropsPath);
+        var seams = new ProjectInitCommand.Seams(() => Guid.Parse(FixedId), null, (path, bytes) =>
+        {
+            File.WriteAllBytes(path, bytes[..5]);
+            throw new IOException("disk full");
+        });
+
+        var (code, _, stderr) = await Run(["Acme"], seams);
+
+        code.Should().Be(MigrationCli.Failure);
+        stderr.Should().Contain("disk full");
+        (await File.ReadAllBytesAsync(PropsPath)).Should().Equal(before);
+        RootSolutions().Should().Equal("StruoCMS.slnx");
+    }
+
+    [Fact]
+    public async Task A_case_only_rename_whose_second_move_fails_puts_the_solution_back()
+    {
+        var seams = new ProjectInitCommand.Seams(() => Guid.Parse(FixedId), null, null, (from, to) =>
+        {
+            if (to.EndsWith("struocms.slnx", StringComparison.Ordinal)) throw new IOException("locked");
+            File.Move(from, to);
+        });
+
+        var (code, _, stderr) = await Run(["struocms"], seams);
+
+        code.Should().Be(MigrationCli.Failure);
+        stderr.Should().StartWith("project:init failed: ").And.Contain("locked");
+        RootSolutions().Should().Equal("StruoCMS.slnx");
+        Directory.EnumerateFiles(_root).Select(Path.GetFileName).Should().NotContain(n => n!.EndsWith(".tmp"));
+    }
+
+    [Fact]
+    public async Task When_the_solution_cannot_be_moved_back_the_message_names_where_it_is()
+    {
+        var seams = new ProjectInitCommand.Seams(() => Guid.Parse(FixedId), null, null, (from, to) =>
+        {
+            if (!from.EndsWith(".slnx", StringComparison.Ordinal) || to.EndsWith("struocms.slnx", StringComparison.Ordinal))
+                throw new IOException("locked");
+            File.Move(from, to);
+        });
+
+        var (code, _, stderr) = await Run(["struocms"], seams);
+
+        code.Should().Be(MigrationCli.Failure);
+        stderr.Should().Contain("locked").And.Contain(".tmp");
+    }
+
+    [Fact]
+    public async Task A_props_file_that_cannot_be_read_is_a_one_line_failure()
+    {
+        await using var held = new FileStream(PropsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var (code, stdout, stderr) = await Run(["Acme"]);
+
+        code.Should().Be(MigrationCli.Failure);
+        stdout.Should().BeEmpty();
+        stderr.TrimEnd().Split('\n').Should().ContainSingle();
+        stderr.Should().StartWith("project:init failed: ");
+        RootSolutions().Should().Equal("StruoCMS.slnx");
+    }
+
+    [Fact]
+    public async Task The_root_search_stops_at_the_first_directory_holding_dot_git()
+    {
+        var inner = Directory.CreateDirectory(Path.Combine(_root, "inner")).FullName;
+        Directory.CreateDirectory(Path.Combine(inner, ".git"));
+        var host = Directory.CreateDirectory(Path.Combine(inner, "src", "Host")).FullName;
+
+        var (code, stdout, stderr) = await Run(["Acme"], host: host);
+
+        code.Should().Be(MigrationCli.Failure);
+        stdout.Should().BeEmpty();
+        stderr.Should().StartWith("project:init failed: ").And.Contain("struo.project.props").And.Contain("source tree");
+        RootSolutions().Should().Equal("StruoCMS.slnx");
+    }
+
+    [Fact]
+    public async Task The_directory_holding_dot_git_is_searched_for_the_props_file_before_the_walk_stops()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, ".git"), "gitdir: elsewhere");
+
+        var (code, _, stderr) = await Run(["Acme"]);
+
+        code.Should().Be(MigrationCli.Success, stderr);
+    }
+
+    private sealed class StubHostEnvironment(string contentRoot) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Development";
+        public string ApplicationName { get; set; } = "Acme.Host";
+        public string ContentRootPath { get; set; } = contentRoot;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    [Fact]
+    public async Task Through_the_dispatcher_the_root_search_starts_at_the_content_root_of_the_host()
+    {
+        using var services = new ServiceCollection().AddSingleton<IHostEnvironment>(new StubHostEnvironment(Host)).BuildServiceProvider();
+        var (o, e) = (new StringWriter(), new StringWriter());
+
+        var code = await MigrationCli.RunAsync(new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None);
+
+        code.Should().Be(MigrationCli.Success, e.ToString());
+        RootSolutions().Should().Equal("Acme.slnx");
+    }
+
+    [Fact]
+    public async Task Through_the_dispatcher_a_content_root_outside_any_source_tree_fails_in_one_line()
+    {
+        var elsewhere = Path.Combine(Path.GetTempPath(), "project-init-elsewhere-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(elsewhere);
+        try
+        {
+            using var services = new ServiceCollection().AddSingleton<IHostEnvironment>(new StubHostEnvironment(elsewhere)).BuildServiceProvider();
+            var (o, e) = (new StringWriter(), new StringWriter());
+
+            var code = await MigrationCli.RunAsync(new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None);
+
+            code.Should().Be(MigrationCli.Failure);
+            e.ToString().Should().Contain(elsewhere);
+            RootSolutions().Should().Equal("StruoCMS.slnx");
+        }
+        finally
+        {
+            Directory.Delete(elsewhere, true);
+        }
     }
 
     [Fact]
