@@ -60,10 +60,11 @@ jobs:
         if: github.repository == 'jimmy-yu-UU/struo-cms'
         shell: bash
         run: |
-          test -f StruoCMS.slnx
-          test "$(find . -maxdepth 1 -name '*.slnx' | wc -l)" -eq 1
-          grep -Fq '<StruoProjectName>StruoCMS</StruoProjectName>' struo.project.props
-          grep -Fq '<StruoUserSecretsId>146a8519-b264-4411-8481-b400175e4944</StruoUserSecretsId>' struo.project.props
+          fail() { echo "The template keeps its own project identity: the root holds only StruoCMS.slnx and struo.project.props holds the name StruoCMS and the template user-secrets id. $1"; exit 1; }
+          test -f StruoCMS.slnx || fail "StruoCMS.slnx is missing."
+          test "$(find . -maxdepth 1 -name '*.slnx' | wc -l)" -eq 1 || fail "The root holds another .slnx file."
+          grep -Fq '<StruoProjectName>StruoCMS</StruoProjectName>' struo.project.props || fail "The project name differs."
+          grep -Fq '<StruoUserSecretsId>146a8519-b264-4411-8481-b400175e4944</StruoUserSecretsId>' struo.project.props || fail "The user-secrets id differs."
       # Last step of the job: the install writes files into src/Struo.Api, which no later step may see.
       # It compiles the uncompiled template, applies its migration and compares the schema with the entities.
       # An empty bootstrap admin email seeds no admin, so the throwaway database needs no password.

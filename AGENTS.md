@@ -64,15 +64,17 @@ empty directories the command created, and names any file it cannot remove. The 
 free `yyyyMMddHHmm` version, as `make:migration` does.
 
 `project:init <Name>` runs from a source tree, needs no database and writes files only. `<Name>` is 1 to 64
-ASCII characters: a letter or digit first, then letters, digits, `.`, `_` or `-`; a missing name, an extra
+ASCII characters: letters, digits, `.`, `_` or `-`, starting and ending with a letter or digit; a missing name, an extra
 argument, an option or any other name exits 2 with the usage line. It finds the root by walking up from the
-host project's content root to the directory holding `struo.project.props` (none: one line, exit 1). It
+host project's content root to the directory holding `struo.project.props`; the walk ends at the first directory that holds `.git`, which is the last one examined (none found: one line, exit 1). It
 plans first, then applies: the root's only `*.slnx` becomes `<Name>.slnx` (none or several: it fails naming
 what it found), `StruoProjectName` in the props file becomes `<Name>`, and `StruoUserSecretsId` becomes a new
-GUID when it still holds the template's. A failed step undoes the earlier ones. The file keeps its encoding
-and line endings. A run that changes nothing says so and exits 0. `Struo.Api` carries the name as
-`StruoProjectName` assembly metadata (a host without it is named `StruoCMS`); `Branding:Name` and
-`DataProtection:ApplicationName` default to it, and a configured value wins. A host that is already running
+GUID when it still holds the template's. A failed step, or an unreadable file, ends with one `project:init failed:` line and exit 1; the steps already applied are undone. The file keeps its encoding
+and line endings. A run that changes nothing says so and exits 0. Every assembly built in the
+tree carries the name as `StruoProjectName` assembly metadata (`Directory.Build.props`), and the host reads
+the entry assembly's (an entry assembly without it, such as a test host, is named `StruoCMS`); `Branding:Name` and
+`DataProtection:ApplicationName` default to it: the project name is applied first, then the
+configuration, then a fork's own `Configure`, so either overrides it. A host that is already running
 keeps the earlier values.
 
 ## Repo map
@@ -85,7 +87,7 @@ keeps the earlier values.
 | `src/Struo.Api` | The ASP.NET Core host: controllers, GraphQL, Scalar, Serilog, the host composition (`Hosting/`: `AddStruoCms`, `UseStruoCmsAsync`) and the fork-owned `Program.cs`, `Content/` and `Migrations/` (empty in the template). |
 | `frontend/` | The Vue 3 admin SPA, a separate pnpm workspace, on Tailwind v4 + shadcn-vue. |
 | `templates/samples/blog` | Uncompiled template files of the optional blog sample, copied into the host by `./struo sample:install` — not shipped capability, in no project. |
-| `struo.project.props` | The fork-owned project identity (`StruoProjectName`, `StruoUserSecretsId`), imported by `Directory.Build.props`; `./struo project:init` edits it. Marks the repository root for the test projects. |
+| `struo.project.props` | The fork-owned project identity (`StruoProjectName`, `StruoUserSecretsId`), imported by `Directory.Build.props`, which also stamps it on every assembly; `./struo project:init` edits it. Marks the repository root for the test projects. |
 | `schema/` | Committed snapshots the schema contract gate checks both stacks against: core-collection wire shape (`core-collections.json`), the declared interface enums (`interfaces.json`) and the core GraphQL SDL (`core-graphql.graphql`) — `schema/README.md`. |
 | `docs/` | Only `ai/`: `architecture.md`, `conventions.md`, `task-playbooks.md` and `decisions/` — this reference set. |
 | `CHANGELOG.md`, `CHANGELOG.zh-TW.md` | The changelog, one file per language — `docs/ai/conventions.md`, "The changelog". |
