@@ -11,7 +11,7 @@ public sealed class StruoDataProtectionOptions
 
     /// <summary>
     /// The application discriminator. Replicas that share a key ring must use the same name, or each
-    /// replica rejects what another one protected. Must not be blank. Defaults to <c>StruoCMS</c>.
+    /// replica rejects what another one protected. Must not be blank. When no value is configured, the host sets it to the project name from <c>struo.project.props</c>.
     /// </summary>
     public string ApplicationName { get; set; } = "StruoCMS";
 

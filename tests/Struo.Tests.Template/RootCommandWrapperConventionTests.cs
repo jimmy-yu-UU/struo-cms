@@ -18,7 +18,7 @@ public sealed class RootCommandWrapperConventionTests
     [InlineData("struo")]
     [InlineData("struo.cmd")]
     public void Wrapper_exists_at_the_repository_root(string name) =>
-        File.Exists(RootFile(name)).Should().BeTrue($"{name} must sit next to StruoCMS.slnx");
+        File.Exists(RootFile(name)).Should().BeTrue($"{name} must sit next to struo.project.props");
 
     [Fact]
     public void The_shell_wrapper_has_no_carriage_return()

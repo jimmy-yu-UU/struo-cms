@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/jimmy-yu-UU/struo-cms/actions/workflows/ci.yml/badge.svg)](https://github.com/jimmy-yu-UU/struo-cms/actions/workflows/ci.yml)
 
-StruoCMS is a headless CMS template built on .NET 10 and SqlSugar, verified on PostgreSQL, SQL Server, MySQL, and MariaDB, with a Vue 3 single-page application as its admin UI. After forking, you declare content collections in your own project, and StruoCMS turns them into database tables, APIs, and admin screens.
+StruoCMS is a headless CMS template built on .NET 10 and SqlSugar, verified on PostgreSQL, SQL Server, MySQL, and MariaDB, with a Vue 3 single-page application as its admin UI. After forking, you declare content collections in your own project, and StruoCMS turns them into database tables, APIs, and admin screens. `./struo project:init <Name>` gives your fork its own solution file name, user-secrets id and default project name.
 
 Your content model starts with you: a fresh install ships with zero business collections—Article, Tag, and Category are all yours to declare. `./struo sample:install` optionally copies a small blog sample (Article, Tag, Category and related entities, plus its migration) into the host project, showing how to define collections using the core primitives. The copied files are yours from then on: keep, edit or delete them.
 

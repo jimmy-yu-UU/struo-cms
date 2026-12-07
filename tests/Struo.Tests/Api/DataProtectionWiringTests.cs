@@ -18,8 +18,8 @@ namespace Struo.Tests.Api;
 
 /// <summary>
 /// The DataProtection key ring lives in Redis when <c>Redis:ConnectionString</c> is set, and stays in the
-/// default file location otherwise; the application name always comes from
-/// <c>DataProtection:ApplicationName</c>. These tests assert the registration only. ASP.NET Core's
+/// default file location otherwise; the application name is the project name unless
+/// <c>DataProtection:ApplicationName</c> is configured. These tests assert the registration only. ASP.NET Core's
 /// <c>DataProtectionHostedService</c> reads the key ring when the host starts, which would connect to the
 /// configured Redis, so the test hosts remove that hosted service and never open a connection.
 /// </summary>

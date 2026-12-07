@@ -76,7 +76,7 @@ internal static class StruoCmsServiceRegistration
             .BindConfiguration(Struo.Application.Configuration.ApiOptions.SectionName)
             .Validate(o => o.MaxJsonBodyBytes > 0, "Api:MaxJsonBodyBytes must be greater than 0.")
             .ValidateOnStart();
-        services.AddOptions<Struo.Application.Configuration.BrandingOptions>()
+        services.AddOptionsDefaultingToProjectName<Struo.Application.Configuration.BrandingOptions>((options, name) => options.Name = name)
             .BindConfiguration(Struo.Application.Configuration.BrandingOptions.SectionName);
         // Config-bound tuning for the per-client-IP login rate limiter in StruoCmsRateLimiting (defaults:
         // disabled, 5 attempts / 60s if enabled) — see LoginRateLimitOptions for why it ships off

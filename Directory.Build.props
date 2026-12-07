@@ -9,4 +9,10 @@
     <Version>0.41.0</Version>
   </PropertyGroup>
 
+  <Import Project="$(MSBuildThisFileDirectory)struo.project.props" />
+
+  <ItemGroup>
+    <AssemblyMetadata Include="StruoProjectName" Value="$(StruoProjectName)" />
+  </ItemGroup>
+
 </Project>

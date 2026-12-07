@@ -7,13 +7,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
+using Struo.Api.Hosting;
 using Struo.Application.Configuration;
 
 namespace Struo.Api.Auth;
 
 /// <summary>
 /// DataProtection for every replica: the application name always comes from
-/// <see cref="StruoDataProtectionOptions"/>, and the key ring goes to Redis when
+/// <see cref="StruoDataProtectionOptions"/> (the project name unless configured), and the key ring goes to Redis when
 /// <c>Redis:ConnectionString</c> is set, so a cookie signed by one replica is accepted by the others.
 /// Without Redis the key ring stays in the default file location. When <c>DataProtection:Certificate:Path</c>
 /// is set, the keys are encrypted with that certificate wherever the key ring lives.
@@ -25,7 +26,7 @@ public static class DataProtectionWiring
 
     public static IServiceCollection AddStruoDataProtection(this IServiceCollection services)
     {
-        services.AddOptions<StruoDataProtectionOptions>()
+        services.AddOptionsDefaultingToProjectName<StruoDataProtectionOptions>((options, name) => options.ApplicationName = name)
             .BindConfiguration(StruoDataProtectionOptions.SectionName)
             .Validate(
                 o => !string.IsNullOrWhiteSpace(o.ApplicationName),

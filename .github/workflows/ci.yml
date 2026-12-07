@@ -37,9 +37,9 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           ./struo migrate:status "--Database:ConnectionString=Data Source=$scratch/wrapper-check.db" | tee "$scratch/status.txt"
           grep -Eq '^[0-9]+ applied, [0-9]+ pending, [0-9]+ orphaned$' "$scratch/status.txt"
-      # The three steps below run in the template repository only: a fork commits its own content
-      # under Content/ and Migrations/ of the host project, may have installed the sample, and may keep
-      # its own manual in its tree.
+      # The four steps below run in the template repository only: a fork commits its own content
+      # under Content/ and Migrations/ of the host project, may have installed the sample, may keep
+      # its own manual in its tree, and sets its own project identity (`./struo project:init`).
       - name: The template tracks nothing in the fork-owned host directories
         if: github.repository == 'jimmy-yu-UU/struo-cms'
         shell: bash
@@ -56,6 +56,15 @@ jobs:
             echo "Tracked files name a path into an in-repository manual; the manual is written in its own repository (AGENTS.md, Where to read more)."
             exit 1
           fi
+      - name: The template carries its own project identity
+        if: github.repository == 'jimmy-yu-UU/struo-cms'
+        shell: bash
+        run: |
+          fail() { echo "The template keeps its own project identity: the root holds only StruoCMS.slnx and struo.project.props holds the name StruoCMS and the template user-secrets id. $1"; exit 1; }
+          test -f StruoCMS.slnx || fail "StruoCMS.slnx is missing."
+          test "$(find . -maxdepth 1 -name '*.slnx' | wc -l)" -eq 1 || fail "The root holds another .slnx file."
+          grep -Fq '<StruoProjectName>StruoCMS</StruoProjectName>' struo.project.props || fail "The project name differs."
+          grep -Fq '<StruoUserSecretsId>146a8519-b264-4411-8481-b400175e4944</StruoUserSecretsId>' struo.project.props || fail "The user-secrets id differs."
       # Last step of the job: the install writes files into src/Struo.Api, which no later step may see.
       # It compiles the uncompiled template, applies its migration and compares the schema with the entities.
       # An empty bootstrap admin email seeds no admin, so the throwaway database needs no password.
@@ -420,8 +429,8 @@ jobs:
       # The build has to sit between begin and end: the C# rules run as Roslyn
       # analyzers during compilation, which is why no snippet-level tool can
       # analyse this codebase.
-      - run: dotnet build StruoCMS.slnx --configuration Release
-      - run: dotnet dotnet-coverage collect "dotnet test StruoCMS.slnx --no-build --configuration Release" -f xml -o coverage.xml
+      - run: dotnet build --configuration Release
+      - run: dotnet dotnet-coverage collect "dotnet test --no-build --configuration Release" -f xml -o coverage.xml
       - name: End analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
