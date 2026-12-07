@@ -82,8 +82,18 @@ public sealed class ProjectIdentityTests
         ProjectIdentity.FromAssembly(AssemblyWithName(value)).Name.Should().Be(expected);
 
     [Fact]
-    public void Test_hosts_resolve_to_the_default_name_because_their_entry_assembly_is_not_built_in_the_tree() =>
+    public void The_entry_assembly_of_the_test_process_carries_no_project_name()
+    {
+        var entry = Assembly.GetEntryAssembly();
+
+        entry.Should().NotBeNull();
+        entry!.GetCustomAttributes<AssemblyMetadataAttribute>().Should().NotContain(
+            a => a.Key == ProjectIdentity.MetadataKey,
+            "the test process's entry assembly is now built in this tree, so test hosts would take this project's name " +
+            $"instead of '{ProjectIdentity.DefaultName}' and the tests that assert the default name would fail in a fork " +
+            "that ran project:init; the runner must start the tests from an assembly built outside the tree");
         ProjectIdentity.FromHost().Name.Should().Be(ProjectIdentity.DefaultName);
+    }
 
     [Fact]
     public void With_nothing_configured_both_names_are_the_project_name()

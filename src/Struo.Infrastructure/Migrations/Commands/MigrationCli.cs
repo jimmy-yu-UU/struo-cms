@@ -78,9 +78,15 @@ public static class MigrationCli
     /// </summary>
     public const string InvocationDirectoryVariable = "STRUO_INVOCATION_DIRECTORY";
 
-    public static async Task<int> RunAsync(
+    public static Task<int> RunAsync(
         MigrationCliInvocation invocation, IServiceProvider services,
-        TextWriter stdout, TextWriter stderr, CancellationToken ct)
+        TextWriter stdout, TextWriter stderr, CancellationToken ct) =>
+        RunAsync(invocation, services, stdout, stderr, ct, null);
+
+    /// <summary>The dispatcher with seams for <c>project:init</c>, so a test can confine what the command may write.</summary>
+    internal static async Task<int> RunAsync(
+        MigrationCliInvocation invocation, IServiceProvider services,
+        TextWriter stdout, TextWriter stderr, CancellationToken ct, ProjectInitCommand.Seams? projectInitSeams)
     {
         if (invocation.Command is not { } command || !IsKnownCommand(command))
         {
@@ -108,7 +114,7 @@ public static class MigrationCli
         {
             var environment = services.GetService<IHostEnvironment>();
             return await ProjectInitCommand.RunAsync(
-                invocation.CommandArgs, stdout, stderr, environment?.ContentRootPath ?? Directory.GetCurrentDirectory());
+                invocation.CommandArgs, stdout, stderr, environment?.ContentRootPath ?? Directory.GetCurrentDirectory(), projectInitSeams);
         }
 
         if (command == FilesSweepCommand.Name)

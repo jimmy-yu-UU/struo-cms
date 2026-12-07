@@ -245,6 +245,10 @@ internal static partial class ProjectInitCommand
         if (plan.NewId is not null)
             await stdout.WriteLineAsync(
                 $"Note: the user secrets of this project are empty; set them again (dotnet user-secrets set <key> <value> --project {hostDirectory}).");
+        if (plan.NameChanges || plan.NewId is not null)
+            await stdout.WriteLineAsync(
+                "Note: the project name and the user-secrets id are compiled into the assemblies; they take effect at the next build, " +
+                "so a published build or a run with --no-build keeps the earlier values.");
         if (plan.NameChanges)
             await stdout.WriteLineAsync(
                 "Note: Branding:Name and DataProtection:ApplicationName default to the project name. A deployment " +

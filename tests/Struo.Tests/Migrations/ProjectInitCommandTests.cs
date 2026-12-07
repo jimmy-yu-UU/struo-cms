@@ -263,13 +263,29 @@ public sealed class ProjectInitCommandTests : IDisposable
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
+    /// <summary>Seams that refuse to write or move anything outside the temporary tree, so a wrong root cannot change a real file.</summary>
+    private ProjectInitCommand.Seams ConfinedToTheTemporaryTree()
+    {
+        void Confine(string path)
+        {
+            if (!Path.GetFullPath(path).StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new IOException($"refused: '{path}' is outside the test tree");
+        }
+
+        return new ProjectInitCommand.Seams(
+            () => Guid.Parse(FixedId), null,
+            (path, bytes) => { Confine(path); File.WriteAllBytes(path, bytes); },
+            (from, to) => { Confine(from); Confine(to); File.Move(from, to); });
+    }
+
     [Fact]
     public async Task Through_the_dispatcher_the_root_search_starts_at_the_content_root_of_the_host()
     {
         using var services = new ServiceCollection().AddSingleton<IHostEnvironment>(new StubHostEnvironment(Host)).BuildServiceProvider();
         var (o, e) = (new StringWriter(), new StringWriter());
 
-        var code = await MigrationCli.RunAsync(new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None);
+        var code = await MigrationCli.RunAsync(
+            new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None, ConfinedToTheTemporaryTree());
 
         code.Should().Be(MigrationCli.Success, e.ToString());
         RootSolutions().Should().Equal("Acme.slnx");
@@ -285,7 +301,8 @@ public sealed class ProjectInitCommandTests : IDisposable
             using var services = new ServiceCollection().AddSingleton<IHostEnvironment>(new StubHostEnvironment(elsewhere)).BuildServiceProvider();
             var (o, e) = (new StringWriter(), new StringWriter());
 
-            var code = await MigrationCli.RunAsync(new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None);
+            var code = await MigrationCli.RunAsync(
+                new MigrationCliInvocation("project:init", ["Acme"], []), services, o, e, CancellationToken.None, ConfinedToTheTemporaryTree());
 
             code.Should().Be(MigrationCli.Failure);
             e.ToString().Should().Contain(elsewhere);
@@ -384,6 +401,25 @@ public sealed class ProjectInitCommandTests : IDisposable
 
         code.Should().Be(MigrationCli.Success);
         PropsText().Should().Be(Props("Acme", FixedId, "\n"));
+    }
+
+    [Fact]
+    public async Task A_changed_value_is_reported_to_take_effect_at_the_next_build()
+    {
+        var (_, stdout, _) = await Run(["Acme"]);
+
+        stdout.Should().Contain("next build").And.Contain("--no-build");
+    }
+
+    [Fact]
+    public async Task A_rename_of_the_solution_alone_does_not_mention_the_build()
+    {
+        WritePropsText(Props("Acme", OtherId, "\n"));
+
+        var (code, stdout, stderr) = await Run(["Acme"]);
+
+        code.Should().Be(MigrationCli.Success, stderr);
+        stdout.Should().Contain("Renamed").And.NotContain("next build");
     }
 
     [Fact]

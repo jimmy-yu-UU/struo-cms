@@ -42,7 +42,7 @@ public class ConfigEndpointTests(ApiFactory factory)
         var data = doc.RootElement.GetProperty("data");
         data.GetProperty("oidcProviders").GetArrayLength().Should().Be(0);
         data.TryGetProperty("oidcEnabled", out _).Should().BeFalse();
-        data.GetProperty("brandName").GetString().Should().Be("StruoCMS");
+        data.GetProperty("brandName").GetString().Should().Be(Struo.Api.Hosting.ProjectIdentity.DefaultName);
         data.GetProperty("brandLogoUrl").ValueKind.Should().Be(JsonValueKind.Null);
         data.TryGetProperty("uiLocales", out _).Should().BeFalse();
         data.TryGetProperty("uiDefaultLocale", out _).Should().BeFalse();
@@ -128,7 +128,7 @@ public class ConfigEndpointTests(ApiFactory factory)
             await store.UpsertAsync("   ", null, null);
             // Precondition: the store persists the blank verbatim (no trim/reject). If it ever gains
             // blank-rejection this assert fails loudly instead of the test silently going vacuous
-            // (a null row would ALSO yield the "StruoCMS" default below).
+            // (a null row would ALSO yield the project name below, which a test host resolves to ProjectIdentity.DefaultName).
             (await store.GetAsync())!.BrandName.Should().Be("   ");
             scope.ServiceProvider.GetRequiredService<IMemoryCache>().Remove(ConfigController.CacheKey);
 
@@ -136,7 +136,7 @@ public class ConfigEndpointTests(ApiFactory factory)
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            doc.RootElement.GetProperty("data").GetProperty("brandName").GetString().Should().Be("StruoCMS");
+            doc.RootElement.GetProperty("data").GetProperty("brandName").GetString().Should().Be(Struo.Api.Hosting.ProjectIdentity.DefaultName);
         }
         finally { await ClearAsync(); }
     }

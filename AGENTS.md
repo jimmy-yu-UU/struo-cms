@@ -69,13 +69,13 @@ argument, an option or any other name exits 2 with the usage line. It finds the 
 host project's content root to the directory holding `struo.project.props`; the walk ends at the first directory that holds `.git`, which is the last one examined (none found: one line, exit 1). It
 plans first, then applies: the root's only `*.slnx` becomes `<Name>.slnx` (none or several: it fails naming
 what it found), `StruoProjectName` in the props file becomes `<Name>`, and `StruoUserSecretsId` becomes a new
-GUID when it still holds the template's. A failed step, or an unreadable file, ends with one `project:init failed:` line and exit 1; the steps already applied are undone. The file keeps its encoding
+GUID when it still holds the template's. A failed step, or an unreadable file, prints a `project:init failed:` line, then undoes the steps already applied (one `could not restore …` line for each undo that fails), and exits 1. The file keeps its encoding
 and line endings. A run that changes nothing says so and exits 0. Every assembly built in the
 tree carries the name as `StruoProjectName` assembly metadata (`Directory.Build.props`), and the host reads
 the entry assembly's (an entry assembly without it, such as a test host, is named `StruoCMS`); `Branding:Name` and
 `DataProtection:ApplicationName` default to it: the project name is applied first, then the
-configuration, then a fork's own `Configure`, so either overrides it. A host that is already running
-keeps the earlier values.
+configuration, then a fork's own `Configure`, so either overrides it. The name and the user-secrets id are compiled into the assemblies and take effect at the next build: a published build, or a run with
+`--no-build`, keeps the earlier values.
 
 ## Repo map
 
