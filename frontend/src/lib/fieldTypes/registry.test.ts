@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { i18n } from '../../i18n'
-import { getFieldType, registry } from './registry'
+import { getFieldType, isUntouchedWriteOnly, registry } from './registry'
 import { ALL_FIELD_INTERFACES } from './types'
 import type { FieldMeta } from '../../types/schema'
 
@@ -245,5 +245,24 @@ describe('files serialize', () => {
   it('drops blank entries, the all-zero guid and duplicates, keeping order', () => {
     const zero = '00000000-0000-0000-0000-000000000000'
     expect(registry.files.serialize(['b', zero, '', 'a', 'b'], files)).toEqual(['b', 'a'])
+  })
+})
+
+describe('write-only fields', () => {
+  it('marks the password interface, and no other, as write-only', () => {
+    expect(ALL_FIELD_INTERFACES.filter((i) => getFieldType(i).writeOnly)).toEqual(['password'])
+  })
+
+  it('never loads a value the item carries into the form', () => {
+    expect(getFieldType('password').parse('stored-value', field({ interface: 'password' }))).toBe('')
+    expect(getFieldType('password').parse(undefined, field({ interface: 'password' }))).toBe('')
+  })
+
+  it('treats an empty write-only value as untouched and any typed value as touched', () => {
+    const pw = field({ interface: 'password' })
+    for (const empty of ['', null, undefined]) expect(isUntouchedWriteOnly(pw, empty)).toBe(true)
+    expect(isUntouchedWriteOnly(pw, 'x')).toBe(false)
+    expect(isUntouchedWriteOnly(pw, ' ')).toBe(false)
+    expect(isUntouchedWriteOnly(field({ interface: 'text' }), '')).toBe(false)
   })
 })

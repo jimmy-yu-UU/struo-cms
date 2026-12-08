@@ -19,7 +19,7 @@ What is let through:
   that is also a declared field, sent with the value the row already stores: an item read returns
   those values, and a client sends them back. Every spelling of the key in the body must hold the
   stored value: a string exactly, a GUID in the form the binder parses, a number as written. Not a
-  `Hidden` field, and not on create.
+  `Hidden` or Password-interface field, and not on create.
 - A revert leaves out the keys the guard would refuse the caller and applies the rest. It does not
   run the existence check for foreign keys, junction keys and file ids: it replays a snapshot the
   system stored.
@@ -45,7 +45,7 @@ the grant was meant to keep closed. One answer for an existing, a missing and a 
 the refusal from telling which ids exist.
 
 The allowance for an unchanged value keeps a read-then-write client working: the value came from a
-read the caller was allowed to make, and writing it back links nothing. A `Hidden` field is not
+read the caller was allowed to make, and writing it back links nothing. A `Hidden` or Password-interface field is not
 returned by a read, so equality with the stored value would be observable only through the write.
 
 The existence check runs inside the write transaction and takes no lock on the row it finds, so a
@@ -75,7 +75,7 @@ What an item read returns, which decides the allowance for an unchanged value:
 | a foreign key that is also a declared field | yes |
 | a file field, root or inside a locale | yes |
 | the two keys of a junction row | yes |
-| a `Hidden` field | no |
+| a `Hidden` or Password-interface field | no |
 
 A revert, measured on 2026-11-27 (`RevertPurgedLinkTests`, `LocaleRemovalWithoutFileReadTests`):
 

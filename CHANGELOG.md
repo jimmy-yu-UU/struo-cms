@@ -44,6 +44,24 @@
 >   makes that change, or gives the editor the grant first.
 > - The `RolesController` and `PermissionWriteInterceptor` constructors take a `GrantCeiling`. A fork
 >   that builds either itself passes it.
+> - A field with `Interface = FieldInterface.Password` is write-only. REST never returns its value: not
+>   in an item read or list, the response of a create or update, an expanded relation, a junction
+>   payload, a translation map or a revision snapshot. A `filter`, `sort`, `fields`, `facets`,
+>   `aggregate` or relation path that names it is refused the way a `Hidden` field is. The field stays
+>   in `/api/schema` and stays writable; a revert restores its stored value. A client that read the
+>   value back over REST keeps its own copy, or declares the field with another interface.
+> - `Searchable = true` on a `Password`-interface field stops the host at startup. Remove the flag.
+
+### Changed
+
+- The admin's `Password` input starts empty. An update leaves an input the editor did not type in out
+  of the request, so the stored value is kept, and a required `Password` field does not block that
+  update. An update that omits the key keeps the stored value over the API as well; sending `null`
+  clears a nullable field.
+
+### Removed
+
+- The startup warning about a `Password`-interface field that is not `Hidden`.
 
 ## 1.0.0-rc.1 — 2026-12-07
 

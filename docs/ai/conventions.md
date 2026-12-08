@@ -645,7 +645,7 @@ none is ever surfaced client-side.
   are validated the same way, by the same `QueryValidator`, with their own whitelist: a facet path is
   at most one relation hop, never a quantifier or `_junction` segment, its own/leaf field's interface
   must be in `FacetPathResolver.Facetable` (excludes long-form text, every multi-value interface,
-  structured payloads, and `Hidden`), and a relation hop's target collection needs its own read grant,
+  structured payloads, `Hidden`, and the Password interface), and a relation hop's target collection needs its own read grant,
   checked before the path's shape is resolved — same permission-first ordering `DenyUnreadableHops`
   uses for a dotted filter path.
   `FacetFilterPruner.Prune` (`src/Struo.Application/Query/FacetFilterPruner.cs`) then removes

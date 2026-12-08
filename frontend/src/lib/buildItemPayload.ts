@@ -2,7 +2,7 @@ import type { CollectionMeta, LanguageInfo, RelationMeta } from '../types/schema
 import type { FormModel, RelationLink } from '../types/itemForm'
 import { splitFields } from './splitFields'
 import { relationInputKind } from './relationInputKind'
-import { getFieldType } from './fieldTypes/registry'
+import { getFieldType, isUntouchedWriteOnly } from './fieldTypes/registry'
 import { localeIsSent } from './translationErrors'
 import { anyHasContent } from './hasContent'
 import { isRelationLinks, visiblePayloadFields, type ResolveCollection } from './junctionLinks'
@@ -64,6 +64,7 @@ export function buildItemPayload(
 
   for (const f of shared) {
     if (isFileFieldUnreadable(f, options.canReadCollection)) continue
+    if (mode === 'update' && isUntouchedWriteOnly(f, model.shared[f.name])) continue
     // The registry's serialize owns per-type coercion — e.g. file/image '' -> null so a
     // nullable Guid FK never serialises "" (Postgres 22P02 -> 500). See fieldTypes/registry.ts.
     let v = getFieldType(f.interface).serialize(model.shared[f.name], f)
@@ -93,6 +94,7 @@ export function buildItemPayload(
     const nulls = mode === 'update' ? model.loadedNulls?.translations[loc.code] : undefined
     for (const f of translatable) {
       if (isFileFieldUnreadable(f, options.canReadCollection)) continue
+      if (mode === 'update' && isUntouchedWriteOnly(f, values[f.name])) continue
       entry[f.name] = nullIfLoadedNull(getFieldType(f.interface).serialize(values[f.name], f), nulls, f.name)
     }
     translations[loc.code] = entry

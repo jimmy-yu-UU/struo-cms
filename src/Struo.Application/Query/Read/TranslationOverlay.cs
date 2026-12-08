@@ -42,13 +42,13 @@ public sealed class TranslationOverlay(
         var tRows = await repository.LoadTranslationsAsync(
             tm.TranslationEntityType, tm.ForeignKeyProperty, tm.LocaleProperty, ids, locale, ct);
 
-        // Never surface a Hidden translatable field through the overlay. ItemProjector already
-        // strips Hidden fields from the parent dict, but that guard doesn't reach this class's
-        // separately-built `translations` map — so without this filter a Hidden+Translatable field
+        // Never surface a never-sent translatable field (Hidden or Password interface) through the overlay.
+        // ItemProjector already strips such fields from the parent dict, but that guard doesn't reach this
+        // class's separately-built `translations` map — so without this filter a Hidden+Translatable field
         // (e.g. Article's `internalSlug`) leaks back in under every locale. Mirrors the same check in
         // RevisionSnapshotRedactor.
         var hiddenTranslatable = new HashSet<string>(
-            meta.Fields.Where(f => f.Translatable && f.Hidden).Select(f => f.Name),
+            meta.Fields.Where(f => f.Translatable && f.IsNeverSent()).Select(f => f.Name),
             StringComparer.OrdinalIgnoreCase);
 
         // Map camelCase translatable field -> CLR property name on the translation entity.
@@ -86,13 +86,13 @@ public sealed class TranslationOverlay(
         }
 
         // --- per-locale image resolution ---
-        // Also exclude Hidden fields here. The value itself can't leak (a
-        // Hidden field is already absent from fieldMap via the camelToClr filter above), but without
-        // this the L~112 TryGetValue-miss branch would still WRITE `fieldMap[resolvedKey] = null` for a
-        // future Hidden+Translatable "xxxId" image field -- leaking the field's NAME (as an explicit
-        // null) into every locale even though its value never does.
+        // Also exclude never-sent fields here. The value itself can't leak (such a field is already absent
+        // from fieldMap via the camelToClr filter above), but without this the L~112 TryGetValue-miss
+        // branch would still WRITE `fieldMap[resolvedKey] = null` for a future Hidden+Translatable
+        // "xxxId" image field -- leaking the field's NAME (as an explicit null) into every locale even
+        // though its value never does.
         var imageFields = meta.Fields
-            .Where(f => f.Translatable && !f.Hidden
+            .Where(f => f.Translatable && !f.IsNeverSent()
                 && f.Interface is FieldInterface.Image or FieldInterface.File or FieldInterface.Files)
             .Select(f => f.Name)
             .ToList();

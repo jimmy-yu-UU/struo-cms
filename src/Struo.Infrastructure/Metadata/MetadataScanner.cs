@@ -683,7 +683,7 @@ public static class MetadataScanner
         || StructuredType.Is(prop.PropertyType);
 
     // Search matches text with a text operator, which no other column type accepts. A Repeater
-    // sub-field is no column and is never searched, and neither is a field marked Hidden.
+    // sub-field is no column and is never searched, and neither is a field marked Hidden or one with the Password interface.
     private static void RequireTextColumnForSearch(PropertyInfo prop, CmsFieldAttribute attr, bool isColumn)
     {
         if (!attr.Searchable) return;
@@ -696,6 +696,10 @@ public static class MetadataScanner
             throw new MetadataException(
                 $"Field '{name}' is marked both Hidden and Searchable, but a hidden field is never searched. " +
                 "Remove Hidden = true or Searchable = true from it.");
+        if (attr.Interface == FieldInterface.Password)
+            throw new MetadataException(
+                $"Field '{name}' has the Password interface and is marked Searchable, but a Password field is never searched. " +
+                "Remove Searchable = true from it.");
         if (IsTextColumn(prop, attr.Interface)) return;
         throw new MetadataException(
             $"Field '{name}' is Searchable but its column is {TypeLabel(prop.PropertyType)}: search matches " +
