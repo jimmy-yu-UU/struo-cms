@@ -1,5 +1,23 @@
 # 版本紀錄
 
+## 1.0.0-rc.2 — 2026-12-08
+
+> [!CAUTION]
+> **破壞性變更**
+>
+> - 下列設定原本能啟動主機，現在會在啟動時失敗，訊息點名設定鍵：
+>   - `DataProtection:Certificate:Path` 的檔案，或 `DataProtection:Certificate:Previous` 的項目，裡面
+>     沒有私鑰。這種檔案加密出來的金鑰圈之後沒有任何金鑰能解開；匯出 PKCS#12 檔時要包含私鑰。
+>   - `Database:DbType` 是 `MySql`（含 MariaDB）時，`Database:ConnectionString` 設了
+>     `UseAffectedRows=true`。更新要靠連接器回報符合的列數；把這個選項拿掉，或設成 `false`。
+>     `migrate` 系列指令同樣拒絕。
+
+### 新增
+
+- Production 的啟動警告：S3 的 `Struo:Files:S3:Endpoint` 是 `http://` 網址且主機不在本機；
+  `DataProtection:ApplicationName` 仍是範本預設的專案名稱，這會和每個沿用它的專案共用資料保護金鑰
+  （執行 `./struo project:init <Name>` 或設定這個鍵）；主機組件仍帶著範本的 user-secrets id。
+
 ## 1.0.0-rc.1 — 2026-12-07
 
 ### 新增

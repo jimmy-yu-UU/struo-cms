@@ -118,7 +118,7 @@ internal static partial class ProjectInitCommand
 
         var solutionTo = name + ".slnx";
         var renames = solutions[0] != solutionTo;
-        var needsNewId = string.Equals(oldId!.Trim(), TemplateIdentity.StoreId,StringComparison.OrdinalIgnoreCase);
+        var needsNewId = string.Equals(oldId!.Trim(), TemplateIdentity.StoreId, StringComparison.OrdinalIgnoreCase);
         return (new Plan(
             root, props, renames ? solutions[0] : null, renames ? solutionTo : null,
             name, oldName!.Trim() != name, needsNewId ? newGuid().ToString("D") : null), null);

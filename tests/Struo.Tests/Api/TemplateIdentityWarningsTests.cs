@@ -55,8 +55,8 @@ public sealed class TemplateIdentityWarningsTests
     {
         var message = Run("Production", OwnName, TemplateIdentity.StoreId).Should().ContainSingle().Subject;
 
-        message.Should().Contain("user-secrets id");
-        AssertNamesTheWayOut(message);
+        message.Should().Contain("user-secrets id").And.Contain("./struo project:init <Name>")
+            .And.NotContain(DataProtectionWiring.RedisKeyRingKey);
     }
 
     [Theory]
