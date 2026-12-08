@@ -79,11 +79,11 @@ public static class FacetPathResolver
         return new ResolvedFacetPath(raw, FacetPathKind.RelationLeaf, null, rel, field.Name);
     }
 
-    // Excludes hidden fields so a facet path can never reveal a hidden field's existence: an
-    // unresolvable name and a hidden one both fall through to the same "Unknown field" message.
+    // Excludes never-sent fields (Hidden or Password interface) so a facet path can never reveal one's existence: an
+    // unresolvable name and such a field both fall through to the same "Unknown field" message.
     // A field without a column (Ignored) has nothing to facet on and is excluded the same way.
     private static FieldMetadata? VisibleField(CollectionMetadata meta, string name) =>
-        meta.Fields.FirstOrDefault(f => !f.Hidden && !f.Ignored && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+        meta.Fields.FirstOrDefault(f => !f.IsNeverSent() && !f.Ignored && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
 
     private static void RequireFacetable(CollectionMetadata meta, FieldMetadata field)
     {

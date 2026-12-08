@@ -276,7 +276,7 @@ public sealed class RelationshipGraph : IRelationshipGraph, IM2MDescriptorSource
             .Select(name => (
                 Field: meta.Fields.First(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)),
                 Prop: props.First(p => string.Equals(System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Name), name, StringComparison.OrdinalIgnoreCase))))
-            .Select(x => new JunctionPayloadField(x.Field.Name, x.Prop.Name, x.Field.Hidden)
+            .Select(x => new JunctionPayloadField(x.Field.Name, x.Prop.Name, x.Field.IsNeverSent())
             {
                 NotNull = notNull.ContainsKey(x.Prop),
                 StartsNull = notNull.GetValueOrDefault(x.Prop),
