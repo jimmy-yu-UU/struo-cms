@@ -645,7 +645,9 @@ test files keep compiling and `null` behaves identically to "no listener registe
 notifier only **after their write has committed**, always with `CancellationToken.None` (the write
 already committed, so a disconnecting caller must not also skip notifying listeners). Every
 `ItemService` path is commit → the applicable interceptors' `AfterCommitAsync` in registration order
-(`LanguageWriteInterceptor` drops the language cache, `UserWriteInterceptor` and `UserRoleWriteInterceptor` revoke the sessions of a deleted or newly super-admin user) → notify. An `AfterCommitAsync` that throws skips the remaining `AfterCommitAsync` hooks,
+(`LanguageWriteInterceptor` drops the language cache, `UserWriteInterceptor` and
+`UserRoleWriteInterceptor` revoke the sessions of a deleted or newly super-admin user) → notify. An
+`AfterCommitAsync` that throws skips the remaining `AfterCommitAsync` hooks,
 the notification still goes out, then the exception propagates. `AfterCommitAsync` runs for a trash or
 restore whenever the row exists, with `ItemWriteContext.Changed` false when nothing changed, and for a
 purge only when the row existed. On the delete-handler path (the `file` collection) the handler

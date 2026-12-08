@@ -12,6 +12,8 @@
 > - 啟用的 OIDC 提供者，若 `Oidc:Providers:<id>:Authority` 不是絕對的 `https` 網址，主機啟動時失敗。
 >   把 `Oidc__Providers__<id>__Authority` 設為提供者的 `https` 位址；以 `http` 提供服務的提供者
 >   （例如本機的 Keycloak）要在前面接一個 `https` 位址。
+> - `UserRoleWriteInterceptor` 的建構式多收一個 `IUserSessionRevocationService`。自己建構這個攔截器的
+>   fork 要把這個服務傳進去。
 
 ### 變更
 

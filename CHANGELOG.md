@@ -15,6 +15,8 @@
 >   stops the host at startup. Set `Oidc__Providers__<id>__Authority` to the provider's `https`
 >   address; a provider served over `http` (a local Keycloak, for example) needs an `https`
 >   address in front of it.
+> - The `UserRoleWriteInterceptor` constructor takes an `IUserSessionRevocationService`. A fork that
+>   builds the interceptor itself passes the service.
 
 ### Changed
 
