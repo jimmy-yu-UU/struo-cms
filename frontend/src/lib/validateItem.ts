@@ -1,7 +1,7 @@
 import type { CollectionMeta, FieldMeta, RelationMeta } from '../types/schema'
 import type { FormModel, RelationLink } from '../types/itemForm'
 import { isEmpty } from './fieldTypes/types'
-import { getFieldType, isBlankRow, isEditableField, serializeRow } from './fieldTypes/registry'
+import { getFieldType, isBlankRow, isEditableField, isUntouchedWriteOnly, serializeRow } from './fieldTypes/registry'
 import { splitFields } from './splitFields'
 import { localeIsSent, translationErrorKey } from './translationErrors'
 import { isRelationLinks, visiblePayloadFields, type ResolveCollection } from './junctionLinks'
@@ -19,6 +19,8 @@ const englishTranslate: Translate = (key, params = {}) => {
   if (typeof template !== 'string') return key
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
 }
+
+export type ItemMode = 'create' | 'update'
 
 function tooLong(f: { maxLength?: number | null }, v: unknown): boolean {
   return typeof v === 'string' && f.maxLength != null && v.length > f.maxLength
@@ -81,17 +83,20 @@ function firstRowError(f: FieldMeta, value: unknown, t: Translate): string | nul
 }
 
 // Shared per-field precedence (required first, then maxLength), used for both the shared and the
-// translatable field loops in validateItem.
+// translatable field loops in validateItem. An update does not require a write-only field left empty: the server
+// keeps its stored value.
 function validateFields(
   fields: FieldMeta[],
   values: Record<string, unknown>,
   errors: Record<string, string>,
   t: Translate,
+  mode: ItemMode,
   keyOf: (name: string) => string = (name) => name,
 ): void {
   for (const f of fields.filter(isEditableField)) {
     const rowError = firstRowError(f, values[f.name], t)
-    if (f.required && isMissing(values[f.name], f)) errors[keyOf(f.name)] = t('validation.required', { label: f.label })
+    const keepsStored = mode === 'update' && isUntouchedWriteOnly(f, values[f.name])
+    if (f.required && !keepsStored && isMissing(values[f.name], f)) errors[keyOf(f.name)] = t('validation.required', { label: f.label })
     else if (rowError) errors[keyOf(f.name)] = rowError
     else if (tooLong(f, values[f.name])) {
       errors[keyOf(f.name)] = t('validation.maxLength', { label: f.label, max: f.maxLength ?? '' })
@@ -109,13 +114,14 @@ function validateTranslations(
   defaultCode: string,
   errors: Record<string, string>,
   t: Translate,
+  mode: ItemMode,
   canReadCollection?: CanReadCollection,
 ): void {
   const sendable = translatable.filter((f) => !isFileFieldUnreadable(f, canReadCollection))
-  validateFields(sendable, model.translations[defaultCode] ?? {}, errors, t)
+  validateFields(sendable, model.translations[defaultCode] ?? {}, errors, t, mode)
   for (const [code, values] of Object.entries(model.translations)) {
     if (code === defaultCode || !localeIsSent(translatable, values)) continue
-    validateFields(sendable, values, errors, t, (name) => translationErrorKey(code, name, defaultCode))
+    validateFields(sendable, values, errors, t, mode, (name) => translationErrorKey(code, name, defaultCode))
   }
 }
 
@@ -151,12 +157,13 @@ export function validateItem(
   canWriteJunction?: (rel: RelationMeta) => boolean,
   t: Translate = englishTranslate,
   canReadCollection?: CanReadCollection,
+  mode: ItemMode = 'create',
 ): Record<string, string> {
   const { shared, translatable } = splitFields(meta)
   const errors: Record<string, string> = {}
   // A file field the caller cannot read is not sent, so it cannot be required.
-  validateFields(shared.filter((f) => !isFileFieldUnreadable(f, canReadCollection)), model.shared, errors, t)
-  validateTranslations(translatable, model, defaultCode, errors, t, canReadCollection)
+  validateFields(shared.filter((f) => !isFileFieldUnreadable(f, canReadCollection)), model.shared, errors, t, mode)
+  validateTranslations(translatable, model, defaultCode, errors, t, mode, canReadCollection)
   if (resolveCollection) validateLinks(meta, model, resolveCollection, canWriteJunction, errors, t, canReadCollection)
   return errors
 }

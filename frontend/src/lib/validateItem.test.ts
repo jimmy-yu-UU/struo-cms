@@ -113,6 +113,35 @@ describe('validateItem per-locale translations', () => {
   })
 })
 
+describe('validateItem password fields', () => {
+  const pwMeta: CollectionMeta = { name: 'vault', label: 'Vault', relations: [], fields: [
+    field('pin', { label: 'Pin', interface: 'password', required: true }),
+    field('phrase', { label: 'Phrase', interface: 'password', required: true, translatable: true }),
+  ]}
+  const run = (pin: string, phrase: string, mode?: 'create' | 'update') =>
+    validateItem(pwMeta, { shared: { pin }, translations: { en: { phrase } }, relations: {} }, 'en',
+      undefined, undefined, undefined, undefined, mode)
+
+  it('requires an empty password on create', () => {
+    expect(run('', '', 'create')).toEqual({ pin: 'Pin is required.', phrase: 'Phrase is required.' })
+    expect(Object.keys(run('', ''))).toEqual(['pin', 'phrase'])
+  })
+  it('does not require an untouched password on update, shared or translated', () => {
+    expect(run('', '', 'update')).toEqual({})
+  })
+  it('accepts a typed password on update and on create', () => {
+    expect(run('1234', 'x', 'update')).toEqual({})
+    expect(run('1234', 'x', 'create')).toEqual({})
+  })
+  it('still requires an empty text field on update', () => {
+    const textMeta: CollectionMeta = { name: 'vault', label: 'Vault', relations: [],
+      fields: [field('pin', { label: 'Pin', required: true })] }
+    const errs = validateItem(textMeta, { shared: { pin: '' }, translations: { en: {} }, relations: {} }, 'en',
+      undefined, undefined, undefined, undefined, 'update')
+    expect(errs.pin).toMatch(/required/i)
+  })
+})
+
 describe('validateItem blank values', () => {
   const m = (over: Partial<FieldMeta>): CollectionMeta => ({ name: 'article', label: 'Article', relations: [],
     fields: [field('f', { label: 'F', ...over })] })

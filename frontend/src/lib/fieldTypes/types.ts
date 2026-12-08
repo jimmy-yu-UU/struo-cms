@@ -40,6 +40,9 @@ export interface FieldTypeDef {
   parse(raw: unknown, field: FieldMeta): unknown
   serialize(value: unknown, field: FieldMeta): unknown
   listColumn: { format(value: unknown, field: FieldMeta): string } | null
+  // The server never sends the field's value: the form starts empty, and an update leaves an empty value out
+  // (the server keeps the stored one) and does not require it.
+  writeOnly?: boolean
   validate?(value: unknown, field: FieldMeta): string | null
 }
 

@@ -4,7 +4,8 @@ import { createI18n } from 'vue-i18n'
 import FieldInput from './FieldInput.vue'
 import PasswordField from './PasswordField.vue'
 import { getFieldType } from '../../lib/fieldTypes/registry'
-import type { FieldMeta } from '../../types/schema'
+import { parseItemToForm } from '../../lib/parseItemToForm'
+import type { CollectionMeta, FieldMeta } from '../../types/schema'
 import en from '../../locales/en'
 
 const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } })
@@ -64,6 +65,14 @@ describe('PasswordField', () => {
     label.htmlFor = 'pw2'
     host.prepend(label)
     expect(label.control).toBe(w.get('input').element)
+  })
+
+  it('starts empty even when the loaded item carries a value', () => {
+    const meta: CollectionMeta = { name: 'vault', label: 'Vault', relations: [], fields: [field({ name: 'secret' })] }
+    const model = parseItemToForm(meta, { secret: 'stored-value' }, [])
+    expect(model.shared.secret).toBe('')
+    const w = mount(FieldInput, { props: { field: field(), modelValue: model.shared.secret }, global })
+    expect((w.get('input').element as HTMLInputElement).value).toBe('')
   })
 
   it('is disabled when the field is read-only', () => {
