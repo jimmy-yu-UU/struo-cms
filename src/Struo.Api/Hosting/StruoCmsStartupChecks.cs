@@ -1,4 +1,5 @@
 // src/Struo.Api/Hosting/StruoCmsStartupChecks.cs
+using System.Reflection;
 using Microsoft.Extensions.Options;
 using SqlSugar;
 using Struo.Infrastructure.Migrations;
@@ -39,6 +40,11 @@ internal static class StruoCmsStartupChecks
             app.Configuration, app.Environment, startupLogger);
         Struo.Api.Auth.RedisTlsWarnings.Log(
             app.Configuration, app.Environment, startupLogger);
+        TemplateIdentityWarnings.Log(
+            sp.GetRequiredService<IOptions<Struo.Application.Configuration.StruoDataProtectionOptions>>().Value.ApplicationName,
+            Assembly.GetEntryAssembly()
+                ?.GetCustomAttribute<Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute>()?.UserSecretsId,
+            app.Environment, startupLogger);
         S3EndpointWarnings.Log(
             sp.GetRequiredService<Struo.Application.Files.FileStorageOptions>(), app.Environment, startupLogger);
         Struo.Infrastructure.Persistence.DatabaseTlsWarnings.Log(

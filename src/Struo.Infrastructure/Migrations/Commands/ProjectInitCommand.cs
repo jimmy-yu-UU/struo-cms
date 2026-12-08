@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Struo.Application.Configuration;
 
 namespace Struo.Infrastructure.Migrations.Commands;
 
@@ -13,8 +14,6 @@ internal static partial class ProjectInitCommand
     internal const string Name = "project:init";
     internal const string UsageText = "Usage: project:init <Name>";
     internal const string PropsFileName = "struo.project.props";
-    /// <summary>The user-secrets store id the template ships in <c>struo.project.props</c>; a project that still has it gets its own.</summary>
-    internal const string TemplateStoreId = "146a8519-b264-4411-8481-b400175e4944";
 
     private const string NameElement = "StruoProjectName";
     private const string IdElement = "StruoUserSecretsId";
@@ -119,7 +118,7 @@ internal static partial class ProjectInitCommand
 
         var solutionTo = name + ".slnx";
         var renames = solutions[0] != solutionTo;
-        var needsNewId = string.Equals(oldId!.Trim(), TemplateStoreId, StringComparison.OrdinalIgnoreCase);
+        var needsNewId = string.Equals(oldId!.Trim(), TemplateIdentity.StoreId,StringComparison.OrdinalIgnoreCase);
         return (new Plan(
             root, props, renames ? solutions[0] : null, renames ? solutionTo : null,
             name, oldName!.Trim() != name, needsNewId ? newGuid().ToString("D") : null), null);
