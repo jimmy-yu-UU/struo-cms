@@ -120,7 +120,7 @@ describe('validateItem password fields', () => {
   ]}
   const run = (pin: string, phrase: string, mode?: 'create' | 'update') =>
     validateItem(pwMeta, { shared: { pin }, translations: { en: { phrase } }, relations: {} }, 'en',
-      undefined, undefined, undefined, undefined, mode)
+      undefined, undefined, undefined, { mode })
 
   it('requires an empty password on create', () => {
     expect(run('', '', 'create')).toEqual({ pin: 'Pin is required.', phrase: 'Phrase is required.' })
@@ -137,7 +137,7 @@ describe('validateItem password fields', () => {
     const textMeta: CollectionMeta = { name: 'vault', label: 'Vault', relations: [],
       fields: [field('pin', { label: 'Pin', required: true })] }
     const errs = validateItem(textMeta, { shared: { pin: '' }, translations: { en: {} }, relations: {} }, 'en',
-      undefined, undefined, undefined, undefined, 'update')
+      undefined, undefined, undefined, { mode: 'update' })
     expect(errs.pin).toMatch(/required/i)
   })
 })
@@ -262,7 +262,7 @@ describe('validateItem with an unreadable target collection', () => {
     ] }
     const model: FormModel = { shared: { hero: null }, translations: {}, relations: {} }
     expect(validateItem(m, model, 'en')).toHaveProperty('hero')
-    expect(validateItem(m, model, 'en', undefined, undefined, undefined, none)).toEqual({})
+    expect(validateItem(m, model, 'en', undefined, undefined, undefined, { canReadCollection: none })).toEqual({})
   })
   it('does not require a translatable file field whose collection the caller cannot read', () => {
     const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
@@ -270,7 +270,7 @@ describe('validateItem with an unreadable target collection', () => {
     ] }
     const model: FormModel = { shared: {}, translations: { en: { cover: null } }, relations: {} }
     expect(validateItem(m, model, 'en')).toHaveProperty('cover')
-    expect(validateItem(m, model, 'en', undefined, undefined, undefined, none)).toEqual({})
+    expect(validateItem(m, model, 'en', undefined, undefined, undefined, { canReadCollection: none })).toEqual({})
   })
   it('still requires the other translatable fields of a locale', () => {
     const m: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
@@ -278,7 +278,7 @@ describe('validateItem with an unreadable target collection', () => {
       field('title', { required: true, translatable: true }),
     ] }
     const model: FormModel = { shared: {}, translations: { en: { cover: null, title: '' } }, relations: {} }
-    expect(Object.keys(validateItem(m, model, 'en', undefined, undefined, undefined, none))).toEqual(['title'])
+    expect(Object.keys(validateItem(m, model, 'en', undefined, undefined, undefined, { canReadCollection: none }))).toEqual(['title'])
   })
   it('does not validate the payload rows of links whose target the caller cannot read', () => {
     const rel: RelationMeta = { name: 'tags', label: 'Tags', kind: 'manyToMany', targetCollection: 'tag', interface: 'tagSelect',
@@ -290,7 +290,7 @@ describe('validateItem with an unreadable target collection', () => {
       : undefined)
     const model: FormModel = { shared: {}, translations: {}, relations: { tags: [{ id: 't1', junction: { note: '' } }] } }
     expect(validateItem(m, model, 'en', resolve)).toHaveProperty('tags')
-    expect(validateItem(m, model, 'en', resolve, undefined, undefined, none)).toEqual({})
+    expect(validateItem(m, model, 'en', resolve, undefined, undefined, { canReadCollection: none })).toEqual({})
   })
 })
 

@@ -348,8 +348,8 @@ async function onSubmit(): Promise<void> {
   // An existing item that was never loaded has only the blank starting model: saving would overwrite it.
   if (!isCreate.value && !itemLoaded.value) return
   serverError.value = ''
-  errors.value = validateItem(meta.value, model, langStore.defaultCode, resolveCollection, canWriteJunctionFor, t, canReadCollection,
-    isCreate.value ? 'create' : 'update')
+  errors.value = validateItem(meta.value, model, langStore.defaultCode, resolveCollection, canWriteJunctionFor, t,
+    { canReadCollection, mode: isCreate.value ? 'create' : 'update' })
   if (Object.keys(errors.value).length > 0 || hasDrafts(drafts.value)) {
     // The form shows each draft's own error, which follows the text; this brings the field into view.
     void itemForm.value?.revealErrors()

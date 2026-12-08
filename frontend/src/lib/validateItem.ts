@@ -22,6 +22,12 @@ const englishTranslate: Translate = (key, params = {}) => {
 
 export type ItemMode = 'create' | 'update'
 
+// What the caller knows beyond the form itself: which collections it can read, and whether the form creates or updates.
+export interface ValidateOptions {
+  canReadCollection?: CanReadCollection
+  mode?: ItemMode
+}
+
 function tooLong(f: { maxLength?: number | null }, v: unknown): boolean {
   return typeof v === 'string' && f.maxLength != null && v.length > f.maxLength
 }
@@ -156,9 +162,9 @@ export function validateItem(
   resolveCollection?: ResolveCollection,
   canWriteJunction?: (rel: RelationMeta) => boolean,
   t: Translate = englishTranslate,
-  canReadCollection?: CanReadCollection,
-  mode: ItemMode = 'create',
+  options: ValidateOptions = {},
 ): Record<string, string> {
+  const { canReadCollection, mode = 'create' } = options
   const { shared, translatable } = splitFields(meta)
   const errors: Record<string, string> = {}
   // A file field the caller cannot read is not sent, so it cannot be required.
