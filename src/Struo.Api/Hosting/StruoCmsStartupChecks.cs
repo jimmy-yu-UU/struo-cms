@@ -39,6 +39,8 @@ internal static class StruoCmsStartupChecks
             app.Configuration, app.Environment, startupLogger);
         Struo.Api.Auth.RedisTlsWarnings.Log(
             app.Configuration, app.Environment, startupLogger);
+        S3EndpointWarnings.Log(
+            sp.GetRequiredService<Struo.Application.Files.FileStorageOptions>(), app.Environment, startupLogger);
         Struo.Infrastructure.Persistence.DatabaseTlsWarnings.Log(
             dbOptions.DbType, dbOptions.ConnectionString, app.Environment, startupLogger);
         var host = new MigrationHost(
