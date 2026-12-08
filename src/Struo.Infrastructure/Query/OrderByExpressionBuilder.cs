@@ -59,7 +59,7 @@ public sealed class OrderByExpressionBuilder(
         Domain.Metadata.Models.CollectionMetadata? collMeta, string? queryLocale)
     {
         if (RelationPath.IsRelationPath(s.Field))
-            return RelationKey(collection, s.Field);
+            return RelationKey(collection, s.Field, queryLocale);
 
         var translation = collMeta?.Translation;
         if (queryLocale is not null && translation is not null
@@ -90,8 +90,9 @@ public sealed class OrderByExpressionBuilder(
     /// <summary>
     /// A to-one relation path (validated all-to-one by QueryValidator before reaching here), e.g.
     /// <c>category.parent.name</c> sorts by the parent category's name of the article's category.
+    /// A translatable leaf orders by the target's value at <paramref name="queryLocale"/>.
     /// </summary>
-    private LambdaExpression RelationKey(string rootCollection, string path)
+    private LambdaExpression RelationKey(string rootCollection, string path, string? queryLocale)
     {
         var rp = RelationPath.Parse(rootCollection, path, graph, metadata, options.MaxRelationDepth);
         var segs = rp.Segments;
@@ -108,6 +109,16 @@ public sealed class OrderByExpressionBuilder(
             var target = registry.Get(relation.TargetCollection)!;
             hops.Add(new SortHop(target.EntityType, target.IdProperty, FkProperty(previous, relation.ForeignKey!)));
             previous = target;
+        }
+
+        var translation = metadata.GetCollection(segs[^1].Relation.TargetCollection)?.Translation;
+        if (TranslatableSortGuard.IsTranslatable(translation, rp.LeafField))
+        {
+            var locale = TranslatableSortGuard.RequireLocale(rootCollection, path, queryLocale);
+            var field = translation!.TranslationEntityType
+                .GetProperty(rp.LeafField, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)?.Name ?? rp.LeafField;
+            var leaf = new TranslatedLeaf(translation.TranslationEntityType, translation.ForeignKeyProperty, translation.LocaleProperty, field, locale);
+            return SortExpressionFactory.RelationPath(rootDesc.EntityType, hops, field, leaf);
         }
 
         // The wire name "id" is the target's declared primary key, whatever its property is called.

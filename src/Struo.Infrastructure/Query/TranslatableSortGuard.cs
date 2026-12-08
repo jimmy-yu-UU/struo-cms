@@ -16,6 +16,11 @@ internal static class TranslatableSortGuard
     public static bool SortsTranslatable(TranslationMetadata? translation, IReadOnlyList<SortField>? sort) =>
         sort is not null && sort.Any(s => IsTranslatable(translation, s.Field));
 
+    /// <summary>The locale a sort on a translatable field of a relation path reads at; a missing one is refused.</summary>
+    public static string RequireLocale(string collection, string path, string? locale) =>
+        locale ?? throw new QueryException(
+            $"A locale is required to sort '{collection}' by the translatable field '{path}'.");
+
     /// <summary>Refuses a sort on a translatable field when there is no locale to read it at.</summary>
     public static void EnsureLocale(string collection, TranslationMetadata? translation, IReadOnlyList<SortField>? sort, string? locale)
     {

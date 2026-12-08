@@ -171,7 +171,8 @@ configuration, then a fork's own `Configure`, so either overrides it. The name a
   (`src/Struo.Infrastructure/Query/OrderByExpressionBuilder.cs`, `SortExpressionFactory.cs`) that
   `SqlSugarItemRepository.RunQueryAsync` chains as typed `OrderBy` calls. A translatable-field sort is a
   correlated `SqlFunc.Subqueryable` over the translation sidecar with the locale bound as a SQL parameter,
-  and a to-one relation-path sort is one nested typed subquery per hop.
+  and a to-one relation-path sort is one nested typed subquery per hop; a translatable leaf of the path
+  is the same translation subquery at the end of the chain, and without a query locale it is a 400.
   Nothing else may assemble SQL text, and SqlSugar's own string overloads
   (`Select<T>(string)`, `GroupBy(string)`, `OrderBy(string)`, `Where(string, …)`) count as hand-written
   SQL outside the exceptions above: use the typed lambda overloads, and when the typed surface
