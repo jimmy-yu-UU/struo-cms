@@ -224,6 +224,7 @@ export default {
     noCreatePermissionTitle: '沒有建立權限',
     loadRejectedDetails: '詳細資訊',
     targetUnreadable: '您沒有讀取「{target}」的權限，所以這個欄位不顯示，也不會被變更。',
+    fieldWithoutInput: '伺服器要求提供「{field}」的值，但此表單沒有對應的輸入欄位。需由 API 用戶端或伺服器端預設值提供。',
     new: '新增 {label}',
     edit: '編輯 {label}',
     delete: '刪除',
