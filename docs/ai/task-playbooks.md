@@ -50,8 +50,12 @@ Adding a collection is purely additive to the fork's own content — the host pr
    field. `Hidden` is a read-side exclusion only (see `AGENTS.md`'s
    "Invariants") — pair it with `ReadOnly` if the field must also be unwritable. Nothing rejects these
    choices at startup:
-   - `Password` only changes the admin input box; REST reads return the stored text unless
-     `Hidden = true` (`PasswordFieldWarnings` logs a startup warning, it does not block);
+   - `Password` is write-only over REST: no read, query or revision returns or probes its value, and
+     it is stored as sent, so nothing hashes it;
+   - a `Required` field the admin form has no input for, which is a `Uuid` field that is not the key of
+     a relation or of a junction collection, and a `Hidden` field of a non-nullable value type: a create from the admin fails unless
+     an API client or a write interceptor supplies the value (`RequiredFieldAdminWarnings` logs one
+     startup warning per field; `ReadOnly = true` with an initial value lets the server produce it);
    - `Divider` holds no value but is an ordinary column unless the property has
      `[SugarColumn(IsIgnore = true)]`;
    - `Json` is a `string` of raw JSON text in a long-text column, not a JSON column like the

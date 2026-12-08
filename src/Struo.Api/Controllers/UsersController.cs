@@ -53,6 +53,8 @@ public sealed class UsersController(
     public async Task<IActionResult> Create([FromBody] CreateUserRequest body, CancellationToken ct)
     {
         if (RequireWrite() is { } denied) return denied;
+        NulCharacter.RequireNone("email", body.Email);
+        NulCharacter.RequireNone("name", body.Name);
         if (string.IsNullOrWhiteSpace(body.Email))
             return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Email is required.");
         if (PasswordPolicy.Validate(body.Password, passwordPolicy.Value) is { } policyError)

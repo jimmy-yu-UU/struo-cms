@@ -70,6 +70,7 @@ public sealed class FileService(
         Stream content, string fileName, string contentType, long length, Guid? folderId = null,
         CancellationToken ct = default)
     {
+        NulCharacter.RequireNone("fileName", fileName);
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)
             throw TooLarge();

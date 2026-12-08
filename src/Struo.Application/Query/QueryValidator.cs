@@ -47,7 +47,7 @@ public static class QueryValidator
     }
 
     public static IReadOnlyList<string> SearchableFields(CollectionMetadata meta) =>
-        meta.Fields.Where(f => f.Searchable && !f.Hidden && !f.Ignored).Select(f => f.Name).ToList();
+        meta.Fields.Where(f => f.Searchable && !f.IsNeverSent() && !f.Ignored).Select(f => f.Name).ToList();
 
     /// <summary>
     /// Resolves each of a validated QueryModel's facet paths against the same collection metadata
@@ -227,7 +227,7 @@ public static class QueryValidator
 
             var junctionMeta = metadata.GetCollection(junctionCollection)
                 ?? throw new QueryException($"Unknown collection '{junctionCollection}' in path '{fieldPath}'.");
-            var known = junctionMeta.Fields.Any(f => !f.Hidden && !f.Ignored && string.Equals(f.Name, remainder, StringComparison.OrdinalIgnoreCase));
+            var known = junctionMeta.Fields.Any(f => !f.IsNeverSent() && !f.Ignored && string.Equals(f.Name, remainder, StringComparison.OrdinalIgnoreCase));
             if (!known)
                 throw new QueryException($"Unknown field '{remainder}' on collection '{junctionCollection}' in path '{fieldPath}'.");
         }
@@ -306,7 +306,7 @@ public static class QueryValidator
         {
             var key = selection ? "select:" + meta.Name : meta.Name;
             if (knownCache.TryGetValue(key, out var cached)) return cached;
-            var known = meta.Fields.Where(f => !f.Hidden && (selection || !f.Ignored)).Select(f => f.Name)
+            var known = meta.Fields.Where(f => !f.IsNeverSent() && (selection || !f.Ignored)).Select(f => f.Name)
                 .Concat(meta.Relations.Where(meta.OffersForeignKey).Select(r => r.ForeignKey!))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             knownCache[key] = known;

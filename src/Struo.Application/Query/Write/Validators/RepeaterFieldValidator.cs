@@ -7,7 +7,8 @@ namespace Struo.Application.Query;
 
 /// <summary>
 /// Repeater fields (List&lt;TChild&gt;) live on the parent entity as an ordered list of typed child
-/// objects. Drop fully-blank rows (every sub-field missing by <see cref="FieldValueRules.IsMissing"/>), enforce each
+/// objects. Drop blank rows (every sub-field a request can set, so not <c>ReadOnly</c>, missing by
+/// <see cref="FieldValueRules.IsMissing"/>), enforce each
 /// kept row's sub-field Required / MaxLength / Select-Radio option membership / Email-Url format
 /// (<see cref="FieldFormatRules"/>), and enforce the parent Required as a non-empty list.
 /// Non-translatable only. A wrong-shaped element already 400s at the deserialize guard.
@@ -27,8 +28,10 @@ public sealed class RepeaterFieldValidator : IFieldValidator
             rowIndex++;
             if (row is null) continue;
 
-            // Blank-row detection: every sub-field is missing (null, whitespace-only text or an empty Guid).
-            if (field.Fields.All(sub => FieldValueRules.IsMissing(PropertyAccessorCache.Read(row, sub.Name)))) continue;
+            // Blank-row detection: every sub-field a request can set is missing (null, whitespace-only text or an
+            // empty Guid). A ReadOnly sub-field is computed by the row type, so it never counts.
+            if (field.Fields.Where(sub => !sub.ReadOnly)
+                .All(sub => FieldValueRules.IsMissing(PropertyAccessorCache.Read(row, sub.Name)))) continue;
 
             foreach (var sub in field.Fields)
             {
@@ -36,8 +39,8 @@ public sealed class RepeaterFieldValidator : IFieldValidator
                 var sv = v as string;
 
                 if (sub.Required && FieldValueRules.IsMissing(v))
-                    throw new QueryException(
-                        $"Repeater field '{field.Name}' row {rowIndex}: '{sub.Name}' is required.");
+                    throw FieldValueRules.FieldError(
+                        field.Name, $"Repeater field '{field.Name}' row {rowIndex}: '{sub.Name}' is required.");
 
                 if (sv is not null && sub.MaxLength is > 0 && sv.Length > sub.MaxLength.Value)
                     throw new QueryException(
@@ -51,7 +54,7 @@ public sealed class RepeaterFieldValidator : IFieldValidator
         }
 
         if (field.Required && cleaned.Count == 0)
-            throw new QueryException($"Field '{field.Name}' is required.");
+            throw FieldValueRules.RequiredError(field.Name);
         pi.SetValue(entity, cleaned);
     }
 }

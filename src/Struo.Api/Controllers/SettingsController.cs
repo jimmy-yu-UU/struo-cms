@@ -7,6 +7,7 @@ using Struo.Api.Http;
 using ErrorCodes = Struo.Api.Http.ErrorCodes;
 using Struo.Application.Abstractions;
 using Struo.Application.Configuration;
+using Struo.Application.Query;
 using Struo.Application.Security;
 using Struo.Application.Settings;
 using FileService = Struo.Infrastructure.Files.FileService;
@@ -33,6 +34,7 @@ public sealed class SettingsController(
         if (!permissions.Current.IsSuperAdmin)
             return ApiResults.Fail(StatusCodes.Status403Forbidden, ErrorCodes.Forbidden, "Admin role required.");
 
+        NulCharacter.RequireNone("brandName", body.BrandName);
         var name = body.BrandName?.Trim() ?? "";
         if (name.Length == 0)
             return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Brand name is required.");

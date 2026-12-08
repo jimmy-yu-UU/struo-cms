@@ -46,7 +46,7 @@ other type is a 400; the comparison operators on such a type keep passing the te
   `MetadataScanner.IsTextColumn` (a `string` property, a multi-value interface, a structured type or
   `IsJson`) gives the same answer from the entity type, and `Searchable = true` on a column that is
   not text fails the scan with a `MetadataException`. `Searchable = true` together with
-  `Hidden = true` fails it too, whatever the property type: a hidden field is dropped from the
+  `Hidden = true` or the Password interface fails it too, whatever the property type: such a field is dropped from the
   search whitelist and from the admin filter list, so the declaration does nothing; a field on the
   `Hidden` interface without the flag joins the whitelist and follows the text rule.
   `TextColumnAgreementTests` pins that both sides agree for every field of the core and fixture

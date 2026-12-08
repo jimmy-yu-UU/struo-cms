@@ -10,7 +10,7 @@ namespace Struo.Application.Query;
 
 /// <summary>
 /// Projects a persisted entity into the outbound field/value dictionary the API emits, honoring
-/// field selection, per-field read permissions, hidden/system flags, and the always-present
+/// field selection, per-field read permissions, never-sent fields (Hidden or Password interface), and the always-present
 /// <c>id</c>/<c>version</c> keys. Extracted verbatim from <see cref="ItemService"/>; the
 /// concrete return type stays <see cref="Dictionary{TKey,TValue}"/> because callers (<c>GetAsync</c>,
 /// the translation overlay, deep-expansion) downcast the rows.
@@ -44,7 +44,7 @@ public sealed class ItemProjector(IEntityRegistry registry, IPermissionService p
 
         foreach (var field in meta.Fields)
         {
-            if (field.Hidden) continue;
+            if (field.IsNeverSent()) continue;
             if (field.Name == idKey) continue;
             if (wanted is not null && !wanted.Contains(field.Name)) continue;
             if (!readable.Contains(field.Name)) continue;

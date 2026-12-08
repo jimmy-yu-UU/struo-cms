@@ -18,6 +18,6 @@ public sealed class KeyValueFieldValidator : IFieldValidator
         if (map is not null && map.Keys.Any(string.IsNullOrWhiteSpace))
             throw new QueryException($"Field '{field.Name}' has an entry with an empty key.");
         if (field.Required && (map is null || map.Count == 0))
-            throw new QueryException($"Field '{field.Name}' is required.");
+            throw FieldValueRules.RequiredError(field.Name);
     }
 }

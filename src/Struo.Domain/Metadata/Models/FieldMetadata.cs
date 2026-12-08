@@ -27,4 +27,12 @@ public sealed record FieldMetadata
     /// <summary>Repeater child-object sub-field schema; null = not a Repeater.</summary>
     public IReadOnlyList<FieldMetadata>? Fields { get; init; }
     public bool IsSystem { get; init; }
+
+    /// <summary>
+    /// True when the server never sends the field's value or lets a query probe it: the field is <see cref="Hidden"/>,
+    /// or it has the <see cref="FieldInterface.Password"/> interface, which is write-only. Every read and query
+    /// path asks this one question. The schema and the write allow-list do not: a Password field stays in the schema
+    /// so the admin can render its input, and both kinds of field stay writable.
+    /// </summary>
+    public bool IsNeverSent() => Hidden || Interface == FieldInterface.Password;
 }
