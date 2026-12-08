@@ -178,6 +178,24 @@ describe('buildItemPayload relations', () => {
   })
 })
 
+describe('buildItemPayload blank many-to-one', () => {
+  const rel = (iface: string): RelationMeta => ({ name: 'category', label: 'Category', kind: 'manyToOne', targetCollection: 'category',
+    interface: iface, foreignKey: 'CategoryId', displayTemplate: '{Name}', editable: true, selfReferencing: false })
+  const metaFor = (iface: string): CollectionMeta => ({ name: 'article', label: 'Article', fields: [], defaultDisplayField: null, relations: [rel(iface)] })
+  const langs: LanguageInfo[] = [{ code: 'en', name: 'English', isDefault: true }]
+  const model = (value: string | null): FormModel => ({ shared: {}, translations: {}, relations: { category: value } })
+
+  it.each(['dropdown', 'treeSelect'])('leaves a blank %s many-to-one out of a create payload', (iface) => {
+    expect(buildItemPayload(metaFor(iface), model(null), langs, 'create')).not.toHaveProperty('categoryId')
+  })
+  it('sends a chosen many-to-one on create', () => {
+    expect(buildItemPayload(metaFor('dropdown'), model('c1'), langs, 'create').categoryId).toBe('c1')
+  })
+  it('still sends null for a cleared many-to-one on update', () => {
+    expect(buildItemPayload(metaFor('dropdown'), model(null), langs, 'update').categoryId).toBeNull()
+  })
+})
+
 describe('buildItemPayload junction links', () => {
   const tagsRel: RelationMeta = { name: 'tags', label: 'Tags', kind: 'manyToMany', targetCollection: 'tag', interface: 'tagSelect',
     foreignKey: null, displayTemplate: '{Name}', editable: true, selfReferencing: false,
