@@ -66,6 +66,25 @@
 - Production 的啟動警告：S3 的 `Struo:Files:S3:Endpoint` 是 `http://` 網址且主機不在本機；
   `DataProtection:ApplicationName` 仍是範本預設的專案名稱，這會和每個沿用它的專案共用資料保護金鑰
   （執行 `./struo project:init <Name>` 或設定這個鍵）；主機組件仍帶著範本的 user-secrets id。
+### 新增
+
+- 後台表單沒有輸入框的 `Required` 欄位會有啟動警告：`Uuid` 介面、又不是關聯或 junction 集合外鍵的欄位，
+  或 `Hidden` 且型別是不可為 null 的值型別的欄位。除非由 API 用戶端或寫入攔截器提供值，否則從後台
+  建立會失敗。值應該由伺服器產生時，把欄位宣告成 `ReadOnly = true`，並給屬性一個初始值。
+
+### 變更
+
+- 缺少必填欄位、欄位值格式不對的 `400`，在 REST 與 GraphQL 都帶有點名欄位的 `details`。Repeater 的列
+  點名的是 Repeater 欄位。訊息與狀態碼不變。
+- 請求字串含有 U+0000 字元時，在每一種資料庫上都回 `400 BAD_USER_INPUT` 並點名欄位：項目寫入（自身
+  欄位、翻譯、Repeater 的列、鍵值項目、標籤、junction 附帶欄位）、上傳檔案的檔名、品牌名稱，以及
+  透過 `POST /api/users` 建立的使用者。這種請求原本在 PostgreSQL 上回 `500`，其他資料庫則把這個字元
+  存進去。`Json` 介面的欄位不檢查。
+
+### 修正
+
+- Repeater 的列，只要請求能設定的子欄位都是空的，就當成空白列丟掉。列型別帶有 `ReadOnly` 值型別
+  子欄位時，原本永遠不算空白。
 
 ## 1.0.0-rc.1 — 2026-12-07
 

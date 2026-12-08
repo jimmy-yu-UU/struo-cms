@@ -182,6 +182,7 @@ public sealed class ItemService(
         if (body.ValueKind != JsonValueKind.Object)
             throw new QueryException("Request body must be a JSON object.");
         JsonBodyUtil.RequireUniqueProperties(body);
+        NulCharacterBodyCheck.Require(meta, body);
         relationTargets.Require(meta, body);
         writeSync.EnsureRelationLinksWithinLimit(collection, body, options.MaxRelationLinks);
         // No Required check yet: BeforeWrite may fill a Required field (a generated slug).
@@ -240,6 +241,7 @@ public sealed class ItemService(
         if (body.ValueKind != JsonValueKind.Object)
             throw new QueryException("Request body must be a JSON object.");
         JsonBodyUtil.RequireUniqueProperties(body);
+        NulCharacterBodyCheck.Require(meta, body);
         relationTargets.RequireRelationLinks(meta, body);
         // A revert replays a snapshot the system stored itself, so the link limit does not apply to it.
         if (operation != RevertOperation)

@@ -29,17 +29,24 @@ internal static class FieldValueRules
         && value is not null
         && value.Equals(Activator.CreateInstance(propertyType));
 
+    // The field-level refusals carry a detail naming the field, as the per-locale translation ones do.
+    internal static QueryException FieldError(string fieldName, string message) =>
+        new(message, [new QueryErrorDetail(fieldName, null, message)]);
+
+    internal static QueryException RequiredError(string fieldName) =>
+        FieldError(fieldName, $"Field '{fieldName}' is required.");
+
     internal static void RequireParent(string fieldName, object? value)
     {
         if (IsMissing(value))
-            throw new QueryException($"Field '{fieldName}' is required.");
+            throw RequiredError(fieldName);
     }
 
     // A null for a NOT NULL column is refused with the Required message; unlike Required, blank text passes.
     internal static void RequireNotNull(string fieldName, object? value)
     {
         if (value is null)
-            throw new QueryException($"Field '{fieldName}' is required.");
+            throw RequiredError(fieldName);
     }
 
     internal static bool IsTranslationMissing(bool present, object? value) => !present || IsMissing(value);

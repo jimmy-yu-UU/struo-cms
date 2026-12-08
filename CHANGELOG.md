@@ -77,6 +77,29 @@
   name, which shares the data-protection keys with every project that kept it (run
   `./struo project:init <Name>` or set the key); a host assembly that still carries the template's
   user-secrets id.
+### Added
+
+- A startup warning for a `Required` field the admin form has no input for: a `Uuid`-interface field
+  that is not the key of a relation or of a junction collection, or a `Hidden` field of a non-nullable
+  value type. A create from the admin fails on it unless an API client or a write interceptor supplies
+  the value. When the server should produce the value, declare the field `ReadOnly = true` and give
+  the property an initial value.
+
+### Changed
+
+- The `400` for a missing required field and for a field with an invalid value carries `details`
+  naming the field, over REST and GraphQL. A row of a repeater names the repeater field. Messages
+  and statuses are unchanged.
+- A request string that contains the character U+0000 is refused with `400 BAD_USER_INPUT` naming the
+  field, on every database: in an item write (own fields, translations, repeater rows, key-value
+  entries, tags, junction payload), an uploaded file's name, the brand name and a user created through
+  `POST /api/users`. On PostgreSQL such a request answered `500`; the other databases stored the
+  character. A `Json`-interface field is not checked.
+
+### Fixed
+
+- A repeater row is dropped as blank when every sub-field a request can set is blank. A row type with
+  a `ReadOnly` value-type sub-field never counted as blank.
 
 ## 1.0.0-rc.1 — 2026-12-07
 
