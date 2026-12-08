@@ -46,6 +46,49 @@ describe('buildItemPayload (update)', () => {
   })
 })
 
+describe('buildItemPayload password fields', () => {
+  const pwMeta: CollectionMeta = { name: 'vault', label: 'Vault', relations: [], fields: [
+    field('id', { isSystem: true }),
+    field('name'),
+    field('apiKey', { interface: 'password' }),
+    field('phrase', { interface: 'password', translatable: true }),
+  ]}
+  const langs: LanguageInfo[] = [{ code: 'en', name: 'English', isDefault: true }]
+  const model = (apiKey: string, phrase: string): FormModel =>
+    ({ shared: { name: 'v', apiKey }, translations: { en: { phrase } }, relations: {} })
+
+  it('leaves out an empty password on update, so the stored value is kept', () => {
+    const p = buildItemPayload(pwMeta, model('', ''), langs, 'update')
+    expect('apiKey' in p).toBe(false)
+    expect(p.translations).toBeUndefined()
+    expect(p.name).toBe('v')
+  })
+  it('leaves an empty translated password out of a locale entry that carries other fields', () => {
+    const withTitle: CollectionMeta = { ...pwMeta, fields: [...pwMeta.fields, field('title', { translatable: true })] }
+    const m: FormModel = { shared: { name: 'v', apiKey: '' }, translations: { en: { phrase: '', title: 'T' } }, relations: {} }
+    expect(buildItemPayload(withTitle, m, langs, 'update').translations).toEqual({ en: { title: 'T' } })
+  })
+  it('sends a password the user typed on update, shared and translated', () => {
+    const p = buildItemPayload(pwMeta, model('k2', 'p2'), langs, 'update')
+    expect(p.apiKey).toBe('k2')
+    expect(p.translations).toEqual({ en: { phrase: 'p2' } })
+  })
+  it('sends a whitespace-only password on update, as typed', () => {
+    expect(buildItemPayload(pwMeta, model('  ', ''), langs, 'update').apiKey).toBe('  ')
+  })
+  it('on create omits an empty shared password and sends a typed one, as for any text field', () => {
+    expect('apiKey' in buildItemPayload(pwMeta, model('', ''), langs, 'create')).toBe(false)
+    expect(buildItemPayload(pwMeta, model('k1', ''), langs, 'create').apiKey).toBe('k1')
+  })
+  it('on create sends the empty translated password of the default locale, as it does for any text field', () => {
+    expect(buildItemPayload(pwMeta, model('', ''), langs, 'create').translations).toEqual({ en: { phrase: '' } })
+  })
+  it('still sends an empty text field on update', () => {
+    const textMeta: CollectionMeta = { ...pwMeta, fields: [field('id', { isSystem: true }), field('apiKey')] }
+    expect(buildItemPayload(textMeta, { shared: { apiKey: '' }, translations: {}, relations: {} }, langs, 'update').apiKey).toBe('')
+  })
+})
+
 describe('buildItemPayload file/image fields', () => {
   const fileMeta: CollectionMeta = { name: 'article', label: 'Article', relations: [], fields: [
     field('id', { isSystem: true }),

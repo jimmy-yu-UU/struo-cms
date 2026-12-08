@@ -26,7 +26,7 @@ public sealed class TagsFieldValidator : IFieldValidator
             cleaned.Add(new TagItem(t.Value, label));
         }
         if (field.Required && cleaned.Count == 0)
-            throw new QueryException($"Field '{field.Name}' is required.");
+            throw FieldValueRules.RequiredError(field.Name);
         pi.SetValue(entity, cleaned);
     }
 }

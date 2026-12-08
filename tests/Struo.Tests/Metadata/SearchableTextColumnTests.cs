@@ -102,6 +102,13 @@ public sealed class SearchableTextColumnTests
         [CmsField(Interface = FieldInterface.Text, Hidden = true, Searchable = true)] public string Secret { get; set; } = "";
     }
 
+    [CmsCollection("Searchable text on the Password interface", Name = "stcPassword")]
+    public sealed class PasswordSearchable
+    {
+        [SugarColumn(IsPrimaryKey = true)] public Guid Id { get; set; }
+        [CmsField(Interface = FieldInterface.Password, Searchable = true)] public string Secret { get; set; } = "";
+    }
+
     [CmsCollection("Searchable number marked Hidden", Name = "stcHiddenNumberFlag")]
     public sealed class HiddenFlagNumber
     {
@@ -171,6 +178,15 @@ public sealed class SearchableTextColumnTests
         var act = () => MetadataScanner.ScanTypes([type]);
         act.Should().Throw<MetadataException>().Which.Message
             .Should().Contain(field).And.Contain("never searched").And.Contain("Remove Hidden = true or Searchable = true");
+    }
+
+    [Fact]
+    public void Searchable_on_a_Password_interface_field_fails_the_scan()
+    {
+        var act = () => MetadataScanner.ScanTypes([typeof(PasswordSearchable)]);
+        act.Should().Throw<MetadataException>().Which.Message
+            .Should().Contain("PasswordSearchable.Secret").And.Contain("Password").And.Contain("never searched")
+            .And.Contain("Remove Searchable = true");
     }
 
     [Fact]

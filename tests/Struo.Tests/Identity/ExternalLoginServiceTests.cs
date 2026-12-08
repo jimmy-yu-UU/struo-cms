@@ -89,6 +89,29 @@ public class ExternalLoginServiceTests
         r.Failure.Should().Be(ExternalLoginFailure.DomainNotAllowed);
     }
 
+    [Theory]
+    [InlineData("a@evil.com@example.com")]
+    [InlineData("a@example.com@evil.com")]
+    [InlineData("@example.com")]
+    [InlineData("a@sub.example.com")]
+    [InlineData("a@example.com.")]
+    [InlineData("a@")]
+    [InlineData("example.com")]
+    public async Task Domain_pin_refuses_addresses_whose_whole_domain_is_not_listed(string email)
+    {
+        var sut = new ExternalLoginService(new FakeStore(), SuperAdminDoubles.Guard());
+        var r = await sut.ResolveOrProvisionAsync(Id(email: email), Policy(domains: ["example.com"]));
+        r.Failure.Should().Be(ExternalLoginFailure.DomainNotAllowed);
+    }
+
+    [Fact]
+    public async Task Domain_pin_compares_the_domain_ignoring_case()
+    {
+        var sut = new ExternalLoginService(new FakeStore(), SuperAdminDoubles.Guard());
+        var r = await sut.ResolveOrProvisionAsync(Id(email: "a@EXAMPLE.com"), Policy(domains: ["example.com"]));
+        r.Succeeded.Should().BeTrue();
+    }
+
     private sealed class MismatchStore(string storedEmail) : IExternalUserStore
     {
         public int Created { get; private set; }

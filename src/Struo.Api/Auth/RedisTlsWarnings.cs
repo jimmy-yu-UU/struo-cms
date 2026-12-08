@@ -1,5 +1,6 @@
 using System.Net;
 using StackExchange.Redis;
+using Struo.Api.Hosting;
 
 namespace Struo.Api.Auth;
 
@@ -62,12 +63,8 @@ public static class RedisTlsWarnings
 
     private static bool IsLocal(EndPoint endpoint) => endpoint switch
     {
-        IPEndPoint ip => IsLoopback(ip.Address),
-        DnsEndPoint dns => string.Equals(dns.Host.TrimEnd('.'), "localhost", StringComparison.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(dns.Host, out var address) && IsLoopback(address)),
+        IPEndPoint ip => LocalHost.IsLoopback(ip.Address),
+        DnsEndPoint dns => LocalHost.IsLocal(dns.Host),
         _ => true,
     };
-
-    private static bool IsLoopback(IPAddress address) =>
-        IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 }

@@ -171,7 +171,8 @@ configuration, then a fork's own `Configure`, so either overrides it. The name a
   (`src/Struo.Infrastructure/Query/OrderByExpressionBuilder.cs`, `SortExpressionFactory.cs`) that
   `SqlSugarItemRepository.RunQueryAsync` chains as typed `OrderBy` calls. A translatable-field sort is a
   correlated `SqlFunc.Subqueryable` over the translation sidecar with the locale bound as a SQL parameter,
-  and a to-one relation-path sort is one nested typed subquery per hop.
+  and a to-one relation-path sort is one nested typed subquery per hop; a translatable leaf of the path
+  is the same translation subquery at the end of the chain, and without a query locale it is a 400.
   Nothing else may assemble SQL text, and SqlSugar's own string overloads
   (`Select<T>(string)`, `GroupBy(string)`, `OrderBy(string)`, `Where(string, …)`) count as hand-written
   SQL outside the exceptions above: use the typed lambda overloads, and when the typed surface
@@ -291,6 +292,12 @@ configuration, then a fork's own `Configure`, so either overrides it. The name a
   the core migrations build the same structure. SqlSugar's default `InitTables` also drops columns
   absent from the entity, which is why no running application uses it — see
   `docs/ai/decisions/migrations-are-the-only-schema-source.md`.
+- **A Password-interface field is write-only.** Like a Hidden field it is never projected on read (item
+  reads, expansions, translation maps, revision snapshots) and refused by name in a filter, sort,
+  `fields`, facet, aggregate or relation path; `FieldMetadata.IsNeverSent()` is the one test for both.
+  Unlike a Hidden field it stays in `/api/schema`, so the admin can render its input, and it stays
+  writable. The value is stored as sent: nothing hashes it. `Searchable = true` on it fails the scan.
+  The admin input starts empty and an update leaves an empty one out, so the stored value is kept.
 - **Hidden fields are never projected on read** — `[CmsField(Hidden = true)]` is excluded from schema,
   GraphQL, item projections, and query filtering/search/sort. This is a **read-side exclusion only**
   on REST: `Hidden` plays no part in either write-path allowlist. `ItemDeserializer.cs`'s create/update

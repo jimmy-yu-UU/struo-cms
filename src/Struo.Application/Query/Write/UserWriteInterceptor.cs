@@ -11,7 +11,8 @@ namespace Struo.Application.Query;
 /// case-insensitively, matching <c>UsersController</c> and the external-login store. Only a super-admin can
 /// change, delete or restore an account that belongs to a super-admin role, or assign such a role; the
 /// last active account of the super-admin roles can be neither deactivated, stripped of its role nor
-/// deleted (a conflict that rolls the write back). Deleting a user clears that user's sessions: the
+/// deleted (a conflict that rolls the write back). A write that makes a user a member of a super-admin role
+/// they did not belong to ends that user's sessions once it is committed. Deleting a user clears that user's sessions: the
 /// per-request liveness check only catches a deleted user's session on its next use, so a session never
 /// presented again would otherwise linger. Placed on the item write path, not in a controller, so REST and
 /// the GraphQL <c>deleteUser</c> mutation are both covered.
@@ -34,6 +35,8 @@ public sealed class UserWriteInterceptor(
     // role before it (none: the transaction refuses a super-admin target). It is compared with the state the
     // write left.
     private readonly Dictionary<Guid, IReadOnlySet<Guid>> superAdminBefore = [];
+
+    private readonly SuperAdminPromotionTracker promotions = new(guard, sessionRevocation);
 
     public bool AppliesTo(string collection) =>
         string.Equals(collection, UserCollection.Name, StringComparison.OrdinalIgnoreCase);
@@ -70,6 +73,7 @@ public sealed class UserWriteInterceptor(
         {
             await guard.RequireForRolesAsync(RequestedRoleIds(context), "assign a super-admin role", ct);
             superAdminBefore[userId] = await guard.SuperAdminStatusBeforeAsync([userId], ct);
+            if (context.BodyKeys.Contains(RolesField)) await promotions.SnapshotBeforeAsync([userId], ct);
         }
 
         if (couldRemove && await guard.IsActiveSuperAdminAsync(userId, ct)) activeSuperAdminsBefore.Add(userId);
@@ -121,16 +125,20 @@ public sealed class UserWriteInterceptor(
         // super-admin must not have changed who belongs to a super-admin role.
         if (superAdminBefore.Remove(userId, out var before))
             await guard.EnsureSuperAdminStatusUnchangedAsync(before, [userId], ct);
+        await promotions.RecordAfterAsync(ct);
 
         if (activeSuperAdminsBefore.Remove(userId))
             await guard.EnsureActiveSuperAdminAsync(ct);
     }
 
-    // Runs once a delete took effect (a user row is never soft-deleted, so every delete is a purge); it stays
-    // committed whatever happens here. A revocation failure surfaces as a distinct, client-safe error
-    // rather than an indistinguishable success.
+    // Runs once a delete took effect (a user row is never soft-deleted, so every delete is a purge), and
+    // once a write made the user a member of a super-admin role; either stays committed whatever happens
+    // here. A revocation failure surfaces as a distinct, client-safe error rather than an indistinguishable
+    // success.
     public async Task AfterCommitAsync(ItemWriteContext context, CancellationToken ct)
     {
+        if (context.Operation is ItemWriteOperation.Update or ItemWriteOperation.Revert)
+            await promotions.RevokeAsync(ct);
         if (context.Operation is not (ItemWriteOperation.Trash or ItemWriteOperation.Purge)) return;
         if (!Guid.TryParse(context.Id, out var userId)) return;
 

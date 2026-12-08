@@ -70,6 +70,7 @@ public sealed class FileService(
         Stream content, string fileName, string contentType, long length, Guid? folderId = null,
         CancellationToken ct = default)
     {
+        NulCharacter.RequireNone("fileName", fileName);
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)
             throw TooLarge();
@@ -82,10 +83,10 @@ public sealed class FileService(
 
         // Spool through a FileBufferingReadStream instead of an unconditional MemoryStream:
         // small uploads (<= 64KB) stay in memory, larger ones spill to a temp file, so concurrent
-        // large uploads do not each hold up to MaxUploadBytes in memory. The header sniff and the
-        // image probe rewind to offsets already read and only read forward past them (the stream
-        // cannot seek past what it has buffered); the AVIF probe reads the whole upload into memory.
-        // The stream is then fully drained once before the save read so Length is the true total.
+        // large uploads do not each hold up to MaxUploadBytes in memory. After the header sniff the
+        // stream is drained once, so Length is the true total and a breach of the limit surfaces here;
+        // the image probe then reads only bytes already buffered (the AVIF probe reads the whole upload
+        // into memory) and cannot meet the limit, which it would swallow as an unreadable image.
         //
         // `length` above is the client-DECLARED size (from Content-Length) — a client that
         // lies (declares small, streams large) would otherwise sail past that guard and spool
@@ -114,15 +115,16 @@ public sealed class FileService(
             if (!FileSignatureValidator.IsConsistent(header.AsSpan(0, read), mediaType))
                 throw new QueryException($"File contents do not match the declared content type '{mediaType}'.");
 
-            buffer.Position = 0;
-            var dims = imageReader.TryRead(buffer, mediaType);
-
             // FileBufferingReadStream.Length only reflects bytes buffered SO FAR, not the true total,
             // until the inner stream has been fully consumed — S3FileStorage's PutObjectRequest reads
-            // Stream.Length to size the upload, so an under-drained buffer here would ship a truncated
-            // Content-Length. Force a full drain (spilling to the temp file past the memory threshold,
-            // same as a large upload always would) before rewinding for the actual save read.
+            // Stream.Length to size the upload, so an under-drained buffer would ship a truncated
+            // Content-Length. Drain it fully (spilling to the temp file past the memory threshold,
+            // same as a large upload always would) before the probe and the save read.
+            buffer.Position = 0;
             await buffer.CopyToAsync(Stream.Null, ct);
+            buffer.Position = 0;
+
+            var dims = imageReader.TryRead(buffer, mediaType);
             buffer.Position = 0;
 
             return await SaveAsync(buffer, fileName, mediaType, dims, folderId, ct);

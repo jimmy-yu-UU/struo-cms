@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Struo.Tests" />
+    <InternalsVisibleTo Include="Struo.Tests.SampleTemplate" />
   </ItemGroup>
 
 </Project>

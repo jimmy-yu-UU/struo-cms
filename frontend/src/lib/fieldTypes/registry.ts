@@ -106,14 +106,16 @@ function def(opts: {
   empty?: unknown
   serialize?: (v: unknown, f: FieldMeta) => unknown
   listColumn?: ListColumn
+  writeOnly?: boolean
 }): FieldTypeDef {
   const empty = 'empty' in opts ? opts.empty : ''
   return {
     component: opts.component,
     defaultValue: () => empty,
-    parse: (raw) => raw ?? empty,
+    parse: opts.writeOnly ? () => empty : (raw) => raw ?? empty,
     serialize: opts.serialize ?? ((v) => v),
     listColumn: opts.listColumn ?? null,
+    writeOnly: opts.writeOnly,
   }
 }
 
@@ -219,7 +221,7 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
   url: def({ component: TextField, listColumn: asString }),
   color: def({ component: TextField, listColumn: asString }),
   phone: def({ component: TextField, listColumn: asString }),
-  password: def({ component: PasswordField }),
+  password: def({ component: PasswordField, writeOnly: true }),
   textarea: def({ component: TextareaField, listColumn: asString }),
   markdown: def({ component: TextareaField }),
   code: def({ component: TextareaField }),
@@ -258,6 +260,12 @@ export const registry: Record<FieldInterface, FieldTypeDef> = {
 export function isEditableField(f: FieldMeta): boolean {
   const component = getFieldType(f.interface).component
   return !f.readOnly && component !== ReadonlyField && component !== DividerField
+}
+
+// A write-only field the user left empty on an update: the server keeps the stored value, so the field is neither
+// sent nor required.
+export function isUntouchedWriteOnly(f: FieldMeta, value: unknown): boolean {
+  return getFieldType(f.interface).writeOnly === true && (value === undefined || value === null || value === '')
 }
 
 export function getFieldType(iface: string): FieldTypeDef {

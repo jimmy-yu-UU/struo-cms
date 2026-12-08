@@ -68,9 +68,10 @@ internal sealed class DataProtectionCertificates : IDisposable
         var path = ContentRootPaths.Resolve(configuredPath, contentRootPath);
         if (!File.Exists(path))
             throw new InvalidOperationException($"{key} '{path}' does not exist.");
+        X509Certificate2 loaded;
         try
         {
-            return X509CertificateLoader.LoadPkcs12FromFile(path, string.IsNullOrEmpty(password) ? null : password);
+            loaded = X509CertificateLoader.LoadPkcs12FromFile(path, string.IsNullOrEmpty(password) ? null : password);
         }
         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or IOException
                                        or UnauthorizedAccessException)
@@ -79,6 +80,12 @@ internal sealed class DataProtectionCertificates : IDisposable
                 $"{key} '{path}' could not be loaded as a PKCS#12 file ({ex.GetType().Name}); " +
                 "check the file and DataProtection:Certificate:Password.");
         }
+
+        // Without the private key the key ring could be encrypted but never decrypted again.
+        if (loaded.HasPrivateKey) return loaded;
+        loaded.Dispose();
+        throw new InvalidOperationException(
+            $"{key} '{path}' holds no private key; the PKCS#12 file must contain the certificate and its private key.");
     }
 
     public void Dispose()

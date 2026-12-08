@@ -370,7 +370,9 @@ none of them runs when the `Repeater` property carries `[SugarColumn(IsIgnore = 
 `RepeaterSubFieldNullabilityCheck` refuses a sub-field of a value type that is not `Nullable<T>`: a key
 left out of a row binds to the type's default, so `Required` can never fail and a blank row is never
 dropped by `RepeaterFieldValidator`. A sub-field no request body can set (`FieldSetterCheck.CanBeSetByRequest`,
-the rule `RequireReadOnlyRowFieldsUnbound` uses) is exempt; the first offender is reported. A
+the rule `RequireReadOnlyRowFieldsUnbound` uses) is exempt; the first offender is reported.
+`RepeaterFieldValidator` drops a row in which every sub-field that is not `ReadOnly` is missing: a
+`ReadOnly` sub-field takes no part in that test, so a computed value never keeps a blank row. A
 `MultiSelect` or `CheckboxGroup` property with no `[CmsOptions]`, or one that lists no value, is
 rejected by `MetadataScanner.RequireOptionsForChoice`. A `[CmsField]` on a static or non-public
 property of a collection class, a translation class, a `Repeater` child type or a base class of
@@ -535,8 +537,10 @@ Every REST response — success or error — is wrapped in one of two shapes by 
   omitted entirely (never emitted as `null`) unless the action returned a paginated `PagedResult`.
 - Error: `{ "success": false, "error": { "code", "message", "details"?: [{ "field", "message", "locale"? }], "traceId"? } }` —
   `details` is present only for the `VALIDATION` code and for the `BAD_USER_INPUT` that a missing
-  required translation, an invalid translation value or a duplicate translation locale raises;
-  `locale` appears only on the entries of those three. `traceId` is the request trace id the request
+  required translation, an invalid translation value, a duplicate translation locale, a required field
+  with no value, a value of the wrong shape or a string that holds U+0000 raises; `field` names the
+  body property (the repeater field for a problem inside one of its rows) and `locale` appears only on
+  the entries for a translation field. `traceId` is the request trace id the request
   log records; `RequestTraceId.For` supplies it.
 
 `Envelope.Success`/`Envelope.Error` (`src/Struo.Api/Http/Envelope.cs`) are the only helpers that
@@ -645,7 +649,7 @@ none is ever surfaced client-side.
   are validated the same way, by the same `QueryValidator`, with their own whitelist: a facet path is
   at most one relation hop, never a quantifier or `_junction` segment, its own/leaf field's interface
   must be in `FacetPathResolver.Facetable` (excludes long-form text, every multi-value interface,
-  structured payloads, and `Hidden`), and a relation hop's target collection needs its own read grant,
+  structured payloads, `Hidden`, and the Password interface), and a relation hop's target collection needs its own read grant,
   checked before the path's shape is resolved — same permission-first ordering `DenyUnreadableHops`
   uses for a dotted filter path.
   `FacetFilterPruner.Prune` (`src/Struo.Application/Query/FacetFilterPruner.cs`) then removes
@@ -688,7 +692,12 @@ none is ever surfaced client-side.
   and on a create a field of a non-nullable value type (`int`, `bool`, `DateTime`, ...) is also
   missing when the body did not send its key and the value is still the type's default after the
   write interceptors ran. A `ReadOnly` or system field is exempt from that check, so one at its default is
-  stored as it is. An update keeps the stored value of an omitted key.
+  stored as it is. An update keeps the stored value of an omitted key. A string that holds U+0000 is
+  refused wherever a client string is bound for storage: 400 `BAD_USER_INPUT`, naming the field and never
+  the value, on every backend. `NulCharacterBodyCheck` scans an item body for it (every string and property
+  name below a field, a `Json` field's raw text excepted), and `NulCharacter.RequireNone` guards the other
+  boundaries: a file upload's `fileName`, `brandName` of `PUT /api/settings/branding`, and `email` and
+  `name` of `POST /api/users`.
 - **Configuration**: bound with the `IOptions` pattern and validated with `ValidateOnStart` —
   `Database`, `Struo:Files`, `Oidc`, `Query` and the `RateLimiting:*` options all fail fast at
   startup (before the app accepts a single request) rather than surfacing as a confusing
@@ -701,7 +710,8 @@ none is ever surfaced client-side.
   `CanRead`/`CanWrite`/`CanDelete` on the injected `IPermissionService` (`RbacPermissionService`, which
   reads `ICurrentPermissions.Current`), throwing `PermissionDeniedException` on denial — not by a
   per-controller-action attribute for generic collection CRUD. `[CmsCollection(AdminOnly =
-  true)]` collections additionally require a super-admin for any write, checked the same way. Reads
+  true)]` collections additionally require a super-admin for any write, checked the same way. A caller
+  who is not a super-admin grants a role only flags it holds itself (`GrantCeiling`). Reads
   that traverse into a related collection are checked there too, not only on the root: besides
   `QueryValidator.DenyUnreadableHops` above, `DeepExpansionCoordinator.PruneUnreadable`
   (`src/Struo.Application/Query/Read/DeepExpansionCoordinator.cs`) silently omits an unreadable `deep=`
