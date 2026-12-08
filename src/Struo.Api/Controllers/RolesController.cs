@@ -17,7 +17,7 @@ public sealed record RolePermissionEntry(string Collection, bool CanRead, bool C
 [Authorize(AuthenticationSchemes = AuthSchemes.CookieOrBearer)]
 public sealed class RolesController(
     IPermissionGrantStore grants, IMetadataProvider metadata, ICurrentPermissions permissions,
-    SuperAdminGuard superAdmins) : ControllerBase
+    SuperAdminGuard superAdmins, GrantCeiling grantCeiling) : ControllerBase
 {
     private const string RoleNotFound = "Role not found.";
 
@@ -51,7 +51,8 @@ public sealed class RolesController(
     /// storage one. How the replacement is applied atomically is
     /// <see cref="IPermissionGrantStore.ReplaceAsync"/>'s concern. The optional <c>version</c> query
     /// parameter must equal the role's current version (409 VERSION_CONFLICT otherwise); the success
-    /// envelope's <c>meta.version</c> is the role's new version.
+    /// envelope's <c>meta.version</c> is the role's new version. A caller who is not a super-admin gets 403
+    /// for a flag it turns on without holding it on that collection (<see cref="GrantCeiling"/>).
     /// </summary>
     [HttpPut("{id:guid}/permissions")]
     public async Task<IActionResult> PutPermissions(
@@ -86,6 +87,8 @@ public sealed class RolesController(
                 // Canonicalize casing: the unknown-collection check above guarantees this is non-null.
                 metadata.GetCollection(e.Collection)!.Name, e.CanRead, e.CanWrite, e.CanDelete))
             .ToList();
+
+        grantCeiling.Require(await grants.ListAsync(id, ct), rows);
 
         var expectedVersion = VersionQuery.Parse(version);
         var newVersion = await grants.ReplaceAsync(id, rows, expectedVersion, ct);

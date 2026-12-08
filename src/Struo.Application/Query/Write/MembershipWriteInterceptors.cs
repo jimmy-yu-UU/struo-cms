@@ -90,21 +90,48 @@ public sealed class UserRoleWriteInterceptor(
 /// <summary>Writes to the hidden <c>permission</c> junction, governed by write on <c>role</c>; the grants
 /// of a super-admin role and of the <c>public</c> role are a super-admin's to change. A write names a
 /// known collection and stores it in the casing the metadata reports, as the role permission matrix does;
-/// an update that leaves the stored collection as it is keeps it.</summary>
+/// an update that leaves the stored collection as it is keeps it. A caller who is not a super-admin turns
+/// a flag on only for a collection on which it holds that flag (<see cref="GrantCeiling"/>); a row moved
+/// to another role or collection counts as a new grant.</summary>
 public sealed class PermissionWriteInterceptor(
-    IEntityRegistry registry, SuperAdminGuard guard, IMetadataProvider metadata) : IItemWriteInterceptor
+    IEntityRegistry registry, SuperAdminGuard guard, IMetadataProvider metadata, GrantCeiling ceiling)
+    : IItemWriteInterceptor
 {
     private const string CollectionProperty = "Collection";
+    private const string RoleIdProperty = "RoleId";
 
     public bool AppliesTo(string collection) =>
         string.Equals(collection, RbacCollections.Permission, StringComparison.OrdinalIgnoreCase);
 
     public async Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct)
     {
-        await guard.RequireToChangeRolesAsync(JunctionRowReader.Ids(registry, context, "RoleId"), grants: true, ct);
-        if (context.Operation is ItemWriteOperation.Create or ItemWriteOperation.Update or ItemWriteOperation.Revert)
-            CanonicalizeCollection(context);
+        await guard.RequireToChangeRolesAsync(JunctionRowReader.Ids(registry, context, RoleIdProperty), grants: true, ct);
+        if (context.Operation is not (ItemWriteOperation.Create or ItemWriteOperation.Update or ItemWriteOperation.Revert))
+            return;
+
+        CanonicalizeCollection(context);
+        ceiling.Require(StoredGrant(context), [ToGrant(context.Entity)]);
     }
+
+    // The row as stored before the write, when it still names the same role and collection; a moved row has
+    // no before-state.
+    private PermissionGrant[] StoredGrant(ItemWriteContext context)
+    {
+        if (context.Existing is null) return [];
+        var before = ToGrant(context.Existing);
+        var after = ToGrant(context.Entity);
+        var sameRole = Equals(Property(context.Existing, RoleIdProperty), Property(context.Entity, RoleIdProperty));
+        return sameRole && string.Equals(before.Collection, after.Collection, StringComparison.OrdinalIgnoreCase)
+            ? [before]
+            : [];
+    }
+
+    private PermissionGrant ToGrant(object row) =>
+        new(Property(row, CollectionProperty) as string ?? "",
+            Property(row, "CanRead") is true, Property(row, "CanWrite") is true, Property(row, "CanDelete") is true);
+
+    private object? Property(object row, string name) =>
+        registry.Get(RbacCollections.Permission)!.Properties.GetValueOrDefault(name)?.GetValue(row);
 
     private void CanonicalizeCollection(ItemWriteContext context)
     {

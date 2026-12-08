@@ -30,6 +30,14 @@
 - 未受限 OIDC 登入的啟動警告，點名的 `AllowedEmailDomains` 環境變數改為能綁定的形式
   `Oidc__Providers__<id>__AllowedEmailDomains__0`。`appsettings.json` 的註解說明陣列鍵每個元素
   一個變數。
+> - 不是超級管理員的呼叫者，只能把自己擁有的權限授予角色。`PUT /api/roles/{id}/permissions`、
+>   REST 對 `permission` 項目的建立與更新、GraphQL 的 `createPermission` 與 `updatePermission`，
+>   只要打開了呼叫者自己在該集合上沒有的讀取、寫入或刪除旗標，就回 `403 FORBIDDEN`。授權原本就
+>   打開的旗標可以保留，關掉旗標或移除授權不受限制；授權移到別的角色或集合時視為新的授權。
+>   原本把自己沒有的權限發給別人的角色編輯者會收到 `403`：由超級管理員來做這項變更，或先把
+>   那項權限授予編輯者。
+> - `RolesController` 與 `PermissionWriteInterceptor` 的建構式多收一個 `GrantCeiling`。自己建構這兩者的
+>   fork 要把它傳進去。
 
 ## 1.0.0-rc.1 — 2026-12-07
 

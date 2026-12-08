@@ -35,6 +35,15 @@
 - The startup warning about an unrestricted OIDC sign-in names the environment variable for
   `AllowedEmailDomains` in the form that binds, `Oidc__Providers__<id>__AllowedEmailDomains__0`.
   The comment in `appsettings.json` says that an array key takes one variable per element.
+> - A caller who is not a super-admin grants a role only what it holds. `PUT /api/roles/{id}/permissions`,
+>   a create or update of a `permission` item over REST and the GraphQL `createPermission` and
+>   `updatePermission` mutations answer `403 FORBIDDEN` when they turn on a read, write or delete flag
+>   for a collection on which the caller does not hold that flag. A flag the grant already had stays
+>   on, and turning a flag off or removing a grant is not limited; a grant moved to another role or
+>   collection counts as new. A role editor who handed out access they lack gets `403`: a super-admin
+>   makes that change, or gives the editor the grant first.
+> - The `RolesController` and `PermissionWriteInterceptor` constructors take a `GrantCeiling`. A fork
+>   that builds either itself passes it.
 
 ## 1.0.0-rc.1 — 2026-12-07
 

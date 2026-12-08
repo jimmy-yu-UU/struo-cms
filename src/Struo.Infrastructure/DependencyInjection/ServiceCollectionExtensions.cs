@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<Struo.Application.Security.IRolePermissionStore, Identity.SqlSugarRolePermissionStore>();
         services.AddScoped<Struo.Application.Security.ISuperAdminDirectory, Identity.SqlSugarSuperAdminDirectory>();
         services.AddScoped<Struo.Application.Security.SuperAdminGuard>();
+        services.AddScoped<Struo.Application.Security.GrantCeiling>();
         // Identity administration seams: UsersController/RolesController/AuthController depend on
         // these interfaces instead of persisting directly against ISqlSugarClient.
         services.AddScoped<Struo.Application.Security.IUserAccountStore, Identity.SqlSugarUserAccountStore>();
