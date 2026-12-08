@@ -550,10 +550,14 @@ Session revocation is a separate pair of seams, registered alongside the six abo
 table (`UserSession.cs`, one row per live cookie ticket, indexed by `UserId`) — the index the ticket
 cache itself has no way to scan, needed to find "every live session for user X".
 `IUserSessionRevocationService.RevokeAllForUserAsync` clears a user's cache entries and
-`UserSession` rows together, and is invoked on two triggers: password change and
+`UserSession` rows together, and is invoked on three triggers: password change,
 `UserWriteInterceptor.AfterCommitAsync` on **both** DELETE operations (trash and purge) of a
 `user` row — an item write interceptor rather than a controller so the GraphQL `deleteUser` mutation
-is covered too. Logout is a narrower, single-ticket operation: `AuthController.Logout` calls
+is covered too — and a committed write that makes a user a member of a super-admin role they did not
+belong to (`UserWriteInterceptor` for the `roles` of a `user` update, `UserRoleWriteInterceptor` for a
+`userRole` row created or moved; `SuperAdminPromotionTracker` reads the membership before and
+after inside the transaction). A user who already belonged keeps their sessions, and removing a
+membership revokes nothing. Logout is a narrower, single-ticket operation: `AuthController.Logout` calls
 `HttpContext.SignOutAsync`, whose cookie middleware invokes
 `DistributedCacheTicketStore.RemoveAsync` to remove just the signed-out cookie's cache entry and
 index row, without touching `IUserSessionRevocationService`. A revocation failure after a committed
@@ -650,8 +654,9 @@ test files keep compiling and `null` behaves identically to "no listener registe
 notifier only **after their write has committed**, always with `CancellationToken.None` (the write
 already committed, so a disconnecting caller must not also skip notifying listeners). Every
 `ItemService` path is commit → the applicable interceptors' `AfterCommitAsync` in registration order
-(`LanguageWriteInterceptor` drops the language cache, `UserWriteInterceptor` revokes a deleted user's
-sessions) → notify. An `AfterCommitAsync` that throws skips the remaining `AfterCommitAsync` hooks,
+(`LanguageWriteInterceptor` drops the language cache, `UserWriteInterceptor` and
+`UserRoleWriteInterceptor` revoke the sessions of a deleted or newly super-admin user) → notify. An
+`AfterCommitAsync` that throws skips the remaining `AfterCommitAsync` hooks,
 the notification still goes out, then the exception propagates. `AfterCommitAsync` runs for a trash or
 restore whenever the row exists, with `ItemWriteContext.Changed` false when nothing changed, and for a
 purge only when the row existed. On the delete-handler path (the `file` collection) the handler
