@@ -18,7 +18,7 @@ public class GrantCeilingItemTests(ApiFactory factory)
     private const string Held = "role";
     private const string NotHeld = "fxTag";
 
-    private async Task<Guid> RoleAsync(HttpClient admin)
+    private static async Task<Guid> RoleAsync(HttpClient admin)
     {
         var resp = await admin.PostAsJsonAsync("/api/items/role", new { name = $"item-{Guid.NewGuid():N}" });
         return (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetGuid();
