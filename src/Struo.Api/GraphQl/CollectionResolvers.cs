@@ -114,26 +114,22 @@ internal static class CollectionResolvers
     internal static DeepSpec? SelectionDeepSpec(
         IResolverContext ctx, string collection, IMetadataProvider metadata, bool elementIsDirect)
     {
-        ObjectType elementType;
-        SelectionEnumerator childSelections;
         if (elementIsDirect)
         {
-            elementType = (ObjectType)ctx.Selection.Field.Type.NamedType();
-            childSelections = ctx.GetSelections(elementType);
+            var elementType = (ObjectType)ctx.Selection.Field.Type.NamedType();
+            return BuildDeep(ctx, collection, ctx.GetSelections(elementType), metadata);
         }
-        else
-        {
-            var listType = (ObjectType)ctx.Selection.Field.Type.NamedType();          // XList
-            var itemsSel = ctx.GetSelections(listType).FirstOrDefault(s => s.Field.Name == "items");
-            if (itemsSel is null) return null;
-            elementType = (ObjectType)itemsSel.Field.Type.NamedType();                  // X
-            childSelections = ctx.GetSelections(elementType, itemsSel);
-        }
-        return BuildDeep(ctx, collection, childSelections, metadata);
+
+        // Every `items` selection of the list (aliases) contributes its child selections.
+        var listType = (ObjectType)ctx.Selection.Field.Type.NamedType();              // XList
+        var itemsSelections = ctx.GetSelections(listType).Where(s => s.Field.Name == "items").ToList();
+        if (itemsSelections.Count == 0) return null;
+        var itemType = (ObjectType)itemsSelections[0].Field.Type.NamedType();          // X
+        return BuildDeep(ctx, collection, itemsSelections.SelectMany(s => ctx.GetSelections(itemType, s)), metadata);
     }
 
     private static DeepSpec? BuildDeep(
-        IResolverContext ctx, string collection, SelectionEnumerator childSelections, IMetadataProvider metadata)
+        IResolverContext ctx, string collection, IEnumerable<Selection> childSelections, IMetadataProvider metadata)
     {
         var relByName = metadata.GetCollection(collection)?.Relations
             .ToDictionary(r => r.Name, r => r, StringComparer.OrdinalIgnoreCase);
@@ -149,28 +145,37 @@ internal static class CollectionResolvers
             .ToDictionary(r => SchemaTypeMapper.LinksFieldName(r.Name), r => r, StringComparer.OrdinalIgnoreCase);
 
         var map = new Dictionary<string, DeepRelationSpec>(StringComparer.OrdinalIgnoreCase);
+        // The `<rel>` selection whose arguments a relation's entry carries (`<rel>Links` has none).
+        var argumentSources = new Dictionary<string, Selection>(StringComparer.OrdinalIgnoreCase);
         foreach (var sel in childSelections)
         {
             var resolved = ResolveRelationSelection(ctx, sel, relByName, relByLinksName, metadata);
             if (resolved is null) continue;
             var (rel, nested) = resolved.Value;
+            var carriesArguments = relByName.ContainsKey(sel.Field.Name);
 
-            // `<rel>` and `<rel>Links` selected at the SAME level (or an aliased duplicate of
-            // either) must MERGE their nested Deep trees rather than first-wins — otherwise
-            // `children { tags { ... } } childrenLinks { node { otherRel { ... } } }` would
-            // silently drop whichever side's nested relations lost the race. Filter/Sort/
-            // Limit/Offset are NOT merged (only `<rel>` can ever carry them — `<rel>Links`
-            // declares no arguments): the FIRST occurrence's own args win, same as the
-            // pre-existing pure-aliased-duplicate behaviour.
-            if (map.TryGetValue(rel.Name, out var existing))
-            {
-                map[rel.Name] = existing with { Deep = MergeDeep(existing.Deep, nested) };
-                continue;
-            }
+            // A relation is answered from one set of rows per parent, however often it is selected.
+            // `<rel>` and `<rel>Links` selections (aliases included) merge their nested relations; the
+            // arguments come from the `<rel>` selections, which must all agree.
+            map.TryGetValue(rel.Name, out var existing);
+            argumentSources.TryGetValue(rel.Name, out var source);
+            if (carriesArguments && source is not null) EnsureSameArguments(ctx, rel, source, sel);
 
-            map[rel.Name] = ReadListArgs(ctx, sel, rel, metadata, nested);
+            var takesArguments = carriesArguments && source is null;
+            var deep = MergeDeep(existing?.Deep, nested);
+            map[rel.Name] = takesArguments || existing is null
+                ? ReadListArgs(ctx, sel, rel, metadata, deep)
+                : existing with { Deep = deep };
+            if (takesArguments) argumentSources[rel.Name] = sel;
         }
         return map.Count == 0 ? null : new DeepSpec(map);
+    }
+
+    private static void EnsureSameArguments(IResolverContext ctx, RelationMetadata rel, Selection first, Selection other)
+    {
+        if (ArgumentsKey(ctx, first) != ArgumentsKey(ctx, other))
+            throw new QueryException(
+                $"The relation '{rel.Name}' can be selected once per parent with arguments: select it once, or give every selection the same arguments.");
     }
 
     // Resolves a single child selection to the relation it targets — either the relation's own
@@ -277,12 +282,26 @@ internal static class CollectionResolvers
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, argValue) in sel.Arguments)
         {
-            var literal = argValue.ValueLiteral is { } node
-                ? VariableRewriter.Rewrite(node, argValue.Type, argValue.DefaultValue, ctx.Variables)
-                : null;
-            if (literal is null or NullValueNode) continue; // argument not supplied
-            result[name] = InputParser.ParseLiteral(literal, argValue.Type, HotChocolate.Path.Root);
+            var literal = SuppliedLiteral(ctx, argValue);
+            if (literal is not null) result[name] = InputParser.ParseLiteral(literal, argValue.Type, HotChocolate.Path.Root);
         }
         return result;
     }
+
+    // The argument's literal with its variables replaced, or null when the argument is not supplied.
+    private static IValueNode? SuppliedLiteral(IResolverContext ctx, ArgumentValue argValue)
+    {
+        var literal = argValue.ValueLiteral is { } node
+            ? VariableRewriter.Rewrite(node, argValue.Type, argValue.DefaultValue, ctx.Variables)
+            : null;
+        return literal is NullValueNode ? null : literal;
+    }
+
+    // The supplied arguments of a selection as one text, independent of the order they are written in.
+    private static string ArgumentsKey(IResolverContext ctx, Selection sel) =>
+        string.Join('\n', sel.Arguments
+            .Select(a => (Name: a.Key.ToLowerInvariant(), Literal: SuppliedLiteral(ctx, a.Value)))
+            .Where(a => a.Literal is not null)
+            .OrderBy(a => a.Name, StringComparer.Ordinal)
+            .Select(a => $"{a.Name}={a.Literal}"));
 }
