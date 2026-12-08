@@ -63,8 +63,12 @@ public sealed class ExternalLoginService : IExternalLoginService
         if (policy.AllowedEmailDomains.Count == 0)
             return true;
 
-        var at = email.LastIndexOf('@');
-        var domain = at >= 0 && at < email.Length - 1 ? email[(at + 1)..] : "";
+        // A second '@' would let the text before it pose as the domain, so only a one-'@' address is compared.
+        var at = email.IndexOf('@');
+        if (at <= 0 || at == email.Length - 1 || email.IndexOf('@', at + 1) >= 0)
+            return false;
+
+        var domain = email[(at + 1)..];
         return policy.AllowedEmailDomains.Any(d => string.Equals(d, domain, StringComparison.OrdinalIgnoreCase));
     }
 
