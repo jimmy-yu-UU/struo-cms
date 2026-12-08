@@ -362,6 +362,7 @@ export default {
     saveFailed: 'Failed to save permissions',
     superAdminAll: 'This role is a super admin and has full access to everything.',
     adminOnlyWriteHint: 'Writes to this collection always require a super admin',
+    grantCeilingHint: 'You can grant only the permissions you hold yourself',
     effectiveTitle: 'Effective permissions',
     effectiveSuperAdmin: 'This user is a super admin and has full access to everything.',
     effectiveEmpty: 'No permissions',

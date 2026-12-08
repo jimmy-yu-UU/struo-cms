@@ -5,6 +5,7 @@ import { useToast } from '@/composables/useToast'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useSchemaStore } from '../../stores/schemaStore'
+import { useAuthStore } from '../../stores/authStore'
 import { rbacApi, type RolePermissionEntry } from '../../api/rbacApi'
 import { ApiError, traceIdDetail } from '../../api/apiClient'
 import { GOVERNED_JUNCTIONS } from '../../lib/frameworkCollections'
@@ -29,6 +30,7 @@ const emit = defineEmits<{ saved: [version: number]; conflict: [] }>()
 const { t } = useI18n()
 const toast = useToast()
 const schema = useSchemaStore()
+const auth = useAuthStore()
 
 type Grant = { read: boolean; write: boolean; delete: boolean }
 const grants = ref<Record<string, Grant>>({})
@@ -60,6 +62,18 @@ const saveLabel = computed(() => (saving.value ? t('rbac.saving') : t('rbac.save
 function grantFor(name: string): Grant {
   return grants.value[name] ?? { read: false, write: false, delete: false }
 }
+
+// A caller who is not a super-admin may turn a flag on only where they hold it themselves. A flag that is on
+// in the stored grants stays operable so it can be turned off, and keeps being operable once turned off
+// in the unsaved form so the click can be undone.
+const storedGrants = computed(() => JSON.parse(baseline.value) as Record<string, Grant>)
+function ceilingBlocked(name: string, key: keyof Grant): boolean {
+  const user = auth.user
+  if (!user || user.isSuperAdmin) return false
+  return !storedGrants.value[name]?.[key] && user.permissions?.[name]?.[key] !== true
+}
+const ceilingHintId = (name: string, key: keyof Grant) => `grant-ceiling-${name}-${key}`
+const describedBy = (name: string, key: keyof Grant) => (ceilingBlocked(name, key) ? ceilingHintId(name, key) : undefined)
 
 function toggle(name: string, key: keyof Grant, value: boolean): void {
   // The save's response replaces the grants, so a change made while it runs would be lost.
@@ -224,20 +238,26 @@ defineExpose({ toggle, save, whenSaved, saving, dirty, load, sync, reload: sync,
           <tbody>
             <tr v-for="c in rows" :key="c.name">
               <td class="col-name">{{ c.label }}</td>
-              <td>
-                <Checkbox class="disabled:cursor-default" :model-value="grantFor(c.name).read" :disabled="readonly || saving || busy"
+              <td :title="ceilingBlocked(c.name, 'read') ? t('rbac.grantCeilingHint') : undefined">
+                <Checkbox class="disabled:cursor-default" :model-value="grantFor(c.name).read" :disabled="readonly || saving || busy || ceilingBlocked(c.name, 'read')"
+                          :aria-describedby="describedBy(c.name, 'read')"
                           :aria-label="`${c.label} — ${t('rbac.colRead')}`"
                           @update:model-value="(v) => toggle(c.name, 'read', !!v)" />
+                <span v-if="ceilingBlocked(c.name, 'read')" :id="ceilingHintId(c.name, 'read')" class="sr-only">{{ t('rbac.grantCeilingHint') }}</span>
               </td>
-              <td :title="c.adminOnly ? t('rbac.adminOnlyWriteHint') : undefined">
-                <Checkbox class="disabled:cursor-default" :model-value="grantFor(c.name).write" :disabled="!!c.adminOnly || readonly || saving || busy"
+              <td :title="c.adminOnly ? t('rbac.adminOnlyWriteHint') : ceilingBlocked(c.name, 'write') ? t('rbac.grantCeilingHint') : undefined">
+                <Checkbox class="disabled:cursor-default" :model-value="grantFor(c.name).write" :disabled="!!c.adminOnly || readonly || saving || busy || ceilingBlocked(c.name, 'write')"
+                          :aria-describedby="describedBy(c.name, 'write')"
                           :aria-label="`${c.label} — ${t('rbac.colWrite')}`"
                           @update:model-value="(v) => toggle(c.name, 'write', !!v)" />
+                <span v-if="ceilingBlocked(c.name, 'write')" :id="ceilingHintId(c.name, 'write')" class="sr-only">{{ t('rbac.grantCeilingHint') }}</span>
               </td>
-              <td :title="c.adminOnly ? t('rbac.adminOnlyWriteHint') : undefined">
-                <Checkbox class="disabled:cursor-default" :model-value="grantFor(c.name).delete" :disabled="!!c.adminOnly || readonly || saving || busy"
+              <td :title="c.adminOnly ? t('rbac.adminOnlyWriteHint') : ceilingBlocked(c.name, 'delete') ? t('rbac.grantCeilingHint') : undefined">
+                <Checkbox class="disabled:cursor-default" :model-value="grantFor(c.name).delete" :disabled="!!c.adminOnly || readonly || saving || busy || ceilingBlocked(c.name, 'delete')"
+                          :aria-describedby="describedBy(c.name, 'delete')"
                           :aria-label="`${c.label} — ${t('rbac.colDelete')}`"
                           @update:model-value="(v) => toggle(c.name, 'delete', !!v)" />
+                <span v-if="ceilingBlocked(c.name, 'delete')" :id="ceilingHintId(c.name, 'delete')" class="sr-only">{{ t('rbac.grantCeilingHint') }}</span>
               </td>
             </tr>
           </tbody>

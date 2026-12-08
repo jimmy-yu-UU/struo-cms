@@ -362,6 +362,7 @@ export default {
     saveFailed: '權限儲存失敗',
     superAdminAll: '此角色為超級管理員，擁有所有權限。',
     adminOnlyWriteHint: '此集合的寫入永遠需要超級管理員',
+    grantCeilingHint: '只能授予您自己擁有的權限',
     effectiveTitle: '有效權限',
     effectiveSuperAdmin: '此使用者為超級管理員，擁有所有權限。',
     effectiveEmpty: '沒有任何權限',
