@@ -17,24 +17,6 @@
 >   address in front of it.
 > - The `UserRoleWriteInterceptor` constructor takes an `IUserSessionRevocationService`. A fork that
 >   builds the interceptor itself passes the service.
-
-### Changed
-
-- A write that makes a user a member of a super-admin role they did not belong to ends all of that
-  user's sessions once it is committed, so a session issued under narrower permissions does not
-  carry over; the user signs in again. This covers the `roles` of a `user` update and a `userRole`
-  row that is created or moved. A user who already belonged to a super-admin role keeps
-  their sessions, and removing a membership revokes nothing. When revoking the sessions fails, the
-  response is `500` with the code `SESSION_REVOCATION_FAILED` and the change stays committed.
-
-### Fixed
-
-- An `AllowedEmailDomains` pin compares the whole domain of an address that has exactly one `@`
-  with a local part. An address with a second `@` (`a@evil.com@example.com`) is refused; it passed
-  a pin on `example.com`.
-- The startup warning about an unrestricted OIDC sign-in names the environment variable for
-  `AllowedEmailDomains` in the form that binds, `Oidc__Providers__<id>__AllowedEmailDomains__0`.
-  The comment in `appsettings.json` says that an array key takes one variable per element.
 > - A caller who is not a super-admin grants a role only what it holds. `PUT /api/roles/{id}/permissions`,
 >   a create or update of a `permission` item over REST and the GraphQL `createPermission` and
 >   `updatePermission` mutations answer `403 FORBIDDEN` when they turn on a read, write or delete flag
@@ -51,17 +33,6 @@
 >   in `/api/schema` and stays writable; a revert restores its stored value. A client that read the
 >   value back over REST keeps its own copy, or declares the field with another interface.
 > - `Searchable = true` on a `Password`-interface field stops the host at startup. Remove the flag.
-
-### Changed
-
-- The admin's `Password` input starts empty. An update leaves an input the editor did not type in out
-  of the request, so the stored value is kept, and a required `Password` field does not block that
-  update. An update that omits the key keeps the stored value over the API as well; sending `null`
-  clears a nullable field.
-
-### Removed
-
-- The startup warning about a `Password`-interface field that is not `Hidden`.
 > - These settings used to start the host and now stop it at startup, with a message naming the key:
 >   - a `DataProtection:Certificate:Path` file, or a `DataProtection:Certificate:Previous` entry, that
 >     holds no private key. Such a file encrypted the key ring with keys nothing could decrypt again;
@@ -69,6 +40,10 @@
 >   - a `Database:ConnectionString` that sets `UseAffectedRows=true` when `Database:DbType` is `MySql`
 >     (MariaDB included). Updates rely on the connector reporting matched rows; remove the option or
 >     set it to `false`. The `migrate` commands refuse it as well.
+> - A GraphQL request that selects one relation more than once under the same parent (through aliases)
+>   with different `filter`, `sort`, `limit` or `offset` is refused with `BAD_USER_INPUT`. Every such
+>   selection used to receive the rows of the first one. Selections with the same arguments are
+>   answered as before; a client that needs two different slices sends two queries.
 
 ### Added
 
@@ -77,8 +52,6 @@
   name, which shares the data-protection keys with every project that kept it (run
   `./struo project:init <Name>` or set the key); a host assembly that still carries the template's
   user-secrets id.
-### Added
-
 - A startup warning for a `Required` field the admin form has no input for: a `Uuid`-interface field
   that is not the key of a relation or of a junction collection, or a `Hidden` field of a non-nullable
   value type. A create from the admin fails on it unless an API client or a write interceptor supplies
@@ -87,6 +60,16 @@
 
 ### Changed
 
+- A write that makes a user a member of a super-admin role they did not belong to ends all of that
+  user's sessions once it is committed, so a session issued under narrower permissions does not
+  carry over; the user signs in again. This covers the `roles` of a `user` update and a `userRole`
+  row that is created or moved. A user who already belonged to a super-admin role keeps
+  their sessions, and removing a membership revokes nothing. When revoking the sessions fails, the
+  response is `500` with the code `SESSION_REVOCATION_FAILED` and the change stays committed.
+- The admin's `Password` input starts empty. An update leaves an input the editor did not type in out
+  of the request, so the stored value is kept, and a required `Password` field does not block that
+  update. An update that omits the key keeps the stored value over the API as well; sending `null`
+  clears a nullable field.
 - The `400` for a missing required field and for a field with an invalid value carries `details`
   naming the field, over REST and GraphQL. A row of a repeater names the repeater field. Messages
   and statuses are unchanged.
@@ -95,18 +78,21 @@
   entries, tags, junction payload), an uploaded file's name, the brand name and a user created through
   `POST /api/users`. On PostgreSQL such a request answered `500`; the other databases stored the
   character. A `Json`-interface field is not checked.
+- The tests of the brand-name and application-name defaults configure the values themselves and do
+  not depend on `src/Struo.Api/appsettings.json`. A fork that sets `Branding:Name` or
+  `DataProtection:ApplicationName` in that file keeps a green `dotnet test`. The check that the
+  template itself ships neither key is in `Struo.Tests.Template`.
 
 ### Fixed
 
+- An `AllowedEmailDomains` pin compares the whole domain of an address that has exactly one `@`
+  with a local part. An address with a second `@` (`a@evil.com@example.com`) is refused; it passed
+  a pin on `example.com`.
+- The startup warning about an unrestricted OIDC sign-in names the environment variable for
+  `AllowedEmailDomains` in the form that binds, `Oidc__Providers__<id>__AllowedEmailDomains__0`.
+  The comment in `appsettings.json` says that an array key takes one variable per element.
 - A repeater row is dropped as blank when every sub-field a request can set is blank. A row type with
   a `ReadOnly` value-type sub-field never counted as blank.
-> - A GraphQL request that selects one relation more than once under the same parent (through aliases)
->   with different `filter`, `sort`, `limit` or `offset` is refused with `BAD_USER_INPUT`. Every such
->   selection used to receive the rows of the first one. Selections with the same arguments are
->   answered as before; a client that needs two different slices sends two queries.
-
-### Fixed
-
 - Sorting by a relation path that ends in a translatable field (`sort=category.name`) orders by the
   value at the query locale. It answered `500`.
 - Sorting by a relation path that ends in `id` orders by the target's declared primary key when that
@@ -119,18 +105,13 @@
 - GraphQL: the nested relations selected under every `items` alias of a list field are expanded.
 - `FileService.UploadAsync` called with a `length` smaller than the stream refuses a stream over
   `MaxUploadBytes` (`413`). For some image types it stored the file without its tail.
-### Changed
-
-- The tests of the brand-name and application-name defaults configure the values themselves and do
-  not depend on `src/Struo.Api/appsettings.json`. A fork that sets `Branding:Name` or
-  `DataProtection:ApplicationName` in that file keeps a green `dotnet test`. The check that the
-  template itself ships neither key is in `Struo.Tests.Template`.
-
-### Fixed
-
 - `./struo make:migration <Name> --output <dir>` creates `<dir>` and its missing parents. A new fork
   has no `src/Struo.Api/Migrations` directory, and the first run exited `2` there. An `--output` that
   is a file still exits `2`.
+
+### Removed
+
+- The startup warning about a `Password`-interface field that is not `Hidden`.
 
 ## 1.0.0-rc.1 — 2026-12-07
 
