@@ -1,5 +1,18 @@
 # 版本紀錄
 
+## 1.0.0-rc.2 — 2026-12-08
+
+### 變更
+
+- 品牌名稱與應用程式名稱預設值的測試改由測試自己設定數值，不再依賴 `src/Struo.Api/appsettings.json`。
+  在這個檔案設了 `Branding:Name` 或 `DataProtection:ApplicationName` 的 fork，`dotnet test` 照樣通過。
+  「範本本身不出貨這兩個鍵」的檢查放在 `Struo.Tests.Template`。
+
+### 修正
+
+- `./struo make:migration <Name> --output <dir>` 會建立 `<dir>` 與缺少的上層目錄。新的 fork 沒有
+  `src/Struo.Api/Migrations` 目錄，第一次執行時原本以 `2` 結束。`--output` 指向檔案時仍以 `2` 結束。
+
 ## 1.0.0-rc.1 — 2026-12-07
 
 ### 新增

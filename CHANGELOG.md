@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-12-08
+
+### Changed
+
+- The tests of the brand-name and application-name defaults configure the values themselves and do
+  not depend on `src/Struo.Api/appsettings.json`. A fork that sets `Branding:Name` or
+  `DataProtection:ApplicationName` in that file keeps a green `dotnet test`. The check that the
+  template itself ships neither key is in `Struo.Tests.Template`.
+
+### Fixed
+
+- `./struo make:migration <Name> --output <dir>` creates `<dir>` and its missing parents. A new fork
+  has no `src/Struo.Api/Migrations` directory, and the first run exited `2` there. An `--output` that
+  is a file still exits `2`.
+
 ## 1.0.0-rc.1 — 2026-12-07
 
 ### Added
