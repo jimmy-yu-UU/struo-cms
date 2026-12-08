@@ -8,10 +8,10 @@ import { Input } from '@/components/ui/input'
 import FieldInput from './fields/FieldInput.vue'
 import RelationInput from './fields/RelationInput.vue'
 import { splitFields } from '../lib/splitFields'
-import { isEditableField } from '../lib/fieldTypes/registry'
+import { getFieldType, isEditableField } from '../lib/fieldTypes/registry'
 import { hasLocaleContent } from '../lib/localeCompleteness'
 import { localeHasErrors, translationErrorKey } from '../lib/translationErrors'
-import type { CollectionMeta, LanguageInfo } from '../types/schema'
+import type { CollectionMeta, FieldMeta, LanguageInfo } from '../types/schema'
 import type { FormModel } from '../types/itemForm'
 import { isFileFieldUnreadable, isRelationTargetUnreadable, type CanReadCollection } from '../lib/unreadableTargets'
 import { FILE_COLLECTION } from '../lib/frameworkCollections'
@@ -91,7 +91,13 @@ const shownErrors = computed<Record<string, string>>(() => ({
   ...fieldDraftErrors(props.drafts ?? {}),
 }))
 function invalidAttr(key: string): 'true' | undefined { return shownErrors.value[key] ? 'true' : undefined }
-function describedByAttr(key: string): string | undefined { return shownErrors.value[key] ? errorId(key) : undefined }
+// A password input on an item that already exists says what a blank means: the stored value stays.
+function keepNoteId(key: string): string { return `${uid}-keep-${key}` }
+function keepsStoredValue(f: FieldMeta): boolean { return !!props.itemId && getFieldType(f.interface).writeOnly === true }
+function describedByAttr(key: string, f?: FieldMeta): string | undefined {
+  const ids = [shownErrors.value[key] ? errorId(key) : '', f && keepsStoredValue(f) ? keepNoteId(key) : ''].filter(Boolean)
+  return ids.length > 0 ? ids.join(' ') : undefined
+}
 
 function tabHasErrors(code: string): boolean {
   return localeHasErrors(shownErrors.value, code, fields.value.translatable, defaultCode.value)
@@ -222,9 +228,10 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
               :draft="drafts?.[translationErrorKey(loc.code, f.name, defaultCode)]"
               :disabled="disabled"
               :aria-invalid="invalidAttr(translationErrorKey(loc.code, f.name, defaultCode))"
-              :aria-describedby="describedByAttr(translationErrorKey(loc.code, f.name, defaultCode))"
+              :aria-describedby="describedByAttr(translationErrorKey(loc.code, f.name, defaultCode), f)"
               @update:draft="(d) => emit('draft', translationErrorKey(loc.code, f.name, defaultCode), d)"
             />
+            <FieldDescription v-if="keepsStoredValue(f)" :id="keepNoteId(translationErrorKey(loc.code, f.name, defaultCode))">{{ t('itemForm.passwordKeepHint') }}</FieldDescription>
             <FieldDescription v-if="f.helpText">{{ f.helpText }}</FieldDescription>
             <FieldError
               v-if="fieldError(loc.code, f.name)"
@@ -250,9 +257,10 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
         :draft="drafts?.[f.name]"
         :disabled="disabled"
         :aria-invalid="invalidAttr(f.name)"
-        :aria-describedby="describedByAttr(f.name)"
+        :aria-describedby="describedByAttr(f.name, f)"
         @update:draft="(d) => emit('draft', f.name, d)"
       />
+      <FieldDescription v-if="keepsStoredValue(f)" :id="keepNoteId(f.name)">{{ t('itemForm.passwordKeepHint') }}</FieldDescription>
       <FieldDescription v-if="f.helpText">{{ f.helpText }}</FieldDescription>
       <FieldError v-if="shownErrors[f.name]" :id="errorId(f.name)" role="alert">{{ shownErrors[f.name] }}</FieldError>
     </Field>

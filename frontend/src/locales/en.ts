@@ -224,6 +224,7 @@ export default {
     noCreatePermissionTitle: 'No permission to create',
     loadRejectedDetails: 'Details',
     targetUnreadable: 'You do not have permission to read {target}, so this field is not shown and stays as it is.',
+    passwordKeepHint: 'Leave blank to keep the stored value.',
     fieldWithoutInput: 'The server requires a value for {field}, and this form has no input for it. An API client or a server-side default has to supply it.',
     new: 'New {label}',
     edit: 'Edit {label}',
