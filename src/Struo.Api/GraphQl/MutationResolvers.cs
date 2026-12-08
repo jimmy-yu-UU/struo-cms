@@ -40,6 +40,7 @@ internal static class MutationResolvers
     {
         var input = ctx.ArgumentValue<IReadOnlyDictionary<string, object?>?>(InputArgument);
         var locale = ctx.ArgumentValue<string?>(LocaleArgument);
+        CollectionResolvers.ScopeLocale(ctx, locale);
         var payloadRelations = PayloadRelations(ctx, collection);
         var body = MutationInputMapper.ToJsonElement(
             FoldLinks(FoldTranslations(SentFieldsOnly(ctx, InputArgument, input)), payloadRelations));
@@ -88,6 +89,7 @@ internal static class MutationResolvers
         var id = ctx.ArgumentValue<string>("id");
         var input = ctx.ArgumentValue<IReadOnlyDictionary<string, object?>?>(InputArgument);
         var locale = ctx.ArgumentValue<string?>(LocaleArgument);
+        CollectionResolvers.ScopeLocale(ctx, locale);
         var payloadRelations = PayloadRelations(ctx, collection);
         var body = MutationInputMapper.ToJsonElement(
             FoldLinks(FoldTranslations(SentFieldsOnly(ctx, InputArgument, input)), payloadRelations));

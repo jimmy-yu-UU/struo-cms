@@ -66,6 +66,53 @@ public class GraphQlFileFieldHostTests(ApiFactory factory)
         Hero(data, "zh").GetProperty("translations").EnumerateArray().Select(t => t.GetProperty("locale").GetString()).Should().Equal("zh-TW");
     }
 
+    private static List<string?> Locales(JsonElement hero) =>
+        hero.GetProperty("translations").EnumerateArray().Select(t => t.GetProperty("locale").GetString()).ToList();
+
+    [Fact]
+    public async Task The_locale_of_a_mutation_narrows_the_translations_of_the_file_in_the_returned_node()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var (file, article) = await SeedAsync(client);
+
+        var created = await RunAsync(client, $$"""
+            mutation { en: createFxArticle(locale: "en", input: { status: "draft", heroImageId: "{{file}}", translations: [{ locale: "en", fields: { title: "m" } }] })
+                         { heroImage { translations { locale } } }
+                       zh: createFxArticle(locale: "zh-TW", input: { status: "draft", heroImageId: "{{file}}", translations: [{ locale: "en", fields: { title: "m" } }] })
+                         { heroImage { translations { locale } } } }
+            """);
+        var updated = await RunAsync(client, $$"""
+            mutation { zh: updateFxArticle(id: "{{article}}", locale: "zh-TW", input: { status: "draft" })
+                         { heroImage { translations { locale } } } }
+            """);
+
+        Locales(created.GetProperty("en").GetProperty("heroImage")).Should().Equal("en");
+        Locales(created.GetProperty("zh").GetProperty("heroImage")).Should().Equal("zh-TW");
+        Locales(updated.GetProperty("zh").GetProperty("heroImage")).Should().Equal("zh-TW");
+    }
+
+    [Fact(Skip = "Open finding: the locale of a mutation is validated by the re-read after the write has committed, so the request answers an error while the row exists.")]
+    public async Task An_unknown_mutation_locale_is_refused_before_the_write_commits()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var title = $"unknown-locale-{Guid.NewGuid():N}";
+
+        var response = await client.PostAsJsonAsync("/graphql", new
+        {
+            query = $$"""
+                mutation { createFxArticle(locale: "xx-unknown", input: { status: "draft", translations: [{ locale: "en", fields: { title: "{{title}}" } }] }) { id } }
+                """,
+        });
+        var errored = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.TryGetProperty("errors", out _);
+        var found = await client.PostAsJsonAsync("/api/items/fxArticle/query?locale=en", new
+        {
+            filter = new { title = new Dictionary<string, object> { ["_eq"] = title } },
+        });
+        var rows = JsonDocument.Parse(await found.Content.ReadAsStringAsync()).RootElement.GetProperty("data").GetArrayLength();
+
+        (errored && rows > 0).Should().BeFalse("a refused request must not leave a committed write behind");
+    }
+
     [Fact]
     public async Task A_nested_selection_on_the_file_is_expanded_and_does_not_leak_to_a_sibling_field()
     {

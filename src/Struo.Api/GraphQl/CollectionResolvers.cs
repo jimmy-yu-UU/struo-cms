@@ -23,7 +23,7 @@ internal static class CollectionResolvers
     internal const string LocaleScopeKey = "struo:locale";
 
     // The locale argument of a collection field applies to every field resolved beneath it.
-    private static void ScopeLocale(IResolverContext ctx, string? locale) =>
+    internal static void ScopeLocale(IResolverContext ctx, string? locale) =>
         ctx.ScopedContextData = ctx.ScopedContextData.SetItem(LocaleScopeKey, locale);
 
     internal static ObjectFieldConfiguration SingleField(string collection, IMetadataProvider metadata)
