@@ -64,8 +64,9 @@
   透過 `POST /api/users` 建立的使用者。這種請求原本在 PostgreSQL 上回 `500`，其他資料庫則把這個字元
   存進去。`Json` 介面的欄位不檢查。
 - 品牌名稱與應用程式名稱預設值的測試改由測試自己設定數值，不再依賴 `src/Struo.Api/appsettings.json`。
-  在這個檔案設了 `Branding:Name` 或 `DataProtection:ApplicationName` 的 fork，`dotnet test` 照樣通過。
-  「範本本身不出貨這兩個鍵」的檢查放在 `Struo.Tests.Template`。
+  在這個檔案設了 `Branding:Name` 或 `DataProtection:ApplicationName` 的 fork，`Struo.Tests` 照樣通過。
+  「範本本身不出貨這兩個鍵」的檢查放在 `Struo.Tests.Template`，也就是範本自己的防護測試；它在這樣的
+  fork 裡會失敗，fork 把這個專案刪掉。
 - 後台：角色權限矩陣會停用登入的編輯者不能打開的讀取、寫入、刪除核取方塊，也就是編輯者自己在該集合上
   沒有的旗標。角色原本就有的旗標可以關掉。超級管理員看到的每個方塊都可以操作。
 - 後台：點名欄位的 `400` 會顯示在編輯者能處理的位置。點名關聯外鍵的拒絕顯示在關聯輸入框上；點名表單

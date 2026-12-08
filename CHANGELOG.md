@@ -80,8 +80,9 @@
   character. A `Json`-interface field is not checked.
 - The tests of the brand-name and application-name defaults configure the values themselves and do
   not depend on `src/Struo.Api/appsettings.json`. A fork that sets `Branding:Name` or
-  `DataProtection:ApplicationName` in that file keeps a green `dotnet test`. The check that the
-  template itself ships neither key is in `Struo.Tests.Template`.
+  `DataProtection:ApplicationName` in that file keeps `Struo.Tests` green. The check that the
+  template itself ships neither key is in `Struo.Tests.Template`, the template's own guards; it
+  fails in such a fork, which deletes that project.
 - Admin: the role permission matrix disables the read, write and delete boxes the signed-in editor
   may not turn on, which are the flags the editor does not hold on that collection. A flag the role
   already has can be turned off. A super-admin sees every box enabled.
