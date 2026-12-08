@@ -100,6 +100,16 @@
 - GraphQL：清單欄位每個 `items` 別名底下選取的巢狀關聯都會展開。
 - 呼叫 `FileService.UploadAsync` 時 `length` 小於串流實際長度，而串流超過 `MaxUploadBytes`，會被拒絕
   （`413`）。原本某些影像類型會存入缺了尾端的檔案。
+### 變更
+
+- 品牌名稱與應用程式名稱預設值的測試改由測試自己設定數值，不再依賴 `src/Struo.Api/appsettings.json`。
+  在這個檔案設了 `Branding:Name` 或 `DataProtection:ApplicationName` 的 fork，`dotnet test` 照樣通過。
+  「範本本身不出貨這兩個鍵」的檢查放在 `Struo.Tests.Template`。
+
+### 修正
+
+- `./struo make:migration <Name> --output <dir>` 會建立 `<dir>` 與缺少的上層目錄。新的 fork 沒有
+  `src/Struo.Api/Migrations` 目錄，第一次執行時原本以 `2` 結束。`--output` 指向檔案時仍以 `2` 結束。
 
 ## 1.0.0-rc.1 — 2026-12-07
 
@@ -144,11 +154,16 @@
 >   `StruoCmsCommands.TryRejectUnknownCommand` 這一行，指令才會在建立主機之前被拒絕。
 > - 部落格範例不再是一個專案。`samples/Struo.Sample.Blog` 與 `samples/Struo.Sample.Blog.Tests` 已從
 >   repo 與 `StruoCMS.slnx` 移除；範例改以範本檔的形式放在 `templates/samples/blog/`，由
->   `./struo sample:install` 複製進主機專案。正在使用範例專案的 fork，合併這個版本時保留自己的
->   `samples/` 目錄與方案檔項目（專案照常運作，`ProjectReference` 與 `Struo:ContentAssemblies` 的設定
->   不變）；或把實體檔與 migration 搬進 `src/Struo.Api/Content/` 與 `src/Struo.Api/Migrations/`，
->   migration 的版號維持不變，資料庫看到的就是同一支 migration。資料庫已經有範例的資料表時，不要執行
->   `sample:install`。
+>   `./struo sample:install` 複製進主機專案。沒有改過 `samples/` 底下任何檔案的 fork，合併這個版本不會
+>   有衝突：合併會刪除兩個範例專案與它們在方案檔的項目，並加入 `templates/samples/blog/`，沒有東西
+>   需要處理，`./struo sample:install` 會把範例以原始碼檔案的形式放回來。改過 `samples/` 底下檔案的
+>   fork，改動會被帶到改名後 `templates/samples/blog/` 與 `tests/Struo.Tests.SampleTemplate/` 底下的
+>   檔案裡，或在那裡出現衝突，專案檔則出現 modify/delete 衝突。要把範例繼續當專案用，就從自己這一邊
+>   還原 `samples/` 目錄（合併進行中執行 `git checkout HEAD -- samples`），`templates/samples/blog/`
+>   與 `tests/Struo.Tests.SampleTemplate/` 底下的檔案取這個版本的內容，並把兩個專案加回方案檔，因為
+>   合併會把它們移除；`ProjectReference` 與 `Struo:ContentAssemblies` 的設定不變，照常運作。或把實體檔
+>   與 migration 搬進 `src/Struo.Api/Content/` 與 `src/Struo.Api/Migrations/`，migration 的版號維持
+>   不變，資料庫看到的就是同一支 migration。資料庫已經有範例的資料表時，不要執行 `sample:install`。
 > - 範本守門測試 `Host_project_has_no_project_reference_into_samples` 與測試專案的對應測試改名為
 >   `…_into_templates`，檢查的是 `templates/`。
 > - 手冊不再放在這個 repo。`docs/guide/`、`docs/scripts/`、`docs/.vitepress/` 與 `docs/` 的套件檔都已移除，

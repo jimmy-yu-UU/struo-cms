@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Options;
 using Struo.Api.Auth;
+using Struo.Api.Hosting;
 using Struo.Application.Configuration;
 using Struo.Tests.Support;
 using Xunit;
@@ -32,6 +33,8 @@ public class DataProtectionWiringTests(ApiFactory factory)
         {
             b.ConfigureAppConfiguration((_, c) =>
             {
+                // Without a name of its own the host default applies, whatever the application's files set.
+                if (applicationName is null) c.WithoutKeys("DataProtection:ApplicationName");
                 var settings = new Dictionary<string, string?> { ["Redis:ConnectionString"] = redis };
                 if (applicationName is not null) settings["DataProtection:ApplicationName"] = applicationName;
                 c.AddInMemoryCollection(settings);
@@ -65,13 +68,13 @@ public class DataProtectionWiringTests(ApiFactory factory)
     [Theory]
     [InlineData("")]
     [InlineData("127.0.0.1:1,abortConnect=false")]
-    public void The_application_name_defaults_to_StruoCMS(string redis)
+    public void The_application_name_defaults_to_the_host_project_name(string redis)
     {
         using var host = StartHost(redis);
         var services = host.Services;
 
         services.GetRequiredService<IOptions<DataProtectionOptions>>().Value
-            .ApplicationDiscriminator.Should().Be("StruoCMS");
+            .ApplicationDiscriminator.Should().Be(ProjectIdentity.FromHost().Name);
     }
 
     [Fact]

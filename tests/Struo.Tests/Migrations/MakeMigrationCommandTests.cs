@@ -182,12 +182,67 @@ namespace Struo.Tests.Migrations
         }
 
         [Fact]
-        public async Task Nonexistent_output_directory_is_a_usage_error()
+        public async Task A_missing_output_directory_is_created_and_the_file_written()
         {
-            var (code, _, err) = await Run(DefaultServices(), "CreateX", "--output", Path_("missing"));
+            var output = Path_("missing");
+
+            var (code, stdout, err) = await Run(DefaultServices(), "CreateX", "--output", output);
+
+            code.Should().Be(0, err);
+            var path = Path.Combine(output, "202610070304_CreateX.cs");
+            File.Exists(path).Should().BeTrue();
+            stdout.Trim().Should().Be($"Created {path}");
+        }
+
+        [Fact]
+        public async Task Missing_parent_directories_of_the_output_are_created_too()
+        {
+            var output = Path.Combine(_dir, "src", "Host", "Migrations");
+
+            var (code, _, err) = await Run(DefaultServices(), "CreateX", "--output", output);
+
+            code.Should().Be(0, err);
+            File.Exists(Path.Combine(output, "202610070304_CreateX.cs")).Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task An_output_that_is_an_existing_file_is_refused_and_left_untouched()
+        {
+            var file = Path_("not-a-directory");
+            await File.WriteAllTextAsync(file, "keep");
+
+            var (code, stdout, err) = await Run(DefaultServices(), "CreateX", "--output", file);
 
             code.Should().Be(2);
-            err.Should().Contain("does not exist");
+            stdout.Should().BeEmpty();
+            err.Should().Contain("is a file").And.Contain("make:migration <Name>");
+            (await File.ReadAllTextAsync(file)).Should().Be("keep");
+        }
+
+        [Fact]
+        public async Task An_output_directory_that_cannot_be_created_is_a_one_line_failure()
+        {
+            var file = Path_("blocker.txt");
+            await File.WriteAllTextAsync(file, "keep");
+            var output = Path.Combine(file, "under-a-file");
+
+            var (code, stdout, err) = await Run(DefaultServices(), "CreateX", "--output", output);
+
+            code.Should().Be(1);
+            stdout.Should().BeEmpty();
+            err.Should().Contain("Could not create");
+            (await File.ReadAllTextAsync(file)).Should().Be("keep");
+        }
+
+        [Fact]
+        public async Task A_run_that_fails_before_writing_does_not_create_the_output_directory()
+        {
+            var output = Path_("missing");
+
+            var (code, _, _) = await Run(DefaultServices(), "CreateX", "--entity", "Nope", "--output", output);
+
+            code.Should().Be(2);
+            Directory.Exists(output).Should().BeFalse();
         }
 
         private async Task<(int Code, string Out, string Err)> RunFrom(string? invocationDirectory, params string[] args)
@@ -260,15 +315,17 @@ namespace Struo.Tests.Migrations
         }
 
         [Fact]
-        public async Task A_missing_relative_output_names_the_resolved_full_path()
+        public async Task A_missing_relative_output_is_created_under_the_invocation_directory()
         {
             var invocation = Path_("invocation");
             Directory.CreateDirectory(invocation);
 
-            var (code, _, err) = await RunFrom(invocation, "CreateThing", "--output", "nope");
+            var (code, stdout, err) = await RunFrom(invocation, "CreateThing", "--output", Path.Combine("src", "Migrations"));
 
-            code.Should().Be(2);
-            err.Should().Contain($"'{Path.Combine(invocation, "nope")}' does not exist");
+            code.Should().Be(0, err);
+            var expected = Path.Combine(invocation, "src", "Migrations", "202610070304_CreateThing.cs");
+            File.Exists(expected).Should().BeTrue();
+            stdout.Should().Contain(expected);
         }
 
         [Theory]

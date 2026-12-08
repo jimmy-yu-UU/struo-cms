@@ -277,7 +277,7 @@ Background: the manual's chapter "Schema Management and Upgrades", section "Writ
 1. Write a new class in the `Migrations/` directory of the host project or content class library:
    `./struo make:migration <Name> --output <dir> [--namespace <Ns>]`
    writes the skeleton with a version of the form `yyyyMMddHHmm` that does not collide with a file
-   already in `<dir>`. The class derives from `StruoMigration`. One logical change per migration.
+   already in `<dir>`; the command creates `<dir>` when it does not exist. The class derives from `StruoMigration`. One logical change per migration.
 2. Express the change with FluentMigrator's portable calls (`Create.Table`, `Alter.Table`,
    `Create.Index`, `Insert.IntoTable`, …) and the type helpers: `AsString`, `AsGuid`, `AsInt64`, …,
    plus `AsShape(shape, Db)`, `AsJson(Db)`, `AsLongText(Db)` and `AsTimestamp(Db)` for the types that

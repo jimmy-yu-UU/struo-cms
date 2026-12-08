@@ -324,7 +324,7 @@ public sealed class ShippedConfigurationBindingTests
     /// </summary>
     [Fact]
     public void Shipped_appsettings_Branding_keys_match_BrandingOptions() =>
-        AssertShippedKeysMatchProperties<BrandingOptions>(BrandingOptions.SectionName, unshipped: [nameof(BrandingOptions.Name)]);
+        AssertShippedKeysMatchProperties<BrandingOptions>(BrandingOptions.SectionName, optional: [nameof(BrandingOptions.Name)]);
 
     /// <inheritdoc cref="Shipped_appsettings_Branding_keys_match_BrandingOptions"/>
     [Fact]
@@ -358,8 +358,8 @@ public sealed class ShippedConfigurationBindingTests
     public void Shipped_appsettings_database_keys_match_DatabaseOptions() =>
         AssertShippedKeysMatchProperties<DatabaseOptions>(DatabaseOptions.SectionName);
 
-    /// <param name="unshipped">Properties the shipped file leaves out on purpose: the host fills them in (<c>Name</c> is the project name).</param>
-    private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName, string[]? unshipped = null)
+    /// <param name="optional">Properties the file may spell or leave out: the host fills them in (<c>Name</c> is the project name unless the file sets it).</param>
+    private static void AssertShippedKeysMatchProperties<TOptions>(string sectionName, string[]? optional = null)
     {
         var keys = ShippedConfiguration().GetSection(sectionName).GetChildren()
             // "// Xxx" keys are this file's own documentation convention (as on Database:MigrationLockTimeoutSeconds).
@@ -371,8 +371,8 @@ public sealed class ShippedConfigurationBindingTests
             .ToArray();
 
         keys.Should().NotBeEmpty($"the shipped file must have a non-empty '{sectionName}' section");
-        keys.Should().BeEquivalentTo(
-            typeof(TOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).Except(unshipped ?? []),
+        keys.Except(optional ?? []).Should().BeEquivalentTo(
+            typeof(TOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).Except(optional ?? []),
             $"every key under '{sectionName}' must bind to a {typeof(TOptions).Name} property and every " +
             "property must be represented in the shipped file — a misspelled key on either side keeps " +
             "the C# default with no error");
