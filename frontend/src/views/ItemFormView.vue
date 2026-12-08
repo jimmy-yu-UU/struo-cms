@@ -19,7 +19,9 @@ import { useSchemaStore } from '../stores/schemaStore'
 import { useLanguageStore } from '../stores/languageStore'
 import { itemsApi } from '../api/itemsApi'
 import { rbacApi } from '../api/rbacApi'
-import { ApiError } from '../api/apiClient'
+import { ApiError, type ValidationDetail } from '../api/apiClient'
+import { isEditableField } from '../lib/fieldTypes/registry'
+import { isEmpty } from '../lib/fieldTypes/types'
 import { writeFailureMessage } from '@/lib/apiErrorMessage'
 import { blankItemForm, parseItemToForm } from '../lib/parseItemToForm'
 import { primitiveText } from '../lib/primitiveText'
@@ -37,7 +39,7 @@ import { canWriteJunction, junctionAccessFrom } from '../lib/junctionLinks'
 import { fieldsLeftByRevert } from '../lib/unreadableTargets'
 import { LANGUAGE_COLLECTION, PUBLIC_ROLE_NAME, ROLE_COLLECTION, USER_COLLECTION } from '../lib/frameworkCollections'
 import type { FormModel } from '../types/itemForm'
-import type { CollectionMeta, RelationMeta } from '../types/schema'
+import type { CollectionMeta, FieldMeta, RelationMeta } from '../types/schema'
 
 const route = useRoute()
 const router = useRouter()
@@ -342,6 +344,39 @@ async function finishAfterSave(created: Record<string, unknown> | undefined): Pr
   await openAfterSave({ name: 'collection-list', params: { name: name.value } }, created)
 }
 
+// A detail naming a field that has an input becomes a field error; one naming a field without an input goes to
+// the banner. A required field submitted blank gets the admin's own message in place of the server's text.
+function splitServerDetails(details: ValidationDetail[]) {
+  const fields = meta.value?.fields ?? []
+  const withInput = (f: FieldMeta) => !f.isSystem && isEditableField(f)
+  const blankMessage = (field: string, locale: string | undefined): string | undefined => {
+    const f = fields.find((x) => x.name === field)
+    if (!f?.required) return undefined
+    const code = locale ?? langStore.defaultCode
+    const value = f.translatable ? model.translations[code]?.[field] : model.shared[field]
+    return isEmpty(value, f) ? t('validation.required', { label: f.label || f.name }) : undefined
+  }
+  const relations = meta.value?.relations ?? []
+  const blankRelationMessage = (relation: string): string | undefined => {
+    const rel = relations.find((r) => r.name === relation)
+    const fk = fields.find((f) => f.name.toLowerCase() === rel?.foreignKey?.toLowerCase())
+    const value = model.relations[relation]
+    return rel && fk?.required && (value === undefined || value === null || value === '')
+      ? t('validation.required', { label: rel.label }) : undefined
+  }
+  // Every relation renders an input (a disabled one with a note when its target is unreadable), keyed by its name.
+  const relationKeys = new Map(relations.filter((r) => r.foreignKey).map((r) => [r.foreignKey!.toLowerCase(), r.name]))
+  return splitServerErrors(details, new Set(fields.filter(withInput).map((f) => f.name)), {
+    defaultLocale: langStore.defaultCode,
+    locales: new Set(langStore.languages.map((l) => l.code)),
+  }, {
+    withoutInput: new Map(fields.filter((f) => !withInput(f)).map((f) => [f.name.toLowerCase(), f.label || f.name])),
+    blankMessage,
+    relationKeys,
+    blankRelationMessage,
+  })
+}
+
 async function onSubmit(): Promise<void> {
   // A second trigger (Enter in a lone input, a double click) must not send a second request.
   if (formBusy.value || !meta.value) return
@@ -442,13 +477,9 @@ async function onSubmit(): Promise<void> {
     } else if (e instanceof ApiError && e.details?.length) {
       // Server-side (ASP.NET model-binding) validation: map details back to
       // per-field errors; anything not matching a field falls to the banner.
-      const knownFields = new Set((meta.value?.fields ?? []).map((f) => f.name))
-      const { fieldErrors, leftover } = splitServerErrors(e.details, knownFields, {
-        defaultLocale: langStore.defaultCode,
-        locales: new Set(langStore.languages.map((l) => l.code)),
-      })
+      const { fieldErrors, leftover, withoutInput } = splitServerDetails(e.details)
       errors.value = { ...fieldErrors }
-      const banner = leftover.join('; ')
+      const banner = [...leftover, ...withoutInput.map((field) => t('itemForm.fieldWithoutInput', { field }))].join('; ')
       serverError.value = banner || (Object.keys(fieldErrors).length === 0 ? e.message : '')
       if (Object.keys(fieldErrors).length === 0) void focusSaveBanner()
       else void itemForm.value?.revealErrors()

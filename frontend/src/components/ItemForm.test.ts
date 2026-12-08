@@ -17,6 +17,7 @@ const i18n = createI18n({
     translatableBadge: 'Per language',
     translatableBadgeHint: 'One value per language.',
     targetUnreadable: 'No read on {target}',
+    writeOnlyKeepHint: 'Leave blank to keep the stored value.',
     localeComplete: 'Has content', localeIncomplete: 'No content yet', tabHasErrors: 'has errors',
   } } },
 })
@@ -442,5 +443,42 @@ describe('ItemForm required asterisk on a file field the caller cannot read', ()
     const denied = mountForm({ ...props, canReadCollection: (c: string) => c !== 'file' })
     expect(asterisk(denied, 'hero')).toBe(false)
     expect(asterisk(denied, 'name')).toBe(true)
+  })
+})
+
+describe('ItemForm password hint', () => {
+  const pwMeta: CollectionMeta = { name: 'account', label: 'Account', relations: [], fields: [
+    field('apiKey', { interface: 'password', sort: 1, helpText: 'Own help' }),
+    field('phrase', { interface: 'password', translatable: true, sort: 2 }),
+    field('note', { sort: 3 }),
+  ] }
+  const pwModel = (): FormModel => ({ shared: { apiKey: '', note: '' }, translations: { en: { phrase: '' }, 'zh-TW': { phrase: '' } }, relations: {} })
+  const HINT = 'Leave blank to keep the stored value.'
+
+  it('shows the keep-blank hint under a password input on update and wires it to the control', async () => {
+    const w = mountForm({ meta: pwMeta, locales, errors: {}, model: pwModel(), itemId: '5' })
+    await flushPromises()
+    const input = w.get('[data-field-key="apiKey"] .field-input')
+    const id = input.attributes('aria-describedby')!
+    expect(id).toBeTruthy()
+    expect(w.get(`#${id}`).text()).toBe(HINT)
+    expect(w.get('[data-field-key="apiKey"]').text()).toContain('Own help')
+    expect(w.get('[data-field-key="phrase"] .field-input').attributes('aria-describedby')).toBeTruthy()
+    expect(w.get('[data-field-key="note"] .field-input').attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('keeps the error id on the control beside the hint', async () => {
+    const w = mountForm({ meta: pwMeta, locales, errors: { apiKey: 'Too long' }, model: pwModel(), itemId: '5' })
+    await reveal(w)
+    const ids = w.get('[data-field-key="apiKey"] .field-input').attributes('aria-describedby')!.split(' ')
+    expect(ids).toHaveLength(2)
+    expect(ids.map((i) => w.get(`#${i}`).text())).toEqual(expect.arrayContaining([HINT, 'Too long']))
+  })
+
+  it('shows no hint on create', async () => {
+    const w = mountForm({ meta: pwMeta, locales, errors: {}, model: pwModel() })
+    await flushPromises()
+    expect(w.text()).not.toContain(HINT)
+    expect(w.get('[data-field-key="apiKey"] .field-input').attributes('aria-describedby')).toBeUndefined()
   })
 })

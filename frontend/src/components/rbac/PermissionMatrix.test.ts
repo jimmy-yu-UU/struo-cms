@@ -7,6 +7,7 @@ import PermissionMatrix from './PermissionMatrix.vue'
 import { useSchemaStore } from '../../stores/schemaStore'
 import { rbacApi, type RolePermissionEntry } from '../../api/rbacApi'
 import { ApiError } from '../../api/apiClient'
+import { useAuthStore } from '../../stores/authStore'
 
 vi.mock('../../api/rbacApi', () => ({
   rbacApi: { getRolePermissions: vi.fn(), putRolePermissions: vi.fn() },
@@ -833,5 +834,74 @@ describe('PermissionMatrix when a re-read of the grants fails', () => {
     expect(await (created.vm as unknown as Vm).sync()).toBe(true)
     const admin = mountMatrix({ isSuperAdminRole: true })
     expect(await (admin.vm as unknown as Vm).sync()).toBe(true)
+  })
+})
+
+describe('PermissionMatrix grant ceiling', () => {
+  const none = { read: false, write: false, delete: false }
+  const own = (permissions: Record<string, typeof none>, isSuperAdmin = false) => {
+    useAuthStore().user = { id: 'u1', isSuperAdmin, permissions }
+  }
+  const boxes = (w: ReturnType<typeof mountMatrix>) => w.findAll('[data-slot="checkbox"]')
+  // Rows: article read/write/delete are boxes 0-2; user (adminOnly) read/write/delete are 3-5.
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.mocked(rbacApi.getRolePermissions).mockReset()
+    vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([
+      { collection: 'article', canRead: false, canWrite: true, canDelete: false },
+    ])
+    seedSchema()
+  })
+
+  it('disables an off box whose flag the editor does not hold, and keeps held and on boxes enabled', async () => {
+    own({ article: { ...none, read: true }, user: { ...none, read: true } })
+    const w = mountMatrix()
+    await flushPromises()
+    expect(boxes(w)[0].attributes('disabled')).toBeUndefined() // held read
+    expect(boxes(w)[1].attributes('disabled')).toBeUndefined() // on already, may be turned off
+    expect(boxes(w)[2].attributes('disabled')).toBeDefined() // delete not held
+    expect(boxes(w)[3].attributes('disabled')).toBeUndefined() // user read held
+  })
+
+  it('keeps a box the editor turned off enabled until saved, so the click can be undone', async () => {
+    own({})
+    const w = mountMatrix()
+    await flushPromises()
+    await boxes(w)[1].trigger('click')
+    expect(boxes(w)[1].attributes('data-state')).toBe('unchecked')
+    expect(boxes(w)[1].attributes('disabled')).toBeUndefined()
+    await boxes(w)[1].trigger('click')
+    expect(boxes(w)[1].attributes('data-state')).toBe('checked')
+  })
+
+  it('explains a disabled box accessibly and keeps the default cursor', async () => {
+    own({})
+    const w = mountMatrix()
+    await flushPromises()
+    const box = boxes(w)[0]
+    expect(box.attributes('disabled')).toBeDefined()
+    expect(box.classes().includes('disabled:cursor-default')).toBe(true)
+    expect(box.classes().some((c) => c.includes('not-allowed'))).toBe(false)
+    const id = box.attributes('aria-describedby')!
+    expect(id).toBeTruthy()
+    expect(w.get(`#${id}`).text()).toBe(en.rbac.grantCeilingHint)
+  })
+
+  it('leaves a super-admin editor unrestricted', async () => {
+    own({}, true)
+    const w = mountMatrix()
+    await flushPromises()
+    expect(boxes(w).filter((b) => b.attributes('disabled') !== undefined)).toHaveLength(2) // adminOnly write+delete
+    expect(w.find(`[aria-describedby]`).exists()).toBe(false)
+  })
+
+  it('in create mode every box the editor does not hold is disabled', async () => {
+    own({ article: { ...none, delete: true } })
+    const w = mountMatrix({ createMode: true })
+    await flushPromises()
+    expect(boxes(w)[0].attributes('disabled')).toBeDefined()
+    expect(boxes(w)[2].attributes('disabled')).toBeUndefined()
   })
 })

@@ -20,6 +20,7 @@ import { languagesApi } from '../api/languagesApi'
 import { rbacApi } from '../api/rbacApi'
 import type { ConfirmRequest } from '@/composables/useConfirm'
 import { catalogs } from '../locales'
+import en from '../locales/en'
 
 // PermissionMatrix / EffectivePermissionsPanel are mounted for real (not stubbed)
 // so the reload/existence assertions below exercise the actual components; stub only their API.
@@ -3084,5 +3085,79 @@ describe('ItemFormView banner focus', () => {
     expect((w.vm as any).serverError).toBe('Boom')
     expect(document.activeElement).toBe(outside)
     w.unmount()
+  })
+})
+
+describe('ItemFormView server details for fields without an input', () => {
+  const fld = (name: string, over: Record<string, unknown> = {}) => ({ name, label: name[0].toUpperCase() + name.slice(1),
+    interface: 'text', required: false, searchable: false, sortable: false, readOnly: false, hidden: false,
+    translatable: false, sort: 1, isSystem: false, ...over })
+  const detailMeta = { name: 'article', label: 'Article', relations: [], fields: [
+    fld('status', { required: true }),
+    fld('token', { interface: 'hidden', required: true, label: 'Token' }),
+    fld('nolabel', { interface: 'hidden', label: '' }),
+    fld('title', { required: true, translatable: true, sort: 2 }),
+  ] }
+  const real = () => createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: catalogs as never })
+
+  async function submitWith(details: Array<{ field: string; message: string; locale?: string }>, useMeta: unknown = detailMeta,
+    relations: Record<string, unknown> = {}) {
+    setActivePinia(createPinia())
+    routeParams = { name: 'article' }; routeName = 'collection-create'
+    const { schema, lang } = setupStores()
+    schema.get = vi.fn().mockReturnValue(useMeta) as never
+    lang.languages = [{ code: 'en', name: 'English', isDefault: true }, { code: 'zh-TW', name: 'zh', isDefault: false }]
+    vi.spyOn(itemsApi, 'create').mockRejectedValue(new ApiError(400, 'bad', 'VALIDATION', details))
+    const w = mount(ItemFormView, { global: { plugins: [real()], stubs, renderStubDefaultSlot: true } })
+    await w.vm.init()
+    ;(w.vm as any).model.shared.status = 'draft'
+    ;(w.vm as any).model.translations.en = { title: 'T' }
+    ;(w.vm as any).model.relations = { ...(w.vm as any).model.relations, ...relations }
+    await (w.vm as any).onSubmit()
+    return w.vm as any
+  }
+
+  it('shows a localized sentence naming a field the form has no input for, never the server text', async () => {
+    const vm = await submitWith([{ field: 'token', message: 'The Token field is required.' }])
+    expect(vm.errors).toEqual({})
+    expect(vm.serverError).toContain('Token')
+    expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'Token'))
+    expect(vm.serverError).not.toContain('is required.')
+  })
+
+  it('names the field by its name when the schema gives it no label', async () => {
+    const vm = await submitWith([{ field: 'nolabel', message: 'm' }])
+    expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'nolabel'))
+  })
+
+  it('puts a detail naming a relation foreign key on the relation input, not in the banner', async () => {
+    const withRel = { ...detailMeta,
+      fields: [...detailMeta.fields, fld('categoryId', { interface: 'uuid', required: true, label: 'CategoryId' })],
+      relations: [{ name: 'category', label: 'Category', kind: 'manyToOne', targetCollection: 'category', interface: 'dropdown',
+        foreignKey: 'CategoryId', displayTemplate: '{Name}', editable: true, selfReferencing: false }] }
+    const vm = await submitWith([{ field: 'categoryId', message: 'The CategoryId field is required.' }], withRel)
+    expect(vm.errors).toEqual({ category: 'Category is required.' })
+    expect(vm.serverError).toBe('')
+  })
+
+  it('keeps the server message when the relation was chosen', async () => {
+    const withRel = { ...detailMeta,
+      fields: [...detailMeta.fields, fld('categoryId', { interface: 'uuid', label: 'CategoryId' })],
+      relations: [{ name: 'category', label: 'Category', kind: 'manyToOne', targetCollection: 'category', interface: 'dropdown',
+        foreignKey: 'CategoryId', displayTemplate: '{Name}', editable: true, selfReferencing: false }] }
+    const vm = await submitWith([{ field: 'categoryId', message: 'Unknown category.' }], withRel, { category: 'c1' })
+    expect(vm.errors).toEqual({ category: 'Unknown category.' })
+    expect(vm.serverError).toBe('')
+  })
+
+  it('keeps a detail on a field with an input as a field error', async () => {
+    const vm = await submitWith([{ field: 'status', message: 'Status is already taken.' }])
+    expect(vm.errors.status).toBe('Status is already taken.')
+    expect(vm.serverError).toBe('')
+  })
+
+  it('words a blank required field with the admin message instead of the server text', async () => {
+    const vm = await submitWith([{ field: 'title', locale: 'zh-TW', message: 'The Title field is required.' }])
+    expect(vm.errors['zh-TW:title']).toBe('Title is required.')
   })
 })

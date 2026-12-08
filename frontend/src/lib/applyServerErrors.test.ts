@@ -97,3 +97,55 @@ describe('splitServerErrors with locale', () => {
     expect(r.fieldErrors).toEqual({ title: 'dup' })
   })
 })
+
+describe('splitServerErrors with fields that have no input', () => {
+  const withoutInput: ReadonlyMap<string, string> = new Map([['secret', 'Secret']])
+
+  it('reports a detail naming a field without an input by its label, not as a field error or leftover', () => {
+    const r = splitServerErrors(
+      [{ field: 'SECRET', message: 'x' }, { field: 'secret', message: 'y' }, { field: 'mystery', message: 'z' }],
+      known, undefined, { withoutInput })
+    expect(r.withoutInput).toEqual(['Secret'])
+    expect(r.fieldErrors).toEqual({})
+    expect(r.leftover).toEqual(['z'])
+  })
+
+  it('replaces the server message of a blank required field with the one the caller supplies', () => {
+    const r = splitServerErrors([{ field: 'title', message: 'server English' }], known, undefined,
+      { blankMessage: (field) => (field === 'title' ? 'Title is required.' : undefined) })
+    expect(r.fieldErrors).toEqual({ title: 'Title is required.' })
+  })
+
+  it('asks for the blank message with the detail locale and keys the error by it', () => {
+    const seen: Array<[string, string | undefined]> = []
+    const r = splitServerErrors([{ field: 'title', locale: 'zh-TW', message: 'm' }], known,
+      { defaultLocale: 'en', locales: new Set(['en', 'zh-TW']) },
+      { blankMessage: (field, locale) => { seen.push([field, locale]); return 'blank' } })
+    expect(seen).toEqual([['title', 'zh-TW']])
+    expect(r.fieldErrors).toEqual({ 'zh-TW:title': 'blank' })
+  })
+})
+
+describe('splitServerErrors with a relation foreign key', () => {
+  const relationKeys: ReadonlyMap<string, string> = new Map([['categoryid', 'category']])
+  const withoutInput: ReadonlyMap<string, string> = new Map([['categoryid', 'CategoryId']])
+
+  it('maps a detail naming the foreign key, in any casing, to an error under the relation name', () => {
+    const r = splitServerErrors([{ field: 'CategoryId', message: 'bad key' }], known, undefined, { relationKeys, withoutInput })
+    expect(r.fieldErrors).toEqual({ category: 'bad key' })
+    expect(r.withoutInput).toEqual([])
+    expect(r.leftover).toEqual([])
+  })
+
+  it('uses the caller message for a blank required relation', () => {
+    const r = splitServerErrors([{ field: 'categoryId', message: 'server' }], known, undefined,
+      { relationKeys, blankRelationMessage: (rel) => (rel === 'category' ? 'Category is required.' : undefined) })
+    expect(r.fieldErrors).toEqual({ category: 'Category is required.' })
+  })
+
+  it('sends a foreign key of a relation the form does not render to the banner', () => {
+    const r = splitServerErrors([{ field: 'otherId', message: 'x' }], known, undefined, { relationKeys, withoutInput: new Map([['otherid', 'OtherId']]) })
+    expect(r.withoutInput).toEqual(['OtherId'])
+    expect(r.fieldErrors).toEqual({})
+  })
+})

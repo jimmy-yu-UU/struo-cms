@@ -80,8 +80,17 @@
   character. A `Json`-interface field is not checked.
 - The tests of the brand-name and application-name defaults configure the values themselves and do
   not depend on `src/Struo.Api/appsettings.json`. A fork that sets `Branding:Name` or
-  `DataProtection:ApplicationName` in that file keeps a green `dotnet test`. The check that the
-  template itself ships neither key is in `Struo.Tests.Template`.
+  `DataProtection:ApplicationName` in that file keeps `Struo.Tests` green. The check that the
+  template itself ships neither key is in `Struo.Tests.Template`, the template's own guards; it
+  fails in such a fork, which deletes that project.
+- Admin: the role permission matrix disables the read, write and delete boxes the signed-in editor
+  may not turn on, which are the flags the editor does not hold on that collection. A flag the role
+  already has can be turned off. A super-admin sees every box enabled.
+- Admin: a `400` that names a field is shown where the editor can act on it. A refusal naming a
+  relation's foreign key appears on the relation input. A refusal naming a field the form has no
+  input for appears in the save banner as a localized sentence naming the field. A required field
+  that was sent blank shows the admin's own localized message.
+- Admin: on an existing item, a `Password` input says that leaving it blank keeps the stored value.
 
 ### Fixed
 
@@ -108,6 +117,8 @@
 - `./struo make:migration <Name> --output <dir>` creates `<dir>` and its missing parents. A new fork
   has no `src/Struo.Api/Migrations` directory, and the first run exited `2` there. An `--output` that
   is a file still exits `2`.
+- Admin: a many-to-one left blank on create is left out of the request. The admin sent `null` for
+  its key, which a non-nullable key refuses with `400`; the key takes its default value.
 
 ### Removed
 

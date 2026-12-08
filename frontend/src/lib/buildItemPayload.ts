@@ -105,7 +105,10 @@ export function buildItemPayload(
     if (isRelationTargetUnreadable(rel, options.canReadCollection)) continue
     const kind = relationInputKind(rel.interface)
     if (kind === 'dropdown' || kind === 'treeSelect') {
-      if (rel.foreignKey) payload[camel(rel.foreignKey)] = relations[rel.name] ?? null
+      // A blank key on create is left out so the server applies the key's default; an explicit null is refused.
+      if (rel.foreignKey && !(mode === 'create' && isUnset(relations[rel.name]))) {
+        payload[camel(rel.foreignKey)] = relations[rel.name] ?? null
+      }
     } else if (kind === 'tagSelect') {
       const v = relations[rel.name]
       payload[rel.name] = isRelationLinks(v) ? serializeLinks(rel, v, options) : (v ?? [])

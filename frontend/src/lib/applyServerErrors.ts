@@ -6,6 +6,67 @@ export type ServerErrorLocales = {
   locales: ReadonlySet<string>
 }
 
+export type ServerErrorOptions = {
+  // Lower-case name -> display name of schema fields the form renders no input for. A detail naming one is
+  // reported in `withoutInput` (by display name, once) instead of becoming a field error.
+  withoutInput?: ReadonlyMap<string, string>
+  // Lower-cased foreign-key name -> relation name, for relations the form renders an input for. A detail naming
+  // one becomes an error under the relation's name.
+  relationKeys?: ReadonlyMap<string, string>
+  // The caller's own message for such a relation left blank when it is required.
+  blankRelationMessage?: (relation: string) => string | undefined
+  // The caller's own message for a detail whose field was submitted blank and is required; it replaces the
+  // server's text. Receives the canonical field name and the detail's locale (known locales only).
+  blankMessage?: (field: string, locale: string | undefined) => string | undefined
+}
+
+type Target =
+  | { kind: 'relation'; relation: string }
+  | { kind: 'withoutInput'; label: string }
+  | { kind: 'field'; field: string; locale: string | undefined }
+  | { kind: 'leftover' }
+
+type Lookups = { canonicalByLower: Map<string, string>; localeByLower: Map<string, string> }
+
+function lowerMap(names: Iterable<string>): Map<string, string> {
+  return new Map([...names].map((name) => [name.toLowerCase(), name]))
+}
+
+// Where one detail goes: a relation input, the banner as a field without an input, a field input, or the banner.
+function resolveTarget(
+  d: ValidationDetail,
+  lookups: Lookups,
+  localeInfo: ServerErrorLocales | undefined,
+  options: ServerErrorOptions,
+): Target {
+  const lowerField = (d.field ?? '').toLowerCase()
+  const canonical = lookups.canonicalByLower.get(lowerField)
+  if (canonical === undefined) {
+    const relation = options.relationKeys?.get(lowerField)
+    if (relation !== undefined) return { kind: 'relation', relation }
+    const label = options.withoutInput?.get(lowerField)
+    return label !== undefined ? { kind: 'withoutInput', label } : { kind: 'leftover' }
+  }
+  if (!d.locale || !localeInfo) return { kind: 'field', field: canonical, locale: undefined }
+  const locale = lookups.localeByLower.get(d.locale.toLowerCase())
+  return locale === undefined ? { kind: 'leftover' } : { kind: 'field', field: canonical, locale }
+}
+
+// The error key and message of a detail that lands on an input.
+function inputError(
+  d: ValidationDetail,
+  target: Target,
+  localeInfo: ServerErrorLocales | undefined,
+  options: ServerErrorOptions,
+): [string, string] | null {
+  if (target.kind === 'relation') return [target.relation, options.blankRelationMessage?.(target.relation) ?? d.message]
+  if (target.kind !== 'field') return null
+  const key = target.locale !== undefined && localeInfo
+    ? translationErrorKey(target.locale, target.field, localeInfo.defaultLocale)
+    : target.field
+  return [key, options.blankMessage?.(target.field, target.locale) ?? d.message]
+}
+
 /**
  * Splits server-side validation `error.details` into per-field errors and
  * leftovers. A detail whose `field` matches a known field (case-insensitive —
@@ -24,28 +85,22 @@ export function splitServerErrors(
   details: ValidationDetail[] | undefined,
   knownFields: ReadonlySet<string>,
   localeInfo?: ServerErrorLocales,
-): { fieldErrors: Record<string, string>; leftover: string[] } {
+  options: ServerErrorOptions = {},
+): { fieldErrors: Record<string, string>; leftover: string[]; withoutInput: string[] } {
   const fieldErrors: Record<string, string> = {}
   const leftover: string[] = []
-  if (!details || details.length === 0) return { fieldErrors, leftover }
+  const withoutInput: string[] = []
+  const lookups = { canonicalByLower: lowerMap(knownFields), localeByLower: lowerMap(localeInfo?.locales ?? []) }
 
-  const canonicalByLower = new Map<string, string>()
-  for (const name of knownFields) canonicalByLower.set(name.toLowerCase(), name)
-  const localeByLower = new Map<string, string>()
-  for (const code of localeInfo?.locales ?? []) localeByLower.set(code.toLowerCase(), code)
-
-  for (const d of details) {
-    const canonical = canonicalByLower.get((d.field ?? '').toLowerCase())
-    const locale = d.locale && localeInfo ? localeByLower.get(d.locale.toLowerCase()) : undefined
-    const unknownLocale = Boolean(d.locale && localeInfo && locale === undefined)
-    if (canonical === undefined || unknownLocale) {
-      leftover.push(d.message)
-      continue
+  for (const d of details ?? []) {
+    const target = resolveTarget(d, lookups, localeInfo, options)
+    if (target.kind === 'leftover') leftover.push(d.message)
+    else if (target.kind === 'withoutInput') {
+      if (!withoutInput.includes(target.label)) withoutInput.push(target.label)
+    } else {
+      const [key, message] = inputError(d, target, localeInfo, options)!
+      if (!Object.hasOwn(fieldErrors, key)) fieldErrors[key] = message
     }
-    const key = locale !== undefined && localeInfo
-      ? translationErrorKey(locale, canonical, localeInfo.defaultLocale)
-      : canonical
-    if (!Object.hasOwn(fieldErrors, key)) fieldErrors[key] = d.message
   }
-  return { fieldErrors, leftover }
+  return { fieldErrors, leftover, withoutInput }
 }
