@@ -45,19 +45,13 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
                          $"set a real value, for example with the environment variable " +
                          ConfigurationPlaceholders.EnvironmentVariable($"{key}:{fieldKey}"));
 
-        // The sign-in checks treat any non-empty tenant id and any listed domain as a pin, so a blank one
-        // would refuse every sign-in.
-        if (p.AllowedTenantId is { Length: > 0 } && string.IsNullOrWhiteSpace(p.AllowedTenantId))
-            failures.Add($"{key}:AllowedTenantId is blank; remove it or set a tenant id, for example with the " +
-                         $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedTenantId")}");
-        var blankDomainIndexes = p.AllowedEmailDomains
-            .Select((domain, index) => (domain, index))
-            .Where(d => string.IsNullOrWhiteSpace(d.domain))
-            .Select(d => d.index);
-        foreach (var i in blankDomainIndexes)
-            failures.Add($"{key}:AllowedEmailDomains:{i} is empty or blank; remove the entry or set a domain, " +
-                         $"for example with the environment variable " +
-                         ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedEmailDomains:{i}"));
+        ValidatePins(key, p, failures);
+
+        // The discovery document and the tokens come from this URL, so it must be reached over TLS.
+        if (!string.IsNullOrWhiteSpace(p.Authority) && !ConfigurationPlaceholders.ContainsPlaceholder(p.Authority)
+            && !IsAbsoluteHttps(p.Authority))
+            failures.Add($"{key}:Authority must be an absolute https URL; set it, for example with the " +
+                         $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:Authority")}");
 
         if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))
             failures.Add($"{key}:CallbackPath must start with '/'");
@@ -73,6 +67,50 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
         if (!p.HasValidPrompt())
             failures.Add($"{key}:Prompt must be empty or space-separated values from: " +
                          string.Join(", ", OidcProviderOptions.AllowedPromptValues));
+    }
+
+    private static void ValidatePins(string key, OidcProviderOptions p, List<string> failures)
+    {
+        // The sign-in checks treat any non-empty tenant id and any listed domain as a pin, so a blank one
+        // would refuse every sign-in.
+        if (p.AllowedTenantId is { Length: > 0 } && string.IsNullOrWhiteSpace(p.AllowedTenantId))
+            failures.Add($"{key}:AllowedTenantId is blank; remove it or set a tenant id, for example with the " +
+                         $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedTenantId")}");
+        // The sign-in compares a pin to the whole domain or tenant id as written, so an entry with
+        // surrounding white space, an '@' or a wildcard can never match.
+        if (!string.IsNullOrWhiteSpace(p.AllowedTenantId) && p.AllowedTenantId != p.AllowedTenantId.Trim())
+            failures.Add($"{key}:AllowedTenantId has leading or trailing white space, which never matches a " +
+                         $"tenant id; remove it, for example with the environment variable " +
+                         ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedTenantId"));
+        for (var i = 0; i < p.AllowedEmailDomains.Length; i++)
+        {
+            var entryKey = $"{key}:AllowedEmailDomains:{i}";
+            var entry = p.AllowedEmailDomains[i];
+            var envHint = ConfigurationPlaceholders.EnvironmentVariable(entryKey);
+            if (string.IsNullOrWhiteSpace(entry))
+                failures.Add($"{entryKey} is empty or blank; remove the entry or set a domain, " +
+                             $"for example with the environment variable {envHint}");
+            else if (DomainEntryProblem(entry) is { } problem)
+                failures.Add($"{entryKey} {problem}; set a bare domain such as example.com, " +
+                             $"for example with the environment variable {envHint}");
+        }
+    }
+
+    private static bool IsAbsoluteHttps(string authority) =>
+        Uri.TryCreate(authority, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+
+    // What makes a non-blank domain entry unable to match; null when it is usable.
+    private static string? DomainEntryProblem(string entry)
+    {
+        if (entry != entry.Trim())
+            return "has leading or trailing white space";
+        if (entry.Any(char.IsWhiteSpace))
+            return "contains white space";
+        if (entry.Contains('@'))
+            return "contains '@'";
+        if (entry.Contains('*'))
+            return "contains '*', and wildcards are not supported";
+        return null;
     }
 
     // The callback and signed-out callback path of every enabled provider are served
