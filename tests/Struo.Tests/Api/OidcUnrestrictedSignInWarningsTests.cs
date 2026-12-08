@@ -35,7 +35,7 @@ public sealed class OidcUnrestrictedSignInWarningsTests
         entry.Message.Should().Contain("acme")
             .And.Contain("Oidc:Providers:acme:RequireEmailVerified").And.Contain("Oidc__Providers__acme__RequireEmailVerified")
             .And.Contain("Oidc:Providers:acme:AllowedTenantId").And.Contain("Oidc__Providers__acme__AllowedTenantId")
-            .And.Contain("Oidc:Providers:acme:AllowedEmailDomains").And.Contain("Oidc__Providers__acme__AllowedEmailDomains");
+            .And.Contain("Oidc:Providers:acme:AllowedEmailDomains").And.Contain("Oidc__Providers__acme__AllowedEmailDomains__0");
         entry.Message.Should().NotContain("s3cret-value");
     }
 
