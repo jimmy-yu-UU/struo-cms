@@ -3,6 +3,7 @@ using HotChocolate.Language;
 using HotChocolate.Resolvers;
 using HotChocolate.Types.Descriptors;
 using HotChocolate.Types.Descriptors.Configurations;
+using Struo.Application.Localization;
 using Struo.Application.Metadata;
 using Struo.Application.Query;
 using Struo.Application.Security;
@@ -36,10 +37,20 @@ internal static class MutationResolvers
         return config;
     }
 
+    // The `locale` argument, checked by the rule the read-back applies so that an unusable one is refused
+    // before anything is written, and scoped to the fields resolved beneath the mutation.
+    private static async Task<string?> ReadLocaleAsync(IResolverContext ctx)
+    {
+        var locale = await RequestLocale.ValidateAsync(
+            ctx.Service<ILanguageProvider>(), ctx.ArgumentValue<string?>(LocaleArgument));
+        CollectionResolvers.ScopeLocale(ctx, locale);
+        return locale;
+    }
+
     private static async ValueTask<object?> ResolveCreate(IResolverContext ctx, string collection)
     {
         var input = ctx.ArgumentValue<IReadOnlyDictionary<string, object?>?>(InputArgument);
-        var locale = ctx.ArgumentValue<string?>(LocaleArgument);
+        var locale = await ReadLocaleAsync(ctx);
         var payloadRelations = PayloadRelations(ctx, collection);
         var body = MutationInputMapper.ToJsonElement(
             FoldLinks(FoldTranslations(SentFieldsOnly(ctx, InputArgument, input)), payloadRelations));
@@ -87,7 +98,7 @@ internal static class MutationResolvers
     {
         var id = ctx.ArgumentValue<string>("id");
         var input = ctx.ArgumentValue<IReadOnlyDictionary<string, object?>?>(InputArgument);
-        var locale = ctx.ArgumentValue<string?>(LocaleArgument);
+        var locale = await ReadLocaleAsync(ctx);
         var payloadRelations = PayloadRelations(ctx, collection);
         var body = MutationInputMapper.ToJsonElement(
             FoldLinks(FoldTranslations(SentFieldsOnly(ctx, InputArgument, input)), payloadRelations));

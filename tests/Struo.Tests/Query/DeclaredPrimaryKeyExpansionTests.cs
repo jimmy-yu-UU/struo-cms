@@ -229,6 +229,25 @@ public sealed class DeclaredPrimaryKeyExpansionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sort_by_a_relation_path_ending_in_id_orders_by_the_target_declared_key()
+    {
+        var s = await SeedAsync();
+        QueryModel Sorted(bool descending) => new(null, null, [new SortField("owner.id", descending)], 100, 0, null);
+
+        var ascending = await _repo.QueryAsync("pkChild", Sorted(false), [], "en");
+        var descending = await _repo.QueryAsync("pkChild", Sorted(true), [], "en");
+
+        // Guid order differs per backend, so the check is relative: the owners come grouped, and the
+        // descending sequence is the ascending one reversed.
+        var ascendingOwners = ascending.Rows.Select(r => ((PkChild)r).OwnerRef).ToList();
+        var descendingOwners = descending.Rows.Select(r => ((PkChild)r).OwnerRef).ToList();
+        ascendingOwners.Should().HaveCount(3);
+        ascendingOwners.Distinct().Should().BeEquivalentTo([(Guid?)s.OwnerA, s.OwnerB]);
+        descendingOwners.Should().Equal(Enumerable.Reverse(ascendingOwners));
+        ascendingOwners.Should().NotEqual(descendingOwners);
+    }
+
+    [Fact]
     public async Task A_link_to_a_collection_with_a_declared_key_is_checked_for_existence()
     {
         var s = await SeedAsync();

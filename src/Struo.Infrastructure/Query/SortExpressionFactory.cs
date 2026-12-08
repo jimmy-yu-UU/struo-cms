@@ -9,6 +9,9 @@ namespace Struo.Infrastructure.Query;
 /// <summary>One to-one relation hop: the target entity, its PK property, and the FK property on the previous entity.</summary>
 internal sealed record SortHop(Type Target, string IdProperty, string FkOnPrevious);
 
+/// <summary>A translatable leaf of a relation path: the target's translation entity, its key and locale columns, the field and the locale.</summary>
+internal sealed record TranslatedLeaf(Type TranslationType, string FkProperty, string LocaleProperty, string FieldProperty, string Locale);
+
 /// <summary>
 /// Builds the typed sort-key lambdas SqlSugar renders into ORDER BY. A plain column is
 /// <c>it =&gt; (object)it.Prop</c> (<see cref="ColumnSelectorFactory.BoxedSelector"/>); the two
@@ -53,20 +56,39 @@ internal static class SortExpressionFactory
     /// <summary>
     /// A to-one path as nested subqueries, one per hop, innermost first:
     /// it =&gt; Sub&lt;T2&gt;().Where(x2 =&gt; x2.Id == Sub&lt;T1&gt;().Where(x1 =&gt; x1.Id == it.Fk0).Select(x1 =&gt; x1.Fk1)).Select(x2 =&gt; x2.Leaf)
+    /// A <paramref name="translatedLeaf"/> replaces the last hop with the translation subquery of the target at
+    /// one locale: Sub&lt;TTrans&gt;().Where(t =&gt; t.Fk == link &amp;&amp; t.Locale == locale).Select(t =&gt; t.Field).
     /// </summary>
-    public static LambdaExpression RelationPath(Type entityType, IReadOnlyList<SortHop> hops, string leafProperty)
+    public static LambdaExpression RelationPath(
+        Type entityType, IReadOnlyList<SortHop> hops, string leafProperty, TranslatedLeaf? translatedLeaf = null)
     {
         var it = Expression.Parameter(entityType, "it");
         Expression link = Expression.Property(it, hops[0].FkOnPrevious);
         for (var k = 0; k < hops.Count; k++)
         {
+            var isLast = k == hops.Count - 1;
+            if (isLast && translatedLeaf is not null)
+            {
+                link = TranslatedLeafStep(translatedLeaf, link);
+                break;
+            }
             var x = Expression.Parameter(hops[k].Target, "x" + (k + 1));
-            var picked = k == hops.Count - 1
+            var picked = isLast
                 ? Expression.Property(x, leafProperty)
                 : Expression.Property(x, hops[k + 1].FkOnPrevious);
             link = SelectWhere(hops[k].Target, x, Eq(Expression.Property(x, hops[k].IdProperty), link), picked);
         }
         return Boxed(entityType, link, it);
+    }
+
+    private static MethodCallExpression TranslatedLeafStep(TranslatedLeaf leaf, Expression link)
+    {
+        var t = Expression.Parameter(leaf.TranslationType, "t");
+        var localeValue = Expression.Field(Expression.Constant(new LocaleBox(leaf.Locale)), nameof(LocaleBox.SortLocale));
+        var predicate = Expression.AndAlso(
+            Eq(Expression.Property(t, leaf.FkProperty), link),
+            Expression.Equal(Expression.Property(t, leaf.LocaleProperty), localeValue));
+        return SelectWhere(leaf.TranslationType, t, predicate, Expression.Property(t, leaf.FieldProperty));
     }
 
     // SqlFunc.Subqueryable<T>().Where(param => predicate).Select(param => picked)

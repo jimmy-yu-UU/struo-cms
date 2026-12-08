@@ -10,7 +10,6 @@ using Struo.Application.Revisions;
 using Struo.Application.Search;
 using Struo.Application.Security;
 using Struo.Domain.Auditing;
-using Struo.Domain.Localization;
 using Struo.Domain.Metadata.Enums;
 using Struo.Domain.Metadata.Models;
 using Struo.Domain.Query;
@@ -156,17 +155,7 @@ public sealed class ItemService(
     }
 
     // Returns the configured spelling of an enabled locale, so callers query and store one form.
-    private async Task<string?> ValidateLocaleAsync(string? locale)
-    {
-        if (locale is null) return null;
-        // Reject ill-formed locale codes before the membership check, so a crafted code
-        // (for example one containing a quote) never reaches a query.
-        if (!LocaleFormat.IsValid(locale))
-            throw new QueryException(
-                $"Locale '{locale}' contains invalid characters. Codes must match [A-Za-z0-9_-]{{1,35}}.");
-        return await languages.CanonicalizeAsync(locale)
-            ?? throw new QueryException($"Unknown or disabled locale '{locale}'.");
-    }
+    private Task<string?> ValidateLocaleAsync(string? locale) => RequestLocale.ValidateAsync(languages, locale);
 
     public async Task<IReadOnlyDictionary<string, object?>> CreateAsync(string collection, JsonElement body, CancellationToken ct = default)
     {

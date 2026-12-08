@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Struo.Api.GraphQl;
 using Struo.Application.Configuration;
+using Struo.Application.Localization;
 using Struo.Application.Metadata;
 using Struo.Application.Security;
 using Struo.Domain.Query;
@@ -27,6 +28,7 @@ public class GraphQlMutationExecutionTests
             .AddSingleton<IEntityRegistry>(FakeMetadataFixtures.Registry())
             .AddSingleton<IM2MDescriptorSource>(FakeMetadataFixtures.M2MSource())
             .AddScoped<IGraphQlDataSource>(_ => ds)
+            .AddSingleton<ILanguageProvider, FakeLanguageProvider>()
             .AddSingleton(new StruoQueryOptions())
             .AddSingleton<IPermissionService>(new ReadSwitchPermissions(canRead))
             .AddSingleton<StruoTypeModule>()
