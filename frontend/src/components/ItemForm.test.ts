@@ -17,7 +17,7 @@ const i18n = createI18n({
     translatableBadge: 'Per language',
     translatableBadgeHint: 'One value per language.',
     targetUnreadable: 'No read on {target}',
-    passwordKeepHint: 'Leave blank to keep the stored value.',
+    writeOnlyKeepHint: 'Leave blank to keep the stored value.',
     localeComplete: 'Has content', localeIncomplete: 'No content yet', tabHasErrors: 'has errors',
   } } },
 })

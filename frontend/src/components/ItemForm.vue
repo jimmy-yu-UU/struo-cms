@@ -231,7 +231,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
               :aria-describedby="describedByAttr(translationErrorKey(loc.code, f.name, defaultCode), f)"
               @update:draft="(d) => emit('draft', translationErrorKey(loc.code, f.name, defaultCode), d)"
             />
-            <FieldDescription v-if="keepsStoredValue(f)" :id="keepNoteId(translationErrorKey(loc.code, f.name, defaultCode))">{{ t('itemForm.passwordKeepHint') }}</FieldDescription>
+            <FieldDescription v-if="keepsStoredValue(f)" :id="keepNoteId(translationErrorKey(loc.code, f.name, defaultCode))">{{ t('itemForm.writeOnlyKeepHint') }}</FieldDescription>
             <FieldDescription v-if="f.helpText">{{ f.helpText }}</FieldDescription>
             <FieldError
               v-if="fieldError(loc.code, f.name)"
@@ -260,7 +260,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
         :aria-describedby="describedByAttr(f.name, f)"
         @update:draft="(d) => emit('draft', f.name, d)"
       />
-      <FieldDescription v-if="keepsStoredValue(f)" :id="keepNoteId(f.name)">{{ t('itemForm.passwordKeepHint') }}</FieldDescription>
+      <FieldDescription v-if="keepsStoredValue(f)" :id="keepNoteId(f.name)">{{ t('itemForm.writeOnlyKeepHint') }}</FieldDescription>
       <FieldDescription v-if="f.helpText">{{ f.helpText }}</FieldDescription>
       <FieldError v-if="shownErrors[f.name]" :id="errorId(f.name)" role="alert">{{ shownErrors[f.name] }}</FieldError>
     </Field>
