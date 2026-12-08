@@ -122,8 +122,11 @@ public sealed class OrderByExpressionBuilder(
         }
 
         // The wire name "id" is the target's declared primary key, whatever its property is called.
-        var leafProperty = string.Equals(rp.LeafField, "id", StringComparison.OrdinalIgnoreCase) ? previous.IdProperty
-            : previous.FieldToProperty.TryGetValue(rp.LeafField, out var lp) ? lp : rp.LeafField;
+        string leafProperty;
+        if (string.Equals(rp.LeafField, "id", StringComparison.OrdinalIgnoreCase))
+            leafProperty = previous.IdProperty;
+        else
+            leafProperty = previous.FieldToProperty.TryGetValue(rp.LeafField, out var lp) ? lp : rp.LeafField;
         return SortExpressionFactory.RelationPath(rootDesc.EntityType, hops, leafProperty);
     }
 }

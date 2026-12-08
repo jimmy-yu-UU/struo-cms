@@ -12,6 +12,8 @@ namespace Struo.Tests.GraphQl;
 [Collection("ApiIntegration")]
 public class NestedListArgsVariableShapeTests(ApiFactory factory)
 {
+    private static readonly string[] SortByStatus = ["status"];
+
     private static JsonElement Root(string body) => JsonDocument.Parse(body).RootElement;
 
     private static async Task<string> Post(HttpClient c, string col, object body)
@@ -72,7 +74,7 @@ public class NestedListArgsVariableShapeTests(ApiFactory factory)
     {
         var (c, cat) = await SeedAsync();
 
-        var viaVariable = await StatusesAsync(c, cat, "(sort: $s)", "($s: [String!])", new { s = new[] { "status" } });
+        var viaVariable = await StatusesAsync(c, cat, "(sort: $s)", "($s: [String!])", new { s = SortByStatus });
 
         viaVariable.Should().Equal("draft", "published", "published", "published");
     }
