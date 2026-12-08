@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(DatabaseOptions.SectionName)
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<DatabaseOptions>, DataAnnotationsValidateOptions<DatabaseOptions>>();
+        services.AddSingleton<IValidateOptions<DatabaseOptions>, Persistence.DatabaseAffectedRowsValidator>();
         services.AddSingleton<ICurrentUserAccessor, StubCurrentUserAccessor>();
         services.TryAddSingleton<Struo.Application.Security.IPasswordHasher, Identity.Argon2idPasswordHasher>();
         services.AddScoped<Struo.Application.Security.IUserCredentialStore, Identity.SqlSugarUserCredentialStore>();
