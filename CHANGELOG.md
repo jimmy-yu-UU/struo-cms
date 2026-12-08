@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-12-08
+
+> [!CAUTION]
+> **Breaking**
+>
+> - A GraphQL request that selects one relation more than once under the same parent (through aliases)
+>   with different `filter`, `sort`, `limit` or `offset` is refused with `BAD_USER_INPUT`. Every such
+>   selection used to receive the rows of the first one. Selections with the same arguments are
+>   answered as before; a client that needs two different slices sends two queries.
+
+### Fixed
+
+- Sorting by a relation path that ends in a translatable field (`sort=category.name`) orders by the
+  value at the query locale. It answered `500`.
+- Sorting by a relation path that ends in `id` orders by the target's declared primary key when that
+  key's property is not called `Id`. It answered `500`.
+- GraphQL: the `locale` of a `create…` or `update…` mutation applies to the file fields of the
+  returned node, and a mutation that names an unknown, disabled or ill-formed `locale` is refused
+  before anything is written. It used to commit the write and then return the error.
+- GraphQL: the arguments of a nested to-many field accept a variable inside an object or list literal
+  (`filter: { status: { eq: $s } }`) and an optional variable the request does not supply.
+- GraphQL: the nested relations selected under every `items` alias of a list field are expanded.
+- `FileService.UploadAsync` called with a `length` smaller than the stream refuses a stream over
+  `MaxUploadBytes` (`413`). For some image types it stored the file without its tail.
+
 ## 1.0.0-rc.1 — 2026-12-07
 
 ### Added
