@@ -32,6 +32,19 @@ public sealed class TemplateInvariantsTests
     }
 
     [Fact]
+    public void Shipped_appsettings_leaves_the_project_name_defaults_unset()
+    {
+        // Branding:Name and DataProtection:ApplicationName default to the project name that project:init
+        // writes; a value in the shipped file would win over it in every fork that has not set its own.
+        // A fork sets them in its own appsettings.json, so this check belongs to the template alone.
+        using var doc = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
+
+        doc.RootElement.GetProperty("Branding").TryGetProperty("Name", out _).Should().BeFalse();
+        doc.RootElement.GetProperty("DataProtection").TryGetProperty("ApplicationName", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public void Host_project_has_no_project_reference_into_templates()
     {
         // Dependency rule: framework code never references sample content. The appsettings check above

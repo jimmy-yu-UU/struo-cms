@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,13 +28,22 @@ public class ConfigEndpointTests(ApiFactory factory)
         scope.ServiceProvider.GetRequiredService<IMemoryCache>().Remove(ConfigController.CacheKey);
     }
 
+    private const string ConfiguredBrand = "Configured Brand";
+
+    /// <summary>A host whose configuration sets the brand name, whatever the shipped appsettings.json says.</summary>
+    private WebApplicationFactory<Program> HostWithBrandName(string? name) =>
+        _factory.WithWebHostBuilder(b =>
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Branding:Name"] = name })));
+
     [Fact]
     public async Task Config_is_anonymous_and_returns_defaults()
     {
         // Self-contained — don't rely on another test's teardown to leave a clean singleton
         // row (and evicted cache) behind; clear it here too.
         await ClearAsync();
-        var client = _factory.CreateClient(); // no auth
+        using var host = HostWithBrandName(ConfiguredBrand);
+        var client = host.CreateClient(); // no auth
         var response = await client.GetAsync("/api/config");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -42,7 +52,7 @@ public class ConfigEndpointTests(ApiFactory factory)
         var data = doc.RootElement.GetProperty("data");
         data.GetProperty("oidcProviders").GetArrayLength().Should().Be(0);
         data.TryGetProperty("oidcEnabled", out _).Should().BeFalse();
-        data.GetProperty("brandName").GetString().Should().Be(Struo.Api.Hosting.ProjectIdentity.DefaultName);
+        data.GetProperty("brandName").GetString().Should().Be(ConfiguredBrand);
         data.GetProperty("brandLogoUrl").ValueKind.Should().Be(JsonValueKind.Null);
         data.TryGetProperty("uiLocales", out _).Should().BeFalse();
         data.TryGetProperty("uiDefaultLocale", out _).Should().BeFalse();
@@ -53,7 +63,10 @@ public class ConfigEndpointTests(ApiFactory factory)
     {
         await ClearAsync();
         using var f = _factory.WithWebHostBuilder(b =>
-            b.ConfigureServices(s => s.AddSingleton(new Struo.Api.Hosting.ProjectIdentity("Acme Project"))));
+        {
+            b.ConfigureAppConfiguration((_, c) => c.WithoutKeys("Branding:Name"));
+            b.ConfigureServices(s => s.AddSingleton(new Struo.Api.Hosting.ProjectIdentity("Acme Project")));
+        });
 
         var response = await f.CreateClient().GetAsync("/api/config");
 
@@ -116,27 +129,28 @@ public class ConfigEndpointTests(ApiFactory factory)
 
     /// <summary><see cref="ISiteSettingsStore"/> itself does not validate
     /// blankness — a future writer/seeding path could persist a blank BrandName — so
-    /// <see cref="ConfigController"/> must fall back to the appsettings default rather than surface
+    /// <see cref="ConfigController"/> must fall back to the configured default rather than surface
     /// the blank value.</summary>
     [Fact]
     public async Task Config_falls_back_to_default_when_saved_brand_name_is_blank()
     {
-        using var scope = _factory.Services.CreateScope();
+        using var host = HostWithBrandName(ConfiguredBrand);
+        using var scope = host.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<ISiteSettingsStore>();
         try
         {
             await store.UpsertAsync("   ", null, null);
             // Precondition: the store persists the blank verbatim (no trim/reject). If it ever gains
             // blank-rejection this assert fails loudly instead of the test silently going vacuous
-            // (a null row would ALSO yield the project name below, which a test host resolves to ProjectIdentity.DefaultName).
+            // (a null row would ALSO yield the configured brand name below).
             (await store.GetAsync())!.BrandName.Should().Be("   ");
             scope.ServiceProvider.GetRequiredService<IMemoryCache>().Remove(ConfigController.CacheKey);
 
-            var response = await _factory.CreateClient().GetAsync("/api/config");
+            var response = await host.CreateClient().GetAsync("/api/config");
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            doc.RootElement.GetProperty("data").GetProperty("brandName").GetString().Should().Be(Struo.Api.Hosting.ProjectIdentity.DefaultName);
+            doc.RootElement.GetProperty("data").GetProperty("brandName").GetString().Should().Be(ConfiguredBrand);
         }
         finally { await ClearAsync(); }
     }
