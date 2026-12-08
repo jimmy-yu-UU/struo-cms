@@ -701,7 +701,8 @@ none is ever surfaced client-side.
   `CanRead`/`CanWrite`/`CanDelete` on the injected `IPermissionService` (`RbacPermissionService`, which
   reads `ICurrentPermissions.Current`), throwing `PermissionDeniedException` on denial — not by a
   per-controller-action attribute for generic collection CRUD. `[CmsCollection(AdminOnly =
-  true)]` collections additionally require a super-admin for any write, checked the same way. Reads
+  true)]` collections additionally require a super-admin for any write, checked the same way. A caller
+  who is not a super-admin grants a role only flags it holds itself (`GrantCeiling`). Reads
   that traverse into a related collection are checked there too, not only on the root: besides
   `QueryValidator.DenyUnreadableHops` above, `DeepExpansionCoordinator.PruneUnreadable`
   (`src/Struo.Application/Query/Read/DeepExpansionCoordinator.cs`) silently omits an unreadable `deep=`

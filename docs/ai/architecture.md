@@ -533,6 +533,15 @@ hidden junctions to the grant of the collection that owns them (`userRole` to `u
 `role`), applied in `EffectivePermissions`, so every permission check agrees. `Role.IsSuperAdmin` is
 `ReadOnly`, so no API path can set it.
 
+`GrantCeiling` (`src/Struo.Application/Security/`, scoped) is the one place that limits what a caller who
+is not a super-admin may grant: a read, write or delete flag is turned on for a collection only when the
+caller's own `EffectivePermissions` hold that flag on it, checked per flag. A flag the grant already had on
+may stay on, turning a flag off or removing a grant is always allowed, and a grant that moves to another
+role or collection is a new grant whose every on-flag is checked. `RolesController.PutPermissions` and
+`PermissionWriteInterceptor` call it, so the matrix endpoint, REST item writes and GraphQL agree; a breach
+is a `PermissionDeniedException` (403) naming the collections, after the super-admin-role and public-role
+refusals.
+
 Session revocation is a separate pair of seams, registered alongside the six above in the same
 `AddStruoInfrastructure`
 (`src/Struo.Infrastructure/DependencyInjection/ServiceCollectionExtensions.cs`): `IUserSessionStore`
