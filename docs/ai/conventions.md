@@ -688,7 +688,12 @@ none is ever surfaced client-side.
   and on a create a field of a non-nullable value type (`int`, `bool`, `DateTime`, ...) is also
   missing when the body did not send its key and the value is still the type's default after the
   write interceptors ran. A `ReadOnly` or system field is exempt from that check, so one at its default is
-  stored as it is. An update keeps the stored value of an omitted key.
+  stored as it is. An update keeps the stored value of an omitted key. A string that holds U+0000 is
+  refused wherever a client string is bound for storage: 400 `BAD_USER_INPUT`, naming the field and never
+  the value, on every backend. `NulCharacterBodyCheck` scans an item body for it (every string and property
+  name below a field, a `Json` field's raw text excepted), and `NulCharacter.RequireNone` guards the other
+  boundaries: a file upload's `fileName`, `brandName` of `PUT /api/settings/branding`, and `email` and
+  `name` of `POST /api/users`.
 - **Configuration**: bound with the `IOptions` pattern and validated with `ValidateOnStart` —
   `Database`, `Struo:Files`, `Oidc`, `Query` and the `RateLimiting:*` options all fail fast at
   startup (before the app accepts a single request) rather than surfacing as a confusing
