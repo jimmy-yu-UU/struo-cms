@@ -35,6 +35,25 @@ public sealed class FileServiceTransactionTests : IDisposable
         public Task<string?> GetPresignedUrlAsync(string key, TimeSpan ttl, CancellationToken ct = default) => Task.FromResult<string?>(null);
     }
 
+    private sealed class RecordingStorage : IFileStorage
+    {
+        public List<long> SavedLengths { get; } = [];
+
+        public Task SaveAsync(string key, Stream content, string contentType, CancellationToken ct = default)
+        {
+            SavedLengths.Add(content.Length);
+            return Task.CompletedTask;
+        }
+
+        public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) => Task.FromResult<Stream>(new MemoryStream());
+        public Task DeleteAsync(string key, CancellationToken ct = default) => Task.CompletedTask;
+        public IAsyncEnumerable<StoredBlob> ListAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public bool SupportsPresignedUrls => false;
+        public Task<string?> GetPresignedUrlAsync(string key, TimeSpan ttl, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    }
+
     private sealed class NoopImages : IImageDimensionReader
     {
         public (int Width, int Height)? TryRead(Stream seekable, string contentType) => null;
@@ -185,5 +204,49 @@ public sealed class FileServiceTransactionTests : IDisposable
             new MemoryStream(actualBytes), "x.bin", "application/octet-stream", length: 1 /* declared, irrelevant */);
 
         await act.Should().ThrowAsync<PayloadTooLargeException>();
+    }
+
+    // An AVIF header followed by zeros: the dimension probe reads such a file to its end.
+    private static byte[] AvifBytes(int length)
+    {
+        var bytes = new byte[length];
+        "   ftypavif"u8.CopyTo(bytes);
+        return bytes;
+    }
+
+    // A client that under-reports the length of a file the dimension probe reads to the end must still be
+    // refused when the bytes exceed the cap, and nothing is stored.
+    [Theory]
+    [InlineData(1000, 1200)]
+    [InlineData(300, 2000)]
+    public async Task Upload_over_the_cap_is_refused_when_the_dimension_probe_reads_the_whole_stream(int cap, int actual)
+    {
+        var storage = new RecordingStorage();
+        var svc = new FileService(
+            _db, new FileStorageServices(storage, new ImageDimensionReader(), new FileStorageOptions { MaxUploadBytes = cap }),
+            new FileServiceCollaborators(_repo, new StubLanguages(), new TestCurrentUserAccessor(Tester)));
+        var name = $"over-{Guid.NewGuid():N}.avif";
+
+        var act = async () => await svc.UploadAsync(new MemoryStream(AvifBytes(actual)), name, "image/avif", length: 50);
+
+        (await act.Should().ThrowAsync<PayloadTooLargeException>()).Which.MaxBytes.Should().Be(cap);
+        storage.SavedLengths.Should().BeEmpty();
+        (await _db.Queryable<File>().Where(f => f.FileName == name).AnyAsync()).Should().BeFalse();
+    }
+
+    // An image the reader cannot size is stored whole, without dimensions.
+    [Fact]
+    public async Task Upload_of_an_image_the_probe_cannot_size_is_stored_whole()
+    {
+        var storage = new RecordingStorage();
+        var svc = new FileService(
+            _db, new FileStorageServices(storage, new ImageDimensionReader(), new FileStorageOptions { MaxUploadBytes = 4096 }),
+            new FileServiceCollaborators(_repo, new StubLanguages(), new TestCurrentUserAccessor(Tester)));
+
+        var file = await svc.UploadAsync(new MemoryStream(AvifBytes(1200)), "plain.avif", "image/avif", length: 1200);
+
+        file.Size.Should().Be(1200);
+        file.Width.Should().BeNull();
+        storage.SavedLengths.Should().Equal(1200);
     }
 }
