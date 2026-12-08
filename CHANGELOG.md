@@ -62,6 +62,21 @@
 ### Removed
 
 - The startup warning about a `Password`-interface field that is not `Hidden`.
+> - These settings used to start the host and now stop it at startup, with a message naming the key:
+>   - a `DataProtection:Certificate:Path` file, or a `DataProtection:Certificate:Previous` entry, that
+>     holds no private key. Such a file encrypted the key ring with keys nothing could decrypt again;
+>     export the PKCS#12 file with its private key.
+>   - a `Database:ConnectionString` that sets `UseAffectedRows=true` when `Database:DbType` is `MySql`
+>     (MariaDB included). Updates rely on the connector reporting matched rows; remove the option or
+>     set it to `false`. The `migrate` commands refuse it as well.
+
+### Added
+
+- Startup warnings in Production: an S3 `Struo:Files:S3:Endpoint` that is an `http://` URL on a
+  non-local host; a `DataProtection:ApplicationName` that is still the template's default project
+  name, which shares the data-protection keys with every project that kept it (run
+  `./struo project:init <Name>` or set the key); a host assembly that still carries the template's
+  user-secrets id.
 
 ## 1.0.0-rc.1 — 2026-12-07
 
