@@ -546,7 +546,7 @@ cache itself has no way to scan, needed to find "every live session for user X".
 `user` row — an item write interceptor rather than a controller so the GraphQL `deleteUser` mutation
 is covered too — and a committed write that makes a user a member of a super-admin role they did not
 belong to (`UserWriteInterceptor` for the `roles` of a `user` update, `UserRoleWriteInterceptor` for a
-`userRole` row created, moved or restored; `SuperAdminPromotionTracker` reads the membership before and
+`userRole` row created or moved; `SuperAdminPromotionTracker` reads the membership before and
 after inside the transaction). A user who already belonged keeps their sessions, and removing a
 membership revokes nothing. Logout is a narrower, single-ticket operation: `AuthController.Logout` calls
 `HttpContext.SignOutAsync`, whose cookie middleware invokes

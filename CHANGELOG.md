@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-12-08
+
+> [!CAUTION]
+> **Breaking**
+>
+> - An enabled OIDC provider whose `Oidc:Providers:<id>:AllowedEmailDomains` entry can never match
+>   stops the host at startup: an entry with leading or trailing white space, white space inside, an
+>   `@` or a `*`. So does an `AllowedTenantId` with leading or trailing white space. The message
+>   names the key and its environment variable
+>   (`Oidc__Providers__<id>__AllowedEmailDomains__<index>`). Write a bare domain such as
+>   `example.com`, and the tenant id without spaces. A disabled provider is not checked.
+> - An enabled OIDC provider whose `Oidc:Providers:<id>:Authority` is not an absolute `https` URL
+>   stops the host at startup. Set `Oidc__Providers__<id>__Authority` to the provider's `https`
+>   address; a provider served over `http` (a local Keycloak, for example) needs an `https`
+>   address in front of it.
+
+### Changed
+
+- A write that makes a user a member of a super-admin role they did not belong to ends all of that
+  user's sessions once it is committed, so a session issued under narrower permissions does not
+  carry over; the user signs in again. This covers the `roles` of a `user` update and a `userRole`
+  row that is created or moved. A user who already belonged to a super-admin role keeps
+  their sessions, and removing a membership revokes nothing. When revoking the sessions fails, the
+  response is `500` with the code `SESSION_REVOCATION_FAILED` and the change stays committed.
+
+### Fixed
+
+- An `AllowedEmailDomains` pin compares the whole domain of an address that has exactly one `@`
+  with a local part. An address with a second `@` (`a@evil.com@example.com`) is refused; it passed
+  a pin on `example.com`.
+- The startup warning about an unrestricted OIDC sign-in names the environment variable for
+  `AllowedEmailDomains` in the form that binds, `Oidc__Providers__<id>__AllowedEmailDomains__0`.
+  The comment in `appsettings.json` says that an array key takes one variable per element.
+
 ## 1.0.0-rc.1 — 2026-12-07
 
 ### Added
@@ -117,10 +151,10 @@
 > **Breaking**
 >
 > - An existing local account in a super-admin role does not sign in through an external (OIDC)
->   provider by default; the sign-in is refused. A super-admin who signs in only through SSO and has
->   no password is locked out after the upgrade: set
->   `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before upgrading, or give the account a
->   password first.
+>   provider by default; a new sign-in is refused. A session that exists at the upgrade keeps working
+>   until it expires. A super-admin who signs in only through SSO and has no password cannot sign in
+>   again once that session ends: set `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before
+>   upgrading, or give the account a password first.
 > - An address taken from the `preferred_username` claim (when there is no `email` claim) never
 >   counts as a verified email. A provider with `RequireEmailVerified` set to `true` no longer maps
 >   such a sign-in to an existing local account.
