@@ -285,6 +285,12 @@ public sealed class AcceptedCellsRoundTripTests(ITestOutputHelper output)
         {
             count++;
             var key = Camel(c.Name);
+            // A Password-interface value is write-only: the create accepted it, and the read never returns it.
+            if (face == FieldInterface.Password)
+            {
+                if (data.ContainsKey(key)) failures.Add($"{face}|{c.Id}: the read returned the stored value");
+                continue;
+            }
             CompareValue(failures, $"{face}|{c.Id}", body[key], data[key]);
             if (Filterable.Contains(face) && IsScalar(c.Id))
                 await FilterAsync(client, collection, id, face, c, key, failures);

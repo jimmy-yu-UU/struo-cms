@@ -2,6 +2,70 @@
 
 ## 1.0.0-rc.2 — 2026-12-08
 
+> [!CAUTION]
+> **破壞性變更**
+>
+> - 啟用的 OIDC 提供者，若 `Oidc:Providers:<id>:AllowedEmailDomains` 的某個項目永遠比對不到，
+>   主機啟動時失敗：項目前後有空白、中間有空白、含有 `@` 或 `*`。`AllowedTenantId` 前後有空白
+>   也一樣。訊息點名設定鍵與它的環境變數（`Oidc__Providers__<id>__AllowedEmailDomains__<索引>`）。
+>   網域寫成 `example.com` 這樣的單純網域，租戶 id 不要帶空白。停用的提供者不檢查。
+> - 啟用的 OIDC 提供者，若 `Oidc:Providers:<id>:Authority` 不是絕對的 `https` 網址，主機啟動時失敗。
+>   把 `Oidc__Providers__<id>__Authority` 設為提供者的 `https` 位址；以 `http` 提供服務的提供者
+>   （例如本機的 Keycloak）要在前面接一個 `https` 位址。
+> - `UserRoleWriteInterceptor` 的建構式多收一個 `IUserSessionRevocationService`。自己建構這個攔截器的
+>   fork 要把這個服務傳進去。
+
+### 變更
+
+- 一次寫入讓使用者加入原本不屬於的超級管理員角色，提交之後該使用者的所有 session 一律結束，
+  以較小權限簽發的 session 不會沿用；使用者重新登入。範圍是 `user` 更新的 `roles`，以及建立或
+  移動的 `userRole` 列。原本就屬於超級管理員角色的使用者保留 session，移除成員資格不會
+  撤銷任何 session。撤銷 session 失敗時，回應是 `500`、代碼 `SESSION_REVOCATION_FAILED`，變更
+  仍然保留。
+
+### 修正
+
+- `AllowedEmailDomains` 的限制，對剛好有一個 `@` 且前面有本機部分的位址，比對整個網域。含有第二個
+  `@` 的位址（`a@evil.com@example.com`）會被拒絕；它原本能通過 `example.com` 的限制。
+- 未受限 OIDC 登入的啟動警告，點名的 `AllowedEmailDomains` 環境變數改為能綁定的形式
+  `Oidc__Providers__<id>__AllowedEmailDomains__0`。`appsettings.json` 的註解說明陣列鍵每個元素
+  一個變數。
+> - 不是超級管理員的呼叫者，只能把自己擁有的權限授予角色。`PUT /api/roles/{id}/permissions`、
+>   REST 對 `permission` 項目的建立與更新、GraphQL 的 `createPermission` 與 `updatePermission`，
+>   只要打開了呼叫者自己在該集合上沒有的讀取、寫入或刪除旗標，就回 `403 FORBIDDEN`。授權原本就
+>   打開的旗標可以保留，關掉旗標或移除授權不受限制；授權移到別的角色或集合時視為新的授權。
+>   原本把自己沒有的權限發給別人的角色編輯者會收到 `403`：由超級管理員來做這項變更，或先把
+>   那項權限授予編輯者。
+> - `RolesController` 與 `PermissionWriteInterceptor` 的建構式多收一個 `GrantCeiling`。自己建構這兩者的
+>   fork 要把它傳進去。
+> - `Interface = FieldInterface.Password` 的欄位只能寫入。REST 一律不回傳它的值：項目的讀取與列表、
+>   建立與更新的回應、展開的關聯、junction 的附帶欄位、翻譯對照表、修訂快照都不含。`filter`、`sort`、
+>   `fields`、`facets`、`aggregate` 或關聯路徑點名這個欄位時，會像 `Hidden` 欄位一樣被拒絕。欄位
+>   仍然列在 `/api/schema`，也仍然可以寫入；還原修訂會把已存的值放回去。原本透過 REST 把值讀回來的
+>   用戶端要自己保存一份，或把欄位改宣告成別的介面。
+> - `Password` 介面的欄位設了 `Searchable = true`，主機啟動時失敗。把這個旗標拿掉。
+
+### 變更
+
+- 後台的 `Password` 輸入框一開始是空的。更新時，編輯者沒有輸入的欄位不會放進請求，已存的值保留；
+  必填的 `Password` 欄位也不會擋住這樣的更新。透過 API 更新時省略這個鍵同樣保留已存的值；送 `null`
+  會清掉可為 null 的欄位。
+
+### 移除
+
+- `Password` 介面欄位沒有設 `Hidden` 時的啟動警告。
+> - 下列設定原本能啟動主機，現在會在啟動時失敗，訊息點名設定鍵：
+>   - `DataProtection:Certificate:Path` 的檔案，或 `DataProtection:Certificate:Previous` 的項目，裡面
+>     沒有私鑰。這種檔案加密出來的金鑰圈之後沒有任何金鑰能解開；匯出 PKCS#12 檔時要包含私鑰。
+>   - `Database:DbType` 是 `MySql`（含 MariaDB）時，`Database:ConnectionString` 設了
+>     `UseAffectedRows=true`。更新要靠連接器回報符合的列數；把這個選項拿掉，或設成 `false`。
+>     `migrate` 系列指令同樣拒絕。
+
+### 新增
+
+- Production 的啟動警告：S3 的 `Struo:Files:S3:Endpoint` 是 `http://` 網址且主機不在本機；
+  `DataProtection:ApplicationName` 仍是範本預設的專案名稱，這會和每個沿用它的專案共用資料保護金鑰
+  （執行 `./struo project:init <Name>` 或設定這個鍵）；主機組件仍帶著範本的 user-secrets id。
 ### 新增
 
 - 後台表單沒有輸入框的 `Required` 欄位會有啟動警告：`Uuid` 介面、又不是關聯或 junction 集合外鍵的欄位，
@@ -123,8 +187,9 @@
 > [!CAUTION]
 > **破壞性變更**
 >
-> - 已經存在、而且屬於超級管理員角色的本機帳號，預設不能透過外部提供者（OIDC）登入，登入會被拒絕。
->   只靠 SSO 登入、沒有設定密碼的超級管理員升級後會進不來：升級前先設定
+> - 已經存在、而且屬於超級管理員角色的本機帳號，預設不能透過外部提供者（OIDC）登入。
+>   被拒絕的是新的登入；升級當下已存在的 session 會繼續有效到過期為止。只靠 SSO 登入、沒有設定密碼的
+>   超級管理員，session 結束後就無法再登入：升級前先設定
 >   `Oidc__Providers__<id>__AllowSuperAdminSignIn=true`，或先替這個帳號設好密碼。
 > - 從 `preferred_username` claim 取得的位址（沒有 `email` claim 時）一律不算已驗證的 email。
 >   `RequireEmailVerified` 為 `true` 的提供者不再讓這種登入對應到既有的本機帳號。

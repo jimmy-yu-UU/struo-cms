@@ -2,6 +2,81 @@
 
 ## 1.0.0-rc.2 — 2026-12-08
 
+> [!CAUTION]
+> **Breaking**
+>
+> - An enabled OIDC provider whose `Oidc:Providers:<id>:AllowedEmailDomains` entry can never match
+>   stops the host at startup: an entry with leading or trailing white space, white space inside, an
+>   `@` or a `*`. So does an `AllowedTenantId` with leading or trailing white space. The message
+>   names the key and its environment variable
+>   (`Oidc__Providers__<id>__AllowedEmailDomains__<index>`). Write a bare domain such as
+>   `example.com`, and the tenant id without spaces. A disabled provider is not checked.
+> - An enabled OIDC provider whose `Oidc:Providers:<id>:Authority` is not an absolute `https` URL
+>   stops the host at startup. Set `Oidc__Providers__<id>__Authority` to the provider's `https`
+>   address; a provider served over `http` (a local Keycloak, for example) needs an `https`
+>   address in front of it.
+> - The `UserRoleWriteInterceptor` constructor takes an `IUserSessionRevocationService`. A fork that
+>   builds the interceptor itself passes the service.
+
+### Changed
+
+- A write that makes a user a member of a super-admin role they did not belong to ends all of that
+  user's sessions once it is committed, so a session issued under narrower permissions does not
+  carry over; the user signs in again. This covers the `roles` of a `user` update and a `userRole`
+  row that is created or moved. A user who already belonged to a super-admin role keeps
+  their sessions, and removing a membership revokes nothing. When revoking the sessions fails, the
+  response is `500` with the code `SESSION_REVOCATION_FAILED` and the change stays committed.
+
+### Fixed
+
+- An `AllowedEmailDomains` pin compares the whole domain of an address that has exactly one `@`
+  with a local part. An address with a second `@` (`a@evil.com@example.com`) is refused; it passed
+  a pin on `example.com`.
+- The startup warning about an unrestricted OIDC sign-in names the environment variable for
+  `AllowedEmailDomains` in the form that binds, `Oidc__Providers__<id>__AllowedEmailDomains__0`.
+  The comment in `appsettings.json` says that an array key takes one variable per element.
+> - A caller who is not a super-admin grants a role only what it holds. `PUT /api/roles/{id}/permissions`,
+>   a create or update of a `permission` item over REST and the GraphQL `createPermission` and
+>   `updatePermission` mutations answer `403 FORBIDDEN` when they turn on a read, write or delete flag
+>   for a collection on which the caller does not hold that flag. A flag the grant already had stays
+>   on, and turning a flag off or removing a grant is not limited; a grant moved to another role or
+>   collection counts as new. A role editor who handed out access they lack gets `403`: a super-admin
+>   makes that change, or gives the editor the grant first.
+> - The `RolesController` and `PermissionWriteInterceptor` constructors take a `GrantCeiling`. A fork
+>   that builds either itself passes it.
+> - A field with `Interface = FieldInterface.Password` is write-only. REST never returns its value: not
+>   in an item read or list, the response of a create or update, an expanded relation, a junction
+>   payload, a translation map or a revision snapshot. A `filter`, `sort`, `fields`, `facets`,
+>   `aggregate` or relation path that names it is refused the way a `Hidden` field is. The field stays
+>   in `/api/schema` and stays writable; a revert restores its stored value. A client that read the
+>   value back over REST keeps its own copy, or declares the field with another interface.
+> - `Searchable = true` on a `Password`-interface field stops the host at startup. Remove the flag.
+
+### Changed
+
+- The admin's `Password` input starts empty. An update leaves an input the editor did not type in out
+  of the request, so the stored value is kept, and a required `Password` field does not block that
+  update. An update that omits the key keeps the stored value over the API as well; sending `null`
+  clears a nullable field.
+
+### Removed
+
+- The startup warning about a `Password`-interface field that is not `Hidden`.
+> - These settings used to start the host and now stop it at startup, with a message naming the key:
+>   - a `DataProtection:Certificate:Path` file, or a `DataProtection:Certificate:Previous` entry, that
+>     holds no private key. Such a file encrypted the key ring with keys nothing could decrypt again;
+>     export the PKCS#12 file with its private key.
+>   - a `Database:ConnectionString` that sets `UseAffectedRows=true` when `Database:DbType` is `MySql`
+>     (MariaDB included). Updates rely on the connector reporting matched rows; remove the option or
+>     set it to `false`. The `migrate` commands refuse it as well.
+
+### Added
+
+- Startup warnings in Production: an S3 `Struo:Files:S3:Endpoint` that is an `http://` URL on a
+  non-local host; a `DataProtection:ApplicationName` that is still the template's default project
+  name, which shares the data-protection keys with every project that kept it (run
+  `./struo project:init <Name>` or set the key); a host assembly that still carries the template's
+  user-secrets id.
 ### Added
 
 - A startup warning for a `Required` field the admin form has no input for: a `Uuid`-interface field
@@ -143,10 +218,10 @@
 > **Breaking**
 >
 > - An existing local account in a super-admin role does not sign in through an external (OIDC)
->   provider by default; the sign-in is refused. A super-admin who signs in only through SSO and has
->   no password is locked out after the upgrade: set
->   `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before upgrading, or give the account a
->   password first.
+>   provider by default; a new sign-in is refused. A session that exists at the upgrade keeps working
+>   until it expires. A super-admin who signs in only through SSO and has no password cannot sign in
+>   again once that session ends: set `Oidc__Providers__<id>__AllowSuperAdminSignIn=true` before
+>   upgrading, or give the account a password first.
 > - An address taken from the `preferred_username` claim (when there is no `email` claim) never
 >   counts as a verified email. A provider with `RequireEmailVerified` set to `true` no longer maps
 >   such a sign-in to an existing local account.

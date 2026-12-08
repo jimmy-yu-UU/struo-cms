@@ -500,6 +500,55 @@ describe('ItemFormView', () => {
     expect(upd.mock.calls[2][2]).toHaveProperty('status', '')
   })
 
+  describe('a required password field', () => {
+    const withPassword = {
+      ...meta,
+      fields: [{ ...meta.fields[0], required: false },
+        { ...meta.fields[0], name: 'secret', label: 'Secret', interface: 'password', required: true, sort: 2 }],
+    }
+
+    it('does not block an update the user leaves the field empty in, and leaves it out of the payload', async () => {
+      routeParams = { name: 'article', id: '5' }
+      const { schema } = setupStores()
+      schema.get = vi.fn().mockReturnValue(withPassword) as never
+      vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: '5', status: 'published', translations: {}, version: 1 })
+      const upd = vi.spyOn(itemsApi, 'update').mockResolvedValue({ id: '5', version: 2 })
+      const w = mountView()
+      await w.vm.init()
+      ;(w.vm as any).model.shared.status = 'edited'
+      await (w.vm as any).onSubmit()
+      expect((w.vm as any).errors).toEqual({})
+      expect(upd).toHaveBeenCalledTimes(1)
+      expect(upd.mock.calls[0][2]).not.toHaveProperty('secret')
+      expect(upd.mock.calls[0][2]).toHaveProperty('status', 'edited')
+    })
+
+    it('sends a password the user typed on update', async () => {
+      routeParams = { name: 'article', id: '5' }
+      const { schema } = setupStores()
+      schema.get = vi.fn().mockReturnValue(withPassword) as never
+      vi.spyOn(itemsApi, 'get').mockResolvedValue({ id: '5', status: 'published', translations: {}, version: 1 })
+      const upd = vi.spyOn(itemsApi, 'update').mockResolvedValue({ id: '5', version: 2 })
+      const w = mountView()
+      await w.vm.init()
+      ;(w.vm as any).model.shared.secret = 'new-secret'
+      await (w.vm as any).onSubmit()
+      expect(upd.mock.calls[0][2]).toHaveProperty('secret', 'new-secret')
+    })
+
+    it('still blocks a create the user leaves the field empty in', async () => {
+      routeParams = { name: 'article' }; routeName = 'collection-create'
+      const { schema } = setupStores()
+      schema.get = vi.fn().mockReturnValue(withPassword) as never
+      const spy = vi.spyOn(itemsApi, 'create').mockResolvedValue({ id: '9' })
+      const w = mountView()
+      await w.vm.init()
+      await (w.vm as any).onSubmit()
+      expect(spy).not.toHaveBeenCalled()
+      expect((w.vm as any).errors.secret).toMatch(/required/i)
+    })
+  })
+
   describe('clearing the default locale on update', () => {
     const titleField = { name: 'title', label: 'Title', interface: 'text', required: false, searchable: false, sortable: false,
       readOnly: false, hidden: false, translatable: true, sort: 2, isSystem: false }

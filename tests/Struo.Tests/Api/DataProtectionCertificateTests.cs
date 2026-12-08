@@ -268,6 +268,48 @@ public sealed class DataProtectionCertificateTests : IDisposable
         Validate(Certificate(pfx, missing)).Failures.Should().ContainSingle(f => f.Contains(missing));
     }
 
+    // A PKCS#12 file holding only the public certificate loads without error, so the key ring would be
+    // encrypted but could never be decrypted again.
+    private string NewPublicOnlyPfx(string name)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var withKey = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        using var publicOnly = X509CertificateLoader.LoadCertificate(withKey.RawData);
+        var path = Path.Combine(_dir, name + ".pfx");
+        File.WriteAllBytes(path, publicOnly.Export(X509ContentType.Pfx, Password));
+        return path;
+    }
+
+    [Fact]
+    public void A_certificate_file_without_a_private_key_loads_as_a_certificate_without_one()
+    {
+        using var loaded = X509CertificateLoader.LoadPkcs12FromFile(NewPublicOnlyPfx("public"), Password);
+
+        loaded.HasPrivateKey.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_current_certificate_without_a_private_key_fails_validation_naming_the_key_and_never_the_password()
+    {
+        var pfx = NewPublicOnlyPfx("public");
+
+        var failure = Validate(Certificate(pfx)).Failures.Should().ContainSingle().Which;
+
+        failure.Should().Contain("DataProtection:Certificate:Path").And.Contain(pfx).And.Contain("private key")
+            .And.NotContain(Password);
+    }
+
+    [Fact]
+    public void A_previous_certificate_without_a_private_key_fails_validation_naming_its_key()
+    {
+        var failure = Validate(Certificate(NewPfx("current"), NewPublicOnlyPfx("public")))
+            .Failures.Should().ContainSingle().Which;
+
+        failure.Should().Contain("DataProtection:Certificate:Previous:0:Path").And.Contain("private key")
+            .And.NotContain(Password);
+    }
+
     [Fact]
     public void RequireKeyProtection_with_a_valid_certificate_passes()
     {
