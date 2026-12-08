@@ -215,7 +215,8 @@ configuration, then a fork's own `Configure`, so either overrides it. The name a
   that does not exist prints `Unknown command` to stderr and exits 2 without starting the host. Any other
   first argument (`--urls`, `--Key:Sub=v`, `Key:Sub=v`) is host configuration.
   `make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]` writes a new migration
-  class; with `--entity` it holds a `Create.Table` built from that entity's metadata. It never
+  class; with `--entity` it holds a `Create.Table` built from that entity's metadata. It creates the
+  `--output` directory and any missing parents, refuses an `--output` that is a file (exit 2), and never
   overwrites a file. `migrate:check` compares the live schema with entity metadata, writes nothing and
   exits 1 on any error. A fork calls `SchemaChecker.Check` from its own tests and asserts no errors,
   from an `async` test method (`Check` does sync database work, see the `ISqlSugarClient` rule above);

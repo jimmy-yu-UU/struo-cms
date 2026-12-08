@@ -28,8 +28,8 @@ internal static class MakeMigrationCommand
         if (parsed is null) return await UsageError(stderr, error!.Message);
 
         parsed = parsed with { Output = ResolveOutput(parsed.Output, invocationDirectory) };
-        if (!Directory.Exists(parsed.Output))
-            return await UsageError(stderr, $"Output directory '{Path.GetFullPath(parsed.Output)}' does not exist.");
+        if (File.Exists(parsed.Output))
+            return await UsageError(stderr, $"Output '{Path.GetFullPath(parsed.Output)}' is a file, not a directory.");
 
         using var scope = services.CreateScope();
         ExpectedTable? table = null;
@@ -57,7 +57,7 @@ internal static class MakeMigrationCommand
         }
 
         var path = Path.Combine(parsed.Output, MigrationGenerator.FileName(spec));
-        var failure = await WriteNewFileAsync(path, source);
+        var failure = EnsureDirectory(parsed.Output) ?? await WriteNewFileAsync(path, source);
         if (failure is not null)
         {
             await stderr.WriteLineAsync(failure);
@@ -90,6 +90,20 @@ internal static class MakeMigrationCommand
             if (!Directory.Exists(directory) || !Directory.EnumerateFiles(directory, $"{version}_*.cs").Any())
                 return long.Parse(version, CultureInfo.InvariantCulture);
             stamp = stamp.AddMinutes(1);
+        }
+    }
+
+    /// <summary>Creates the output directory and any missing parents; returns the one-line failure message, or null on success.</summary>
+    private static string? EnsureDirectory(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not create {directory}: {ex.Message}";
         }
     }
 
