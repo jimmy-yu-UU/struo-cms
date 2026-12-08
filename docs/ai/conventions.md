@@ -645,7 +645,7 @@ none is ever surfaced client-side.
   are validated the same way, by the same `QueryValidator`, with their own whitelist: a facet path is
   at most one relation hop, never a quantifier or `_junction` segment, its own/leaf field's interface
   must be in `FacetPathResolver.Facetable` (excludes long-form text, every multi-value interface,
-  structured payloads, and `Hidden`), and a relation hop's target collection needs its own read grant,
+  structured payloads, `Hidden`, and the Password interface), and a relation hop's target collection needs its own read grant,
   checked before the path's shape is resolved — same permission-first ordering `DenyUnreadableHops`
   uses for a dotted filter path.
   `FacetFilterPruner.Prune` (`src/Struo.Application/Query/FacetFilterPruner.cs`) then removes
@@ -701,7 +701,8 @@ none is ever surfaced client-side.
   `CanRead`/`CanWrite`/`CanDelete` on the injected `IPermissionService` (`RbacPermissionService`, which
   reads `ICurrentPermissions.Current`), throwing `PermissionDeniedException` on denial — not by a
   per-controller-action attribute for generic collection CRUD. `[CmsCollection(AdminOnly =
-  true)]` collections additionally require a super-admin for any write, checked the same way. Reads
+  true)]` collections additionally require a super-admin for any write, checked the same way. A caller
+  who is not a super-admin grants a role only flags it holds itself (`GrantCeiling`). Reads
   that traverse into a related collection are checked there too, not only on the root: besides
   `QueryValidator.DenyUnreadableHops` above, `DeepExpansionCoordinator.PruneUnreadable`
   (`src/Struo.Application/Query/Read/DeepExpansionCoordinator.cs`) silently omits an unreadable `deep=`

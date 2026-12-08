@@ -91,7 +91,7 @@ public sealed class RelationTargetReadGuard(IM2MDescriptorSource m2mSource, IPer
         CollectionMetadata meta, EntityDescriptor d, JsonElement body, object existing, string property)
     {
         var name = LinkExistenceCheck.FieldNameOf(d, property);
-        if (meta.Fields.Any(f => f.Hidden && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)))
+        if (meta.Fields.Any(f => f.IsNeverSent() && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)))
             return false;
         // The binder takes any spelling of the name and the last one wins, so every spelling must hold the stored value.
         var spellings = body.EnumerateObject()
@@ -124,8 +124,8 @@ public sealed class RelationTargetReadGuard(IM2MDescriptorSource m2mSource, IPer
         if (body.ValueKind != JsonValueKind.Object || permissions.CanRead(FileCollection.Name)) return;
         var sent = SentFiles(meta, body).ToList();
         if (sent.Count == 0) return;
-        // A Hidden field is not returned by the item read, so no stored value may be matched against it.
-        if (sent.Any(file => file.Field.Hidden)) throw ReadDenied(FileCollection.Name);
+        // A never-sent field (Hidden or Password interface) is not returned by the item read, so no stored value may be matched against it.
+        if (sent.Any(file => file.Field.IsNeverSent())) throw ReadDenied(FileCollection.Name);
         var stored = await loadStored();
         if (sent.Any(file => !stored.Holds(file))) throw ReadDenied(FileCollection.Name);
     }
@@ -177,7 +177,7 @@ public sealed class RelationTargetReadGuard(IM2MDescriptorSource m2mSource, IPer
             .Select(rel => new SentLink(rel.TargetCollection, rel.ForeignKey!, false));
 
     private static bool IsVisibleField(CollectionMetadata meta, string key) =>
-        meta.Fields.Any(f => !f.Hidden && string.Equals(f.Name, key, StringComparison.OrdinalIgnoreCase));
+        meta.Fields.Any(f => !f.IsNeverSent() && string.Equals(f.Name, key, StringComparison.OrdinalIgnoreCase));
 
     // The keys of a junction collection are plain fields, not relations; each links the collection it points at.
     private IEnumerable<SentLink> JunctionLinks(CollectionMetadata meta, HashSet<string> sent)

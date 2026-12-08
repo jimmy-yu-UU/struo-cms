@@ -43,12 +43,13 @@ public sealed record CollectionMetadata
 
     /// <summary>
     /// True when a reader may name the foreign key of <paramref name="relation"/> as a field of this collection:
-    /// the relation is many-to-one with a foreign key, and no field of that name sets <c>Hidden = true</c>. A key
-    /// whose field is hidden is refused by name like any hidden field; the relation object keeps its own name.
+    /// the relation is many-to-one with a foreign key, and no field of that name is never sent
+    /// (<see cref="FieldMetadata.IsNeverSent"/>). A key whose field is never sent is refused by name like any hidden
+    /// field; the relation object keeps its own name.
     /// </summary>
     public bool OffersForeignKey(RelationMetadata relation) =>
         relation is { Kind: RelationKind.ManyToOne, ForeignKey: { } key }
-        && !Fields.Any(f => f.Hidden && string.Equals(f.Name, key, StringComparison.OrdinalIgnoreCase));
+        && !Fields.Any(f => f.IsNeverSent() && string.Equals(f.Name, key, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Translation sidecar metadata, or null when the collection has no translatable fields.</summary>
     public TranslationMetadata? Translation { get; init; }

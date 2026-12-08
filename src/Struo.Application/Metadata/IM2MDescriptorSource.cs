@@ -1,7 +1,8 @@
 namespace Struo.Application.Metadata;
 
 /// <summary>One payload column of a junction collection: the camelCase field name the API exposes and
-/// the CLR property it binds to. FK and sort columns are never payload.</summary>
+/// the CLR property it binds to. FK and sort columns are never payload. <paramref name="Hidden"/> is true when the
+/// field is never sent (<see cref="Struo.Domain.Metadata.Models.FieldMetadata.IsNeverSent"/>).</summary>
 public sealed record JunctionPayloadField(string Name, string Property, bool Hidden)
 {
     /// <summary>True when the column is NOT NULL and its CLR type can hold null.</summary>

@@ -26,8 +26,6 @@ internal static class StruoCmsStartupChecks
         var dbOptions = sp.GetRequiredService<IOptions<Struo.Application.Configuration.DatabaseOptions>>().Value;
         RemovedDatabaseKeyWarnings.Log(
             app.Configuration, startupLogger);
-        PasswordFieldWarnings.Log(
-            sp.GetRequiredService<Struo.Application.Metadata.IMetadataProvider>().GetCollections(), startupLogger);
         Struo.Api.Auth.OidcLegacyKeyWarnings.Log(
             app.Configuration, startupLogger);
         Struo.Api.Auth.OidcDomainOnlyPinWarnings.Log(
