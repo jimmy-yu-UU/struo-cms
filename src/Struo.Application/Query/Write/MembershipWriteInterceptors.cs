@@ -32,13 +32,18 @@ internal static class JunctionRowReader
 /// Writes to the hidden <c>userRole</c> junction, which the item API reaches without the user form. Like
 /// the form's role field it is governed by write on <c>user</c>; only a super-admin can touch a membership
 /// of a super-admin role or of a super-admin account, and the last active super-admin account cannot lose
-/// its membership (a conflict that rolls the write back).
+/// its membership (a conflict that rolls the write back). A write that makes a user a member of a
+/// super-admin role they did not belong to ends that user's sessions once it is committed.
 /// </summary>
-public sealed class UserRoleWriteInterceptor(IEntityRegistry registry, SuperAdminGuard guard)
+public sealed class UserRoleWriteInterceptor(
+    IEntityRegistry registry, SuperAdminGuard guard, IUserSessionRevocationService sessionRevocation)
     : IItemWriteInterceptor, IInTransactionPreWrite
 {
     private const string RoleId = "RoleId";
     private const string UserId = "UserId";
+
+    // A user who becomes a member of a super-admin role loses their sessions once the write is committed.
+    private readonly SuperAdminPromotionTracker promotions = new(guard, sessionRevocation);
 
     // The users of the write in flight that belonged to a super-admin role before it; read inside the
     // transaction, after the super-admin role rows are locked.
@@ -64,18 +69,22 @@ public sealed class UserRoleWriteInterceptor(IEntityRegistry registry, SuperAdmi
         foreach (var userId in users)
             await guard.RequireForUserAsync(userId, "change a super-admin account", ct);
         superAdminBefore = await guard.SuperAdminStatusBeforeAsync(users, ct);
+        await promotions.SnapshotBeforeAsync([.. users], ct);
     }
 
     public async Task InTransactionAsync(ItemWriteContext context, CancellationToken ct)
     {
         await guard.EnsureSuperAdminStatusUnchangedAsync(
             superAdminBefore, JunctionRowReader.Ids(registry, context, UserId), ct);
+        await promotions.RecordAfterAsync(ct);
         if (context.Operation == ItemWriteOperation.Create) return;
         if (JunctionRowReader.Before(registry, context, RoleId) is not { } roleId
             || !await guard.IsSuperAdminRoleAsync(roleId, ct)) return;
 
         await guard.EnsureActiveSuperAdminAsync(ct);
     }
+
+    public Task AfterCommitAsync(ItemWriteContext context, CancellationToken ct) => promotions.RevokeAsync(ct);
 }
 
 /// <summary>Writes to the hidden <c>permission</c> junction, governed by write on <c>role</c>; the grants
