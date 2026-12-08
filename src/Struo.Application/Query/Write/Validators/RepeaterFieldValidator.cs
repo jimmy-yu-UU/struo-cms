@@ -39,8 +39,8 @@ public sealed class RepeaterFieldValidator : IFieldValidator
                 var sv = v as string;
 
                 if (sub.Required && FieldValueRules.IsMissing(v))
-                    throw new QueryException(
-                        $"Repeater field '{field.Name}' row {rowIndex}: '{sub.Name}' is required.");
+                    throw FieldValueRules.FieldError(
+                        field.Name, $"Repeater field '{field.Name}' row {rowIndex}: '{sub.Name}' is required.");
 
                 if (sv is not null && sub.MaxLength is > 0 && sv.Length > sub.MaxLength.Value)
                     throw new QueryException(
@@ -54,7 +54,7 @@ public sealed class RepeaterFieldValidator : IFieldValidator
         }
 
         if (field.Required && cleaned.Count == 0)
-            throw new QueryException($"Field '{field.Name}' is required.");
+            throw FieldValueRules.RequiredError(field.Name);
         pi.SetValue(entity, cleaned);
     }
 }

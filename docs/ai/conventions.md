@@ -537,8 +537,10 @@ Every REST response — success or error — is wrapped in one of two shapes by 
   omitted entirely (never emitted as `null`) unless the action returned a paginated `PagedResult`.
 - Error: `{ "success": false, "error": { "code", "message", "details"?: [{ "field", "message", "locale"? }], "traceId"? } }` —
   `details` is present only for the `VALIDATION` code and for the `BAD_USER_INPUT` that a missing
-  required translation, an invalid translation value or a duplicate translation locale raises;
-  `locale` appears only on the entries of those three. `traceId` is the request trace id the request
+  required translation, an invalid translation value, a duplicate translation locale, a required field
+  with no value, a value of the wrong shape or a string that holds U+0000 raises; `field` names the
+  body property (the repeater field for a problem inside one of its rows) and `locale` appears only on
+  the entries for a translation field. `traceId` is the request trace id the request
   log records; `RequestTraceId.For` supplies it.
 
 `Envelope.Success`/`Envelope.Error` (`src/Struo.Api/Http/Envelope.cs`) are the only helpers that

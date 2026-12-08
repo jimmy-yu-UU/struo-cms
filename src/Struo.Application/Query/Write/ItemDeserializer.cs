@@ -196,9 +196,9 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
             // path of the offending token ("$.weight", "$.faqs[0].answer"); surface it so the client can
             // name the field instead of guessing from a body-wide message. Path is null for structural
             // errors (truncated body) — keep the generic message there.
-            throw new QueryException(FieldFromJsonPath(ex.Path) is { } field
-                ? $"Field '{field}' has an invalid value."
-                : UnparsableBody);
+            throw FieldFromJsonPath(ex.Path) is { } field
+                ? FieldValueRules.FieldError(TopLevelField(field), $"Field '{field}' has an invalid value.")
+                : new QueryException(UnparsableBody);
         }
     }
 
@@ -211,6 +211,9 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
         if (string.IsNullOrEmpty(path) || path == "$") return null;
         return path.StartsWith("$.", StringComparison.Ordinal) ? path[2..] : path;
     }
+
+    // The body property a nested path starts at ("faqs[0].answer" -> "faqs"): the field a client attaches the error to.
+    private static string TopLevelField(string path) => path.Split('.', '[')[0];
 
     // Set each Json field's string property from the original body's raw text (stripped above).
     // Present + non-null => store the raw JSON text; absent or explicit JSON null => leave null.
@@ -281,7 +284,7 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
             FieldValueRules.RequireParent(fieldName, value);
             if (pi is not null && sentKeys is not null && !serverOwned!.Contains(fieldName)
                 && FieldValueRules.IsUnsentDefault(pi.PropertyType, value, sentKeys.Contains(fieldName)))
-                throw new QueryException($"Field '{fieldName}' is required.");
+                throw FieldValueRules.RequiredError(fieldName);
         }
 
         // After every Required check, so a Required field keeps its place in the error order.

@@ -25,7 +25,7 @@ public sealed class FilesFieldValidator : IFieldValidator
             if (seen.Add(id)) cleaned.Add(id); // de-dup, keep first (preserves order)
         }
         if (field.Required && cleaned.Count == 0)
-            throw new QueryException($"Field '{field.Name}' is required.");
+            throw FieldValueRules.RequiredError(field.Name);
         pi.SetValue(entity, cleaned);
     }
 }

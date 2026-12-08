@@ -26,7 +26,7 @@ public sealed class OptionMultiValueFieldValidator : IFieldValidator
             if (seen.Add(v)) cleaned.Add(v); // de-dup, keep first
         }
         if (field.Required && cleaned.Count == 0)
-            throw new QueryException($"Field '{field.Name}' is required.");
+            throw FieldValueRules.RequiredError(field.Name);
         pi.SetValue(entity, cleaned);
     }
 }
