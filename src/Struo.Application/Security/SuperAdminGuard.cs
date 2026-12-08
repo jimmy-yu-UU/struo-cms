@@ -75,6 +75,12 @@ public sealed class SuperAdminGuard(IPermissionService permissions, ISuperAdminD
     public async Task<bool> IsActiveSuperAdminAsync(Guid userId, CancellationToken ct = default) =>
         (await directory.ActiveSuperAdminUserIdsAsync(ct)).Contains(userId);
 
+    /// <summary>The users among <paramref name="userIds"/> who belong to a super-admin role, whoever the
+    /// caller is.</summary>
+    public Task<IReadOnlySet<Guid>> SuperAdminMembersAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken ct = default) =>
+        directory.SuperAdminUserIdsAsync(userIds, ct);
+
     /// <summary>The users among <paramref name="userIds"/> who belong to a super-admin role, for a caller who
     /// is not a super-admin; empty for a super-admin, who needs no post-condition.</summary>
     public async Task<IReadOnlySet<Guid>> SuperAdminStatusBeforeAsync(

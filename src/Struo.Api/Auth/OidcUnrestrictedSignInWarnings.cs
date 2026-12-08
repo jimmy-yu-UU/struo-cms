@@ -25,7 +25,8 @@ public static class OidcUnrestrictedSignInWarnings
                 $"{key}:RequireEmailVerified", $"{key}:AllowedTenantId", $"{key}:AllowedEmailDomains",
                 ConfigurationPlaceholders.EnvironmentVariable($"{key}:RequireEmailVerified"),
                 ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedTenantId"),
-                ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedEmailDomains"));
+                // The domains are an array, so the variable that binds names an element.
+                ConfigurationPlaceholders.EnvironmentVariable($"{key}:AllowedEmailDomains:0"));
         }
     }
 }
