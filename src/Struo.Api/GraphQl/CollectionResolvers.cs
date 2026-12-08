@@ -263,39 +263,23 @@ internal static class CollectionResolvers
     private static readonly InputParser InputParser = new();
 
     /// <summary>
-    /// Reads a CHILD selection's own argument values (not the current resolver's args — HotChocolate
-    /// only exposes those via <c>ctx.ArgumentValue&lt;T&gt;</c>, which is scoped to the selection
-    /// <paramref name="ctx"/> is currently resolving). <see cref="Selection.Arguments"/>
-    /// (<c>ArgumentMap : IReadOnlyDictionary&lt;string, ArgumentValue&gt;</c>) never reports
-    /// <see cref="ArgumentValue.IsFullyCoerced"/> for a child selection BuildDeep is walking ahead
-    /// of execution — HotChocolate defers that coercion until right before the selection's own
-    /// resolver runs, regardless of whether its literal is inline or a <c>$variable</c> reference.
-    /// So both shapes are handled uniformly via <see cref="ArgumentValue.ValueLiteral"/>: a plain
-    /// literal (e.g. an <c>ObjectValueNode</c>) is used as-is; a <c>VariableNode</c> is substituted
-    /// with the variable's own literal off <c>ctx.Variables</c> (<see cref="IVariableValueCollection"/>
-    /// — its <c>GetValue&lt;T&gt;</c> is constrained to <c>T : IValueNode</c>, i.e. it only ever
-    /// hands back syntax, never a pre-coerced runtime object). Either way the resulting literal is
-    /// then parsed into a runtime value via <see cref="HotChocolate.Types.InputParser.ParseLiteral"/>
-    /// against the argument's own declared <see cref="ArgumentValue.Type"/> — exactly how
-    /// HotChocolate parses any other literal argument. Isolated here, following the same precedent
-    /// as <c>SentFieldsOnly</c>, so <see cref="BuildDeep"/> stays free of HC-internals detail.
+    /// Reads the argument values of a child selection that BuildDeep walks ahead of execution:
+    /// <c>ctx.ArgumentValue&lt;T&gt;</c> only serves the selection being resolved, and
+    /// <see cref="Selection.Arguments"/> is not coerced for a child until its own resolver runs. Each
+    /// literal goes through <c>VariableRewriter.Rewrite</c>, which replaces every variable in it (a whole
+    /// argument, or one inside an object or list literal) with the request's value or the variable's
+    /// default, and drops what the request leaves unsupplied. The result is parsed against the argument's
+    /// declared type, as HotChocolate parses any literal. An argument that ends up null or absent is
+    /// not supplied.
     /// </summary>
     private static Dictionary<string, object?> ReadSelectionArgs(IResolverContext ctx, Selection sel)
     {
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, argValue) in sel.Arguments)
         {
-            // A CHILD selection (one BuildDeep is walking ahead of execution, not the selection
-            // ctx is currently resolving) is never reported IsFullyCoerced here regardless of
-            // whether its literal is inline or a $variable reference — HotChocolate only performs
-            // that coercion lazily, right before the selection's own resolver runs. So both shapes
-            // go through the same path: resolve the effective IValueNode (substituting a
-            // VariableNode with the variable's own literal off ctx.Variables), then parse it
-            // against the argument's declared input type exactly like HotChocolate parses any
-            // other literal.
-            var literal = argValue.ValueLiteral;
-            if (literal is VariableNode variableNode)
-                literal = ctx.Variables.GetValue<IValueNode>(variableNode.Name.Value);
+            var literal = argValue.ValueLiteral is { } node
+                ? VariableRewriter.Rewrite(node, argValue.Type, argValue.DefaultValue, ctx.Variables)
+                : null;
             if (literal is null or NullValueNode) continue; // argument not supplied
             result[name] = InputParser.ParseLiteral(literal, argValue.Type, HotChocolate.Path.Root);
         }
