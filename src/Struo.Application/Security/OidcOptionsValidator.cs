@@ -45,6 +45,32 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
                          $"set a real value, for example with the environment variable " +
                          ConfigurationPlaceholders.EnvironmentVariable($"{key}:{fieldKey}"));
 
+        ValidatePins(key, p, failures);
+
+        // The discovery document and the tokens come from this URL, so it must be reached over TLS.
+        if (!string.IsNullOrWhiteSpace(p.Authority) && !ConfigurationPlaceholders.ContainsPlaceholder(p.Authority)
+            && !IsAbsoluteHttps(p.Authority))
+            failures.Add($"{key}:Authority must be an absolute https URL; set it, for example with the " +
+                         $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:Authority")}");
+
+        if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))
+            failures.Add($"{key}:CallbackPath must start with '/'");
+
+        if (p.IsUnpinnedMultiTenant())
+            failures.Add($"{key}:Authority is multi-tenant (common, organizations or consumers); " +
+                         $"set {key}:AllowedTenantId or {key}:AllowedEmailDomains, or use a single-tenant Authority");
+
+        if (p.IsUnpinnedGoogle())
+            failures.Add($"{key}:Authority is Google, where any Google account can sign in and get a new account; " +
+                         $"set {key}:AllowedEmailDomains");
+
+        if (!p.HasValidPrompt())
+            failures.Add($"{key}:Prompt must be empty or space-separated values from: " +
+                         string.Join(", ", OidcProviderOptions.AllowedPromptValues));
+    }
+
+    private static void ValidatePins(string key, OidcProviderOptions p, List<string> failures)
+    {
         // The sign-in checks treat any non-empty tenant id and any listed domain as a pin, so a blank one
         // would refuse every sign-in.
         if (p.AllowedTenantId is { Length: > 0 } && string.IsNullOrWhiteSpace(p.AllowedTenantId))
@@ -68,27 +94,6 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
                 failures.Add($"{entryKey} {problem}; set a bare domain such as example.com, " +
                              $"for example with the environment variable {envHint}");
         }
-
-        // The discovery document and the tokens come from this URL, so it must be reached over TLS.
-        if (!string.IsNullOrWhiteSpace(p.Authority) && !ConfigurationPlaceholders.ContainsPlaceholder(p.Authority)
-            && !IsAbsoluteHttps(p.Authority))
-            failures.Add($"{key}:Authority must be an absolute https URL; set it, for example with the " +
-                         $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:Authority")}");
-
-        if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))
-            failures.Add($"{key}:CallbackPath must start with '/'");
-
-        if (p.IsUnpinnedMultiTenant())
-            failures.Add($"{key}:Authority is multi-tenant (common, organizations or consumers); " +
-                         $"set {key}:AllowedTenantId or {key}:AllowedEmailDomains, or use a single-tenant Authority");
-
-        if (p.IsUnpinnedGoogle())
-            failures.Add($"{key}:Authority is Google, where any Google account can sign in and get a new account; " +
-                         $"set {key}:AllowedEmailDomains");
-
-        if (!p.HasValidPrompt())
-            failures.Add($"{key}:Prompt must be empty or space-separated values from: " +
-                         string.Join(", ", OidcProviderOptions.AllowedPromptValues));
     }
 
     private static bool IsAbsoluteHttps(string authority) =>
