@@ -356,12 +356,24 @@ function splitServerDetails(details: ValidationDetail[]) {
     const value = f.translatable ? model.translations[code]?.[field] : model.shared[field]
     return isEmpty(value, f) ? t('validation.required', { label: f.label || f.name }) : undefined
   }
+  const relations = meta.value?.relations ?? []
+  const blankRelationMessage = (relation: string): string | undefined => {
+    const rel = relations.find((r) => r.name === relation)
+    const fk = fields.find((f) => f.name.toLowerCase() === rel?.foreignKey?.toLowerCase())
+    const value = model.relations[relation]
+    return rel && fk?.required && (value === undefined || value === null || value === '')
+      ? t('validation.required', { label: rel.label }) : undefined
+  }
+  // Every relation renders an input (a disabled one with a note when its target is unreadable), keyed by its name.
+  const relationKeys = new Map(relations.filter((r) => r.foreignKey).map((r) => [r.foreignKey!.toLowerCase(), r.name]))
   return splitServerErrors(details, new Set(fields.filter(withInput).map((f) => f.name)), {
     defaultLocale: langStore.defaultCode,
     locales: new Set(langStore.languages.map((l) => l.code)),
   }, {
     withoutInput: new Map(fields.filter((f) => !withInput(f)).map((f) => [f.name.toLowerCase(), f.label || f.name])),
     blankMessage,
+    relationKeys,
+    blankRelationMessage,
   })
 }
 

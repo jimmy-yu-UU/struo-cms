@@ -3100,17 +3100,19 @@ describe('ItemFormView server details for fields without an input', () => {
   ] }
   const real = () => createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: catalogs as never })
 
-  async function submitWith(details: Array<{ field: string; message: string; locale?: string }>) {
+  async function submitWith(details: Array<{ field: string; message: string; locale?: string }>, useMeta: unknown = detailMeta,
+    relations: Record<string, unknown> = {}) {
     setActivePinia(createPinia())
     routeParams = { name: 'article' }; routeName = 'collection-create'
     const { schema, lang } = setupStores()
-    schema.get = vi.fn().mockReturnValue(detailMeta) as never
+    schema.get = vi.fn().mockReturnValue(useMeta) as never
     lang.languages = [{ code: 'en', name: 'English', isDefault: true }, { code: 'zh-TW', name: 'zh', isDefault: false }]
     vi.spyOn(itemsApi, 'create').mockRejectedValue(new ApiError(400, 'bad', 'VALIDATION', details))
     const w = mount(ItemFormView, { global: { plugins: [real()], stubs, renderStubDefaultSlot: true } })
     await w.vm.init()
     ;(w.vm as any).model.shared.status = 'draft'
     ;(w.vm as any).model.translations.en = { title: 'T' }
+    ;(w.vm as any).model.relations = { ...(w.vm as any).model.relations, ...relations }
     await (w.vm as any).onSubmit()
     return w.vm as any
   }
@@ -3126,6 +3128,26 @@ describe('ItemFormView server details for fields without an input', () => {
   it('names the field by its name when the schema gives it no label', async () => {
     const vm = await submitWith([{ field: 'nolabel', message: 'm' }])
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'nolabel'))
+  })
+
+  it('puts a detail naming a relation foreign key on the relation input, not in the banner', async () => {
+    const withRel = { ...detailMeta,
+      fields: [...detailMeta.fields, fld('categoryId', { interface: 'uuid', required: true, label: 'CategoryId' })],
+      relations: [{ name: 'category', label: 'Category', kind: 'manyToOne', targetCollection: 'category', interface: 'dropdown',
+        foreignKey: 'CategoryId', displayTemplate: '{Name}', editable: true, selfReferencing: false }] }
+    const vm = await submitWith([{ field: 'categoryId', message: 'The CategoryId field is required.' }], withRel)
+    expect(vm.errors).toEqual({ category: 'Category is required.' })
+    expect(vm.serverError).toBe('')
+  })
+
+  it('keeps the server message when the relation was chosen', async () => {
+    const withRel = { ...detailMeta,
+      fields: [...detailMeta.fields, fld('categoryId', { interface: 'uuid', label: 'CategoryId' })],
+      relations: [{ name: 'category', label: 'Category', kind: 'manyToOne', targetCollection: 'category', interface: 'dropdown',
+        foreignKey: 'CategoryId', displayTemplate: '{Name}', editable: true, selfReferencing: false }] }
+    const vm = await submitWith([{ field: 'categoryId', message: 'Unknown category.' }], withRel, { category: 'c1' })
+    expect(vm.errors).toEqual({ category: 'Unknown category.' })
+    expect(vm.serverError).toBe('')
   })
 
   it('keeps a detail on a field with an input as a field error', async () => {

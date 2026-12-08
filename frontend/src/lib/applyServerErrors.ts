@@ -12,6 +12,11 @@ export type ServerErrorOptions = {
   withoutInput?: ReadonlyMap<string, string>
   // The caller's own message for a detail whose field was submitted blank and is required; it replaces the
   // server's text. Receives the canonical field name and the detail's locale (known locales only).
+  // Lower-cased foreign-key name -> relation name, for relations the form renders an input for. A detail naming
+  // one becomes an error under the relation's name.
+  relationKeys?: ReadonlyMap<string, string>
+  // The caller's own message for such a relation left blank when it is required.
+  blankRelationMessage?: (relation: string) => string | undefined
   blankMessage?: (field: string, locale: string | undefined) => string | undefined
 }
 
@@ -48,6 +53,11 @@ export function splitServerErrors(
   for (const d of details) {
     const lowerField = (d.field ?? '').toLowerCase()
     const canonical = canonicalByLower.get(lowerField)
+    const relation = canonical === undefined ? options.relationKeys?.get(lowerField) : undefined
+    if (relation !== undefined) {
+      if (!Object.hasOwn(fieldErrors, relation)) fieldErrors[relation] = options.blankRelationMessage?.(relation) ?? d.message
+      continue
+    }
     const inputless = canonical === undefined ? options.withoutInput?.get(lowerField) : undefined
     if (inputless !== undefined) {
       if (!withoutInput.includes(inputless)) withoutInput.push(inputless)
