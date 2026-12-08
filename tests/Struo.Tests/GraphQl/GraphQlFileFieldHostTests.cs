@@ -91,26 +91,75 @@ public class GraphQlFileFieldHostTests(ApiFactory factory)
         Locales(updated.GetProperty("zh").GetProperty("heroImage")).Should().Equal("zh-TW");
     }
 
-    [Fact(Skip = "Open finding: the locale of a mutation is validated by the re-read after the write has committed, so the request answers an error while the row exists.")]
-    public async Task An_unknown_mutation_locale_is_refused_before_the_write_commits()
+    private static async Task<JsonElement> RawAsync(HttpClient client, string query)
     {
-        var client = await factory.CreateAuthenticatedClientAsync();
-        var title = $"unknown-locale-{Guid.NewGuid():N}";
+        var response = await client.PostAsJsonAsync("/graphql", new { query });
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
+    }
 
-        var response = await client.PostAsJsonAsync("/graphql", new
-        {
-            query = $$"""
-                mutation { createFxArticle(locale: "xx-unknown", input: { status: "draft", translations: [{ locale: "en", fields: { title: "{{title}}" } }] }) { id } }
-                """,
-        });
-        var errored = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.TryGetProperty("errors", out _);
+    private static async Task<int> CountByTitleAsync(HttpClient client, string title)
+    {
         var found = await client.PostAsJsonAsync("/api/items/fxArticle/query?locale=en", new
         {
             filter = new { title = new Dictionary<string, object> { ["_eq"] = title } },
         });
-        var rows = JsonDocument.Parse(await found.Content.ReadAsStringAsync()).RootElement.GetProperty("data").GetArrayLength();
+        return JsonDocument.Parse(await found.Content.ReadAsStringAsync()).RootElement.GetProperty("data").GetArrayLength();
+    }
 
-        (errored && rows > 0).Should().BeFalse("a refused request must not leave a committed write behind");
+    // What the read path answers for the same unusable locale.
+    private static async Task<(string? Code, string? Message)> ReadRefusalAsync(HttpClient client, string locale)
+    {
+        var error = (await RawAsync(client, $$"""{ fxArticles(locale: "{{locale}}") { total } }""")).GetProperty("errors")[0];
+        return (error.GetProperty("extensions").GetProperty("code").GetString(), error.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("xx-unknown")]
+    [InlineData("bad_locale!")]
+    public async Task An_unknown_mutation_locale_is_refused_before_the_write_commits(string locale)
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var title = $"unknown-locale-{Guid.NewGuid():N}";
+        var expected = await ReadRefusalAsync(client, locale);
+
+        var response = await RawAsync(client, $$"""
+            mutation { createFxArticle(locale: "{{locale}}", input: { status: "draft", translations: [{ locale: "en", fields: { title: "{{title}}" } }] }) { id } }
+            """);
+
+        var error = response.GetProperty("errors")[0];
+        (error.GetProperty("extensions").GetProperty("code").GetString(), error.GetProperty("message").GetString()).Should().Be(expected);
+        (await CountByTitleAsync(client, title)).Should().Be(0, "a refused request leaves nothing stored");
+    }
+
+    [Fact]
+    public async Task An_unknown_mutation_locale_on_an_update_leaves_the_row_unchanged()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var (_, article) = await SeedAsync(client);
+        var title = $"changed-{Guid.NewGuid():N}";
+
+        var response = await RawAsync(client, $$"""
+            mutation { updateFxArticle(id: "{{article}}", locale: "xx-unknown", input: { translations: [{ locale: "en", fields: { title: "{{title}}" } }] }) { id } }
+            """);
+
+        response.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString()
+            .Should().Be((await ReadRefusalAsync(client, "xx-unknown")).Code);
+        (await CountByTitleAsync(client, title)).Should().Be(0);
+        (await CountByTitleAsync(client, "with-hero")).Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task A_mutation_without_a_locale_still_writes_and_answers()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var title = $"no-locale-{Guid.NewGuid():N}";
+
+        var data = await RunAsync(client, $$"""
+            mutation { createFxArticle(input: { status: "draft", translations: [{ locale: "en", fields: { title: "{{title}}" } }] }) { id } }
+            """);
+
+        data.GetProperty("createFxArticle").GetProperty("id").GetString().Should().NotBeNullOrEmpty();
+        (await CountByTitleAsync(client, title)).Should().Be(1);
     }
 
     [Fact]

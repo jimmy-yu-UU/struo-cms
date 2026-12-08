@@ -61,6 +61,7 @@ public class JunctionPayloadGraphQlTests
             .AddSingleton<IEntityRegistry>(FakeMetadataFixtures.Registry())
             .AddSingleton<IM2MDescriptorSource>(FakeMetadataFixtures.M2MSource())
             .AddScoped<IGraphQlDataSource>(_ => ds)
+            .AddSingleton<Struo.Application.Localization.ILanguageProvider, FakeLanguageProvider>()
             .AddSingleton(new StruoQueryOptions())
             .AddSingleton<IPermissionService, Struo.Tests.Support.AllowAllPermissionService>()
             .AddSingleton<StruoTypeModule>()
