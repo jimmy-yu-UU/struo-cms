@@ -69,6 +69,12 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
                              $"for example with the environment variable {envHint}");
         }
 
+        // The discovery document and the tokens come from this URL, so it must be reached over TLS.
+        if (!string.IsNullOrWhiteSpace(p.Authority) && !ConfigurationPlaceholders.ContainsPlaceholder(p.Authority)
+            && !IsAbsoluteHttps(p.Authority))
+            failures.Add($"{key}:Authority must be an absolute https URL; set it, for example with the " +
+                         $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:Authority")}");
+
         if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))
             failures.Add($"{key}:CallbackPath must start with '/'");
 
@@ -84,6 +90,9 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
             failures.Add($"{key}:Prompt must be empty or space-separated values from: " +
                          string.Join(", ", OidcProviderOptions.AllowedPromptValues));
     }
+
+    private static bool IsAbsoluteHttps(string authority) =>
+        Uri.TryCreate(authority, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
 
     // What makes a non-blank domain entry unable to match; null when it is usable.
     private static string? DomainEntryProblem(string entry)

@@ -122,11 +122,34 @@ public class OidcPlaceholderValidationTests
             p.AllowedEmailDomains = ["corp.example"];
         })).Should().BeEmpty();
 
+    [Theory]
+    [InlineData("http://keycloak:8080/realms/main")]
+    [InlineData("login.example.com/tenant")]
+    [InlineData("/tenant")]
+    public void An_enabled_provider_rejects_an_authority_that_is_not_an_absolute_https_url(string authority) =>
+        Failures(Options(p => p.Authority = authority)).Should().ContainSingle(f =>
+            f.Contains("Oidc:Providers:acme:Authority") && f.Contains("Oidc__Providers__acme__Authority")
+            && !f.Contains(authority));
+
     [Fact]
-    public void A_disabled_provider_may_keep_pins_that_would_fail()
+    public void An_enabled_provider_accepts_an_https_authority() =>
+        Failures(Options(p => p.Authority = "https://login.example.com/tenant")).Should().BeEmpty();
+
+    [Fact]
+    public void A_blank_authority_yields_only_the_required_field_failure() =>
+        Failures(Options(p => p.Authority = "")).Should().ContainSingle(f => f.Contains("requires Authority"));
+
+    [Fact]
+    public void A_placeholder_authority_yields_only_the_placeholder_failure() =>
+        Failures(Options(p => p.Authority = "REPLACE_ME")).Should()
+            .ContainSingle(f => f.Contains("Oidc:Providers:acme:Authority") && f.Contains("REPLACE_ME"));
+
+    [Fact]
+    public void A_disabled_provider_may_keep_pins_and_an_authority_that_would_fail()
     {
         Failures(Options(p =>
         {
+            p.Authority = "http://keycloak:8080/realms/main";
             p.AllowedTenantId = " x ";
             p.AllowedEmailDomains = ["@corp.com"];
         }, enabled: false)).Should().BeEmpty();
