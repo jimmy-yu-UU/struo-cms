@@ -220,6 +220,21 @@ namespace Struo.Tests.Migrations
         }
 
         [Fact]
+        public async Task An_output_directory_that_cannot_be_created_is_a_one_line_failure()
+        {
+            var file = Path_("blocker.txt");
+            await File.WriteAllTextAsync(file, "keep");
+            var output = Path.Combine(file, "under-a-file");
+
+            var (code, stdout, err) = await Run(DefaultServices(), "CreateX", "--output", output);
+
+            code.Should().Be(1);
+            stdout.Should().BeEmpty();
+            err.Should().Contain("Could not create");
+            (await File.ReadAllTextAsync(file)).Should().Be("keep");
+        }
+
+        [Fact]
         public async Task A_run_that_fails_before_writing_does_not_create_the_output_directory()
         {
             var output = Path_("missing");
