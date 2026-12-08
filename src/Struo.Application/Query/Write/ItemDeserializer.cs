@@ -213,7 +213,11 @@ public sealed class ItemDeserializer(IEntityRegistry registry, IM2MDescriptorSou
     }
 
     // The body property a nested path starts at ("faqs[0].answer" -> "faqs"): the field a client attaches the error to.
-    private static string TopLevelField(string path) => path.Split('.', '[')[0];
+    private static string TopLevelField(string path)
+    {
+        var end = path.IndexOfAny(['.', '[']);
+        return end < 0 ? path : path[..end];
+    }
 
     // Set each Json field's string property from the original body's raw text (stripped above).
     // Present + non-null => store the raw JSON text; absent or explicit JSON null => leave null.

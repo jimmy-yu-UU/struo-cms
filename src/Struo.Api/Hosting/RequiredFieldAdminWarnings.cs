@@ -48,7 +48,7 @@ internal static class RequiredFieldAdminWarnings
                 .SelectMany(link => new[] { link.ParentKeyProperty, link.TargetKeyProperty }))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    private static string? Reason(FieldMetadata field, EntityDescriptor? descriptor, IReadOnlySet<string> linkKeys)
+    private static string? Reason(FieldMetadata field, EntityDescriptor? descriptor, HashSet<string> linkKeys)
     {
         if (field.Interface == FieldInterface.Uuid && !linkKeys.Contains(field.Name)) return UuidReason;
         return field.Hidden && IsNonNullableValueType(field, descriptor) ? HiddenReason : null;

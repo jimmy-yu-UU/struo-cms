@@ -34,7 +34,7 @@ internal static class NulCharacterBodyCheck
             .Select(f => f.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    private static void RequireNoneInTranslations(JsonElement translations, IReadOnlySet<string> rawJson)
+    private static void RequireNoneInTranslations(JsonElement translations, HashSet<string> rawJson)
     {
         if (translations.ValueKind != JsonValueKind.Object) return;
         foreach (var locale in translations.EnumerateObject())
