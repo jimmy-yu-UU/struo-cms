@@ -2,10 +2,14 @@ namespace Struo.Application.Security;
 
 public enum AuthFailure { InvalidCredentials, Inactive }
 
-public sealed record AuthResult(Guid? UserId, AuthFailure? Failure, PasswordProof? Proof = null)
+/// <summary>The outcome of a password check. <see cref="SessionGeneration"/> is the user's session generation as
+/// read with the credential; the session the login writes carries it.</summary>
+public sealed record AuthResult(
+    Guid? UserId, AuthFailure? Failure, PasswordProof? Proof = null, long SessionGeneration = 0)
 {
     public bool Succeeded => UserId is not null;
-    public static AuthResult Ok(Guid id, PasswordProof? proof = null) => new(id, null, proof);
+    public static AuthResult Ok(Guid id, PasswordProof? proof = null, long sessionGeneration = 0) =>
+        new(id, null, proof, sessionGeneration);
     public static AuthResult Fail(AuthFailure f) => new(null, f);
 }
 

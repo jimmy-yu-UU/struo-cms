@@ -70,6 +70,12 @@ public class RoleAssignmentCeilingUnitTests
         public Task RevokeAllForUserAsync(Guid userId, CancellationToken ct = default) => Task.CompletedTask;
     }
 
+    private sealed class NoPromotionSessions : ISuperAdminPromotionSessions
+    {
+        public Task InvalidateAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default) => Task.CompletedTask;
+        public Task CleanUpAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
     private static RoleAssignmentCeiling Ceiling(bool superAdmin, Guid? memberOf = null)
     {
         var current = new CurrentPermissions();
@@ -81,7 +87,8 @@ public class RoleAssignmentCeilingUnitTests
     }
 
     private static UserWriteInterceptor Interceptor(RoleAssignmentCeiling ceiling) =>
-        new(null!, new NoRevocation(), new SuperAdminGuard(new FakePermissionService(false), new NoSuperAdmins()), ceiling);
+        new(null!, new NoRevocation(), new SuperAdminGuard(new FakePermissionService(false), new NoSuperAdmins()), ceiling,
+            new NoPromotionSessions());
 
     private static ItemWriteContext Context(ItemWriteOperation operation, Guid? userId, params Guid[] roles)
     {

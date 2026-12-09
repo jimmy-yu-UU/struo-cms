@@ -49,4 +49,10 @@ public sealed class User : AuditableEntity
     // use so a leaked/stale token can be spotted and rotated.
     [SugarColumn(IsNullable = true)] public DateTime? AccessTokenCreatedAt { get; set; }
     [SugarColumn(IsNullable = true)] public DateTime? AccessTokenLastUsedAt { get; set; }
+
+    /// <summary>Counter the cookie ticket carries; a request whose ticket holds another value is refused. Only
+    /// <c>ISuperAdminPromotionSessions</c> writes it: the item repository leaves it out of every entity update
+    /// (<c>ServerOwnedColumns</c>), so a save of a copy read earlier cannot write an older value back. No
+    /// <c>[CmsField]</c>, so no API surface reaches it.</summary>
+    public long SessionGeneration { get; set; }
 }

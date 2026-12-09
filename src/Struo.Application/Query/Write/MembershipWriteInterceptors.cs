@@ -36,20 +36,20 @@ internal static class JunctionRowReader
 /// the form's role field it is governed by write on <c>user</c>; only a super-admin can touch a membership
 /// of a super-admin role or of a super-admin account, and the last active super-admin account cannot lose
 /// its membership (a conflict that rolls the write back). A write that makes a user a member of a
-/// super-admin role they did not belong to ends that user's sessions once it is committed. A caller who is
-/// not a super-admin creates a membership (a new row, or a row moved to another role or user) only in a role
+/// super-admin role they did not belong to ends that user's sessions
+/// (<see cref="ISuperAdminPromotionSessions"/>). A caller who is not a super-admin creates a membership (a new row, or a row moved to another role or user) only in a role
 /// whose grants it holds itself (<see cref="RoleAssignmentCeiling"/>).
 /// </summary>
 public sealed class UserRoleWriteInterceptor(
-    IEntityRegistry registry, SuperAdminGuard guard, IUserSessionRevocationService sessionRevocation,
+    IEntityRegistry registry, SuperAdminGuard guard, ISuperAdminPromotionSessions promotionSessions,
     RoleAssignmentCeiling ceiling)
     : IItemWriteInterceptor, IInTransactionPreWrite
 {
     private const string RoleId = "RoleId";
     private const string UserId = "UserId";
 
-    // A user who becomes a member of a super-admin role loses their sessions once the write is committed.
-    private readonly SuperAdminPromotionTracker promotions = new(guard, sessionRevocation);
+    // A user who becomes a member of a super-admin role loses their sessions with the write.
+    private readonly SuperAdminPromotionTracker promotions = new(guard, promotionSessions);
 
     // The users of the write in flight that belonged to a super-admin role before it; read inside the
     // transaction, after the super-admin role rows are locked.
@@ -105,7 +105,7 @@ public sealed class UserRoleWriteInterceptor(
         await guard.EnsureActiveSuperAdminAsync(ct);
     }
 
-    public Task AfterCommitAsync(ItemWriteContext context, CancellationToken ct) => promotions.RevokeAsync(ct);
+    public Task AfterCommitAsync(ItemWriteContext context, CancellationToken ct) => promotions.CleanUpAsync(ct);
 }
 
 /// <summary>Writes to the hidden <c>permission</c> junction, governed by write on <c>role</c>; the grants

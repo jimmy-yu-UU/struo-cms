@@ -160,7 +160,11 @@ public static class OidcWiring
 
         await http.RequestServices.GetRequiredService<SessionRotation>().RevokePresentedAsync(http);
 
-        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, result.UserId!.Value.ToString()) };
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, result.UserId!.Value.ToString()),
+            SessionGenerationClaim.Create(result.SessionGeneration),
+        };
         return (new ClaimsPrincipal(new ClaimsIdentity(claims, AuthSchemes.Cookie)), null);
     }
 }

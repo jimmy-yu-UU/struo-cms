@@ -89,6 +89,6 @@ public sealed class ExternalLoginService : IExternalLoginService
             && await superAdmins.IsActiveSuperAdminAsync(match.Id, ct))
             return ExternalLoginResult.Fail(ExternalLoginFailure.SuperAdminNotAllowed, match.Id);
 
-        return ExternalLoginResult.Ok(match.Id, provisioned: false);
+        return ExternalLoginResult.Ok(match.Id, provisioned: false, match.SessionGeneration);
     }
 }

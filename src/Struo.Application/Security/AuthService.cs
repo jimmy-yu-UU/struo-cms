@@ -26,7 +26,7 @@ public sealed class AuthService(IUserCredentialStore store, IPasswordHasher hash
             return AuthResult.Fail(AuthFailure.InvalidCredentials);
         if (!cred.IsActive)
             return AuthResult.Fail(AuthFailure.Inactive);
-        return AuthResult.Ok(cred.Id, PasswordProof.From(cred.PasswordEncoded));
+        return AuthResult.Ok(cred.Id, PasswordProof.From(cred.PasswordEncoded), cred.SessionGeneration);
     }
 
     public async Task<bool> ConfirmUnchangedAsync(AuthResult result, CancellationToken ct = default)

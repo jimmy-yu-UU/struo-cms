@@ -3,7 +3,8 @@ namespace Struo.Application.Security;
 /// <summary>Credential lookups that deliberately bypass the generic projection so password
 /// hashes never traverse the read path.</summary>
 public sealed record UserCredential(
-    Guid Id, string PasswordEncoded, bool IsActive, string Email, DateTime? AccessTokenLastUsedAt = null);
+    Guid Id, string PasswordEncoded, bool IsActive, string Email, DateTime? AccessTokenLastUsedAt = null,
+    long SessionGeneration = 0);
 
 public interface IUserCredentialStore
 {
