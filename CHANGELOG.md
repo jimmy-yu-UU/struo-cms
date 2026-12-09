@@ -60,6 +60,15 @@
 
 ### Changed
 
+- `make:migration --entity <Type>` for a collection entity with a translation sidecar writes one
+  migration that creates the entity's table and then the sidecar's table with its `(fk, locale)`
+  unique index; `Down` deletes the sidecar first. The command prints a line naming both tables. A
+  script that runs `make:migration` a second time for the sidecar type after this release generates a
+  second migration creating the same table, and `migrate` fails on it: drop the second run. Naming a
+  sidecar type directly generates the sidecar's table alone.
+- `make:migration --entity <Type>` prints one line per many-to-many junction type of the collection,
+  saying its table is not in the migration and naming the `make:migration --entity <junction type>`
+  run it needs.
 - A write that makes a user a member of a super-admin role they did not belong to ends all of that
   user's sessions once it is committed, so a session issued under narrower permissions does not
   carry over; the user signs in again. This covers the `roles` of a `user` update and a `userRole`

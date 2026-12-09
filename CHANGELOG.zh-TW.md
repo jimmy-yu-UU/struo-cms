@@ -49,6 +49,13 @@
 
 ### 變更
 
+- `make:migration --entity <Type>` 用於帶有翻譯 sidecar 的集合實體時，產生的單一 migration 會先建立實體
+  的資料表，再建立 sidecar 的資料表（含 `(fk, locale)` 唯一索引）；`Down` 先刪除 sidecar。指令會印出
+  一行列出這兩張資料表。升級後若腳本仍對 sidecar 型別再跑一次 `make:migration`，會產生第二個建立同一張
+  資料表的 migration，`migrate` 會在該處失敗：請移除第二次執行。直接指定 sidecar 型別時只產生 sidecar
+  的資料表。
+- `make:migration --entity <Type>` 會為該集合的每個多對多 junction 型別印出一行，說明其資料表不在這個
+  migration 內，並列出所需的 `make:migration --entity <junction 型別>` 指令。
 - 一次寫入讓使用者加入原本不屬於的超級管理員角色，提交之後該使用者的所有 session 一律結束，
   以較小權限簽發的 session 不會沿用；使用者重新登入。範圍是 `user` 更新的 `roles`，以及建立或
   移動的 `userRole` 列。原本就屬於超級管理員角色的使用者保留 session，移除成員資格不會
