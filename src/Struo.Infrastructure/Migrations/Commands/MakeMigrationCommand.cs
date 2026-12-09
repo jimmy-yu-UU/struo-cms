@@ -91,8 +91,8 @@ internal static class MakeMigrationCommand
     {
         if (table is not null && sidecar is not null)
             yield return $"Included the translation table '{sidecar.PhysicalName}' alongside '{table.PhysicalName}'; do not generate it again.";
-        foreach (var junction in companions.Junctions)
-            yield return $"Junction table not in this migration: {junction.FullName}; run make:migration --entity {junction.FullName} for it.";
+        foreach (var name in companions.Junctions.Select(junction => junction.FullName))
+            yield return $"Junction table not in this migration: {name}; run make:migration --entity {name} for it.";
     }
 
     /// <summary>

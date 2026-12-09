@@ -13,7 +13,7 @@ public sealed record MigrationSpec(string ClassName, long Version, string? Names
     public IReadOnlyList<ExpectedTable> AdditionalTables { get; init; } = [];
 
     /// <summary><c>Table</c> followed by <c>AdditionalTables</c>; empty for an empty skeleton.</summary>
-    internal IReadOnlyList<ExpectedTable> AllTables => Table is null ? [] : [Table, .. AdditionalTables];
+    internal IReadOnlyList<ExpectedTable> AllTables() => Table is null ? [] : [Table, .. AdditionalTables];
 }
 
 /// <summary>Writes the C# source of a FluentMigrator migration that creates the tables of a <see cref="MigrationSpec"/>.</summary>
@@ -53,7 +53,7 @@ public static class MigrationGenerator
     /// <exception cref="NotSupportedException">A column has no portable FluentMigrator mapping.</exception>
     public static string Generate(MigrationSpec spec)
     {
-        var tables = spec.AllTables;
+        var tables = spec.AllTables();
         var up = UpLinesOf(tables);
         var down = tables.Reverse().Select(t => $"Delete.Table({TableExpression(t)});").ToList();
 
