@@ -23,6 +23,7 @@ public static class QueryValidator
         IRelationshipGraph graph, IMetadataProvider metadata, IPermissionService permissions,
         FilterBudget? budget = null)
     {
+        NulCharacterQueryCheck.Require(q);
         var ctx = new ValidationContext(opts, graph, metadata, permissions, budget ?? new FilterBudget());
         if (q.Sort.Count > opts.MaxSortFields)
             throw new QueryException($"Too many sort fields (max {opts.MaxSortFields}).");

@@ -620,6 +620,7 @@ public sealed class ItemService(
         if (!permissions.CanWrite(collection)) throw new PermissionDeniedException("Write not permitted.");
         RequireSuperAdminForAdminOnly(meta);
         if (!meta.Revisions) return null;                                   // collection keeps no revisions -> 404
+        NulCharacter.RequireNone("id", id);
 
         var rec = await revisions.GetAsync(collection, id, revisionNumber, ct);
         if (rec is null) return null;                                       // unknown revision/item -> 404
