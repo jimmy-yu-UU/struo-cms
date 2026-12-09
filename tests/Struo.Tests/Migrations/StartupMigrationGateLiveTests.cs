@@ -48,7 +48,7 @@ public sealed class StartupMigrationGateLiveTests
             await Task.WhenAll(RunGate(dbType, conn, prefix, first), RunGate(dbType, conn, prefix, second));
 
             var applied = first.Entries.Concat(second.Entries).Count(e => e.Message.StartsWith("Applied migration"));
-            applied.Should().Be(7);
+            applied.Should().Be(8);
             var host = new MigrationHost(
                 new MigrationHostOptions(dbType, conn, prefix, [typeof(StruoMigration).Assembly], 60)
                 { NamespaceFilter = "Struo.Infrastructure.Migrations.Core" },
