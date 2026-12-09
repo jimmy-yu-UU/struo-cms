@@ -98,6 +98,8 @@ public sealed class MigrateBaselineCommandTests : IDisposable
         await LanguageSeeder.SeedAsync(db, localization);
         await AdminUserSeeder.SeedAsync(db, new Argon2idPasswordHasher(), AdminEmail, AdminPassword);
         await RbacSeeder.SeedAsync(db, AdminEmail, PublicRead);
+        var users = db.EntityMaintenance.GetTableName<User>();
+        db.DbMaintenance.DropColumn(users, nameof(User.SessionGeneration));
     }
 
     private static int[] Counts(ISqlSugarClient db) =>
@@ -114,7 +116,7 @@ public sealed class MigrateBaselineCommandTests : IDisposable
         if (nonUnicodeSqlServer) db.CurrentConnectionConfig.MoreSettings.SqlServerCodeFirstNvarchar = false;
         await SimulateV08(db);
         var before = Counts(db);
-        var passwordBefore = db.Queryable<User>().First().Password;
+        var passwordBefore = db.Queryable<User>().Select(u => u.Password).First();
         using var sp = Services(dbType, conn, prefix);
 
         var baseline = await Run(sp, "migrate:baseline");
@@ -122,13 +124,13 @@ public sealed class MigrateBaselineCommandTests : IDisposable
         baseline.Code.Should().Be(MigrationCli.Success, baseline.Err);
         baseline.Out.Should().Contain("202610080000").And.Contain("202610080001").And.NotContain("202611030000").And.NotContain("202611040000").And.Contain("2 migration(s) recorded");
         Counts(db).Should().Equal(before);
-        var user = db.Queryable<User>().First();
-        user.Password.Should().Be(passwordBefore);
-        new Argon2idPasswordHasher().Verify(user.Password, AdminPassword).Should().BeTrue();
+        var storedPassword = db.Queryable<User>().Select(u => u.Password).First();
+        storedPassword.Should().Be(passwordBefore);
+        new Argon2idPasswordHasher().Verify(storedPassword, AdminPassword).Should().BeTrue();
 
-        (await Run(sp, "migrate:status")).Out.Should().Contain("5 pending");
+        (await Run(sp, "migrate:status")).Out.Should().Contain("6 pending");
         var migrate = await Run(sp, "migrate");
-        migrate.Out.Should().Contain("Applied 202611030000").And.Contain("Applied 202611040000").And.Contain("Applied 202611060000").And.Contain("Applied 202611170000").And.Contain("Applied 202612030000").And.NotContain("202610080001");
+        migrate.Out.Should().Contain("Applied 202611030000").And.Contain("Applied 202611040000").And.Contain("Applied 202611060000").And.Contain("Applied 202611170000").And.Contain("Applied 202612030000").And.Contain("Applied 202612090000").And.NotContain("202610080001");
         (await Run(sp, "migrate")).Out.Should().Contain("Nothing to migrate.");
         (await Run(sp, "migrate:status")).Out.Should().Contain("0 pending");
         (await Run(sp, "migrate:baseline")).Code.Should().Be(MigrationCli.Failure);
@@ -217,7 +219,7 @@ public sealed class MigrateBaselineCommandTests : IDisposable
 
         result.Code.Should().Be(MigrationCli.Success, result.Err);
         result.Out.Should().Contain("202610090000").And.Contain("3 migration(s) recorded");
-        (await Run(sp, "migrate:status")).Out.Should().Contain("5 pending");
+        (await Run(sp, "migrate:status")).Out.Should().Contain("6 pending");
     }
 
     [Fact]

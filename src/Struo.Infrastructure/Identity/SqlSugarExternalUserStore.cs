@@ -15,7 +15,7 @@ public sealed class SqlSugarExternalUserStore(ISqlSugarClient db) : IExternalUse
         var u = await db.Queryable<User>()
             .Where(x => SqlFunc.ToLower(x.Email) == lowered)
             .FirstAsync(ct);
-        return u is null ? null : new ExternalUserMatch(u.Id, u.IsActive, u.Email);
+        return u is null ? null : new ExternalUserMatch(u.Id, u.IsActive, u.Email, u.SessionGeneration);
     }
 
     public async Task<Guid> CreateExternalUserAsync(string email, string? name, CancellationToken ct = default)

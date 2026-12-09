@@ -173,7 +173,7 @@ public class SuperAdminPromotionSessionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_failing_revocation_after_a_promotion_is_a_distinct_error_and_the_promotion_stays()
+    public async Task A_failing_revocation_after_a_promotion_does_not_fail_the_write()
     {
         var superRole = await SuperRoleAsync();
         var (id, _) = await UserAsync();
@@ -183,11 +183,8 @@ public class SuperAdminPromotionSessionTests(ApiFactory factory)
 
         var resp = await admin.PutAsJsonAsync($"/api/items/user/{id}", new { roles = new[] { superRole } });
 
-        resp.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        var body = await resp.Content.ReadAsStringAsync();
-        JsonDocument.Parse(body).RootElement.GetProperty("error").GetProperty("code").GetString()
-            .Should().Be("SESSION_REVOCATION_FAILED");
-        body.Should().NotContain("session index unreachable").And.Contain("committed");
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await resp.Content.ReadAsStringAsync()).Should().NotContain("session index unreachable");
         (await WithDbAsync(db => db.Queryable<UserRole>().Where(ur => ur.UserId == id && ur.RoleId == superRole).AnyAsync()))
             .Should().BeTrue("the change is committed");
     }
@@ -291,7 +288,7 @@ public class SuperAdminPromotionSessionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_failing_revocation_after_a_membership_is_created_is_a_distinct_error_and_the_row_stays()
+    public async Task A_failing_revocation_after_a_membership_is_created_does_not_fail_the_write()
     {
         var superRole = await SuperRoleAsync();
         var (id, _) = await UserAsync();
@@ -301,9 +298,7 @@ public class SuperAdminPromotionSessionTests(ApiFactory factory)
 
         var resp = await admin.PostAsJsonAsync("/api/items/userRole", new { userId = id, roleId = superRole });
 
-        resp.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement.GetProperty("error").GetProperty("code")
-            .GetString().Should().Be("SESSION_REVOCATION_FAILED");
+        resp.StatusCode.Should().Be(HttpStatusCode.Created);
         (await WithDbAsync(db => db.Queryable<UserRole>().Where(ur => ur.UserId == id && ur.RoleId == superRole).AnyAsync()))
             .Should().BeTrue("the change is committed");
     }

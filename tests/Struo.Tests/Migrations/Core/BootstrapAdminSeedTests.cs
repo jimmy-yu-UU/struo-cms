@@ -121,7 +121,7 @@ public sealed class BootstrapAdminSeedTests : IDisposable
 
         first.Code.Should().Be(MigrationCli.Success, first.Err);
         second.Code.Should().Be(MigrationCli.Success, second.Err);
-        var hash = _h.Db().Queryable<User>().Single().Password;
+        var hash = _h.Db().Queryable<User>().Select(u => u.Password).Single();
         new Argon2idPasswordHasher().Verify(hash, ConfiguredPassword).Should().BeTrue();
         capture.Entries.Select(e => e.Message).Should().NotContain(m => m.Contains(ConfiguredPassword) || m.Contains(hash));
         (first.Out + first.Err + second.Out + second.Err).Should().NotContain(ConfiguredPassword).And.NotContain(hash);
@@ -158,7 +158,7 @@ public sealed class BootstrapAdminSeedTests : IDisposable
 
         run.Code.Should().Be(MigrationCli.Failure);
         run.Err.Should().Contain(FailAfterSeedProbe.Message);
-        var hash = _h.Db().Queryable<User>().Single().Password;
+        var hash = _h.Db().Queryable<User>().Select(u => u.Password).Single();
         capture.Entries.Select(e => e.Message).Should().NotContain(m => m.Contains(ConfiguredPassword) || m.Contains(hash));
     }
 

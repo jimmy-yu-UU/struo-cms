@@ -147,6 +147,7 @@ public static class AuthWiring
         // on every bearer request: re-verifies IsActive on every cookie request too, so a
         // deactivated account's session dies on its very next request — regardless of how
         // IsActive got flipped (the generic item-update endpoint, a direct database write, ...).
+        // The same read compares the ticket's session generation with the stored one.
         // Resolved from RequestServices (this delegate runs per-request, inside the pipeline's own
         // scope) rather than constructor-injected, so it carries none of
         // DistributedCacheTicketStore's singleton/scoped resolution constraint (see that class's
@@ -185,7 +186,8 @@ public static class AuthWiring
         var cred = Guid.TryParse(userIdClaim, out var userId)
             ? await credentials.FindByIdAsync(userId, ctx.HttpContext.RequestAborted)
             : null;
-        if (cred is null || !cred.IsActive)
+        // A ticket issued under another session generation is dead, like one of an inactive account.
+        if (cred is null || !cred.IsActive || cred.SessionGeneration != SessionGenerationClaim.Read(ctx.Principal))
         {
             ctx.RejectPrincipal();
             if (!ctx.HttpContext.Response.HasStarted)

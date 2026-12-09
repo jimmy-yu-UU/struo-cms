@@ -13,6 +13,7 @@ public sealed class Utf8Mb4LiveTests
 
     private const int CoreStringColumns = 22;
     private const string StorageKeyIndex = "files index ix_files_storagekey unique=False (storagekey)";
+    private const string SessionGenerationColumn = "users.sessiongeneration ";
     private const int EntityStringColumns = 21;
 
     [LiveBackendTheory, MemberData(nameof(Backends))]
@@ -53,9 +54,10 @@ public sealed class Utf8Mb4LiveTests
         legacy.NonUtf8Mb4Columns().Should().BeEmpty();
         legacy.SampleValues().Should().Equal(valuesBefore);
         valuesBefore.Should().Contain($"role|{Utf8LiveDatabase.Cjk} role|{Utf8LiveDatabase.Snowman}");
-        // The migrations after the legacy point add one index; everything else is the legacy structure.
-        legacy.Structure().Should().Contain(StorageKeyIndex);
-        legacy.Structure().Where(line => line != StorageKeyIndex).Should().Equal(structureBefore);
+        // The migrations after the legacy point add one index and one column; everything else is the legacy structure.
+        legacy.Structure().Should().Contain(StorageKeyIndex).And.Contain(line => line.StartsWith(SessionGenerationColumn));
+        legacy.Structure().Where(line => line != StorageKeyIndex && !line.StartsWith(SessionGenerationColumn))
+            .Should().Equal(structureBefore);
         legacy.Structure().Should().Equal(fresh.Structure());
         legacy.CharacterSets().Should().NotBeEmpty().And.Equal(fresh.CharacterSets());
     }
@@ -90,7 +92,9 @@ public sealed class Utf8Mb4LiveTests
         var warned = SchemaChecker.Check(legacy.Db, legacy.DbType, FrameworkEntityTypes.All);
         var clean = SchemaChecker.Check(fresh.Db, fresh.DbType, FrameworkEntityTypes.All);
 
-        warned.HasErrors.Should().BeFalse(warned.ToString());
+        // The legacy point precedes the migration that adds the session generation column.
+        warned.GetErrors().Should().ContainSingle(warned.ToString())
+            .Which.Column.Should().BeEquivalentTo("sessiongeneration");
         warned.GetWarnings().Where(f => f.Kind == FindingKind.NonUtf8Mb4String).Should().HaveCount(EntityStringColumns)
             .And.OnlyContain(f => f.Table.StartsWith(legacy.Prefix) && f.Message.Contains("utf8mb3"));
         clean.HasErrors.Should().BeFalse(clean.ToString());

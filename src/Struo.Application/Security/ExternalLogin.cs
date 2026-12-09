@@ -14,9 +14,13 @@ public sealed record ExternalLoginPolicy(
 
 public enum ExternalLoginFailure { NoEmail, EmailNotVerified, DomainNotAllowed, TenantNotAllowed, Inactive, AccountMismatch, SuperAdminNotAllowed }
 
-public sealed record ExternalLoginResult(bool Succeeded, Guid? UserId, bool Provisioned, ExternalLoginFailure? Failure)
+/// <summary>The outcome of an external sign-in. <see cref="SessionGeneration"/> is the user's session generation as
+/// read when the account was resolved; the session the sign-in writes carries it.</summary>
+public sealed record ExternalLoginResult(
+    bool Succeeded, Guid? UserId, bool Provisioned, ExternalLoginFailure? Failure, long SessionGeneration = 0)
 {
-    public static ExternalLoginResult Ok(Guid id, bool provisioned) => new(true, id, provisioned, null);
+    public static ExternalLoginResult Ok(Guid id, bool provisioned, long sessionGeneration = 0) =>
+        new(true, id, provisioned, null, sessionGeneration);
     public static ExternalLoginResult Fail(ExternalLoginFailure failure) => new(false, null, false, failure);
 
     /// <summary>A refusal of the existing local account <paramref name="userId"/>, which the caller may log.</summary>

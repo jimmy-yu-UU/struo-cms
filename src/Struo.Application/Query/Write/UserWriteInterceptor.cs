@@ -12,13 +12,16 @@ namespace Struo.Application.Query;
 /// change, delete or restore an account that belongs to a super-admin role, or assign such a role; the
 /// last active account of the super-admin roles can be neither deactivated, stripped of its role nor
 /// deleted (a conflict that rolls the write back). A write that makes a user a member of a super-admin role
-/// they did not belong to ends that user's sessions once it is committed. Deleting a user clears that user's sessions: the
+/// they did not belong to ends that user's sessions (<see cref="ISuperAdminPromotionSessions"/>). A caller who
+/// is not a super-admin adds a role only when it holds the role's grants itself
+/// (<see cref="RoleAssignmentCeiling"/>). Deleting a user clears that user's sessions: the
 /// per-request liveness check only catches a deleted user's session on its next use, so a session never
 /// presented again would otherwise linger. Placed on the item write path, not in a controller, so REST and
 /// the GraphQL <c>deleteUser</c> mutation are both covered.
 /// </summary>
 public sealed class UserWriteInterceptor(
     IEntityRegistry registry, IUserSessionRevocationService sessionRevocation, SuperAdminGuard guard,
+    RoleAssignmentCeiling ceiling, ISuperAdminPromotionSessions promotionSessions,
     IUserCredentialStore? credentials = null)
     : IItemWriteInterceptor, IInTransactionPreWrite
 {
@@ -36,7 +39,7 @@ public sealed class UserWriteInterceptor(
     // write left.
     private readonly Dictionary<Guid, IReadOnlySet<Guid>> superAdminBefore = [];
 
-    private readonly SuperAdminPromotionTracker promotions = new(guard, sessionRevocation);
+    private readonly SuperAdminPromotionTracker promotions = new(guard, promotionSessions);
 
     public bool AppliesTo(string collection) =>
         string.Equals(collection, UserCollection.Name, StringComparison.OrdinalIgnoreCase);
@@ -44,13 +47,20 @@ public sealed class UserWriteInterceptor(
     public async Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct)
     {
         await GuardSuperAdminsAsync(context, ct);
+        await ceiling.RequireNewAsync(
+            Guid.TryParse(context.Id, out var userId) ? userId : null, RequestedRoleIds(context), ct);
         await NormalizeEmailAsync(context, ct);
     }
 
     // The early answer, before a transaction is opened; the transaction repeats it on locked, current rows.
     private async Task GuardSuperAdminsAsync(ItemWriteContext context, CancellationToken ct)
     {
-        if (context.Operation == ItemWriteOperation.Create || !Guid.TryParse(context.Id, out var userId)) return;
+        if (context.Operation == ItemWriteOperation.Create)
+        {
+            await guard.RequireForRolesAsync(RequestedRoleIds(context), "assign a super-admin role", ct);
+            return;
+        }
+        if (!Guid.TryParse(context.Id, out var userId)) return;
 
         await guard.RequireForUserAsync(userId, "change a super-admin account", ct);
         if (context.Operation is ItemWriteOperation.Update or ItemWriteOperation.Revert)
@@ -133,12 +143,13 @@ public sealed class UserWriteInterceptor(
 
     // Runs once a delete took effect (a user row is never soft-deleted, so every delete is a purge), and
     // once a write made the user a member of a super-admin role; either stays committed whatever happens
-    // here. A revocation failure surfaces as a distinct, client-safe error rather than an indistinguishable
-    // success.
+    // here. After a promotion the stored sessions are removed on a best-effort basis (their generation
+    // already ended them). After a delete a revocation failure surfaces as a distinct, client-safe error
+    // rather than an indistinguishable success.
     public async Task AfterCommitAsync(ItemWriteContext context, CancellationToken ct)
     {
         if (context.Operation is ItemWriteOperation.Update or ItemWriteOperation.Revert)
-            await promotions.RevokeAsync(ct);
+            await promotions.CleanUpAsync(ct);
         if (context.Operation is not (ItemWriteOperation.Trash or ItemWriteOperation.Purge)) return;
         if (!Guid.TryParse(context.Id, out var userId)) return;
 
