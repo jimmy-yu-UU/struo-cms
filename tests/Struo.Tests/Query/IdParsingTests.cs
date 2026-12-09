@@ -33,4 +33,16 @@ public class IdParsingTests
         var act = () => IdParsing.ParseTo("not-a-guid", typeof(Guid));
         act.Should().Throw<QueryException>();
     }
+
+    [Theory]
+    [InlineData(typeof(Guid))]
+    [InlineData(typeof(string))]
+    [InlineData(typeof(int))]
+    public void ParseTo_refuses_a_nul_naming_the_field_and_not_the_value(Type target)
+    {
+        var act = () => IdParsing.ParseTo("a\u0000b", target);
+
+        act.Should().Throw<QueryException>().Which.Message
+            .Should().Contain("'id'").And.Contain("U+0000").And.NotContain("a\u0000b");
+    }
 }

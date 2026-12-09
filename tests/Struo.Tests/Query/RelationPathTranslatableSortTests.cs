@@ -54,19 +54,21 @@ public class RelationPathTranslatableSortTests(ApiFactory factory)
         return (c, seed);
     }
 
-    private static async Task<List<string>> RestOrderAsync(HttpClient c, Seed s, string locale, string sortKey)
+    private static async Task<List<string>> RestOrderAsync(HttpClient c, Seed s, string? locale, string sortKey)
     {
         var body = new { sort = new[] { sortKey }, filter = new { id = new Dictionary<string, object> { ["_in"] = s.All } } };
-        var response = await c.PostAsJsonAsync($"/api/items/fxLexicon/query?locale={locale}", body);
+        var query = locale is null ? "" : $"?locale={locale}";
+        var response = await c.PostAsJsonAsync($"/api/items/fxLexicon/query{query}", body);
         var text = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.OK, text);
         return Root(text).GetProperty("data").EnumerateArray().Select(r => r.GetProperty("id").GetString()!).ToList();
     }
 
-    private static async Task<List<string>> GraphQlOrderAsync(HttpClient c, Seed s, string locale, string sortKey)
+    private static async Task<List<string>> GraphQlOrderAsync(HttpClient c, Seed s, string? locale, string sortKey)
     {
         var ids = string.Join(", ", s.All.Select(i => $"\"{i}\""));
-        var query = $$"""{ fxLexicons(locale: "{{locale}}", sort: ["{{sortKey}}"], filter: { id: { in: [{{ids}}] } }) { items { id } } }""";
+        var localeArgument = locale is null ? "" : $"locale: \"{locale}\", ";
+        var query = $$"""{ fxLexicons({{localeArgument}}sort: ["{{sortKey}}"], filter: { id: { in: [{{ids}}] } }) { items { id } } }""";
         var response = await c.PostAsJsonAsync("/graphql", new { query });
         var text = await response.Content.ReadAsStringAsync();
         Root(text).TryGetProperty("errors", out _).Should().BeFalse(text);
@@ -114,7 +116,7 @@ public class RelationPathTranslatableSortTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Without_a_locale_the_sort_is_refused_naming_the_path()
+    public async Task The_repository_refuses_a_translatable_sort_given_no_locale_naming_the_path()
     {
         await SeedAsync();
         using var scope = factory.Services.CreateScope();
@@ -125,5 +127,36 @@ public class RelationPathTranslatableSortTests(ApiFactory factory)
 
         (await act.Should().ThrowAsync<QueryException>())
             .Which.Message.Should().Contain("'glossary.title'").And.Contain("locale is required");
+    }
+
+    // The service resolves a request without a locale to the default locale before the repository sees it.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Rest_without_a_locale_orders_by_the_default_locale(string? localeParameter)
+    {
+        var (c, s) = await SeedAsync();
+        var url = localeParameter is null ? "" : $"?locale={localeParameter}";
+        var body = new
+        {
+            sort = new[] { "glossary.title" }, filter = new { id = new Dictionary<string, object> { ["_in"] = s.All } },
+        };
+
+        var response = await c.PostAsJsonAsync($"/api/items/fxLexicon/query{url}", body);
+
+        var text = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.OK, text);
+        Root(text).GetProperty("data").EnumerateArray().Select(r => r.GetProperty("id").GetString()!)
+            .Should().Equal(s.First, s.Second, s.Third, s.Fourth);
+    }
+
+    [Fact]
+    public async Task GraphQl_without_a_locale_orders_by_the_default_locale()
+    {
+        var (c, s) = await SeedAsync();
+
+        var order = await GraphQlOrderAsync(c, s, null, "glossary.title");
+
+        order.Should().Equal(s.First, s.Second, s.Third, s.Fourth);
     }
 }
