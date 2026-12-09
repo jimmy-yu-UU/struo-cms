@@ -134,12 +134,14 @@ public sealed class NulCharacterReadPathApiTests(ApiFactory factory)
         }
     }
 
+    private static readonly string[] EmailsWithNul = ["a\u0000b@struo.test"];
+
     [Fact]
     public async Task Login_lock_query_refuses_a_nul_in_an_email()
     {
         var client = await factory.CreateAuthenticatedClientAsync();
 
-        var response = await client.PostAsJsonAsync("/api/login-locks/query", new { emails = new[] { "a\u0000b@struo.test" } });
+        var response = await client.PostAsJsonAsync("/api/login-locks/query", new { emails = EmailsWithNul });
 
         await AssertRefusedAsync(response, "emails");
     }

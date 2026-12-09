@@ -50,7 +50,7 @@ public sealed class OidcOptionsValidator(Func<string, bool>? allowsPlainHttp = n
 
         // The discovery document and the tokens come from this URL, so it must be reached over TLS.
         if (!string.IsNullOrWhiteSpace(p.Authority) && !ConfigurationPlaceholders.ContainsPlaceholder(p.Authority)
-            && !IsAbsoluteHttps(p.Authority) && allowsPlainHttp?.Invoke(p.Authority!) != true)
+            && !IsAbsoluteHttps(p.Authority) && allowsPlainHttp?.Invoke(p.Authority) != true)
             failures.Add($"{key}:Authority must be an absolute https URL (http is accepted only in the Development " +
                          $"environment for a loopback host such as localhost); set it, for example with the " +
                          $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:Authority")}");
