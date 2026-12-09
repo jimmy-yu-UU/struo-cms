@@ -1,5 +1,48 @@
 # 版本紀錄
 
+## 1.0.0-rc.3 — 2026-12-09
+
+> [!CAUTION]
+> **破壞性變更**
+>
+> - 非超級管理員只能把使用者加進「授權自己都持有」的角色。建立 `userRole` 項目、把它移到另一個角色
+>   或使用者、以及在 `user` 更新的 `roles` 中加入角色時，若該角色對某個集合開啟了呼叫者沒有的讀取、
+>   寫入或刪除旗標，回應 `403 FORBIDDEN`。GraphQL 的 `createUserRole`、`updateUserRole` 與
+>   `updateUser` mutation 適用同一規則。經由 `public` 角色持有的旗標視為持有。移除成員、送出使用者
+>   原本就有的角色、指派沒有任何授權的角色都不受限制，超級管理員也不受限制。原本會指派高於自身權限
+>   之角色的使用者管理員會得到 `403`：改由超級管理員指派，或先把那些授權給該管理員。
+> - `UserRoleWriteInterceptor` 的建構式參數為
+>   `(IEntityRegistry, SuperAdminGuard, ISuperAdminPromotionSessions, RoleAssignmentCeiling)`，
+>   `UserWriteInterceptor` 的建構式參數為
+>   `(IEntityRegistry, IUserSessionRevocationService, SuperAdminGuard, RoleAssignmentCeiling, ISuperAdminPromotionSessions, IUserCredentialStore?)`。
+>   自行建構這兩個型別的 fork 要傳入新增的兩個服務。從 v0.40.0 之前升級、且自行建構
+>   `PermissionWriteInterceptor` 的 fork，參數為
+>   `(IEntityRegistry, SuperAdminGuard, IMetadataProvider, GrantCeiling)`。
+> - 核心 migration `202612090000` 在使用者資料表加上 `sessiongeneration` 欄位。新版開始服務請求之前
+>   先執行 `./struo migrate`：每次登入與每個 cookie 請求都會讀這個欄位。
+
+### 變更
+
+- 讓使用者成為超級管理員角色成員的寫入，改以 session 世代結束該使用者的 session。使用者資料表保存一個
+  計數，cookie session 帶著簽發當時的值，每個 cookie 請求在原本就會做的使用者讀取上比對兩者。升權在
+  自己的交易內遞增計數，所以升權之前簽發的 session 會在下一個請求被拒絕，即使移除已儲存的 session
+  失敗也一樣；在升權之前讀取帳號、升權之後才完成的登入也會被拒絕。移除已儲存的 session 屬於清理：
+  失敗只記錄日誌，寫入回報成功，不回 `SESSION_REVOCATION_FAILED`。升級當下已存在的 session 繼續
+  有效。Bearer 權杖不受影響。
+- 啟用的 OIDC 提供者在 Development 環境、且 Authority 主機為 loopback（`localhost`、`127.0.0.1`、
+  `[::1]`）時可以使用 `http`，本機的身分提供者不需要 TLS。其他的 `http` Authority，以及
+  Development 以外環境的任何 `http` Authority，主機啟動時失敗。
+- 後台：儲存被拒絕、而原因是表單沒有輸入欄且 schema 未列出的欄位（例如必填的 `Hidden` 欄位）時，
+  儲存橫幅以介面語言說明並點名該欄位，不顯示伺服器的英文句子。
+
+### 修正
+
+- 讀取請求中的 `U+0000` 字元在所有資料庫都是用戶端錯誤，在 PostgreSQL 不回 `500`。REST 與
+  GraphQL 的 `filter` 路徑與值、`search`、`sort`、`fields`、facets、aggregate 與 deep 樹、項目 id，
+  以及登入鎖定端點的 `email` 輸入，回應 `400 BAD_USER_INPUT`，不回顯該值。email 含此字元的密碼登入
+  與未知 email 的結果相同（`401`，計入鎖定次數）。email 或 name 含此字元的外部登入，在查詢帳號之前
+  就被拒絕。
+
 ## 1.0.0-rc.2 — 2026-12-09
 
 > [!CAUTION]

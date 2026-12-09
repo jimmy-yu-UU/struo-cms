@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.0.0-rc.3 — 2026-12-09
+
+> [!CAUTION]
+> **Breaking**
+>
+> - A caller who is not a super-admin makes a user a member only of a role whose grants it holds.
+>   Creating a `userRole` item, moving one to another role or user, and adding a role through `roles`
+>   on a `user` update answer `403 FORBIDDEN` when the role has a read, write or delete flag on for a
+>   collection on which the caller does not hold that flag. The GraphQL `createUserRole`,
+>   `updateUserRole` and `updateUser` mutations follow the same rule. A flag held through the `public`
+>   role counts as held. Removing a membership, sending the roles a user already has, and assigning a
+>   role without grants are not limited, and a super-admin is not limited. A user administrator who
+>   assigned roles with more access than their own gets `403`: a super-admin makes the assignment, or
+>   gives the administrator the grants first.
+> - The `UserRoleWriteInterceptor` constructor takes
+>   `(IEntityRegistry, SuperAdminGuard, ISuperAdminPromotionSessions, RoleAssignmentCeiling)`, and the
+>   `UserWriteInterceptor` constructor takes
+>   `(IEntityRegistry, IUserSessionRevocationService, SuperAdminGuard, RoleAssignmentCeiling, ISuperAdminPromotionSessions, IUserCredentialStore?)`.
+>   A fork that builds either itself passes the two added services. A fork coming from before v0.40.0
+>   that builds `PermissionWriteInterceptor` itself passes
+>   `(IEntityRegistry, SuperAdminGuard, IMetadataProvider, GrantCeiling)`.
+> - Core migration `202612090000` adds the `sessiongeneration` column to the users table. Apply it with
+>   `./struo migrate` before the new version serves requests: every login and every cookie request reads
+>   the column.
+
+### Changed
+
+- A write that makes a user a member of a super-admin role ends that user's sessions through a session
+  generation. The users table keeps a counter, a cookie session carries the value it was issued under,
+  and every cookie request compares the two on the user read it already makes. The promotion increments
+  the counter inside its own transaction, so a session issued before it is refused on its next request
+  even when removing the stored sessions fails, and so is a sign-in that read the account before the
+  promotion and finished after it. Removing the stored sessions is cleanup: a failure is logged and the
+  write reports success, without `SESSION_REVOCATION_FAILED`. Sessions that exist at the upgrade stay
+  valid. Bearer tokens are not affected.
+- An enabled OIDC provider may use an `http` Authority in the Development environment when its host is
+  loopback (`localhost`, `127.0.0.1`, `[::1]`), so a local identity provider works without TLS. Any
+  other `http` Authority, and any `http` Authority outside Development, stops the host at startup.
+- Admin: when a save is refused for a field that the form has no input for and the schema does not
+  list (a required `Hidden` field, for example), the save banner says so in the interface language
+  and names the field, instead of showing the server's English sentence.
+
+### Fixed
+
+- A `U+0000` character in a read request is a client error on every backend instead of a `500` on
+  PostgreSQL. `filter` paths and values, `search`, `sort`, `fields`, facets, aggregate and the deep
+  tree on REST and GraphQL, an item id, and the `email` inputs of the login-lock endpoints answer
+  `400 BAD_USER_INPUT` without repeating the value. A password login whose email holds it fails like
+  an unknown email (`401`, counted toward the lock). An external login whose email or name holds it
+  is refused before any account lookup.
+
 ## 1.0.0-rc.2 — 2026-12-09
 
 > [!CAUTION]
