@@ -41,6 +41,22 @@ public class MigrationGeneratorTests
         return EntitySchemaReader.Read(Client("mgft_", policy), typeof(FileTranslation));
     }
 
+    private static (ExpectedTable Parent, ExpectedTable Sidecar) PairTables()
+    {
+        var policy = new TranslationSidecarIndexPolicy(new Dictionary<Type, TranslationSidecarKey>
+        {
+            [typeof(PairParentTranslation)] = TranslationSidecarIndexPolicy.KeyFor(typeof(PairParentTranslation), "PairParentId", "Locale")
+        });
+        var client = Client("mgpair_", policy);
+        return (EntitySchemaReader.Read(client, typeof(PairParent)), EntitySchemaReader.Read(client, typeof(PairParentTranslation)));
+    }
+
+    private static MigrationSpec PairSpec(string name, long version, string? ns)
+    {
+        var (parent, sidecar) = PairTables();
+        return new MigrationSpec(name, version, ns, parent) { AdditionalTables = [sidecar] };
+    }
+
     private static MigrationSpec GoldenSpec(string name) => name switch
     {
         "EmptySkeleton" => new MigrationSpec("AddNothing", 202610070900, null, null),
@@ -48,6 +64,7 @@ public class MigrationGeneratorTests
         "SchemaProbe" => new MigrationSpec("CreateSchemaProbe", 202610070901, "Acme.Migrations", Probe()),
         "Revision" => new MigrationSpec("CreateRevisions", 202610070902, "Acme.Migrations", RevisionTable()),
         "FileTranslation" => new MigrationSpec("CreateFileTranslations", 202610070903, "Acme.Migrations", FileTranslationTable()),
+        "TwoTables" => PairSpec("CreatePairParent", 202610070904, "Acme.Migrations"),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
     };
 
@@ -56,18 +73,19 @@ public class MigrationGeneratorTests
         "SchemaProbe" => new MigrationSpec("CreateSchemaProbe", 202610071001, $"{GeneratedNamespace}.SchemaProbe", Probe()),
         "Revision" => new MigrationSpec("CreateRevisions", 202610071002, $"{GeneratedNamespace}.Revision", RevisionTable()),
         "FileTranslation" => new MigrationSpec("CreateFileTranslations", 202610071003, $"{GeneratedNamespace}.FileTranslation", FileTranslationTable()),
+        "TwoTables" => PairSpec("CreatePairParent", 202610071004, $"{GeneratedNamespace}.TwoTables"),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
     };
 
     public static TheoryData<string> GoldenCases() =>
-        ["EmptySkeleton", "EmptySkeletonNamespaced", "SchemaProbe", "Revision", "FileTranslation"];
+        ["EmptySkeleton", "EmptySkeletonNamespaced", "SchemaProbe", "Revision", "FileTranslation", "TwoTables"];
 
     [Theory]
     [MemberData(nameof(GoldenCases))]
     public void Generate_matches_the_golden_file(string name) =>
         CompareOrWrite(MigrationGenerator.Generate(GoldenSpec(name)), Path.Combine(SchemaTestsDir(), "Golden", name + ".cs.txt"));
 
-    public static TheoryData<string> GeneratedCases() => ["SchemaProbe", "Revision", "FileTranslation"];
+    public static TheoryData<string> GeneratedCases() => ["SchemaProbe", "Revision", "FileTranslation", "TwoTables"];
 
     [Theory]
     [MemberData(nameof(GeneratedCases))]
@@ -83,6 +101,23 @@ public class MigrationGeneratorTests
 
         a.Should().Contain("ux_group_a_probe_unique1").And.NotContain("Create.Index(\"unique1\")");
         b.Should().Contain("ux_group_b_probe_unique1").And.NotContain("Create.Index(\"unique1\")");
+    }
+
+    [Fact]
+    public void Additional_tables_follow_the_first_table_in_Up_and_are_deleted_first_in_Down()
+    {
+        var source = MigrationGenerator.Generate(PairSpec("CreatePair", 1, null));
+
+        var up = source.IndexOf("public override void Up()", StringComparison.Ordinal);
+        var down = source.IndexOf("public override void Down()", StringComparison.Ordinal);
+        var parent = source.IndexOf("Create.Table(\"pair_parent\")", StringComparison.Ordinal);
+        var sidecar = source.IndexOf("Create.Table(\"pair_parent_translations\")", StringComparison.Ordinal);
+        up.Should().BeLessThan(parent);
+        parent.Should().BeLessThan(sidecar);
+        sidecar.Should().BeLessThan(down);
+        source.IndexOf("Delete.Table(\"pair_parent_translations\");", StringComparison.Ordinal).Should().BeGreaterThan(down);
+        source.IndexOf("Delete.Table(\"pair_parent_translations\");", StringComparison.Ordinal)
+            .Should().BeLessThan(source.IndexOf("Delete.Table(\"pair_parent\");", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -58,3 +58,19 @@ public sealed class GroupBProbe
     [SugarColumn(UniqueGroupNameList = ["unique1"])] public string Code { get; set; } = "";
     [SugarColumn(UniqueGroupNameList = ["ux_group_b_probe_slug"])] public string Slug { get; set; } = "";
 }
+
+[SugarTable("pair_parent")]
+public sealed class PairParent
+{
+    [SugarColumn(IsPrimaryKey = true, IsIdentity = true)] public long Id { get; set; }
+    [SugarColumn(Length = 80)] public string Code { get; set; } = "";
+}
+
+[SugarTable("pair_parent_translations")]
+public sealed class PairParentTranslation
+{
+    [SugarColumn(IsPrimaryKey = true, IsIdentity = true)] public long Id { get; set; }
+    public long PairParentId { get; set; }
+    public string Locale { get; set; } = "";
+    [SugarColumn(IsNullable = true)] public string? Title { get; set; }
+}
