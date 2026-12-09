@@ -110,14 +110,19 @@ public class RoleAssignmentCeilingUnitTests
     [Fact]
     public async Task Roles_with_held_flags_or_no_grants_pass_and_a_super_admin_passes_anything()
     {
-        await Ceiling(false).RequireAsync([Held, Plain]);
-        await Ceiling(true).RequireAsync([Unheld]);
+        var member = () => Ceiling(false).RequireAsync([Held, Plain]);
+        var superAdmin = () => Ceiling(true).RequireAsync([Unheld]);
+
+        await member.Should().NotThrowAsync();
+        await superAdmin.Should().NotThrowAsync();
     }
 
     [Fact]
     public async Task A_role_the_user_already_belongs_to_is_not_checked_again()
     {
-        await Ceiling(false, memberOf: Unheld).RequireNewAsync(Guid.CreateVersion7(), [Unheld, Plain]);
+        var act = () => Ceiling(false, memberOf: Unheld).RequireNewAsync(Guid.CreateVersion7(), [Unheld, Plain]);
+
+        await act.Should().NotThrowAsync();
     }
 
     [Fact]
@@ -147,6 +152,8 @@ public class RoleAssignmentCeilingUnitTests
         var userId = Guid.CreateVersion7();
         var interceptor = Interceptor(Ceiling(false, memberOf: Unheld));
 
-        await interceptor.BeforeWriteAsync(Context(ItemWriteOperation.Revert, userId, Unheld), default);
+        var act = () => interceptor.BeforeWriteAsync(Context(ItemWriteOperation.Revert, userId, Unheld), default);
+
+        await act.Should().NotThrowAsync();
     }
 }
