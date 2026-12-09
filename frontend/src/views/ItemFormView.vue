@@ -370,6 +370,7 @@ function splitServerDetails(details: ValidationDetail[]) {
     defaultLocale: langStore.defaultCode,
     locales: new Set(langStore.languages.map((l) => l.code)),
   }, {
+    relationNames: relations.map((r) => r.name),
     withoutInput: new Map(fields.filter((f) => !withInput(f)).map((f) => [f.name.toLowerCase(), f.label || f.name])),
     blankMessage,
     relationKeys,
@@ -476,7 +477,8 @@ async function onSubmit(): Promise<void> {
       await recoverFromConflict()
     } else if (e instanceof ApiError && e.details?.length) {
       // Server-side (ASP.NET model-binding) validation: map details back to
-      // per-field errors; anything not matching a field falls to the banner.
+      // per-field errors; a detail naming a field without an input is worded by the form, one without a field
+      // goes to the banner as the server wrote it.
       const { fieldErrors, leftover, withoutInput } = splitServerDetails(e.details)
       errors.value = { ...fieldErrors }
       const banner = [...leftover, ...withoutInput.map((field) => t('itemForm.fieldWithoutInput', { field }))].join('; ')

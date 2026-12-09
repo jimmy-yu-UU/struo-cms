@@ -18,15 +18,16 @@ describe('splitServerErrors', () => {
     expect(r.leftover).toEqual([])
   })
 
-  it('routes unknown fields to leftover', () => {
-    const r = splitServerErrors([{ field: 'mystery', message: 'nope' }], known)
+  it('routes a detail without a field to leftover', () => {
+    const r = splitServerErrors([{ field: '', message: 'nope' }], known)
     expect(r.fieldErrors).toEqual({})
     expect(r.leftover).toEqual(['nope'])
+    expect(r.withoutInput).toEqual([])
   })
 
-  it('splits a mix of known and unknown fields', () => {
+  it('splits a mix of known fields and details without a field', () => {
     const r = splitServerErrors(
-      [{ field: 'status', message: 'bad' }, { field: 'mystery', message: 'nope' }],
+      [{ field: 'status', message: 'bad' }, { field: '', message: 'nope' }],
       known,
     )
     expect(r.fieldErrors).toEqual({ status: 'bad' })
@@ -105,9 +106,9 @@ describe('splitServerErrors with fields that have no input', () => {
     const r = splitServerErrors(
       [{ field: 'SECRET', message: 'x' }, { field: 'secret', message: 'y' }, { field: 'mystery', message: 'z' }],
       known, undefined, { withoutInput })
-    expect(r.withoutInput).toEqual(['Secret'])
+    expect(r.withoutInput).toEqual(['Secret', 'mystery'])
     expect(r.fieldErrors).toEqual({})
-    expect(r.leftover).toEqual(['z'])
+    expect(r.leftover).toEqual([])
   })
 
   it('replaces the server message of a blank required field with the one the caller supplies', () => {
@@ -147,5 +148,60 @@ describe('splitServerErrors with a relation foreign key', () => {
     const r = splitServerErrors([{ field: 'otherId', message: 'x' }], known, undefined, { relationKeys, withoutInput: new Map([['otherid', 'OtherId']]) })
     expect(r.withoutInput).toEqual(['OtherId'])
     expect(r.fieldErrors).toEqual({})
+  })
+})
+
+describe('splitServerErrors with a field the schema does not list', () => {
+  it('reports it under the field name as the server gave it, once per field', () => {
+    const r = splitServerErrors(
+      [{ field: 'hiddenCount', message: "Field 'hiddenCount' is required." }, { field: 'HIDDENCOUNT', message: 'again' }],
+      known)
+    expect(r.withoutInput).toEqual(['hiddenCount'])
+    expect(r.fieldErrors).toEqual({})
+    expect(r.leftover).toEqual([])
+  })
+
+  it('keeps a field with an input as a field error beside one the schema does not list', () => {
+    const r = splitServerErrors(
+      [{ field: 'title', message: 'dup' }, { field: 'hiddenCount', message: 'm' }], known)
+    expect(r.fieldErrors).toEqual({ title: 'dup' })
+    expect(r.withoutInput).toEqual(['hiddenCount'])
+  })
+
+  it('keeps a relation key on its relation and a mapped field on its label', () => {
+    const r = splitServerErrors(
+      [{ field: 'categoryId', message: 'bad' }, { field: 'secret', message: 'x' }, { field: 'hiddenCount', message: 'y' }],
+      known, undefined,
+      { relationKeys: new Map([['categoryid', 'category']]), withoutInput: new Map([['secret', 'Secret']]) })
+    expect(r.fieldErrors).toEqual({ category: 'bad' })
+    expect(r.withoutInput).toEqual(['Secret', 'hiddenCount'])
+    expect(r.leftover).toEqual([])
+  })
+
+  it('keeps a detail naming a relation in leftover with the server message, whatever its casing', () => {
+    const r = splitServerErrors(
+      [{ field: 'tags', message: 'Unknown id 7.' }, { field: 'Author', message: 'Unknown id 8.' }],
+      known, undefined, { relationNames: ['Tags', 'author'] })
+    expect(r.leftover).toEqual(['Unknown id 7.', 'Unknown id 8.'])
+    expect(r.withoutInput).toEqual([])
+    expect(r.fieldErrors).toEqual({})
+  })
+
+  it('lets the foreign-key and without-input rules map a relation-named detail as they do', () => {
+    const r = splitServerErrors(
+      [{ field: 'category', message: 'a' }, { field: 'secret', message: 'b' }],
+      known, undefined,
+      { relationNames: ['category', 'secret'], relationKeys: new Map([['category', 'category']]),
+        withoutInput: new Map([['secret', 'Secret']]) })
+    expect(r.fieldErrors).toEqual({ category: 'a' })
+    expect(r.withoutInput).toEqual(['Secret'])
+    expect(r.leftover).toEqual([])
+  })
+
+  it('keeps a detail with an unknown locale on a known field in leftover', () => {
+    const r = splitServerErrors([{ field: 'title', message: 'req', locale: 'xx' }], known,
+      { defaultLocale: 'en', locales: new Set(['en']) })
+    expect(r.leftover).toEqual(['req'])
+    expect(r.withoutInput).toEqual([])
   })
 })

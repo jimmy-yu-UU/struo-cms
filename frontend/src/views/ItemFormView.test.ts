@@ -21,6 +21,7 @@ import { rbacApi } from '../api/rbacApi'
 import type { ConfirmRequest } from '@/composables/useConfirm'
 import { catalogs } from '../locales'
 import en from '../locales/en'
+import zhTW from '../locales/zh-TW'
 
 // PermissionMatrix / EffectivePermissionsPanel are mounted for real (not stubbed)
 // so the reload/existence assertions below exercise the actual components; stub only their API.
@@ -253,7 +254,7 @@ describe('ItemFormView', () => {
     vi.spyOn(itemsApi, 'create').mockRejectedValue(
       new ApiError(400, 'One or more validation errors occurred.', 'VALIDATION', [
         { field: 'status', message: 'Status is already taken.' },
-        { field: 'mystery', message: 'Server rejected a hidden field.' },
+        { field: '', message: 'Server rejected a hidden field.' },
       ]),
     )
     const w = mountView()
@@ -269,8 +270,8 @@ describe('ItemFormView', () => {
     setupStores()
     vi.spyOn(itemsApi, 'create').mockRejectedValue(
       new ApiError(400, 'One or more validation errors occurred.', 'VALIDATION', [
-        { field: 'ghost1', message: 'First hidden problem.' },
-        { field: 'ghost2', message: 'Second hidden problem.' },
+        { field: '', message: 'First hidden problem.' },
+        { field: '', message: 'Second hidden problem.' },
       ]),
     )
     const w = mountView()
@@ -3123,6 +3124,58 @@ describe('ItemFormView server details for fields without an input', () => {
     expect(vm.serverError).toContain('Token')
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'Token'))
     expect(vm.serverError).not.toContain('is required.')
+  })
+
+  it('words a field the schema does not list through the same sentence, once, in en', async () => {
+    const vm = await submitWith([
+      { field: 'hiddenCount', message: "Field 'hiddenCount' is required." },
+      { field: 'hiddenCount', message: 'again' },
+    ])
+    expect(vm.errors).toEqual({})
+    expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'hiddenCount'))
+    expect(vm.serverError).not.toContain('is required.')
+  })
+
+  it('words a field the schema does not list in zh-TW', async () => {
+    setActivePinia(createPinia())
+    routeParams = { name: 'article' }; routeName = 'collection-create'
+    const { schema, lang } = setupStores()
+    schema.get = vi.fn().mockReturnValue(detailMeta) as never
+    lang.languages = [{ code: 'en', name: 'English', isDefault: true }]
+    vi.spyOn(itemsApi, 'create').mockRejectedValue(new ApiError(400, 'bad', 'VALIDATION',
+      [{ field: 'hiddenCount', message: "Field 'hiddenCount' is required." }]))
+    const i18n = createI18n({ legacy: false, locale: 'zh-TW', fallbackLocale: 'en', messages: catalogs as never })
+    const w = mount(ItemFormView, { global: { plugins: [i18n], stubs, renderStubDefaultSlot: true } })
+    await w.vm.init()
+    ;(w.vm as any).model.shared.status = 'draft'
+    ;(w.vm as any).model.translations.en = { title: 'T' }
+    await (w.vm as any).onSubmit()
+    const vm = w.vm as any
+    expect(vm.serverError).toBe(zhTW.itemForm.fieldWithoutInput.replace('{field}', 'hiddenCount'))
+    expect(vm.serverError).not.toContain('is required.')
+  })
+
+  it('keeps the field error and words the unlisted field in the banner for a mixed set', async () => {
+    const vm = await submitWith([
+      { field: 'status', message: 'Status is already taken.' },
+      { field: 'hiddenCount', message: "Field 'hiddenCount' is required." },
+    ])
+    expect(vm.errors.status).toBe('Status is already taken.')
+    expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'hiddenCount'))
+  })
+
+  it('keeps a detail naming a relation without a foreign key as the server text', async () => {
+    const withM2m = { ...detailMeta,
+      relations: [{ name: 'tags', label: 'Tags', kind: 'manyToMany', targetCollection: 'tag', interface: 'tags',
+        displayTemplate: '{Name}', editable: true, selfReferencing: false }] }
+    const vm = await submitWith([{ field: 'Tags', message: 'Unknown id 7.' }], withM2m)
+    expect(vm.errors).toEqual({})
+    expect(vm.serverError).toBe('Unknown id 7.')
+  })
+
+  it('keeps a detail without a field as the server text', async () => {
+    const vm = await submitWith([{ field: '', message: 'Whole item rejected.' }])
+    expect(vm.serverError).toBe('Whole item rejected.')
   })
 
   it('names the field by its name when the schema gives it no label', async () => {
