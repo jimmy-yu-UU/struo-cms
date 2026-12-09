@@ -53,7 +53,7 @@ public sealed class StartupMigrationGateLiveTests
                 new MigrationHostOptions(dbType, conn, prefix, [typeof(StruoMigration).Assembly], 60)
                 { NamespaceFilter = "Struo.Infrastructure.Migrations.Core" },
                 NullLoggerFactory.Instance);
-            host.GetStatus().Should().HaveCount(7).And.OnlyContain(m => m.State == MigrationState.Applied);
+            host.GetStatus().Should().HaveCount(8).And.OnlyContain(m => m.State == MigrationState.Applied);
             db.Queryable<Language>().Count().Should().Be(2);
             db.Queryable<User>().Count().Should().Be(1);
         }
