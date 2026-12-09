@@ -33,6 +33,7 @@ public sealed class DeepExpansionCoordinator(
     public DeepSpec? Prepare(string collection, DeepSpec? deep, FilterBudget? budget)
     {
         if (deep is null || deep.Relations.Count == 0) return null;
+        NulCharacterQueryCheck.RequireDeep(deep);
 
         // Pruning precedes validation on purpose: a nested filter/sort on an unreadable relation is
         // never validated against that collection's metadata, so its error messages cannot be used

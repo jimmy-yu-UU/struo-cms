@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Struo.Api.Auth;
 using Struo.Api.Http;
 using Struo.Application.Abstractions;
+using Struo.Application.Query;
 using Struo.Application.Security;
 using Struo.Domain.Query;
 using ErrorCodes = Struo.Api.Http.ErrorCodes; // disambiguates from the global `HotChocolate.ErrorCodes` using (GraphQl)
@@ -68,6 +69,7 @@ public sealed class LoginLocksController(
                 "Write permission on the user collection is required.");
         if (!EmailAddress.IsUsable(email))
             return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "An email is required.");
+        NulCharacter.RequireNone("email", email);
 
         // Looked up before the lock is cleared, so a failing lookup leaves the lock and the record in step.
         // The lookup matches under the database collation; the lock itself is keyed on the normalized address.
@@ -111,6 +113,7 @@ public sealed class LoginLocksController(
         if (emails.Count > MaxQueryEmails)
             return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput,
                 $"At most {MaxQueryEmails} emails can be queried at once.");
+        foreach (var email in emails) NulCharacter.RequireNone("emails", email);
         return emails.All(e => EmailAddress.IsUsable(e))
             ? null
             : ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput,

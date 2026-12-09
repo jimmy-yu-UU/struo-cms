@@ -1,3 +1,5 @@
+using Struo.Application.Query;
+
 namespace Struo.Application.Security;
 
 /// <summary>
@@ -29,6 +31,10 @@ public sealed class ExternalLoginService : IExternalLoginService
 
         var email = identity.Email?.Trim();
         if (string.IsNullOrWhiteSpace(email))
+            return ExternalLoginResult.Fail(ExternalLoginFailure.NoEmail);
+
+        // The database refuses U+0000 in a parameter; a claim that holds it is refused before any lookup or insert.
+        if (NulCharacter.In(email) || NulCharacter.In(identity.Name))
             return ExternalLoginResult.Fail(ExternalLoginFailure.NoEmail);
 
         if (!IsDomainAllowed(policy, email))
@@ -89,6 +95,6 @@ public sealed class ExternalLoginService : IExternalLoginService
             && await superAdmins.IsActiveSuperAdminAsync(match.Id, ct))
             return ExternalLoginResult.Fail(ExternalLoginFailure.SuperAdminNotAllowed, match.Id);
 
-        return ExternalLoginResult.Ok(match.Id, provisioned: false);
+        return ExternalLoginResult.Ok(match.Id, provisioned: false, match.SessionGeneration);
     }
 }

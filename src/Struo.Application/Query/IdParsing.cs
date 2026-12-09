@@ -12,6 +12,7 @@ public static class IdParsing
 {
     public static object ParseTo(string id, Type targetType)
     {
+        NulCharacter.RequireNone("id", id);
         var t = Nullable.GetUnderlyingType(targetType) ?? targetType;
         try
         {

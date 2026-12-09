@@ -13,6 +13,9 @@ export type ServerErrorOptions = {
   // Lower-cased foreign-key name -> relation name, for relations the form renders an input for. A detail naming
   // one becomes an error under the relation's name.
   relationKeys?: ReadonlyMap<string, string>
+  // Names of every relation of the collection. A detail naming one that no other rule maps stays in `leftover`
+  // with the server's message: the form submits relations, so such an error is not a missing field.
+  relationNames?: Iterable<string>
   // The caller's own message for such a relation left blank when it is required.
   blankRelationMessage?: (relation: string) => string | undefined
   // The caller's own message for a detail whose field was submitted blank and is required; it replaces the
@@ -22,7 +25,7 @@ export type ServerErrorOptions = {
 
 type Target =
   | { kind: 'relation'; relation: string }
-  | { kind: 'withoutInput'; label: string }
+  | { kind: 'withoutInput'; label: string; key: string }
   | { kind: 'field'; field: string; locale: string | undefined }
   | { kind: 'leftover' }
 
@@ -33,19 +36,23 @@ function lowerMap(names: Iterable<string>): Map<string, string> {
 }
 
 // Where one detail goes: a relation input, the banner as a field without an input, a field input, or the banner.
+// A named field the form and schema do not list (a Hidden field is not in the schema) counts as a field without an
+// input, labelled with the name the server gave.
 function resolveTarget(
   d: ValidationDetail,
   lookups: Lookups,
   localeInfo: ServerErrorLocales | undefined,
   options: ServerErrorOptions,
+  relationNames: ReadonlySet<string>,
 ): Target {
   const lowerField = (d.field ?? '').toLowerCase()
   const canonical = lookups.canonicalByLower.get(lowerField)
   if (canonical === undefined) {
     const relation = options.relationKeys?.get(lowerField)
     if (relation !== undefined) return { kind: 'relation', relation }
-    const label = options.withoutInput?.get(lowerField)
-    return label !== undefined ? { kind: 'withoutInput', label } : { kind: 'leftover' }
+    const unlisted = relationNames.has(lowerField) ? undefined : d.field || undefined
+    const label = options.withoutInput?.get(lowerField) ?? unlisted
+    return label !== undefined ? { kind: 'withoutInput', label, key: lowerField } : { kind: 'leftover' }
   }
   if (!d.locale || !localeInfo) return { kind: 'field', field: canonical, locale: undefined }
   const locale = lookups.localeByLower.get(d.locale.toLowerCase())
@@ -71,8 +78,8 @@ function inputError(
  * Splits server-side validation `error.details` into per-field errors and
  * leftovers. A detail whose `field` matches a known field (case-insensitive —
  * ASP.NET ModelState keys do not preserve declared casing) is written to
- * `fieldErrors` under the meta's canonical name; everything else falls through
- * to `leftover` for the form's error banner.
+ * `fieldErrors` under the meta's canonical name. A detail naming another field is reported once in
+ * `withoutInput`; a detail without a field falls through to `leftover` for the form's error banner.
  *
  * A detail carrying a `locale` is keyed by that locale's translation error key (see
  * `translationErrorKey`); a locale that is not in `localeInfo.locales` falls through to `leftover`.
@@ -90,13 +97,18 @@ export function splitServerErrors(
   const fieldErrors: Record<string, string> = {}
   const leftover: string[] = []
   const withoutInput: string[] = []
+  const reported = new Set<string>()
+  const relationNames = new Set([...(options.relationNames ?? [])].map((n) => n.toLowerCase()))
   const lookups = { canonicalByLower: lowerMap(knownFields), localeByLower: lowerMap(localeInfo?.locales ?? []) }
 
   for (const d of details ?? []) {
-    const target = resolveTarget(d, lookups, localeInfo, options)
+    const target = resolveTarget(d, lookups, localeInfo, options, relationNames)
     if (target.kind === 'leftover') leftover.push(d.message)
     else if (target.kind === 'withoutInput') {
-      if (!withoutInput.includes(target.label)) withoutInput.push(target.label)
+      if (!reported.has(target.key)) {
+        reported.add(target.key)
+        withoutInput.push(target.label)
+      }
     } else {
       const [key, message] = inputError(d, target, localeInfo, options)!
       if (!Object.hasOwn(fieldErrors, key)) fieldErrors[key] = message

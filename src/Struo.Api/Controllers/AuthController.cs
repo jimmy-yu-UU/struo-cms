@@ -63,6 +63,7 @@ public sealed class AuthController(
 
         var identity = new ClaimsIdentity(AuthSchemes.Cookie);
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, result.UserId!.Value.ToString()));
+        identity.AddClaim(SessionGenerationClaim.Create(result.SessionGeneration));
         await HttpContext.SignInAsync(AuthSchemes.Cookie, new ClaimsPrincipal(identity));
 
         // A password change or removal that revoked sessions before this one was written has not

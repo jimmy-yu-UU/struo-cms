@@ -61,7 +61,7 @@ public sealed class AddFileStorageKeyIndexTests : IDisposable
 
         var applied = await host.ApplyAsync(default);
 
-        applied.Select(m => m.Version).Should().Equal(AddFileStorageKeyIndex.Version);
+        applied.Select(m => m.Version).Should().Equal(AddFileStorageKeyIndex.Version, AddUserSessionGeneration.Version);
         IndexCatalog.Read(_h.Db(), _h.Database.DbType, table).Should().Contain(i => i.Name == $"ix_{table}_storagekey");
     }
 }

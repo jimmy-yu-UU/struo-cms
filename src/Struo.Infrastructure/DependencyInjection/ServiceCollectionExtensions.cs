@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<Struo.Application.Security.ISuperAdminDirectory, Identity.SqlSugarSuperAdminDirectory>();
         services.AddScoped<Struo.Application.Security.SuperAdminGuard>();
         services.AddScoped<Struo.Application.Security.GrantCeiling>();
+        services.AddScoped<Struo.Application.Security.RoleAssignmentCeiling>();
         // Identity administration seams: UsersController/RolesController/AuthController depend on
         // these interfaces instead of persisting directly against ISqlSugarClient.
         services.AddScoped<Struo.Application.Security.IUserAccountStore, Identity.SqlSugarUserAccountStore>();
@@ -43,6 +44,7 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<Struo.Application.Security.SuperAdminGuard>()));
         services.AddScoped<Struo.Application.Security.IUserSessionStore, Identity.SqlSugarUserSessionStore>();
         services.AddScoped<Struo.Application.Security.IUserSessionRevocationService, Identity.UserSessionRevocationService>();
+        services.AddScoped<Struo.Application.Security.ISuperAdminPromotionSessions, Identity.SqlSugarSuperAdminPromotionSessions>();
         // Default throttle; AuthWiring replaces it with the Redis-backed one when Redis:ConnectionString is
         // set. Singleton: its per-account locks are shared process-wide.
         services.AddSingleton<Struo.Application.Security.ILoginAttemptThrottle, Identity.DistributedCacheLoginAttemptThrottle>();

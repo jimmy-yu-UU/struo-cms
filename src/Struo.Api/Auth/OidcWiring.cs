@@ -22,7 +22,9 @@ public static class OidcWiring
         services.AddOptions<OidcOptions>()
             .BindConfiguration(OidcOptions.SectionName)
             .ValidateOnStart();
-        services.AddSingleton<IValidateOptions<OidcOptions>, OidcOptionsValidator>();
+        services.AddSingleton<IValidateOptions<OidcOptions>>(sp =>
+            new OidcOptionsValidator(authority =>
+                OidcAuthorityTransport.AllowsPlainHttp(sp.GetService<IHostEnvironment>(), authority)));
         services.AddSingleton<IValidateOptions<OidcOptions>, OidcReturnUrlDefaultValidator>();
         services.PostConfigure<OidcOptions>(options => options.ApplyCollectionDefaults());
 
@@ -40,7 +42,14 @@ public static class OidcWiring
 
         var auth = services.AddAuthentication();
         foreach (var (id, provider) in enabled)
-            auth.AddOpenIdConnect(AuthSchemes.OidcFor(id), options => ConfigureScheme(options, id, provider));
+        {
+            var scheme = AuthSchemes.OidcFor(id);
+            auth.AddOpenIdConnect(scheme, options => ConfigureScheme(options, id, provider));
+            // Https stays required for the metadata unless startup accepted this Authority over plain http.
+            services.AddOptions<OpenIdConnectOptions>(scheme).Configure<IServiceProvider>((options, sp) =>
+                options.RequireHttpsMetadata = !OidcAuthorityTransport.AllowsPlainHttp(
+                    sp.GetService<IHostEnvironment>(), provider.Authority));
+        }
 
         return services;
     }
@@ -160,7 +169,11 @@ public static class OidcWiring
 
         await http.RequestServices.GetRequiredService<SessionRotation>().RevokePresentedAsync(http);
 
-        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, result.UserId!.Value.ToString()) };
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, result.UserId!.Value.ToString()),
+            SessionGenerationClaim.Create(result.SessionGeneration),
+        };
         return (new ClaimsPrincipal(new ClaimsIdentity(claims, AuthSchemes.Cookie)), null);
     }
 }

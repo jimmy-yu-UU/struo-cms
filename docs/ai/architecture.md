@@ -544,6 +544,12 @@ role or collection is a new grant whose every on-flag is checked. `RolesControll
 is a `PermissionDeniedException` (403) naming the collections, after the super-admin-role and public-role
 refusals.
 
+`RoleAssignmentCeiling` (same folder, scoped) applies the same rule to role membership: a caller who is not a
+super-admin makes a user a member only of a role whose grants are all flags the caller holds (the public floor
+counts as held; a role without grants is open). `UserRoleWriteInterceptor` checks a `userRole` row that is new or
+moved to another role or user, and `UserWriteInterceptor` checks the roles in the `roles` of a `user` write that the
+user does not already have; REST and GraphQL share both. Ending a membership is never refused.
+
 Session revocation is a separate pair of seams, registered alongside the six above in the same
 `AddStruoInfrastructure`
 (`src/Struo.Infrastructure/DependencyInjection/ServiceCollectionExtensions.cs`): `IUserSessionStore`
@@ -552,14 +558,10 @@ Session revocation is a separate pair of seams, registered alongside the six abo
 table (`UserSession.cs`, one row per live cookie ticket, indexed by `UserId`) — the index the ticket
 cache itself has no way to scan, needed to find "every live session for user X".
 `IUserSessionRevocationService.RevokeAllForUserAsync` clears a user's cache entries and
-`UserSession` rows together, and is invoked on three triggers: password change,
+`UserSession` rows together, and is invoked on two triggers: password change and
 `UserWriteInterceptor.AfterCommitAsync` on **both** DELETE operations (trash and purge) of a
 `user` row — an item write interceptor rather than a controller so the GraphQL `deleteUser` mutation
-is covered too — and a committed write that makes a user a member of a super-admin role they did not
-belong to (`UserWriteInterceptor` for the `roles` of a `user` update, `UserRoleWriteInterceptor` for a
-`userRole` row created or moved; `SuperAdminPromotionTracker` reads the membership before and
-after inside the transaction). A user who already belonged keeps their sessions, and removing a
-membership revokes nothing. Logout is a narrower, single-ticket operation: `AuthController.Logout` calls
+is covered too (a super-admin promotion calls it only as cleanup, below). Logout is a narrower, single-ticket operation: `AuthController.Logout` calls
 `HttpContext.SignOutAsync`, whose cookie middleware invokes
 `DistributedCacheTicketStore.RemoveAsync` to remove just the signed-out cookie's cache entry and
 index row, without touching `IUserSessionRevocationService`. A revocation failure after a committed
@@ -568,6 +570,22 @@ success. Between triggers, a still-live cookie is caught reactively: `AuthWiring
 `OnValidatePrincipal` re-checks `IUserCredentialStore`'s `IsActive` on every cookie request
 (mirroring what `BearerTokenAuthenticationHandler` already does for bearer requests) and signs the
 session out the moment a deactivated account's cookie is next presented.
+
+A write that makes a user a member of a super-admin role they did not belong to ends that user's sessions
+through the **session generation**, not through the revocation service. `User.SessionGeneration` is a
+non-null integer column (default 0) with no `[CmsField]`, so no REST, GraphQL, revision or schema surface
+reaches it, and the item repository leaves it out of entity updates (`ServerOwnedColumns`). The cookie ticket
+carries the generation read at sign-in as the `struo:session-generation` claim (`SessionGenerationClaim`; the
+password login and the external login both write it, a ticket without the claim counts as 0), and
+`OnValidatePrincipal` signs a session out when the claim differs from the generation it just read: the same
+read as the `IsActive` check, no further query. `SuperAdminPromotionTracker` finds the promoted users
+(`UserWriteInterceptor` for the `roles` of a `user` update, `UserRoleWriteInterceptor` for a `userRole` row
+created or moved) and `ISuperAdminPromotionSessions.InvalidateAsync` increments their generation by a typed
+update inside the write's transaction, so a write that rolls back leaves it alone and a ticket built from a
+read before the promotion is refused too. After the commit `CleanUpAsync` removes the stored tickets through
+`IUserSessionRevocationService`; its failure is logged and never reaches the caller, because the generation
+already ended those sessions. A user who already belonged keeps their sessions, and removing a membership
+changes nothing. Bearer tokens carry no generation.
 
 `tests/Struo.Tests/Architecture/ControllerPersistenceBoundaryTests.cs` guards the boundary the identity
 seams above exist to create: no file under `src/Struo.Api/Controllers/` may mention
@@ -656,8 +674,8 @@ test files keep compiling and `null` behaves identically to "no listener registe
 notifier only **after their write has committed**, always with `CancellationToken.None` (the write
 already committed, so a disconnecting caller must not also skip notifying listeners). Every
 `ItemService` path is commit → the applicable interceptors' `AfterCommitAsync` in registration order
-(`LanguageWriteInterceptor` drops the language cache, `UserWriteInterceptor` and
-`UserRoleWriteInterceptor` revoke the sessions of a deleted or newly super-admin user) → notify. An
+(`LanguageWriteInterceptor` drops the language cache, `UserWriteInterceptor` clears the sessions of a deleted
+user and, with `UserRoleWriteInterceptor`, those of a newly super-admin user) → notify. An
 `AfterCommitAsync` that throws skips the remaining `AfterCommitAsync` hooks,
 the notification still goes out, then the exception propagates. `AfterCommitAsync` runs for a trash or
 restore whenever the row exists, with `ItemWriteContext.Changed` false when nothing changed, and for a

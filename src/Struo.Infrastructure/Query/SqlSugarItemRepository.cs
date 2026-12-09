@@ -199,6 +199,7 @@ public sealed class SqlSugarItemRepository(
             var expected = ae.Version;
             ae.Version = expected + 1;
             var affected = await db.Updateable((T)entity)
+                .IgnoreColumns(ServerOwnedColumns.For(typeof(T)))
                 .Where(TypedPredicates.EqualAndEqual<T>(
                     nameof(Struo.Domain.Auditing.AuditableEntity.Id), ae.Id,
                     nameof(Struo.Domain.Auditing.AuditableEntity.Version), expected))
@@ -213,7 +214,7 @@ public sealed class SqlSugarItemRepository(
         // live: SqlSugar's Updateable ignores the global soft-delete filter, so without this condition an
         // update that raced a trash would write the trashed row. Zero affected rows leaves the row as it is
         // and reports false, which the caller answers as not found.
-        var updateable = db.Updateable((T)entity);
+        var updateable = db.Updateable((T)entity).IgnoreColumns(ServerOwnedColumns.For(typeof(T)));
         if (entity is Struo.Domain.Auditing.ISoftDeletable)
         {
             var id = typeof(T).GetProperty(idProperty)!.GetValue(entity)!;
