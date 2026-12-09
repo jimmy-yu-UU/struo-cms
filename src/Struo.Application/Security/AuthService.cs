@@ -1,3 +1,5 @@
+using Struo.Application.Query;
+
 namespace Struo.Application.Security;
 
 public sealed class AuthService(IUserCredentialStore store, IPasswordHasher hasher) : IAuthService
@@ -9,7 +11,8 @@ public sealed class AuthService(IUserCredentialStore store, IPasswordHasher hash
 
     public async Task<AuthResult> AuthenticateAsync(string email, string password, CancellationToken ct = default)
     {
-        var cred = await store.FindByEmailAsync(email, ct);
+        // An email with U+0000 names no account and is never sent to the database, which refuses the character.
+        var cred = NulCharacter.In(email) ? null : await store.FindByEmailAsync(email, ct);
 
         // A row the database matched under its collation counts only when its email is the presented one
         // after normalizing: the login lock is keyed on that spelling, so a collation-equivalent variant

@@ -697,7 +697,14 @@ none is ever surfaced client-side.
   the value, on every backend. `NulCharacterBodyCheck` scans an item body for it (every string and property
   name below a field, a `Json` field's raw text excepted), and `NulCharacter.RequireNone` guards the other
   boundaries: a file upload's `fileName`, `brandName` of `PUT /api/settings/branding`, and `email` and
-  `name` of `POST /api/users`.
+  `name` of `POST /api/users`. The read side refuses it the same way before any query runs, because
+  PostgreSQL answers SQLSTATE 22021 for it: `QueryValidator.Validate` (through `NulCharacterQueryCheck`)
+  covers every string of a list or query request (filter paths and values, `search`, sort, fields, facets,
+  aggregate and the deep tree) on REST and GraphQL, `IdParsing.ParseTo` and the revert guard cover item
+  ids, and the login-lock `email`/`emails` inputs are refused. A password login with U+0000 in the email
+  never reaches the store and fails as an unknown email does (same 401, same lock counting); an external
+  login whose email or name holds it is refused as `ExternalLoginFailure.NoEmail` before any lookup. A
+  bearer token is hashed before it is looked up, and a password is only compared in memory.
 - **Configuration**: bound with the `IOptions` pattern and validated with `ValidateOnStart` —
   `Database`, `Struo:Files`, `Oidc`, `Query` and the `RateLimiting:*` options all fail fast at
   startup (before the app accepts a single request) rather than surfacing as a confusing
