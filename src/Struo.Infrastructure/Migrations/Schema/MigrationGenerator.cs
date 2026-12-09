@@ -4,10 +4,19 @@ using Struo.Infrastructure.Persistence;
 
 namespace Struo.Infrastructure.Migrations.Schema;
 
-/// <summary>What to generate: a class, its version, an optional namespace, and the table to create (null for an empty skeleton).</summary>
-public sealed record MigrationSpec(string ClassName, long Version, string? Namespace, ExpectedTable? Table);
+/// <summary>
+/// What to generate: a class, its version, an optional namespace, and the table to create (null for an empty
+/// skeleton). <c>AdditionalTables</c> are created after <c>Table</c>, in order, and deleted before it in reverse.
+/// </summary>
+public sealed record MigrationSpec(string ClassName, long Version, string? Namespace, ExpectedTable? Table)
+{
+    public IReadOnlyList<ExpectedTable> AdditionalTables { get; init; } = [];
 
-/// <summary>Writes the C# source of a FluentMigrator migration that creates one entity's table.</summary>
+    /// <summary><c>Table</c> followed by <c>AdditionalTables</c>; empty for an empty skeleton.</summary>
+    internal IReadOnlyList<ExpectedTable> AllTables => Table is null ? [] : [Table, .. AdditionalTables];
+}
+
+/// <summary>Writes the C# source of a FluentMigrator migration that creates the tables of a <see cref="MigrationSpec"/>.</summary>
 public static class MigrationGenerator
 {
     private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
@@ -44,12 +53,13 @@ public static class MigrationGenerator
     /// <exception cref="NotSupportedException">A column has no portable FluentMigrator mapping.</exception>
     public static string Generate(MigrationSpec spec)
     {
-        var up = spec.Table is null ? [] : UpLines(spec.Table);
-        var down = spec.Table is null ? [] : new[] { $"Delete.Table({TableExpression(spec.Table)});" };
+        var tables = spec.AllTables;
+        var up = UpLinesOf(tables);
+        var down = tables.Reverse().Select(t => $"Delete.Table({TableExpression(t)});").ToList();
 
         var sb = new StringBuilder();
         sb.Append("using FluentMigrator;\nusing Struo.Infrastructure.Migrations;\n");
-        if (spec.Table?.Columns.Any(c => TypeCall(c).UsesShape) == true)
+        if (tables.Any(t => t.Columns.Any(c => TypeCall(c).UsesShape)))
             sb.Append("using Struo.Infrastructure.Persistence;\n");
         sb.Append('\n');
         if (spec.Namespace is not null)
@@ -70,6 +80,17 @@ public static class MigrationGenerator
         foreach (var line in lines)
             sb.Append(line.Length == 0 ? "" : "        ").Append(line).Append('\n');
         sb.Append("    }\n");
+    }
+
+    private static List<string> UpLinesOf(IReadOnlyList<ExpectedTable> tables)
+    {
+        var lines = new List<string>();
+        foreach (var table in tables)
+        {
+            if (lines.Count > 0) lines.Add("");
+            lines.AddRange(UpLines(table));
+        }
+        return lines;
     }
 
     private static List<string> UpLines(ExpectedTable table)

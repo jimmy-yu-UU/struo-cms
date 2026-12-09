@@ -43,14 +43,90 @@ namespace Struo.Tests.Migrations
             public IReadOnlyList<Type> CollectForInitTables() => types;
         }
 
+        private sealed class StubMetadata(params CollectionMetadata[] collections) : IMetadataProvider
+        {
+            public IReadOnlyList<CollectionMetadata> GetCollections() => collections;
+            public CollectionMetadata? GetCollection(string name) => collections.FirstOrDefault(c => c.Name == name);
+        }
+
+        private sealed class StubRegistry(IReadOnlyDictionary<string, Type> types) : IEntityRegistry
+        {
+            public EntityDescriptor? Get(string collection) => types.TryGetValue(collection, out var t)
+                ? new EntityDescriptor(t, new Dictionary<string, string>(), "Id")
+                : null;
+        }
+
+        private sealed class StubJunctions(IReadOnlyDictionary<string, Type[]> junctions) : IM2MDescriptorSource
+        {
+            public IReadOnlyList<M2MDescriptor> M2MDescriptors(string collection) =>
+                junctions.TryGetValue(collection, out var types)
+                    ? types.Select(t => new M2MDescriptor(t.Name, "target", t, "ParentId", "TargetId", null)).ToList()
+                    : [];
+        }
+
+        private static CollectionMetadata Collection(string name, Type? sidecar = null) => new()
+        {
+            Name = name,
+            Label = name,
+            FieldGroups = [],
+            Fields = [],
+            Translation = sidecar is null
+                ? null
+                : new TranslationMetadata
+                {
+                    TranslationEntityType = sidecar,
+                    ForeignKeyProperty = sidecar.GetProperties().First(p => p.Name.EndsWith("Id", StringComparison.Ordinal) && p.Name != "Id").Name,
+                    LocaleProperty = "Locale",
+                    Fields = ["title"]
+                }
+        };
+
+        private static readonly IReadOnlyDictionary<string, Type> FixtureEntities = new Dictionary<string, Type>
+        {
+            ["mk_articles"] = typeof(MkArticle),
+            ["mk_notes"] = typeof(MkNote),
+            ["mk_plain"] = typeof(MkPlain),
+        };
+
+        private static readonly IReadOnlyDictionary<string, Type[]> FixtureJunctions = new Dictionary<string, Type[]>
+        {
+            ["mk_articles"] = [typeof(MkArticleTag), typeof(MkArticleCategory)],
+            ["mk_notes"] = [typeof(MkNoteLabel)],
+        };
+
+        private static readonly CollectionMetadata[] FixtureCollections =
+        [
+            Collection("mk_articles", typeof(MkArticleTranslation)),
+            Collection("mk_notes"),
+            Collection("mk_plain"),
+        ];
+
+        private static readonly Type[] FixtureTypes =
+        [
+            typeof(MkArticle), typeof(MkArticleTranslation), typeof(MkArticleTag), typeof(MkArticleCategory),
+            typeof(MkNote), typeof(MkNoteLabel), typeof(MkPlain),
+        ];
+
         // A unique table prefix: SqlSugar caches entity info per prefix for the whole process.
-        private ServiceProvider Services(params Type[] types) => Track(
+        private ServiceProvider Services(params Type[] types) =>
+            Build(types, "mkmig_", [], new Dictionary<string, Type>(), new Dictionary<string, Type[]>());
+
+        private ServiceProvider FixtureServices() =>
+            Build(FixtureTypes, "mkmigt_", FixtureCollections, FixtureEntities, FixtureJunctions);
+
+        private ServiceProvider Build(
+            Type[] types, string prefix, CollectionMetadata[] collections,
+            IReadOnlyDictionary<string, Type> entities, IReadOnlyDictionary<string, Type[]> junctions) => Track(
             new ServiceCollection()
                 .AddSingleton<IEntityTypeCollector>(new StubCollector(types))
+                .AddSingleton<IMetadataProvider>(new StubMetadata(collections))
+                .AddSingleton<IEntityRegistry>(new StubRegistry(entities))
+                .AddSingleton<IM2MDescriptorSource>(new StubJunctions(junctions))
                 .AddSingleton(Options.Create(new DatabaseOptions
-                    { DbType = StruoDbType.Sqlite, ConnectionString = "Data Source=:memory:", TablePrefix = "mkmig_" }))
+                    { DbType = StruoDbType.Sqlite, ConnectionString = "Data Source=:memory:", TablePrefix = prefix }))
                 .AddSingleton<ISqlSugarClient>(sp => SqlSugarClientFactory.Create(
-                    sp.GetRequiredService<IOptions<DatabaseOptions>>().Value, new TestCurrentUserAccessor(Guid.Empty)))
+                    sp.GetRequiredService<IOptions<DatabaseOptions>>().Value, new TestCurrentUserAccessor(Guid.Empty),
+                    TranslationSidecarIndexPolicy.FromMetadata(collections)))
                 .BuildServiceProvider());
 
         private ServiceProvider Track(ServiceProvider sp)
@@ -146,6 +222,9 @@ namespace Struo.Tests.Migrations
         {
             var sp = Track(new ServiceCollection()
                 .AddSingleton<IEntityTypeCollector>(new StubCollector(typeof(Unmappable)))
+                .AddSingleton<IMetadataProvider>(new StubMetadata())
+                .AddSingleton<IEntityRegistry>(new StubRegistry(new Dictionary<string, Type>()))
+                .AddSingleton<IM2MDescriptorSource>(new StubJunctions(new Dictionary<string, Type[]>()))
                 .AddSingleton<ISqlSugarClient>(_ => throw new InvalidOperationException("boom"))
                 .BuildServiceProvider());
 
@@ -424,6 +503,9 @@ namespace Struo.Tests.Migrations
         {
             var sp = Track(new ServiceCollection()
                 .AddSingleton<IEntityTypeCollector>(new StubCollector(typeof(Revision)))
+                .AddSingleton<IMetadataProvider>(new StubMetadata())
+                .AddSingleton<IEntityRegistry>(new StubRegistry(new Dictionary<string, Type>()))
+                .AddSingleton<IM2MDescriptorSource>(new StubJunctions(new Dictionary<string, Type[]>()))
                 .AddOptions<DatabaseOptions>().Validate(_ => false, "DbType is not configured").Services
                 .AddSingleton<ISqlSugarClient>(s => SqlSugarClientFactory.Create(
                     s.GetRequiredService<IOptions<DatabaseOptions>>().Value, new TestCurrentUserAccessor(Guid.Empty)))
@@ -464,6 +546,108 @@ namespace Struo.Tests.Migrations
         }
 
         [Fact]
+        public async Task A_translatable_entity_creates_its_table_then_the_sidecar_table_and_deletes_them_in_reverse()
+        {
+            var (code, _, err) = await Run(FixtureServices(), "CreateArticles", "--entity", "MkArticle", "--output", _dir);
+
+            code.Should().Be(0, err);
+            var text = await File.ReadAllTextAsync(Path_("202610070304_CreateArticles.cs"));
+            var article = text.IndexOf("Create.Table(\"mk_article\")", StringComparison.Ordinal);
+            var sidecar = text.IndexOf("Create.Table(\"mk_article_translation\")", StringComparison.Ordinal);
+            article.Should().BeGreaterThan(-1);
+            sidecar.Should().BeGreaterThan(article);
+            text.IndexOf("CreateTranslationUniqueIndex(\"mk_article_translation\", \"mkarticleid\", \"locale\");", StringComparison.Ordinal)
+                .Should().BeGreaterThan(sidecar);
+            var deleteSidecar = text.IndexOf("Delete.Table(\"mk_article_translation\");", StringComparison.Ordinal);
+            var deleteArticle = text.IndexOf("Delete.Table(\"mk_article\");", StringComparison.Ordinal);
+            deleteSidecar.Should().BeGreaterThan(-1);
+            deleteArticle.Should().BeGreaterThan(deleteSidecar);
+        }
+
+        [Fact]
+        public async Task Naming_the_sidecar_directly_generates_only_the_sidecar_table()
+        {
+            var (code, stdout, err) = await Run(FixtureServices(), "CreateSidecar", "--entity", "MkArticleTranslation", "--output", _dir);
+
+            code.Should().Be(0, err);
+            var text = await File.ReadAllTextAsync(Path_("202610070304_CreateSidecar.cs"));
+            text.Should().Contain("Create.Table(\"mk_article_translation\")").And.NotContain("Create.Table(\"mk_article\")");
+            stdout.Trim().Split('\n').Should().HaveCount(1);
+        }
+
+        [Fact]
+        public async Task Naming_a_junction_directly_generates_only_the_junction_table_without_notes()
+        {
+            var (code, stdout, err) = await Run(FixtureServices(), "CreateJ", "--entity", "MkArticleTag", "--output", _dir);
+
+            code.Should().Be(0, err);
+            (await File.ReadAllTextAsync(Path_("202610070304_CreateJ.cs")))
+                .Should().Contain("Create.Table(\"mk_article_tag\")").And.NotContain("mk_article_translation");
+            stdout.Trim().Split('\n').Should().HaveCount(1);
+        }
+
+        [Fact]
+        public async Task A_collection_without_translations_or_junctions_prints_only_the_created_line()
+        {
+            var (code, stdout, err) = await Run(FixtureServices(), "CreatePlain", "--entity", "MkPlain", "--output", _dir);
+
+            code.Should().Be(0, err);
+            stdout.Trim().Should().Be($"Created {Path_("202610070304_CreatePlain.cs")}");
+            (await File.ReadAllTextAsync(Path_("202610070304_CreatePlain.cs")))
+                .Should().Contain("Create.Table(\"mk_plain\")").And.NotContain("translation");
+        }
+
+        [Fact]
+        public async Task A_translatable_entity_prints_the_sidecar_line_then_one_sorted_line_per_junction()
+        {
+            var (code, stdout, err) = await Run(FixtureServices(), "CreateArticles", "--entity", "MkArticle", "--output", _dir);
+
+            code.Should().Be(0, err);
+            var lines = stdout.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+            lines.Should().Equal(
+                $"Created {Path_("202610070304_CreateArticles.cs")}",
+                "Included the translation table 'mk_article_translation' alongside 'mk_article'; do not generate it again.",
+                $"Junction table not in this migration: {typeof(MkArticleCategory).FullName}; run make:migration --entity {typeof(MkArticleCategory).FullName} for it.",
+                $"Junction table not in this migration: {typeof(MkArticleTag).FullName}; run make:migration --entity {typeof(MkArticleTag).FullName} for it.");
+        }
+
+        [Fact]
+        public async Task A_collection_with_junctions_but_no_translations_prints_only_the_junction_lines()
+        {
+            var (code, stdout, err) = await Run(FixtureServices(), "CreateNotes", "--entity", "MkNote", "--output", _dir);
+
+            code.Should().Be(0, err);
+            var lines = stdout.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+            lines.Should().Equal(
+                $"Created {Path_("202610070304_CreateNotes.cs")}",
+                $"Junction table not in this migration: {typeof(MkNoteLabel).FullName}; run make:migration --entity {typeof(MkNoteLabel).FullName} for it.");
+        }
+
+        [Fact]
+        public async Task A_sidecar_the_column_convention_refuses_fails_the_whole_command_and_writes_nothing()
+        {
+            var collections = new[] { Collection("mk_bad", typeof(MkBadTranslation)) };
+            var sp = Track(new ServiceCollection()
+                .AddSingleton<IEntityTypeCollector>(new StubCollector(typeof(MkBad), typeof(MkBadTranslation)))
+                .AddSingleton<IMetadataProvider>(new StubMetadata(collections))
+                .AddSingleton<IEntityRegistry>(new StubRegistry(new Dictionary<string, Type> { ["mk_bad"] = typeof(MkBad) }))
+                .AddSingleton<IM2MDescriptorSource>(new StubJunctions(new Dictionary<string, Type[]>()))
+                .AddSingleton(Options.Create(new DatabaseOptions
+                    { DbType = StruoDbType.Sqlite, ConnectionString = "Data Source=:memory:", TablePrefix = "mkmigb_" }))
+                .AddSingleton<ISqlSugarClient>(s => SqlSugarClientFactory.Create(
+                    s.GetRequiredService<IOptions<DatabaseOptions>>().Value, new TestCurrentUserAccessor(Guid.Empty),
+                    TranslationSidecarIndexPolicy.FromMetadata(collections)))
+                .BuildServiceProvider());
+
+            var (code, stdout, err) = await Run(sp, "CreateBad", "--entity", "MkBad", "--output", _dir);
+
+            code.Should().Be(MigrationCli.Failure);
+            stdout.Should().BeEmpty();
+            err.Should().StartWith("make:migration failed: ").And.Contain("MkBadTranslation.Tags");
+            Directory.GetFiles(_dir).Should().BeEmpty();
+        }
+
+        [Fact]
         public async Task It_runs_through_MigrationCli_without_a_database_host()
         {
             MigrationCli.Clock = Clock;
@@ -481,6 +665,74 @@ namespace Struo.Tests.Migrations
     public sealed class ShapedJsonEntity
     {
         [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        [ColumnShape(ColumnShape.LongText)]
+        [CmsField(Label = "Tags", Interface = FieldInterface.Tags)] public List<TagItem> Tags { get; set; } = [];
+    }
+
+    [SugarTable("mk_article")]
+    public sealed class MkArticle
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+
+    [SugarTable("mk_article_translation")]
+    public sealed class MkArticleTranslation
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        public long MkArticleId { get; set; }
+        public string Locale { get; set; } = "";
+        public string? Title { get; set; }
+    }
+
+    [SugarTable("mk_article_tag")]
+    public sealed class MkArticleTag
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        public long ParentId { get; set; }
+        public long TargetId { get; set; }
+    }
+
+    [SugarTable("mk_article_category")]
+    public sealed class MkArticleCategory
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        public long ParentId { get; set; }
+        public long TargetId { get; set; }
+    }
+
+    [SugarTable("mk_note")]
+    public sealed class MkNote
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+    }
+
+    [SugarTable("mk_note_label")]
+    public sealed class MkNoteLabel
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        public long ParentId { get; set; }
+        public long TargetId { get; set; }
+    }
+
+    [SugarTable("mk_plain")]
+    public sealed class MkPlain
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+    }
+
+    [SugarTable("mk_bad")]
+    public sealed class MkBad
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+    }
+
+    [SugarTable("mk_bad_translation")]
+    public sealed class MkBadTranslation
+    {
+        [SugarColumn(IsPrimaryKey = true)] public long Id { get; set; }
+        public long MkBadId { get; set; }
+        public string Locale { get; set; } = "";
         [ColumnShape(ColumnShape.LongText)]
         [CmsField(Label = "Tags", Interface = FieldInterface.Tags)] public List<TagItem> Tags { get; set; } = [];
     }

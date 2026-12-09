@@ -87,9 +87,10 @@ Adding a collection is purely additive to the fork's own content — the host pr
    `./struo make:migration <Name> --entity <Type> --output <dir>
    [--namespace <Ns>]`, where `<dir>` is the `Migrations/` directory of the project that holds the entity (the host project's or the class library's), written relative to the repository root. The command reads the entity's metadata,
    writes a `Create.Table` migration and never overwrites a file. Review the generated file (column
-   types, indexes). The migration creates the table of the named type only: an entity with
-   translatable fields needs a second run with `--entity <its translation sidecar type>`. Apply them with
-   `./struo migrate`. Start the API and confirm the admin SPA's sidebar
+   types, indexes). The migration creates the named type's table and, for an entity with translatable
+   fields, its translation sidecar's table. A many-to-many junction table is not included: the command
+   prints one line per junction type, and each needs its own run with `--entity <that type>`. Apply the
+   migrations with `./struo migrate`. Start the API and confirm the admin SPA's sidebar
    shows the new collection under its configured `Group`.
 8. **Grant RBAC** read/write/delete permissions for the collection to whichever roles need them — a
    brand-new collection has zero grants, so only a super-admin can use it until you add some.

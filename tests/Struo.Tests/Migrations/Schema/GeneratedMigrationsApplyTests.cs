@@ -23,14 +23,15 @@ public sealed class GeneratedMigrationsApplyTests : IDisposable
     {
         var applied = await ApplyAsync();
 
-        applied.Should().HaveCount(3);
+        applied.Should().HaveCount(4);
         var db = Open();
         db.DbMaintenance.GetTableInfoList(false).Select(t => t.Name.ToLowerInvariant())
-            .Should().Contain(["schema_probe", "gen_revisions", "gen_file_translations"]);
+            .Should().Contain(["schema_probe", "gen_revisions", "gen_file_translations", "pair_parent", "pair_parent_translations"]);
         db.DbMaintenance.IsAnyIndex("ux_schema_probe_code").Should().BeTrue();
         db.DbMaintenance.IsAnyIndex("ix_schema_probe_name_kind").Should().BeTrue();
         db.DbMaintenance.IsAnyIndex("ux_gen_revisions_item_no").Should().BeTrue();
         db.DbMaintenance.IsAnyIndex("ux_gen_file_translations_fk_locale").Should().BeTrue();
+        db.DbMaintenance.IsAnyIndex("ux_pair_parent_translations_fk_locale").Should().BeTrue();
         db.DbMaintenance.GetColumnInfosByTableName("schema_probe", false).Select(c => c.DbColumnName.ToLowerInvariant())
             .Should().Contain(["id", "code", "displayname", "note", "body", "tags", "createdat", "stamp", "kind", "price", "amount", "ratio", "flag", "ref", "blob"]);
     }
@@ -41,14 +42,15 @@ public sealed class GeneratedMigrationsApplyTests : IDisposable
         await ApplyAsync();
         var policy = new TranslationSidecarIndexPolicy(new Dictionary<Type, TranslationSidecarKey>
         {
-            [typeof(FileTranslation)] = TranslationSidecarIndexPolicy.KeyFor(typeof(FileTranslation), "FileId", "Locale")
+            [typeof(FileTranslation)] = TranslationSidecarIndexPolicy.KeyFor(typeof(FileTranslation), "FileId", "Locale"),
+            [typeof(PairParentTranslation)] = TranslationSidecarIndexPolicy.KeyFor(typeof(PairParentTranslation), "PairParentId", "Locale")
         });
         var db = SqlSugarClientFactory.Create(
             _database.Options("gen_"),
             new TestCurrentUserAccessor(Guid.Empty),
             policy);
 
-        var report = SchemaChecker.Check(db, _database.DbType, [typeof(SchemaProbe), typeof(Revision), typeof(FileTranslation)]);
+        var report = SchemaChecker.Check(db, _database.DbType, [typeof(SchemaProbe), typeof(Revision), typeof(FileTranslation), typeof(PairParent), typeof(PairParentTranslation)]);
 
         report.HasErrors.Should().BeFalse(report.ToString());
     }

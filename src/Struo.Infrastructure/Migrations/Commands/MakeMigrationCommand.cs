@@ -9,7 +9,11 @@ using Struo.Infrastructure.Migrations.Schema;
 
 namespace Struo.Infrastructure.Migrations.Commands;
 
-/// <summary>Writes a migration source file; it reads entity metadata only and never touches the database.</summary>
+/// <summary>
+/// Writes a migration source file; it reads entity metadata only and never touches the database. For a
+/// collection entity with a translation sidecar, the file creates the sidecar's table too. Junction tables are
+/// never added; the command names each one so it gets its own run.
+/// </summary>
 internal static class MakeMigrationCommand
 {
     internal const string UsageText = "Usage: make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]";
@@ -32,12 +36,21 @@ internal static class MakeMigrationCommand
             return await UsageError(stderr, $"Output '{Path.GetFullPath(parsed.Output)}' is a file, not a directory.");
 
         using var scope = services.CreateScope();
+        var sp = scope.ServiceProvider;
         ExpectedTable? table = null;
+        ExpectedTable? sidecar = null;
+        var companions = EntityCompanions.None;
         if (parsed.Entity is not null)
         {
-            var (type, lookupError) = ResolveEntity(scope.ServiceProvider, parsed.Entity);
+            var (type, lookupError) = ResolveEntity(sp, parsed.Entity);
             if (type is null) return await UsageError(stderr, lookupError!);
-            try { table = EntitySchemaReader.Read(scope.ServiceProvider.GetRequiredService<ISqlSugarClient>(), type); }
+            companions = EntityCompanions.Find(sp, type);
+            try
+            {
+                var db = sp.GetRequiredService<ISqlSugarClient>();
+                table = EntitySchemaReader.Read(db, type);
+                sidecar = companions.Sidecar is null ? null : EntitySchemaReader.Read(db, companions.Sidecar);
+            }
             catch (Exception ex) when (ex is OptionsValidationException or MetadataException)
             {
                 await stderr.WriteLineAsync($"make:migration failed: {ex.Message.ReplaceLineEndings(" ")}");
@@ -46,7 +59,10 @@ internal static class MakeMigrationCommand
         }
 
         var version = NextFreeVersion(parsed.Output, clock.GetUtcNow().UtcDateTime);
-        var spec = new MigrationSpec(parsed.Name, version, parsed.Namespace, table);
+        var spec = new MigrationSpec(parsed.Name, version, parsed.Namespace, table)
+        {
+            AdditionalTables = sidecar is null ? [] : [sidecar]
+        };
 
         string source;
         try { source = MigrationGenerator.Generate(spec); }
@@ -65,7 +81,18 @@ internal static class MakeMigrationCommand
         }
 
         await stdout.WriteLineAsync($"Created {path}");
+        foreach (var note in Notes(table, sidecar, companions))
+            await stdout.WriteLineAsync(note);
         return MigrationCli.Success;
+    }
+
+    /// <summary>The sidecar line when one was included, then one line per junction type whose table needs its own run.</summary>
+    private static IEnumerable<string> Notes(ExpectedTable? table, ExpectedTable? sidecar, EntityCompanions companions)
+    {
+        if (table is not null && sidecar is not null)
+            yield return $"Included the translation table '{sidecar.PhysicalName}' alongside '{table.PhysicalName}'; do not generate it again.";
+        foreach (var junction in companions.Junctions)
+            yield return $"Junction table not in this migration: {junction.FullName}; run make:migration --entity {junction.FullName} for it.";
     }
 
     /// <summary>

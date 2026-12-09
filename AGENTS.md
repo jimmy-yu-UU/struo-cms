@@ -216,7 +216,9 @@ configuration, then a fork's own `Configure`, so either overrides it. The name a
   that does not exist prints `Unknown command` to stderr and exits 2 without starting the host. Any other
   first argument (`--urls`, `--Key:Sub=v`, `Key:Sub=v`) is host configuration.
   `make:migration <Name> [--entity <Type>] --output <dir> [--namespace <Ns>]` writes a new migration
-  class; with `--entity` it holds a `Create.Table` built from that entity's metadata. It creates the
+  class; with `--entity` it holds a `Create.Table` built from that entity's metadata, and for a collection
+  entity with a translation sidecar a second `Create.Table` for the sidecar. Many-to-many junction tables
+  are not added: the command prints one line per junction type naming the `--entity` run it needs. It creates the
   `--output` directory and any missing parents, refuses an `--output` that is a file (exit 2), and never
   overwrites a file. `migrate:check` compares the live schema with entity metadata, writes nothing and
   exits 1 on any error. A fork calls `SchemaChecker.Check` from its own tests and asserts no errors,
@@ -322,7 +324,9 @@ configuration, then a fork's own `Configure`, so either overrides it. The name a
    changing that file on purpose means updating or removing that test as part of the same change)
    — plus a `ProjectReference` from `Struo.Api`; grant RBAC. Create the table with a migration: run
    `make:migration <Name> --entity <Type> --output <dir> [--namespace <Ns>]` (`<dir>` is the `Migrations/`
-   directory of the project that holds the entity), review the generated file, then run `migrate`.
+   directory of the project that holds the entity; the file includes the translation sidecar's table, and a
+   many-to-many junction table needs its own run per the lines the command prints), review the generated
+   file, then run `migrate`.
    Gate: `dotnet build && dotnet test`.
 2. **Add a field type** — swapping an editor for an existing `FieldInterface` is frontend-only
    (`frontend/src/lib/fieldTypes/registry.ts`). A genuinely new `FieldInterface` value touches
