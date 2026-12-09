@@ -544,6 +544,12 @@ role or collection is a new grant whose every on-flag is checked. `RolesControll
 is a `PermissionDeniedException` (403) naming the collections, after the super-admin-role and public-role
 refusals.
 
+`RoleAssignmentCeiling` (same folder, scoped) applies the same rule to role membership: a caller who is not a
+super-admin makes a user a member only of a role whose grants are all flags the caller holds (the public floor
+counts as held; a role without grants is open). `UserRoleWriteInterceptor` checks a `userRole` row that is new or
+moved to another role or user, and `UserWriteInterceptor` checks the roles in the `roles` of a `user` write that the
+user does not already have; REST and GraphQL share both. Ending a membership is never refused.
+
 Session revocation is a separate pair of seams, registered alongside the six above in the same
 `AddStruoInfrastructure`
 (`src/Struo.Infrastructure/DependencyInjection/ServiceCollectionExtensions.cs`): `IUserSessionStore`

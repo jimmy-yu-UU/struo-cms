@@ -12,14 +12,15 @@ namespace Struo.Application.Query;
 /// change, delete or restore an account that belongs to a super-admin role, or assign such a role; the
 /// last active account of the super-admin roles can be neither deactivated, stripped of its role nor
 /// deleted (a conflict that rolls the write back). A write that makes a user a member of a super-admin role
-/// they did not belong to ends that user's sessions once it is committed. Deleting a user clears that user's sessions: the
+/// they did not belong to ends that user's sessions once it is committed. A caller who is not a super-admin
+/// adds a role only when it holds the role's grants itself (<see cref="RoleAssignmentCeiling"/>). Deleting a user clears that user's sessions: the
 /// per-request liveness check only catches a deleted user's session on its next use, so a session never
 /// presented again would otherwise linger. Placed on the item write path, not in a controller, so REST and
 /// the GraphQL <c>deleteUser</c> mutation are both covered.
 /// </summary>
 public sealed class UserWriteInterceptor(
     IEntityRegistry registry, IUserSessionRevocationService sessionRevocation, SuperAdminGuard guard,
-    IUserCredentialStore? credentials = null)
+    RoleAssignmentCeiling ceiling, IUserCredentialStore? credentials = null)
     : IItemWriteInterceptor, IInTransactionPreWrite
 {
     private const string EmailField = "email";
@@ -44,13 +45,20 @@ public sealed class UserWriteInterceptor(
     public async Task BeforeWriteAsync(ItemWriteContext context, CancellationToken ct)
     {
         await GuardSuperAdminsAsync(context, ct);
+        await ceiling.RequireNewAsync(
+            Guid.TryParse(context.Id, out var userId) ? userId : null, RequestedRoleIds(context), ct);
         await NormalizeEmailAsync(context, ct);
     }
 
     // The early answer, before a transaction is opened; the transaction repeats it on locked, current rows.
     private async Task GuardSuperAdminsAsync(ItemWriteContext context, CancellationToken ct)
     {
-        if (context.Operation == ItemWriteOperation.Create || !Guid.TryParse(context.Id, out var userId)) return;
+        if (context.Operation == ItemWriteOperation.Create)
+        {
+            await guard.RequireForRolesAsync(RequestedRoleIds(context), "assign a super-admin role", ct);
+            return;
+        }
+        if (!Guid.TryParse(context.Id, out var userId)) return;
 
         await guard.RequireForUserAsync(userId, "change a super-admin account", ct);
         if (context.Operation is ItemWriteOperation.Update or ItemWriteOperation.Revert)

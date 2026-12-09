@@ -5,8 +5,9 @@ namespace Struo.Application.Security;
 /// <summary>
 /// The one place that limits what a caller who is not a super-admin may grant: a read, write or delete flag
 /// can be turned on for a collection only when the caller's own effective permissions hold that flag on it.
-/// The matrix endpoint and the <c>permission</c> item write both call it. A flag the grant already had on
-/// may stay on, and turning a flag off or removing a grant is never refused.
+/// The matrix endpoint and the <c>permission</c> item write both call it, and the role assignment check
+/// applies it to the grants of a role a user joins (<see cref="RoleAssignmentCeiling"/>). A flag the grant
+/// already had on may stay on, and turning a flag off or removing a grant is never refused.
 /// </summary>
 public sealed class GrantCeiling(ICurrentPermissions permissions)
 {
@@ -16,17 +17,32 @@ public sealed class GrantCeiling(ICurrentPermissions permissions)
     /// moving a grant to another role passes no <paramref name="before"/>.</summary>
     public void Require(IReadOnlyCollection<PermissionGrant> before, IReadOnlyCollection<PermissionGrant> after)
     {
-        var held = permissions.Current;
-        if (held.IsSuperAdmin) return;
+        var refused = Refused(before, after);
+        if (refused.Count > 0)
+            throw new PermissionDeniedException(
+                $"Only a super-admin can grant permissions the caller does not hold on: {string.Join(", ", refused)}.");
+    }
 
-        var refused = after
+    /// <summary>Throws <see cref="PermissionDeniedException"/> (403) when <paramref name="roleGrants"/>, the
+    /// grants of a role a user is about to join, turn on a flag the caller does not hold.</summary>
+    public void RequireAssignable(IReadOnlyCollection<PermissionGrant> roleGrants)
+    {
+        var refused = Refused([], roleGrants);
+        if (refused.Count > 0)
+            throw new PermissionDeniedException(
+                $"Only a super-admin can assign a role that grants permissions the caller does not hold on: {string.Join(", ", refused)}.");
+    }
+
+    private List<string> Refused(IReadOnlyCollection<PermissionGrant> before, IReadOnlyCollection<PermissionGrant> after)
+    {
+        var held = permissions.Current;
+        if (held.IsSuperAdmin) return [];
+
+        return after
             .Where(grant => TurnsOnUnheldFlag(held, before, grant))
             .Select(grant => grant.Collection)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (refused.Count > 0)
-            throw new PermissionDeniedException(
-                $"Only a super-admin can grant permissions the caller does not hold on: {string.Join(", ", refused)}.");
     }
 
     private static bool TurnsOnUnheldFlag(

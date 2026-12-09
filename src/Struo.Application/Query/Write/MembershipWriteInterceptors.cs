@@ -21,6 +21,9 @@ internal static class JunctionRowReader
         return ids;
     }
 
+    internal static Guid? Value(IEntityRegistry registry, object row, string collection, string property) =>
+        registry.Get(collection)!.Properties.GetValueOrDefault(property)?.GetValue(row) as Guid?;
+
     internal static Guid? Before(IEntityRegistry registry, ItemWriteContext context, string property)
     {
         var accessor = registry.Get(context.Meta.Name)!.Properties.GetValueOrDefault(property);
@@ -33,10 +36,13 @@ internal static class JunctionRowReader
 /// the form's role field it is governed by write on <c>user</c>; only a super-admin can touch a membership
 /// of a super-admin role or of a super-admin account, and the last active super-admin account cannot lose
 /// its membership (a conflict that rolls the write back). A write that makes a user a member of a
-/// super-admin role they did not belong to ends that user's sessions once it is committed.
+/// super-admin role they did not belong to ends that user's sessions once it is committed. A caller who is
+/// not a super-admin creates a membership (a new row, or a row moved to another role or user) only in a role
+/// whose grants it holds itself (<see cref="RoleAssignmentCeiling"/>).
 /// </summary>
 public sealed class UserRoleWriteInterceptor(
-    IEntityRegistry registry, SuperAdminGuard guard, IUserSessionRevocationService sessionRevocation)
+    IEntityRegistry registry, SuperAdminGuard guard, IUserSessionRevocationService sessionRevocation,
+    RoleAssignmentCeiling ceiling)
     : IItemWriteInterceptor, IInTransactionPreWrite
 {
     private const string RoleId = "RoleId";
@@ -58,6 +64,21 @@ public sealed class UserRoleWriteInterceptor(
             JunctionRowReader.Ids(registry, context, RoleId), "change the members of a super-admin role", ct);
         foreach (var userId in JunctionRowReader.Ids(registry, context, UserId))
             await guard.RequireForUserAsync(userId, "change a super-admin account", ct);
+        await RequireCeilingForNewMembershipAsync(context, ct);
+    }
+
+    // A row that names a role or user it did not name before is a new membership.
+    private async Task RequireCeilingForNewMembershipAsync(ItemWriteContext context, CancellationToken ct)
+    {
+        if (context.Operation is not (ItemWriteOperation.Create or ItemWriteOperation.Update or ItemWriteOperation.Revert))
+            return;
+
+        var role = JunctionRowReader.Value(registry, context.Entity, context.Meta.Name, RoleId);
+        var user = JunctionRowReader.Value(registry, context.Entity, context.Meta.Name, UserId);
+        var isNew = context.Existing is null
+                    || JunctionRowReader.Value(registry, context.Existing, context.Meta.Name, RoleId) != role
+                    || JunctionRowReader.Value(registry, context.Existing, context.Meta.Name, UserId) != user;
+        if (isNew && role is { } roleId && roleId != Guid.Empty) await ceiling.RequireAsync([roleId], ct);
     }
 
     async Task IInTransactionPreWrite.BeforeWriteInTransactionAsync(ItemWriteContext context, CancellationToken ct)
