@@ -5,8 +5,9 @@ using Struo.Application.Configuration;
 namespace Struo.Application.Security;
 
 /// <summary>Startup validation of <see cref="OidcOptions"/>. A disabled provider is never checked, so a
-/// placeholder entry can stay in the file. Messages name the offending <c>Oidc:Providers:{id}</c> key.</summary>
-public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
+/// placeholder entry can stay in the file. Messages name the offending <c>Oidc:Providers:{id}</c> key.
+/// <paramref name="allowsPlainHttp"/> decides whether an Authority that is not https may be used (none: never).</summary>
+public sealed class OidcOptionsValidator(Func<string, bool>? allowsPlainHttp = null) : IValidateOptions<OidcOptions>
 {
     private static readonly Regex ProviderIdRegex =
         new(OidcOptions.ProviderIdPattern, RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
@@ -24,7 +25,7 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 
-    private static void ValidateEnabled(string id, OidcProviderOptions p, List<string> failures)
+    private void ValidateEnabled(string id, OidcProviderOptions p, List<string> failures)
     {
         var key = $"Oidc:Providers:{id}";
         var required = new[]
@@ -49,8 +50,9 @@ public sealed class OidcOptionsValidator : IValidateOptions<OidcOptions>
 
         // The discovery document and the tokens come from this URL, so it must be reached over TLS.
         if (!string.IsNullOrWhiteSpace(p.Authority) && !ConfigurationPlaceholders.ContainsPlaceholder(p.Authority)
-            && !IsAbsoluteHttps(p.Authority))
-            failures.Add($"{key}:Authority must be an absolute https URL; set it, for example with the " +
+            && !IsAbsoluteHttps(p.Authority) && allowsPlainHttp?.Invoke(p.Authority!) != true)
+            failures.Add($"{key}:Authority must be an absolute https URL (http is accepted only in the Development " +
+                         $"environment for a loopback host such as localhost); set it, for example with the " +
                          $"environment variable {ConfigurationPlaceholders.EnvironmentVariable($"{key}:Authority")}");
 
         if (!string.IsNullOrWhiteSpace(p.CallbackPath) && !p.CallbackPath.StartsWith('/'))

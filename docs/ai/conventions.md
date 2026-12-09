@@ -710,7 +710,9 @@ none is ever surfaced client-side.
   startup (before the app accepts a single request) rather than surfacing as a confusing
   first-request failure
   (`tests/Struo.Tests/DependencyInjection/OptionsValidationTests.cs` exercises this against a real
-  generic host). `FileStorageOptionsValidator`
+  generic host). An enabled OIDC provider's `Authority` must be an absolute `https` URL; `http` is
+  accepted only in the Development environment for a loopback host (`LocalHost.IsLocal`), and then
+  only that provider's handler drops `RequireHttpsMetadata` (`OidcAuthorityTransport`). `FileStorageOptionsValidator`
   (`src/Struo.Infrastructure/DependencyInjection/FileStorageServiceCollectionExtensions.cs`) is an
   example of wrapping a plain `Validate()` method into that pipeline.
 - **RBAC**: enforced inside `ItemService` (`src/Struo.Application/Query/ItemService.cs`), which calls
