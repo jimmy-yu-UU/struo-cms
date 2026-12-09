@@ -178,6 +178,26 @@ describe('splitServerErrors with a field the schema does not list', () => {
     expect(r.leftover).toEqual([])
   })
 
+  it('keeps a detail naming a relation in leftover with the server message, whatever its casing', () => {
+    const r = splitServerErrors(
+      [{ field: 'tags', message: 'Unknown id 7.' }, { field: 'Author', message: 'Unknown id 8.' }],
+      known, undefined, { relationNames: ['Tags', 'author'] })
+    expect(r.leftover).toEqual(['Unknown id 7.', 'Unknown id 8.'])
+    expect(r.withoutInput).toEqual([])
+    expect(r.fieldErrors).toEqual({})
+  })
+
+  it('lets the foreign-key and without-input rules map a relation-named detail as they do', () => {
+    const r = splitServerErrors(
+      [{ field: 'category', message: 'a' }, { field: 'secret', message: 'b' }],
+      known, undefined,
+      { relationNames: ['category', 'secret'], relationKeys: new Map([['category', 'category']]),
+        withoutInput: new Map([['secret', 'Secret']]) })
+    expect(r.fieldErrors).toEqual({ category: 'a' })
+    expect(r.withoutInput).toEqual(['Secret'])
+    expect(r.leftover).toEqual([])
+  })
+
   it('keeps a detail with an unknown locale on a known field in leftover', () => {
     const r = splitServerErrors([{ field: 'title', message: 'req', locale: 'xx' }], known,
       { defaultLocale: 'en', locales: new Set(['en']) })

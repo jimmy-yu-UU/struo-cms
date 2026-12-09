@@ -13,6 +13,9 @@ export type ServerErrorOptions = {
   // Lower-cased foreign-key name -> relation name, for relations the form renders an input for. A detail naming
   // one becomes an error under the relation's name.
   relationKeys?: ReadonlyMap<string, string>
+  // Names of every relation of the collection. A detail naming one that no other rule maps stays in `leftover`
+  // with the server's message: the form submits relations, so such an error is not a missing field.
+  relationNames?: Iterable<string>
   // The caller's own message for such a relation left blank when it is required.
   blankRelationMessage?: (relation: string) => string | undefined
   // The caller's own message for a detail whose field was submitted blank and is required; it replaces the
@@ -40,13 +43,15 @@ function resolveTarget(
   lookups: Lookups,
   localeInfo: ServerErrorLocales | undefined,
   options: ServerErrorOptions,
+  relationNames: ReadonlySet<string>,
 ): Target {
   const lowerField = (d.field ?? '').toLowerCase()
   const canonical = lookups.canonicalByLower.get(lowerField)
   if (canonical === undefined) {
     const relation = options.relationKeys?.get(lowerField)
     if (relation !== undefined) return { kind: 'relation', relation }
-    const label = options.withoutInput?.get(lowerField) ?? (d.field || undefined)
+    const unlisted = relationNames.has(lowerField) ? undefined : d.field || undefined
+    const label = options.withoutInput?.get(lowerField) ?? unlisted
     return label !== undefined ? { kind: 'withoutInput', label, key: lowerField } : { kind: 'leftover' }
   }
   if (!d.locale || !localeInfo) return { kind: 'field', field: canonical, locale: undefined }
@@ -93,10 +98,11 @@ export function splitServerErrors(
   const leftover: string[] = []
   const withoutInput: string[] = []
   const reported = new Set<string>()
+  const relationNames = new Set([...(options.relationNames ?? [])].map((n) => n.toLowerCase()))
   const lookups = { canonicalByLower: lowerMap(knownFields), localeByLower: lowerMap(localeInfo?.locales ?? []) }
 
   for (const d of details ?? []) {
-    const target = resolveTarget(d, lookups, localeInfo, options)
+    const target = resolveTarget(d, lookups, localeInfo, options, relationNames)
     if (target.kind === 'leftover') leftover.push(d.message)
     else if (target.kind === 'withoutInput') {
       if (!reported.has(target.key)) {

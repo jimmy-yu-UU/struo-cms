@@ -370,6 +370,7 @@ function splitServerDetails(details: ValidationDetail[]) {
     defaultLocale: langStore.defaultCode,
     locales: new Set(langStore.languages.map((l) => l.code)),
   }, {
+    relationNames: relations.map((r) => r.name),
     withoutInput: new Map(fields.filter((f) => !withInput(f)).map((f) => [f.name.toLowerCase(), f.label || f.name])),
     blankMessage,
     relationKeys,

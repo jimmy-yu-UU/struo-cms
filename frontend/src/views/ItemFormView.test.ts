@@ -3164,6 +3164,15 @@ describe('ItemFormView server details for fields without an input', () => {
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'hiddenCount'))
   })
 
+  it('keeps a detail naming a relation without a foreign key as the server text', async () => {
+    const withM2m = { ...detailMeta,
+      relations: [{ name: 'tags', label: 'Tags', kind: 'manyToMany', targetCollection: 'tag', interface: 'tags',
+        displayTemplate: '{Name}', editable: true, selfReferencing: false }] }
+    const vm = await submitWith([{ field: 'Tags', message: 'Unknown id 7.' }], withM2m)
+    expect(vm.errors).toEqual({})
+    expect(vm.serverError).toBe('Unknown id 7.')
+  })
+
   it('keeps a detail without a field as the server text', async () => {
     const vm = await submitWith([{ field: '', message: 'Whole item rejected.' }])
     expect(vm.serverError).toBe('Whole item rejected.')
