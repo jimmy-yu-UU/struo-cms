@@ -685,20 +685,31 @@ public sealed partial class LiveRepositoryTests : IClassFixture<RepositoryDataba
         afterIssue.AccessTokenLastUsedAt.Should().BeNull("SetAccessTokenAsync writes a typed NULL here");
         afterIssue.Version.Should().Be(afterPassword.Version + 1);
 
+        var credentials = new Struo.Infrastructure.Identity.SqlSugarUserCredentialStore(_db);
+        await credentials.TouchAccessTokenLastUsedAsync(id, DateTime.UtcNow);
+        Load().AccessTokenLastUsedAt.Should().NotBeNull("the token has been used before it is revoked");
+
         // Both null-valued columns in one statement: AccessToken (varchar) and UpdatedBy (uuid).
         (await store.ClearAccessTokenAsync(id, actor: null, DateTime.UtcNow)).Should().BeTrue();
         var afterRevoke = Load();
         afterRevoke.AccessToken.Should().BeNull();
+        afterRevoke.AccessTokenCreatedAt.Should().BeNull("revoking the token clears when it was issued");
+        afterRevoke.AccessTokenLastUsedAt.Should().BeNull("revoking the token clears when it was last used");
         afterRevoke.UpdatedBy.Should().BeNull("a system actor writes a typed NULL uuid, not PG error 42804");
         afterRevoke.Version.Should().Be(afterIssue.Version + 1);
 
         // A password change revokes the token in the same UPDATE: Password and a typed NULL AccessToken.
         (await store.SetAccessTokenAsync(id, "token-hash-2", actor, DateTime.UtcNow)).Should().BeTrue();
+        await credentials.TouchAccessTokenLastUsedAsync(id, DateTime.UtcNow);
         var beforeRotate = Load();
+        beforeRotate.AccessTokenCreatedAt.Should().NotBeNull();
+        beforeRotate.AccessTokenLastUsedAt.Should().NotBeNull();
         (await store.SetPasswordAsync(id, "enc:rotated-again", actor, DateTime.UtcNow)).Should().BeTrue();
         var afterRotate = Load();
         afterRotate.Password.Should().Be("enc:rotated-again");
         afterRotate.AccessToken.Should().BeNull("SetPasswordAsync revokes the access token");
+        afterRotate.AccessTokenCreatedAt.Should().BeNull("a password change clears when the token was issued");
+        afterRotate.AccessTokenLastUsedAt.Should().BeNull("a password change clears when the token was last used");
         afterRotate.Version.Should().Be(beforeRotate.Version + 1, "one UPDATE, one version bump");
 
         // Unknown id reports false rather than throwing, so the controllers' 404 stays correct.
