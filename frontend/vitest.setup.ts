@@ -1,5 +1,5 @@
 import { enableAutoUnmount } from '@vue/test-utils'
-import { afterEach } from 'vitest'
+import { afterEach, beforeAll } from 'vitest'
 
 // Global test setup: jsdom gaps that Vue component libraries assume are present, plus the
 // cross-test isolation guarantee at the bottom of this file.
@@ -74,3 +74,24 @@ if (typeof Element !== 'undefined') {
 // line generalises the fix. Do not remove it as unrelated boilerplate --
 // tests/testIsolation.test.ts fails immediately if it goes.
 enableAutoUnmount(afterEach)
+
+// reka-ui's PopoverContent loads its modal / non-modal implementation through a dynamic import,
+// so the first open of a popover in a test file renders nothing until that module has resolved.
+// Opening both variants once before the tests run puts the implementations in the module cache,
+// which makes the first real open in every file resolve within the same ticks as every later one.
+beforeAll(async () => {
+  if (typeof document === 'undefined') return
+  const [{ mount, flushPromises }, { h }, { PopoverRoot, PopoverContent, PopoverPortal }] = await Promise.all([
+    import('@vue/test-utils'),
+    import('vue'),
+    import('reka-ui'),
+  ])
+  for (const modal of [true, false]) {
+    const warmUp = mount({
+      render: () => h(PopoverRoot, { open: true, modal }, () =>
+        h(PopoverPortal, null, () => h(PopoverContent, null, () => 'warm-up'))),
+    })
+    await flushPromises()
+    warmUp.unmount()
+  }
+})
