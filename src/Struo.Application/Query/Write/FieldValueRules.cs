@@ -33,8 +33,11 @@ internal static class FieldValueRules
     internal static QueryException FieldError(string fieldName, string message) =>
         new(message, [new QueryErrorDetail(fieldName, null, message)]);
 
-    internal static QueryException RequiredError(string fieldName) =>
-        FieldError(fieldName, $"Field '{fieldName}' is required.");
+    internal static QueryException RequiredError(string fieldName)
+    {
+        var message = $"Field '{fieldName}' is required.";
+        return new(message, [new QueryErrorDetail(fieldName, null, message, QueryErrorKinds.Required)]);
+    }
 
     internal static void RequireParent(string fieldName, object? value)
     {
@@ -57,7 +60,8 @@ internal static class FieldValueRules
         sent ? value is null : !rowStored && startsNull;
 
     internal static QueryErrorDetail MissingTranslationDetail(string fieldName, string locale) =>
-        new(fieldName, locale, $"Required translation field '{fieldName}' is missing for locale '{locale}'.");
+        new(fieldName, locale, $"Required translation field '{fieldName}' is missing for locale '{locale}'.",
+            QueryErrorKinds.Required);
 
     internal static QueryException MissingTranslationsError(IReadOnlyList<QueryErrorDetail> details) =>
         new(details[0].Message, details);

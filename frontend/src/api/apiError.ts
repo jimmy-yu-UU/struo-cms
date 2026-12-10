@@ -1,5 +1,6 @@
-// `maxBytes` is set on the detail of a PAYLOAD_TOO_LARGE error that names the size cap.
-export type ValidationDetail = { field: string; message: string; locale?: string; maxBytes?: number }
+// `maxBytes` is set on the detail of a PAYLOAD_TOO_LARGE error that names the size cap. `kind` is 'required' on a
+// detail whose `field` is the field whose value is missing.
+export type ValidationDetail = { field: string; message: string; locale?: string; maxBytes?: number; kind?: string }
 
 // The shape of the server's error envelope body.
 export type ApiErrorBody = {

@@ -9,7 +9,7 @@ namespace Struo.Tests.Localization;
 
 /// <summary>
 /// A missing required translation field answers with one detail per missing field per locale, carrying
-/// <c>field</c>, <c>locale</c> and <c>message</c>, on REST (<c>error.details</c>) and on GraphQL
+/// <c>field</c>, <c>locale</c>, <c>message</c> and <c>kind</c>, on REST (<c>error.details</c>) and on GraphQL
 /// (the <c>details</c> error extension).
 /// </summary>
 [Collection("ApiIntegration")]
@@ -19,7 +19,7 @@ public class TranslationRequiredDetailsTests(ApiFactory factory)
     private static JsonElement Root(string b) => JsonDocument.Parse(b).RootElement;
 
     private static void AssertDetail(JsonElement detail) =>
-        detail.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["field", "message", "locale"]);
+        detail.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["field", "message", "locale", "kind"]);
 
     [Fact]
     public async Task Rest_create_reports_each_locale_missing_the_required_field()
@@ -71,6 +71,7 @@ public class TranslationRequiredDetailsTests(ApiFactory factory)
         detail.GetProperty("field").GetString().Should().Be("title");
         detail.GetProperty("locale").GetString().Should().Be("zh-TW");
         detail.GetProperty("message").GetString().Should().Be("Required translation field 'title' is missing for locale 'zh-TW'.");
+        detail.GetProperty("kind").GetString().Should().Be("required");
     }
 
     [Fact]
