@@ -856,7 +856,7 @@ describe('RichTextInput', () => {
     })
     expect(somePos).toBeGreaterThan(-1)
     expect(ed.state.selection.from).not.toBe(somePos)
-    vi.spyOn(ed.view, 'posAtCoords').mockReturnValue({ pos: somePos, inside: -1 })
+    vi.spyOn(ed.view, 'posAtCoords').mockReturnValue({ pos: somePos, inside: -1, affinity: 0 })
     const cell = w.get('.ProseMirror table td, .ProseMirror table th')
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
     cell.element.dispatchEvent(ev)
