@@ -3101,7 +3101,7 @@ describe('ItemFormView server details for fields without an input', () => {
   ] }
   const real = () => createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: catalogs as never })
 
-  async function submitWith(details: Array<{ field: string; message: string; locale?: string }>, useMeta: unknown = detailMeta,
+  async function submitWith(details: Array<{ field: string; message: string; locale?: string; kind?: string }>, useMeta: unknown = detailMeta,
     relations: Record<string, unknown> = {}) {
     setActivePinia(createPinia())
     routeParams = { name: 'article' }; routeName = 'collection-create'
@@ -3119,7 +3119,7 @@ describe('ItemFormView server details for fields without an input', () => {
   }
 
   it('shows a localized sentence naming a field the form has no input for, never the server text', async () => {
-    const vm = await submitWith([{ field: 'token', message: 'The Token field is required.' }])
+    const vm = await submitWith([{ field: 'token', message: 'The Token field is required.', kind: 'required' }])
     expect(vm.errors).toEqual({})
     expect(vm.serverError).toContain('Token')
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'Token'))
@@ -3128,8 +3128,8 @@ describe('ItemFormView server details for fields without an input', () => {
 
   it('words a field the schema does not list through the same sentence, once, in en', async () => {
     const vm = await submitWith([
-      { field: 'hiddenCount', message: "Field 'hiddenCount' is required." },
-      { field: 'hiddenCount', message: 'again' },
+      { field: 'hiddenCount', message: "Field 'hiddenCount' is required.", kind: 'required' },
+      { field: 'hiddenCount', message: 'again', kind: 'required' },
     ])
     expect(vm.errors).toEqual({})
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'hiddenCount'))
@@ -3143,7 +3143,7 @@ describe('ItemFormView server details for fields without an input', () => {
     schema.get = vi.fn().mockReturnValue(detailMeta) as never
     lang.languages = [{ code: 'en', name: 'English', isDefault: true }]
     vi.spyOn(itemsApi, 'create').mockRejectedValue(new ApiError(400, 'bad', 'VALIDATION',
-      [{ field: 'hiddenCount', message: "Field 'hiddenCount' is required." }]))
+      [{ field: 'hiddenCount', message: "Field 'hiddenCount' is required.", kind: 'required' }]))
     const i18n = createI18n({ legacy: false, locale: 'zh-TW', fallbackLocale: 'en', messages: catalogs as never })
     const w = mount(ItemFormView, { global: { plugins: [i18n], stubs, renderStubDefaultSlot: true } })
     await w.vm.init()
@@ -3158,7 +3158,7 @@ describe('ItemFormView server details for fields without an input', () => {
   it('keeps the field error and words the unlisted field in the banner for a mixed set', async () => {
     const vm = await submitWith([
       { field: 'status', message: 'Status is already taken.' },
-      { field: 'hiddenCount', message: "Field 'hiddenCount' is required." },
+      { field: 'hiddenCount', message: "Field 'hiddenCount' is required.", kind: 'required' },
     ])
     expect(vm.errors.status).toBe('Status is already taken.')
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'hiddenCount'))
@@ -3173,13 +3173,24 @@ describe('ItemFormView server details for fields without an input', () => {
     expect(vm.serverError).toBe('Unknown id 7.')
   })
 
+  it('keeps the server text of a refused value for a field the schema does not list', async () => {
+    const vm = await submitWith([{ field: 'hiddenCount', message: "Field 'hiddenCount' is out of range." }])
+    expect(vm.errors).toEqual({})
+    expect(vm.serverError).toBe("Field 'hiddenCount' is out of range.")
+  })
+
+  it('keeps the server text of a refused value for a field the form has no input for', async () => {
+    const vm = await submitWith([{ field: 'token', message: 'Token is too long.' }])
+    expect(vm.serverError).toBe('Token is too long.')
+  })
+
   it('keeps a detail without a field as the server text', async () => {
     const vm = await submitWith([{ field: '', message: 'Whole item rejected.' }])
     expect(vm.serverError).toBe('Whole item rejected.')
   })
 
   it('names the field by its name when the schema gives it no label', async () => {
-    const vm = await submitWith([{ field: 'nolabel', message: 'm' }])
+    const vm = await submitWith([{ field: 'nolabel', message: 'm', kind: 'required' }])
     expect(vm.serverError).toBe(en.itemForm.fieldWithoutInput.replace('{field}', 'nolabel'))
   })
 

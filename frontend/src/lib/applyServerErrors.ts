@@ -7,8 +7,9 @@ export type ServerErrorLocales = {
 }
 
 export type ServerErrorOptions = {
-  // Lower-case name -> display name of schema fields the form renders no input for. A detail naming one is
-  // reported in `withoutInput` (by display name, once) instead of becoming a field error.
+  // Lower-case name -> display name of schema fields the form renders no input for. A missing-value detail
+  // (`kind: 'required'`) naming one is reported in `withoutInput` (by display name, once); any other detail
+  // naming one stays in `leftover` with the server's message.
   withoutInput?: ReadonlyMap<string, string>
   // Lower-cased foreign-key name -> relation name, for relations the form renders an input for. A detail naming
   // one becomes an error under the relation's name.
@@ -36,8 +37,9 @@ function lowerMap(names: Iterable<string>): Map<string, string> {
 }
 
 // Where one detail goes: a relation input, the banner as a field without an input, a field input, or the banner.
-// A named field the form and schema do not list (a Hidden field is not in the schema) counts as a field without an
-// input, labelled with the name the server gave.
+// A missing-value detail (`kind: 'required'`) naming a field the form and schema do not list (a Hidden field is not
+// in the schema) counts as a field without an input, labelled with the name the server gave. Any other detail naming
+// such a field is a refused value, not a missing one, and goes to the banner with the server's message.
 function resolveTarget(
   d: ValidationDetail,
   lookups: Lookups,
@@ -50,6 +52,7 @@ function resolveTarget(
   if (canonical === undefined) {
     const relation = options.relationKeys?.get(lowerField)
     if (relation !== undefined) return { kind: 'relation', relation }
+    if (d.kind !== 'required') return { kind: 'leftover' }
     const unlisted = relationNames.has(lowerField) ? undefined : d.field || undefined
     const label = options.withoutInput?.get(lowerField) ?? unlisted
     return label !== undefined ? { kind: 'withoutInput', label, key: lowerField } : { kind: 'leftover' }
@@ -79,7 +82,8 @@ function inputError(
  * leftovers. A detail whose `field` matches a known field (case-insensitive —
  * ASP.NET ModelState keys do not preserve declared casing) is written to
  * `fieldErrors` under the meta's canonical name. A detail naming another field is reported once in
- * `withoutInput`; a detail without a field falls through to `leftover` for the form's error banner.
+ * `withoutInput` when its `kind` is `'required'` (the server requires a value the form cannot supply); any other
+ * such detail, and a detail without a field, falls through to `leftover` for the form's error banner.
  *
  * A detail carrying a `locale` is keyed by that locale's translation error key (see
  * `translationErrorKey`); a locale that is not in `localeInfo.locales` falls through to `leftover`.

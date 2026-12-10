@@ -1,8 +1,18 @@
 // src/Struo.Domain/Query/QueryException.cs
 namespace Struo.Domain.Query;
 
-/// <summary>One field-level problem behind a <see cref="QueryException"/>; <c>Locale</c> is set for a per-locale translation field.</summary>
-public sealed record QueryErrorDetail(string Field, string? Locale, string Message);
+/// <summary>
+/// One field-level problem behind a <see cref="QueryException"/>; <c>Locale</c> is set for a per-locale translation
+/// field, and <c>Kind</c> (a <see cref="QueryErrorKinds"/> value) when the detail has a kind a client acts on.
+/// </summary>
+public sealed record QueryErrorDetail(string Field, string? Locale, string Message, string? Kind = null);
+
+/// <summary>The values of <see cref="QueryErrorDetail.Kind"/>.</summary>
+public static class QueryErrorKinds
+{
+    /// <summary>The detail's field is the field whose value is missing.</summary>
+    public const string Required = "required";
+}
 
 /// <summary>Invalid query/parse input. Surfaced as HTTP 400.</summary>
 public sealed class QueryException : Exception

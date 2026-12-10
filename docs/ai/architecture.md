@@ -571,21 +571,27 @@ success. Between triggers, a still-live cookie is caught reactively: `AuthWiring
 (mirroring what `BearerTokenAuthenticationHandler` already does for bearer requests) and signs the
 session out the moment a deactivated account's cookie is next presented.
 
-A write that makes a user a member of a super-admin role they did not belong to ends that user's sessions
-through the **session generation**, not through the revocation service. `User.SessionGeneration` is a
+A write that makes a user a member of a super-admin role they did not belong to ends that user's cookie
+sessions through the **session generation**, not through the revocation service, and clears their API access
+token. `User.SessionGeneration` is a
 non-null integer column (default 0) with no `[CmsField]`, so no REST, GraphQL, revision or schema surface
-reaches it, and the item repository leaves it out of entity updates (`ServerOwnedColumns`). The cookie ticket
+reaches it, and the item repository leaves it out of entity updates (`ServerOwnedColumns`, which also lists
+`AccessToken`, `AccessTokenCreatedAt` and `AccessTokenLastUsedAt`: only the account store, the credential store
+and the promotion store write those, each with a typed column update, and inserts are unaffected). The cookie ticket
 carries the generation read at sign-in as the `struo:session-generation` claim (`SessionGenerationClaim`; the
 password login and the external login both write it, a ticket without the claim counts as 0), and
 `OnValidatePrincipal` signs a session out when the claim differs from the generation it just read: the same
 read as the `IsActive` check, no further query. `SuperAdminPromotionTracker` finds the promoted users
 (`UserWriteInterceptor` for the `roles` of a `user` update, `UserRoleWriteInterceptor` for a `userRole` row
-created or moved) and `ISuperAdminPromotionSessions.InvalidateAsync` increments their generation by a typed
-update inside the write's transaction, so a write that rolls back leaves it alone and a ticket built from a
-read before the promotion is refused too. After the commit `CleanUpAsync` removes the stored tickets through
+created or moved) and `ISuperAdminPromotionSessions.InvalidateAsync` increments their generation and nulls
+`AccessToken`, `AccessTokenCreatedAt` and `AccessTokenLastUsedAt` in one typed update inside the write's
+transaction, so a write that rolls back leaves them alone and a ticket built from a read before the promotion
+is refused too. After the commit `CleanUpAsync` removes the stored tickets through
 `IUserSessionRevocationService`; its failure is logged and never reaches the caller, because the generation
 already ended those sessions. A user who already belonged keeps their sessions, and removing a membership
-changes nothing. Bearer tokens carry no generation.
+changes nothing. A bearer token carries no generation: the bearer handler looks the user up by token hash on
+every request, so clearing the stored hash is what refuses the old token, and a token issued after the promotion
+works.
 
 `tests/Struo.Tests/Architecture/ControllerPersistenceBoundaryTests.cs` guards the boundary the identity
 seams above exist to create: no file under `src/Struo.Api/Controllers/` may mention

@@ -133,6 +133,21 @@ public class DomainErrorMapTests
     }
 
     [Fact]
+    public void A_query_error_detail_hands_its_kind_to_the_wire_detail()
+    {
+        var exception = new QueryException("m", [
+            new QueryErrorDetail("weight", null, "Field 'weight' is required.", QueryErrorKinds.Required),
+            new QueryErrorDetail("weight", "en", "Field 'weight' is out of range."),
+        ]);
+
+        var details = DomainErrorMap.DetailsFor(exception);
+
+        details.Should().Equal(
+            new ValidationDetail("weight", "Field 'weight' is required.", null, null, "required"),
+            new ValidationDetail("weight", "Field 'weight' is out of range.", "en"));
+    }
+
+    [Fact]
     public void PayloadTooLarge_without_a_limit_carries_no_details() =>
         DomainErrorMap.DetailsFor(new PayloadTooLargeException("too big")).Should().BeNull();
 

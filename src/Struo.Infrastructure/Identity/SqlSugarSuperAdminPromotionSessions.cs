@@ -8,13 +8,20 @@ public sealed class SqlSugarSuperAdminPromotionSessions(
     ISqlSugarClient db, IUserSessionRevocationService revocation, ILogger<SqlSugarSuperAdminPromotionSessions> logger)
     : ISuperAdminPromotionSessions
 {
-    // A typed update of this one column: the row's version and its other columns stay as they are.
+    // One typed update: the session generation moves and the API access token is cleared; the row's version
+    // and its other columns stay as they are. The member-init form types the nulls for every backend.
     public async Task InvalidateAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {
         if (userIds.Count == 0) return;
         var ids = userIds.ToList();
         await db.Updateable<User>()
-            .SetColumns(u => u.SessionGeneration == u.SessionGeneration + 1)
+            .SetColumns(u => new User
+            {
+                SessionGeneration = u.SessionGeneration + 1,
+                AccessToken = null,
+                AccessTokenCreatedAt = null,
+                AccessTokenLastUsedAt = null,
+            })
             .Where(u => ids.Contains(u.Id))
             .ExecuteCommandAsync(ct);
     }

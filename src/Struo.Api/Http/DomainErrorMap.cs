@@ -74,7 +74,7 @@ public static class DomainErrorMap
     public static IReadOnlyList<ValidationDetail>? DetailsFor(Exception exception) => exception switch
     {
         QueryException { Details: { Count: > 0 } details } =>
-            details.Select(d => new ValidationDetail(d.Field, d.Message, d.Locale)).ToList(),
+            details.Select(d => new ValidationDetail(d.Field, d.Message, d.Locale, Kind: d.Kind)).ToList(),
         PayloadTooLargeException { Field: { } field, MaxBytes: { } maxBytes } =>
             [new ValidationDetail(field, exception.Message, null, maxBytes)],
         _ => null,
