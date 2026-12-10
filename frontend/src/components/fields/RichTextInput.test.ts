@@ -1276,9 +1276,19 @@ describe('RichTextInput', () => {
   // assertion is what enforces that ordering rather than merely documenting it -- every mount in
   // this describe that the bubble menu needs goes through attachContainer(). vi.useRealTimers()
   // runs in this describe's afterEach, so the clock is handed back even when an assertion throws.
+  //
+  // setInterval/clearInterval stay real: jsdom drives its animation-frame and focus-fixup loop with
+  // an interval it creates lazily and then keeps a reference to for the life of the window. One
+  // created under the fake clock is discarded by vi.useRealTimers() while jsdom still holds it, so
+  // no later requestAnimationFrame in this file would ever fire.
   function useBubbleMenuClock(): void {
     expect(attachedContainers).toHaveLength(0)
-    vi.useFakeTimers()
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'Date', 'performance',
+        'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback',
+      ],
+    })
   }
 
   async function settleBubbleMenu(): Promise<void> {
