@@ -53,6 +53,6 @@ public sealed class User : AuditableEntity
     /// <summary>Counter the cookie ticket carries; a request whose ticket holds another value is refused. Only
     /// <c>ISuperAdminPromotionSessions</c> writes it: the item repository leaves it out of every entity update
     /// (<c>ServerOwnedColumns</c>), so a save of a copy read earlier cannot write an older value back. No
-    /// <c>[CmsField]</c>, so no API surface reaches it.</summary>
+    /// <c>[CmsField]</c>, so no API surface reaches it. The same promotion write clears the access token.</summary>
     public long SessionGeneration { get; set; }
 }

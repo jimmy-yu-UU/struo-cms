@@ -36,7 +36,7 @@ internal static class JunctionRowReader
 /// the form's role field it is governed by write on <c>user</c>; only a super-admin can touch a membership
 /// of a super-admin role or of a super-admin account, and the last active super-admin account cannot lose
 /// its membership (a conflict that rolls the write back). A write that makes a user a member of a
-/// super-admin role they did not belong to ends that user's sessions
+/// super-admin role they did not belong to ends that user's cookie sessions and clears their API access token
 /// (<see cref="ISuperAdminPromotionSessions"/>). A caller who is not a super-admin creates a membership (a new row, or a row moved to another role or user) only in a role
 /// whose grants it holds itself (<see cref="RoleAssignmentCeiling"/>).
 /// </summary>
