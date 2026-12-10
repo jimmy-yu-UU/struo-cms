@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <Version>1.0.0-rc.3</Version>
+    <Version>1.0.0-rc.4</Version>
   </PropertyGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)struo.project.props" />
