@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0-rc.4 — 2026-12-10
+
+### Changed
+
+- A write that makes a user a member of a super-admin role clears that user's API access token, in the
+  same transaction that ends their cookie sessions. A token issued before the promotion answers `401`;
+  a super-admin issues a new one for the account afterwards. A user who already is a super-admin, a
+  membership in any other role, and a removal from the super-admin role leave the token in place. An
+  integration that runs on the token of an account being promoted needs the new token.
+- A validation error detail may carry `kind`. It is `"required"` on a detail whose `field` is the field
+  whose value is missing, for an item's own fields and for a required translation, and absent on every
+  other detail. REST `error.details[]` and the GraphQL `details` error extension both carry it. An
+  interceptor of a fork that reports its own details needs no change.
+
+### Fixed
+
+- Admin: a save refused for a field the form has no input for is worded as a missing value only when
+  the server marks it so (`kind: "required"`). A refusal of another sort naming such a field, an
+  out-of-range or malformed value reported by a fork's interceptor for example, shows the server's
+  message in the save banner instead of asking the operator to supply a value.
+- An item update of a `user` saved from a copy read earlier leaves the API access token and its
+  timestamps as they are in the database, so it cannot write back a token that a password change, a
+  token removal or a promotion cleared in between.
+
 ## 1.0.0-rc.3 — 2026-12-09
 
 > [!CAUTION]
@@ -7,7 +31,7 @@
 >
 > - A caller who is not a super-admin makes a user a member only of a role whose grants it holds.
 >   Creating a `userRole` item, moving one to another role or user, and adding a role through `roles`
->   on a `user` update answer `403 FORBIDDEN` when the role has a read, write or delete flag on for a
+>   on a `user` write answer `403 FORBIDDEN` when the role has a read, write or delete flag on for a
 >   collection on which the caller does not hold that flag. The GraphQL `createUserRole`,
 >   `updateUserRole` and `updateUser` mutations follow the same rule. A flag held through the `public`
 >   role counts as held. Removing a membership, sending the roles a user already has, and assigning a
@@ -18,7 +42,10 @@
 >   `(IEntityRegistry, SuperAdminGuard, ISuperAdminPromotionSessions, RoleAssignmentCeiling)`, and the
 >   `UserWriteInterceptor` constructor takes
 >   `(IEntityRegistry, IUserSessionRevocationService, SuperAdminGuard, RoleAssignmentCeiling, ISuperAdminPromotionSessions, IUserCredentialStore?)`.
->   A fork that builds either itself passes the two added services. A fork coming from before v0.40.0
+>   A fork that builds `UserRoleWriteInterceptor` itself passes `ISuperAdminPromotionSessions` in place
+  of `IUserSessionRevocationService` and adds `RoleAssignmentCeiling`; one that builds
+  `UserWriteInterceptor` itself adds `RoleAssignmentCeiling` and `ISuperAdminPromotionSessions` after
+  `SuperAdminGuard`. A fork coming from before v0.40.0
 >   that builds `PermissionWriteInterceptor` itself passes
 >   `(IEntityRegistry, SuperAdminGuard, IMetadataProvider, GrantCeiling)`.
 > - Core migration `202612090000` adds the `sessiongeneration` column to the users table. Apply it with
@@ -33,8 +60,9 @@
   the counter inside its own transaction, so a session issued before it is refused on its next request
   even when removing the stored sessions fails, and so is a sign-in that read the account before the
   promotion and finished after it. Removing the stored sessions is cleanup: a failure is logged and the
-  write reports success, without `SESSION_REVOCATION_FAILED`. Sessions that exist at the upgrade stay
-  valid. Bearer tokens are not affected.
+  write reports success, without `SESSION_REVOCATION_FAILED`. The upgrade itself ends no session: one
+  issued before it counts as generation zero. Without `Redis:ConnectionString` sessions live in the
+  process, so the restart that comes with any upgrade ends them. Bearer tokens are not affected.
 - An enabled OIDC provider may use an `http` Authority in the Development environment when its host is
   loopback (`localhost`, `127.0.0.1`, `[::1]`), so a local identity provider works without TLS. Any
   other `http` Authority, and any `http` Authority outside Development, stops the host at startup.
