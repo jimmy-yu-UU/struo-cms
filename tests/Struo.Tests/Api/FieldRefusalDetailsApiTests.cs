@@ -22,7 +22,8 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
 
     private static StringContent Json(string body) => new(body, System.Text.Encoding.UTF8, "application/json");
 
-    private static async Task AssertDetailAsync(HttpResponseMessage response, string message, string field)
+    private static async Task AssertDetailAsync(
+        HttpResponseMessage response, string message, string field, string? kind = null)
     {
         var text = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, text);
@@ -33,6 +34,8 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
         detail.GetProperty("field").GetString().Should().Be(field);
         detail.GetProperty("message").GetString().Should().Be(message);
         detail.TryGetProperty("locale", out _).Should().BeFalse();
+        if (kind is null) detail.TryGetProperty("kind", out _).Should().BeFalse();
+        else detail.GetProperty("kind").GetString().Should().Be(kind);
     }
 
     [Fact]
@@ -42,7 +45,7 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
 
         await AssertDetailAsync(
             await client.PostAsync("/api/items/fxGauge", Json("{" + Gauge.Replace("\"weight\":0,", "") + "}")),
-            "Field 'weight' is required.", "weight");
+            "Field 'weight' is required.", "weight", kind: "required");
     }
 
     [Fact]
@@ -52,7 +55,7 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
 
         await AssertDetailAsync(
             await client.PostAsync("/api/items/fxGauge", Json("{" + Gauge.Replace("\"name\":\"g\"", "\"name\":\" \"") + "}")),
-            "Field 'name' is required.", "name");
+            "Field 'name' is required.", "name", kind: "required");
     }
 
     [Fact]
@@ -100,7 +103,7 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
 
         await AssertDetailAsync(
             await client.PutAsync($"/api/items/fxGauge/{id}", Json("{\"name\":null}")),
-            "Field 'name' is required.", "name");
+            "Field 'name' is required.", "name", kind: "required");
     }
 
     [Fact]
@@ -119,6 +122,7 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
         var detail = error.GetProperty("extensions").GetProperty("details").EnumerateArray().Single();
         detail.GetProperty("field").GetString().Should().Be("weight");
         detail.GetProperty("message").GetString().Should().Be("Field 'weight' is required.");
+        detail.GetProperty("kind").GetString().Should().Be("required");
     }
 
     [Fact]
@@ -135,7 +139,8 @@ public sealed class FieldRefusalDetailsApiTests(ApiFactory factory)
 
         var error = Root(await response.Content.ReadAsStringAsync()).GetProperty("errors")[0];
         error.GetProperty("message").GetString().Should().Be("Field 'weight' has an invalid value.");
-        error.GetProperty("extensions").GetProperty("details").EnumerateArray().Single()
-            .GetProperty("field").GetString().Should().Be("weight");
+        var detail = error.GetProperty("extensions").GetProperty("details").EnumerateArray().Single();
+        detail.GetProperty("field").GetString().Should().Be("weight");
+        detail.TryGetProperty("kind", out _).Should().BeFalse();
     }
 }

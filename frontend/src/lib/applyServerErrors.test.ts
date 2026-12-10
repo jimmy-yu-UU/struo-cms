@@ -104,7 +104,7 @@ describe('splitServerErrors with fields that have no input', () => {
 
   it('reports a detail naming a field without an input by its label, not as a field error or leftover', () => {
     const r = splitServerErrors(
-      [{ field: 'SECRET', message: 'x' }, { field: 'secret', message: 'y' }, { field: 'mystery', message: 'z' }],
+      [{ field: 'SECRET', message: 'x', kind: 'required' }, { field: 'secret', message: 'y', kind: 'required' }, { field: 'mystery', message: 'z', kind: 'required' }],
       known, undefined, { withoutInput })
     expect(r.withoutInput).toEqual(['Secret', 'mystery'])
     expect(r.fieldErrors).toEqual({})
@@ -145,7 +145,7 @@ describe('splitServerErrors with a relation foreign key', () => {
   })
 
   it('sends a foreign key of a relation the form does not render to the banner', () => {
-    const r = splitServerErrors([{ field: 'otherId', message: 'x' }], known, undefined, { relationKeys, withoutInput: new Map([['otherid', 'OtherId']]) })
+    const r = splitServerErrors([{ field: 'otherId', message: 'x', kind: 'required' }], known, undefined, { relationKeys, withoutInput: new Map([['otherid', 'OtherId']]) })
     expect(r.withoutInput).toEqual(['OtherId'])
     expect(r.fieldErrors).toEqual({})
   })
@@ -154,7 +154,7 @@ describe('splitServerErrors with a relation foreign key', () => {
 describe('splitServerErrors with a field the schema does not list', () => {
   it('reports it under the field name as the server gave it, once per field', () => {
     const r = splitServerErrors(
-      [{ field: 'hiddenCount', message: "Field 'hiddenCount' is required." }, { field: 'HIDDENCOUNT', message: 'again' }],
+      [{ field: 'hiddenCount', message: "Field 'hiddenCount' is required.", kind: 'required' }, { field: 'HIDDENCOUNT', message: 'again', kind: 'required' }],
       known)
     expect(r.withoutInput).toEqual(['hiddenCount'])
     expect(r.fieldErrors).toEqual({})
@@ -163,14 +163,14 @@ describe('splitServerErrors with a field the schema does not list', () => {
 
   it('keeps a field with an input as a field error beside one the schema does not list', () => {
     const r = splitServerErrors(
-      [{ field: 'title', message: 'dup' }, { field: 'hiddenCount', message: 'm' }], known)
+      [{ field: 'title', message: 'dup' }, { field: 'hiddenCount', message: 'm', kind: 'required' }], known)
     expect(r.fieldErrors).toEqual({ title: 'dup' })
     expect(r.withoutInput).toEqual(['hiddenCount'])
   })
 
   it('keeps a relation key on its relation and a mapped field on its label', () => {
     const r = splitServerErrors(
-      [{ field: 'categoryId', message: 'bad' }, { field: 'secret', message: 'x' }, { field: 'hiddenCount', message: 'y' }],
+      [{ field: 'categoryId', message: 'bad' }, { field: 'secret', message: 'x', kind: 'required' }, { field: 'hiddenCount', message: 'y', kind: 'required' }],
       known, undefined,
       { relationKeys: new Map([['categoryid', 'category']]), withoutInput: new Map([['secret', 'Secret']]) })
     expect(r.fieldErrors).toEqual({ category: 'bad' })
@@ -189,7 +189,7 @@ describe('splitServerErrors with a field the schema does not list', () => {
 
   it('lets the foreign-key and without-input rules map a relation-named detail as they do', () => {
     const r = splitServerErrors(
-      [{ field: 'category', message: 'a' }, { field: 'secret', message: 'b' }],
+      [{ field: 'category', message: 'a' }, { field: 'secret', message: 'b', kind: 'required' }],
       known, undefined,
       { relationNames: ['category', 'secret'], relationKeys: new Map([['category', 'category']]),
         withoutInput: new Map([['secret', 'Secret']]) })
@@ -203,5 +203,40 @@ describe('splitServerErrors with a field the schema does not list', () => {
       { defaultLocale: 'en', locales: new Set(['en']) })
     expect(r.leftover).toEqual(['req'])
     expect(r.withoutInput).toEqual([])
+  })
+})
+
+describe('splitServerErrors with a detail that is not a missing value', () => {
+  it('keeps the server message of a refused value for a field the schema does not list', () => {
+    const r = splitServerErrors([{ field: 'hiddenCount', message: "Field 'hiddenCount' is out of range." }], known)
+    expect(r.leftover).toEqual(["Field 'hiddenCount' is out of range."])
+    expect(r.withoutInput).toEqual([])
+    expect(r.fieldErrors).toEqual({})
+  })
+
+  it('keeps the server message of a bad format for a field that is not a field at all', () => {
+    const r = splitServerErrors([{ field: 'notAField', message: "Field 'notAField' has an invalid format." }], known)
+    expect(r.leftover).toEqual(["Field 'notAField' has an invalid format."])
+    expect(r.withoutInput).toEqual([])
+  })
+
+  it('keeps the server message for a schema field listed without an input unless the detail is a missing value', () => {
+    const withoutInput: ReadonlyMap<string, string> = new Map([['secret', 'Secret']])
+    const refused = splitServerErrors([{ field: 'secret', message: 'Too long.' }], known, undefined, { withoutInput })
+    expect(refused.leftover).toEqual(['Too long.'])
+    expect(refused.withoutInput).toEqual([])
+    const missing = splitServerErrors(
+      [{ field: 'secret', message: 'Required.', kind: 'required' }], known, undefined, { withoutInput })
+    expect(missing.withoutInput).toEqual(['Secret'])
+    expect(missing.leftover).toEqual([])
+  })
+
+  it('reports a missing value once and keeps a refused value of the same field in leftover', () => {
+    const r = splitServerErrors([
+      { field: 'hiddenCount', message: 'm', kind: 'required' },
+      { field: 'hiddenCount', message: 'Out of range.' },
+    ], known)
+    expect(r.withoutInput).toEqual(['hiddenCount'])
+    expect(r.leftover).toEqual(['Out of range.'])
   })
 })
