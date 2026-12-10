@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0 — 2026-12-10
+
+The changes since 1.0.0-rc.4. The breaking changes since v0.41.0 are listed in the `1.0.0-rc` sections.
+
+### Changed
+
+- Removing a user's API access token and changing a user's password clear the token's issue time and
+  last-used time together with the token, as making the user a super-admin does.
+- HtmlSanitizer is 11.0.26. The core sanitizer works from an explicit list of tags and attributes, so
+  what it lets through is the same.
+
+### Security
+
+- `Microsoft.Bcl.Cryptography` is pinned to 10.0.16. GHSA-jhxf-6qff-p2jg (CVE-2026-128145, high, a
+  denial of service in .NET) covers the 10.0.2 that `Microsoft.IdentityModel.Tokens` brings in, and
+  NuGet audit fails the package restore for it with `NU1903`. 1.0.0-rc.4 and earlier versions lack the
+  pin, so `dotnet restore`, `dotnet build` and the image builds fail on them; they restore again once
+  1.0.0 is merged.
+
 ## 1.0.0-rc.4 — 2026-12-10
 
 ### Changed
@@ -12,7 +31,13 @@
 - A validation error detail may carry `kind`. It is `"required"` on a detail whose `field` is the field
   whose value is missing, for an item's own fields and for a required translation, and absent on every
   other detail. REST `error.details[]` and the GraphQL `details` error extension both carry it. An
-  interceptor of a fork that reports its own details needs no change.
+  interceptor of a fork that reports its own details compiles as written. When it reports a missing
+  value for a field the form has no input for, the detail carries `Kind = QueryErrorKinds.Required`
+  for the admin to word it as a missing value; for a detail without `Kind` the save banner shows the
+  server's message.
+- `Kind` is a trailing positional parameter of `QueryErrorDetail` and of `ValidationDetail`. Code that
+  deconstructs either type by position, or matches it with a positional pattern
+  (`var (field, locale, message) = detail;` for example), adds the new position.
 
 ### Fixed
 
@@ -43,9 +68,9 @@
 >   `UserWriteInterceptor` constructor takes
 >   `(IEntityRegistry, IUserSessionRevocationService, SuperAdminGuard, RoleAssignmentCeiling, ISuperAdminPromotionSessions, IUserCredentialStore?)`.
 >   A fork that builds `UserRoleWriteInterceptor` itself passes `ISuperAdminPromotionSessions` in place
-  of `IUserSessionRevocationService` and adds `RoleAssignmentCeiling`; one that builds
-  `UserWriteInterceptor` itself adds `RoleAssignmentCeiling` and `ISuperAdminPromotionSessions` after
-  `SuperAdminGuard`. A fork coming from before v0.40.0
+>   of `IUserSessionRevocationService` and adds `RoleAssignmentCeiling`; one that builds
+>   `UserWriteInterceptor` itself adds `RoleAssignmentCeiling` and `ISuperAdminPromotionSessions` after
+>   `SuperAdminGuard`. A fork coming from before v0.40.0
 >   that builds `PermissionWriteInterceptor` itself passes
 >   `(IEntityRegistry, SuperAdminGuard, IMetadataProvider, GrantCeiling)`.
 > - Core migration `202612090000` adds the `sessiongeneration` column to the users table. Apply it with
