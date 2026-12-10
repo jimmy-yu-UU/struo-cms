@@ -9,7 +9,9 @@ public sealed record ValidationDetail(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Locale = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    long? MaxBytes = null);
+    long? MaxBytes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Kind = null);
 
 public sealed record ErrorBody(
     string Code,
