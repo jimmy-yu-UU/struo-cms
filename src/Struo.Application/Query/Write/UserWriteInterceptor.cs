@@ -12,7 +12,8 @@ namespace Struo.Application.Query;
 /// change, delete or restore an account that belongs to a super-admin role, or assign such a role; the
 /// last active account of the super-admin roles can be neither deactivated, stripped of its role nor
 /// deleted (a conflict that rolls the write back). A write that makes a user a member of a super-admin role
-/// they did not belong to ends that user's sessions (<see cref="ISuperAdminPromotionSessions"/>). A caller who
+/// they did not belong to ends that user's cookie sessions and clears their API access token
+/// (<see cref="ISuperAdminPromotionSessions"/>). A caller who
 /// is not a super-admin adds a role only when it holds the role's grants itself
 /// (<see cref="RoleAssignmentCeiling"/>). Deleting a user clears that user's sessions: the
 /// per-request liveness check only catches a deleted user's session on its next use, so a session never

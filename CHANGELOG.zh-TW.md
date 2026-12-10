@@ -1,12 +1,32 @@
 # 版本紀錄
 
+## 1.0.0-rc.4 — 2026-12-10
+
+### 變更
+
+- 讓使用者成為超級管理員角色成員的寫入，會在結束其 cookie session 的同一個交易內清除該使用者的
+  API 存取權杖。升權之前簽發的權杖回應 `401`；之後由超級管理員為該帳號重新簽發。原本就是超級管理員
+  的使用者、加入其他角色、以及移出超級管理員角色，權杖都保留。以被升權帳號的權杖運作的整合，需要
+  換成新的權杖。
+- 驗證錯誤的明細可以帶 `kind`。明細的 `field` 就是缺少值的那個欄位時，`kind` 為 `"required"`
+  （項目自身的欄位與必填的翻譯）；其他明細不帶這個屬性。REST 的 `error.details[]` 與 GraphQL 的
+  `details` 錯誤 extension 都會帶。fork 的攔截器自行回報明細時不需要修改。
+
+### 修正
+
+- 後台：儲存被拒絕、而原因是表單沒有輸入欄的欄位時，只有伺服器標示為缺值（`kind: "required"`）
+  才以缺值的句子說明。點名這類欄位的其他拒絕（例如 fork 的攔截器回報超出範圍或格式錯誤），儲存
+  橫幅顯示伺服器的訊息，不會要求操作者補值。
+- 以先前讀到的副本儲存 `user` 項目時，API 存取權杖與它的時間戳維持資料庫中的值，不會把期間被
+  改密碼、移除權杖或升權清掉的權杖寫回去。
+
 ## 1.0.0-rc.3 — 2026-12-09
 
 > [!CAUTION]
 > **破壞性變更**
 >
 > - 非超級管理員只能把使用者加進「授權自己都持有」的角色。建立 `userRole` 項目、把它移到另一個角色
->   或使用者、以及在 `user` 更新的 `roles` 中加入角色時，若該角色對某個集合開啟了呼叫者沒有的讀取、
+>   或使用者、以及在 `user` 寫入的 `roles` 中加入角色時，若該角色對某個集合開啟了呼叫者沒有的讀取、
 >   寫入或刪除旗標，回應 `403 FORBIDDEN`。GraphQL 的 `createUserRole`、`updateUserRole` 與
 >   `updateUser` mutation 適用同一規則。經由 `public` 角色持有的旗標視為持有。移除成員、送出使用者
 >   原本就有的角色、指派沒有任何授權的角色都不受限制，超級管理員也不受限制。原本會指派高於自身權限
@@ -15,7 +35,10 @@
 >   `(IEntityRegistry, SuperAdminGuard, ISuperAdminPromotionSessions, RoleAssignmentCeiling)`，
 >   `UserWriteInterceptor` 的建構式參數為
 >   `(IEntityRegistry, IUserSessionRevocationService, SuperAdminGuard, RoleAssignmentCeiling, ISuperAdminPromotionSessions, IUserCredentialStore?)`。
->   自行建構這兩個型別的 fork 要傳入新增的兩個服務。從 v0.40.0 之前升級、且自行建構
+>   自行建構 `UserRoleWriteInterceptor` 的 fork，把 `IUserSessionRevocationService` 換成
+  `ISuperAdminPromotionSessions`，並加上 `RoleAssignmentCeiling`；自行建構 `UserWriteInterceptor`
+  的 fork，在 `SuperAdminGuard` 之後加上 `RoleAssignmentCeiling` 與 `ISuperAdminPromotionSessions`。
+  從 v0.40.0 之前升級、且自行建構
 >   `PermissionWriteInterceptor` 的 fork，參數為
 >   `(IEntityRegistry, SuperAdminGuard, IMetadataProvider, GrantCeiling)`。
 > - 核心 migration `202612090000` 在使用者資料表加上 `sessiongeneration` 欄位。新版開始服務請求之前
@@ -27,8 +50,9 @@
   計數，cookie session 帶著簽發當時的值，每個 cookie 請求在原本就會做的使用者讀取上比對兩者。升權在
   自己的交易內遞增計數，所以升權之前簽發的 session 會在下一個請求被拒絕，即使移除已儲存的 session
   失敗也一樣；在升權之前讀取帳號、升權之後才完成的登入也會被拒絕。移除已儲存的 session 屬於清理：
-  失敗只記錄日誌，寫入回報成功，不回 `SESSION_REVOCATION_FAILED`。升級當下已存在的 session 繼續
-  有效。Bearer 權杖不受影響。
+  失敗只記錄日誌，寫入回報成功，不回 `SESSION_REVOCATION_FAILED`。升級本身不會結束任何 session：
+  升級之前簽發的 session 視為世代零。沒有設定 `Redis:ConnectionString` 時 session 存在行程內，
+  任何升級都會伴隨的重啟會讓它們失效。Bearer 權杖不受影響。
 - 啟用的 OIDC 提供者在 Development 環境、且 Authority 主機為 loopback（`localhost`、`127.0.0.1`、
   `[::1]`）時可以使用 `http`，本機的身分提供者不需要 TLS。其他的 `http` Authority，以及
   Development 以外環境的任何 `http` Authority，主機啟動時失敗。

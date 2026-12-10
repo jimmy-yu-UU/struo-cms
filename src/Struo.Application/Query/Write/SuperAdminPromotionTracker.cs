@@ -4,8 +4,9 @@ namespace Struo.Application.Query;
 
 /// <summary>
 /// For one write: which users became members of a super-admin role without having belonged to one. Their
-/// session generation moves inside the write's transaction, which ends every session they hold, and their
-/// stored sessions are removed once the write is committed (<see cref="ISuperAdminPromotionSessions"/>). The
+/// session generation moves and their API access token is cleared inside the write's transaction, which ends
+/// every cookie session they hold, and their stored sessions are removed once the write is committed
+/// (<see cref="ISuperAdminPromotionSessions"/>). The
 /// membership before the write is read inside the transaction, after the super-admin role rows are locked;
 /// the membership after it is read in the same transaction, once the rows are written.
 /// </summary>
