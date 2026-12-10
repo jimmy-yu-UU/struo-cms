@@ -50,7 +50,15 @@ public sealed class SqlSugarUserAccountStore(ISqlSugarClient db) : IUserAccountS
 
     public Task<bool> SetPasswordAsync(
         Guid id, string passwordHash, Guid? actor, DateTime nowUtc, CancellationToken ct = default) =>
-        ApplyAsync(id, actor, nowUtc, u => new User { Password = passwordHash, AccessToken = null }, ct);
+        ApplyAsync(id, actor, nowUtc,
+            u => new User
+            {
+                Password = passwordHash,
+                AccessToken = null,
+                AccessTokenCreatedAt = null,
+                AccessTokenLastUsedAt = null,
+            },
+            ct);
 
     public Task<bool> SetAccessTokenAsync(
         Guid id, string tokenHash, Guid? actor, DateTime nowUtc, CancellationToken ct = default) =>
@@ -60,7 +68,9 @@ public sealed class SqlSugarUserAccountStore(ISqlSugarClient db) : IUserAccountS
 
     public Task<bool> ClearAccessTokenAsync(
         Guid id, Guid? actor, DateTime nowUtc, CancellationToken ct = default) =>
-        ApplyAsync(id, actor, nowUtc, u => new User { AccessToken = null }, ct);
+        ApplyAsync(id, actor, nowUtc,
+            u => new User { AccessToken = null, AccessTokenCreatedAt = null, AccessTokenLastUsedAt = null },
+            ct);
 
     /// <summary>
     /// Applies a column-scoped credential update with the audit trio chained on, returning whether a

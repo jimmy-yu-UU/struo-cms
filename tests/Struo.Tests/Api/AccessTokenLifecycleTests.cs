@@ -105,6 +105,34 @@ public class AccessTokenLifecycleTests(ApiFactory factory)
         revoked.GetProperty("lastUsedAt").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_the_token_or_changing_the_password_clears_both_timestamps(bool changePassword)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ISqlSugarClient>();
+        var accounts = new SqlSugarUserAccountStore(db);
+        var credentials = new SqlSugarUserCredentialStore(db);
+        var id = await accounts.CreateAsync($"tok-clear-{Guid.CreateVersion7():N}@struo.test", "enc:initial", null);
+
+        await accounts.SetAccessTokenAsync(id, "token-hash", actor: null, DateTime.UtcNow);
+        await credentials.TouchAccessTokenLastUsedAsync(id, DateTime.UtcNow);
+        var issued = await db.Queryable<User>().Where(u => u.Id == id).FirstAsync();
+        issued.AccessTokenCreatedAt.Should().NotBeNull();
+        issued.AccessTokenLastUsedAt.Should().NotBeNull();
+
+        var done = changePassword
+            ? await accounts.SetPasswordAsync(id, "enc:rotated", actor: null, DateTime.UtcNow)
+            : await accounts.ClearAccessTokenAsync(id, actor: null, DateTime.UtcNow);
+        done.Should().BeTrue();
+
+        var after = await db.Queryable<User>().Where(u => u.Id == id).FirstAsync();
+        after.AccessToken.Should().BeNull();
+        after.AccessTokenCreatedAt.Should().BeNull("the token is gone, so is the time it was issued");
+        after.AccessTokenLastUsedAt.Should().BeNull("the token is gone, so is the time it was last used");
+    }
+
     [Fact]
     public async Task Info_needs_read_on_user_and_is_404_for_unknown_user()
     {

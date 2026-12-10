@@ -1,5 +1,22 @@
 # 版本紀錄
 
+## 1.0.0 — 2026-12-10
+
+以下是 1.0.0-rc.4 之後的變更。v0.41.0 之後的破壞性變更列在各個 `1.0.0-rc` 區段。
+
+### 變更
+
+- 移除使用者的 API 存取權杖、以及變更使用者的密碼時，權杖的簽發時間與最後使用時間會和權杖一起
+  清除，與讓使用者成為超級管理員時相同。
+- HtmlSanitizer 為 11.0.26。核心的清理器以明列的標籤與屬性清單運作，清理結果不變。
+
+### 安全性
+
+- `Microsoft.Bcl.Cryptography` 固定在 10.0.16。GHSA-jhxf-6qff-p2jg（CVE-2026-128145，嚴重程度
+  high，.NET 的阻斷服務）涵蓋由 `Microsoft.IdentityModel.Tokens` 間接帶入的 10.0.2，NuGet 稽核因此
+  以 `NU1903` 讓套件還原失敗。1.0.0-rc.4 與更早的版本沒有這個固定，`dotnet restore`、`dotnet build`
+  與映像建置都會失敗；合併 1.0.0 之後即可還原。
+
 ## 1.0.0-rc.4 — 2026-12-10
 
 ### 變更
@@ -10,7 +27,11 @@
   換成新的權杖。
 - 驗證錯誤的明細可以帶 `kind`。明細的 `field` 就是缺少值的那個欄位時，`kind` 為 `"required"`
   （項目自身的欄位與必填的翻譯）；其他明細不帶這個屬性。REST 的 `error.details[]` 與 GraphQL 的
-  `details` 錯誤 extension 都會帶。fork 的攔截器自行回報明細時不需要修改。
+  `details` 錯誤 extension 都會帶。fork 的攔截器自行回報明細時，原本的建構方式仍可編譯。它對表單
+  沒有輸入欄的欄位回報缺值時，明細帶上 `Kind = QueryErrorKinds.Required`，後台才以缺值的句子
+  說明；不帶 `Kind` 的明細，儲存橫幅顯示伺服器的訊息。
+- `QueryErrorDetail` 與 `ValidationDetail` 的 `Kind` 是加在尾端的位置參數。以位置解構或位置樣式
+  比對這兩個型別的程式碼（例如 `var (field, locale, message) = detail;`）要補上這個位置。
 
 ### 修正
 
@@ -36,9 +57,9 @@
 >   `UserWriteInterceptor` 的建構式參數為
 >   `(IEntityRegistry, IUserSessionRevocationService, SuperAdminGuard, RoleAssignmentCeiling, ISuperAdminPromotionSessions, IUserCredentialStore?)`。
 >   自行建構 `UserRoleWriteInterceptor` 的 fork，把 `IUserSessionRevocationService` 換成
-  `ISuperAdminPromotionSessions`，並加上 `RoleAssignmentCeiling`；自行建構 `UserWriteInterceptor`
-  的 fork，在 `SuperAdminGuard` 之後加上 `RoleAssignmentCeiling` 與 `ISuperAdminPromotionSessions`。
-  從 v0.40.0 之前升級、且自行建構
+>   `ISuperAdminPromotionSessions`，並加上 `RoleAssignmentCeiling`；自行建構 `UserWriteInterceptor`
+>   的 fork，在 `SuperAdminGuard` 之後加上 `RoleAssignmentCeiling` 與 `ISuperAdminPromotionSessions`。
+>   從 v0.40.0 之前升級、且自行建構
 >   `PermissionWriteInterceptor` 的 fork，參數為
 >   `(IEntityRegistry, SuperAdminGuard, IMetadataProvider, GrantCeiling)`。
 > - 核心 migration `202612090000` 在使用者資料表加上 `sessiongeneration` 欄位。新版開始服務請求之前
