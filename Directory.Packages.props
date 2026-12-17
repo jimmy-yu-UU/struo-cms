@@ -11,7 +11,7 @@
     <PackageVersion Include="FluentMigrator.Runner.Postgres" Version="8.0.1" />
     <PackageVersion Include="FluentMigrator.Runner.SQLite" Version="8.0.1" />
     <PackageVersion Include="FluentMigrator.Runner.SqlServer" Version="8.0.1" />
-    <PackageVersion Include="HotChocolate.AspNetCore" Version="16.8.1" />
+    <PackageVersion Include="HotChocolate.AspNetCore" Version="16.8.2" />
     <PackageVersion Include="HtmlSanitizer" Version="11.0.88" />
     <PackageVersion Include="Isopoh.Cryptography.Argon2" Version="2.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
