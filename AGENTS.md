@@ -549,7 +549,8 @@ stack; the `sample` project is not run by CI.
   `docs/ai/decisions/microsoft-openapi-stays-on-2x.md` has the evidence and when to revisit.
 - While the project targets .NET 10, never move a package versioned with .NET (`Microsoft.AspNetCore.*`,
   `Microsoft.Extensions.*`, `Microsoft.Bcl.Cryptography`, `Microsoft.Data.Sqlite`,
-  `System.Security.Cryptography.Pkcs`) to 11.x.
+  `System.Security.Cryptography.Pkcs`) to 11.x, nor `Npgsql` or `Serilog.AspNetCore`, whose 11.x
+  requires `Microsoft.Extensions.*` 11.x.
   `docs/ai/decisions/dotnet-versioned-packages-stay-on-10x.md` has the evidence and when to revisit.
 - Never add a business collection to core: anything under `src/Struo.*` except `Content/` and
   `Migrations/` in `src/Struo.Api`, which belong to the fork. New content goes in those two directories or
