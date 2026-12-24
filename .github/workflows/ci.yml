@@ -224,7 +224,7 @@ jobs:
           cache-dir: ${{ runner.temp }}/trivy
       - name: Upload the api scan to code scanning
         if: ${{ !cancelled() && steps.build-api.outcome == 'success' && steps.sarif-gate.outputs.upload == 'true' }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-api.sarif
           category: trivy-api
@@ -241,7 +241,7 @@ jobs:
           cache-dir: ${{ runner.temp }}/trivy
       - name: Upload the admin scan to code scanning
         if: ${{ !cancelled() && steps.build-admin.outcome == 'success' && steps.sarif-gate.outputs.upload == 'true' }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-admin.sarif
           category: trivy-admin
@@ -495,7 +495,7 @@ jobs:
       # entry moves it. projectBaseDir is needed because `defaults.run.working-directory`
       # applies to `run` steps only.
       - name: Analyze
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
