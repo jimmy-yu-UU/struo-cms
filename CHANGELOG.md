@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.1 — 2026-12-28
+
+A maintenance release: package and base-image updates. The core's own code and its database schema are
+the same as in 1.0.0, so there is no migration to run.
+
+### Changed
+
+- HotChocolate is 16.8.3. GraphQL accepts an empty selection set, which 1.0.0 refuses with a
+  validation error: `{ articles { } }` answers `{ "data": { "articles": {} } }`. A fork with its own
+  GraphQL types, directives or type interceptors reads HotChocolate's 16.7 to 16.8 migration guide.
+- Scalar.AspNetCore, which serves the API explorer, moves from 2.21.0 to 3.5.2.
+- Other backend packages: the `Microsoft.AspNetCore.*` and `Microsoft.Extensions.*` packages,
+  `Microsoft.Data.Sqlite` and `System.Security.Cryptography.Pkcs` are 10.0.16, HtmlSanitizer is
+  11.0.90 and AWSSDK.S3 is 4.1.100.2.
+- Admin: Vue is 3.5.48, vue-i18n 11.4.29, Pinia 4.1.1, TanStack Table 9.3.3 and TipTap 3.35.3.
+- The frontend image builds on `node:24.24.0-alpine` and runs on `nginx:1.30.9-alpine`.
+- Dependabot proposes no 11.x major for the packages versioned with .NET, nor for `Npgsql` and
+  `Serilog.AspNetCore`, while the project targets .NET 10. The reason is in
+  `docs/ai/decisions/dotnet-versioned-packages-stay-on-10x.md`.
+
 ## 1.0.0 — 2026-12-10
 
 The changes since 1.0.0-rc.4. The breaking changes since v0.41.0 are listed in the `1.0.0-rc` sections.

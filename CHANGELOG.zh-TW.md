@@ -1,5 +1,23 @@
 # 版本紀錄
 
+## 1.0.1 — 2026-12-28
+
+維護版本：更新套件與基底映像。核心自身的程式碼與資料庫結構和 1.0.0 相同，不需要執行 migration。
+
+### 變更
+
+- HotChocolate 為 16.8.3。GraphQL 接受空的 selection set，1.0.0 則以驗證錯誤拒絕：
+  `{ articles { } }` 回應 `{ "data": { "articles": {} } }`。自行加入 GraphQL 型別、directive 或
+  type interceptor 的 fork，請參閱 HotChocolate 的 16.7 至 16.8 遷移指南。
+- 提供 API 瀏覽頁面的 Scalar.AspNetCore 由 2.21.0 升至 3.5.2。
+- 其他後端套件：`Microsoft.AspNetCore.*`、`Microsoft.Extensions.*`、`Microsoft.Data.Sqlite` 與
+  `System.Security.Cryptography.Pkcs` 為 10.0.16，HtmlSanitizer 為 11.0.90，AWSSDK.S3 為 4.1.100.2。
+- 後台：Vue 為 3.5.48、vue-i18n 為 11.4.29、Pinia 為 4.1.1、TanStack Table 為 9.3.3、TipTap 為
+  3.35.3。
+- 前端映像以 `node:24.24.0-alpine` 建置，以 `nginx:1.30.9-alpine` 執行。
+- 專案以 .NET 10 為目標期間，Dependabot 不對隨 .NET 發行的套件、`Npgsql` 與 `Serilog.AspNetCore`
+  提出 11.x 主版本更新。原因見 `docs/ai/decisions/dotnet-versioned-packages-stay-on-10x.md`。
+
 ## 1.0.0 — 2026-12-10
 
 以下是 1.0.0-rc.4 之後的變更。v0.41.0 之後的破壞性變更列在各個 `1.0.0-rc` 區段。
