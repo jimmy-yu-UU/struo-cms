@@ -18,7 +18,7 @@ namespace Struo.Infrastructure.Files;
 /// reference the framework <see cref="File"/> entity directly. Bypasses <c>ItemService</c>, so each
 /// write path raises its own post-commit <see cref="IItemChangeNotifier"/> notification.
 /// </summary>
-public sealed class FileService(
+public sealed partial class FileService(
     ISqlSugarClient db,
     FileStorageServices storage,
     FileServiceCollaborators collaborators,
@@ -71,6 +71,18 @@ public sealed class FileService(
         CancellationToken ct = default)
     {
         NulCharacter.RequireNone("fileName", fileName);
+        return await ReceiveAsync(
+            content, contentType, length,
+            (buffer, mediaType, dims) => SaveAsync(buffer, fileName, mediaType, dims, folderId, ct), ct);
+    }
+
+    // Validates and spools an incoming body, then hands the drained buffer to `save` together with the
+    // bare media type and the probed image dimensions. A buffer-limit breach anywhere inside, `save`
+    // included, surfaces as the 413.
+    private async Task<File> ReceiveAsync(
+        Stream content, string contentType, long length,
+        Func<Stream, string, (int Width, int Height)?, Task<File>> save, CancellationToken ct)
+    {
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)
             throw TooLarge();
@@ -127,7 +139,7 @@ public sealed class FileService(
             var dims = imageReader.TryRead(buffer, mediaType);
             buffer.Position = 0;
 
-            return await SaveAsync(buffer, fileName, mediaType, dims, folderId, ct);
+            return await save(buffer, mediaType, dims);
         }
         catch (IOException ex) when (ex.Message.Contains("Buffer limit", StringComparison.OrdinalIgnoreCase))
         {
