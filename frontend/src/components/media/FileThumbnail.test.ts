@@ -85,6 +85,13 @@ describe('FileThumbnail', () => {
     expect(w.get('img').attributes('src')).toMatch(/\?v=3$/)
   })
 
+  it('keeps a broken image broken when an equal file object arrives', async () => {
+    const w = mount(FileThumbnail, { props: { file: { ...image, version: 2 } } })
+    await w.get('img').trigger('error')
+    await w.setProps({ file: { ...image, version: 2 } })
+    expect(w.find('img').exists()).toBe(false)
+  })
+
   it('shows the image again when the same component is given another file after a load error', async () => {
     const w = mount(FileThumbnail, { props: { file: image } })
     await w.get('img').trigger('error')

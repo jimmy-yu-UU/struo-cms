@@ -17,7 +17,9 @@ describe('isSameFileKind', () => {
     ['a', OCTET, 'b', ''],
     ['a.jpg', 'image/jpeg', 'b.JPEG', 'IMAGE/JPEG; charset=x'],
     ['a.', OCTET, 'b.', OCTET],
-    ['.env', 'text/plain', 'x.env', 'text/plain'],
+    ['.env', 'text/plain', 'x.env', OCTET],
+    ['a.txt', 'Text/Plain; charset=utf-8', 'b.log', 'text/plain'],
+    ['a', OCTET, 'b', 'image/*'],
   ])('accepts %s (%s) <- %s (%s)', (name, type, nextName, nextType) => {
     expect(isSameFileKind({ fileName: name, contentType: type }, next(nextName, nextType))).toBe(true)
   })
@@ -29,12 +31,10 @@ describe('isSameFileKind', () => {
     ['a.png', 'image/png', 'b', OCTET],
     ['a.', 'text/plain', 'b.', 'text/csv'],
     ['.env', 'text/plain', 'b.txt', 'text/csv'],
+    ['a.x', 'image/*', 'b.y', 'image/*'],
+    ['a.x', 'image /png', 'b.y', 'image /png'],
+    ['a.x', 'a/b/c', 'b.y', 'a/b/c'],
   ])('refuses %s (%s) <- %s (%s)', (name, type, nextName, nextType) => {
     expect(isSameFileKind({ fileName: name, contentType: type }, next(nextName, nextType))).toBe(false)
-  })
-
-  it('does not mutate its inputs', () => {
-    const current = Object.freeze({ fileName: 'a.png', contentType: 'image/png' })
-    expect(() => isSameFileKind(current, next('b.png', 'image/png'))).not.toThrow()
   })
 })

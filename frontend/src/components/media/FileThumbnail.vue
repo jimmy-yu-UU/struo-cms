@@ -24,7 +24,7 @@ export type FileRow = {
 const props = withDefaults(defineProps<{ file: FileRow; size?: 'tile' | 'sm' }>(), { size: 'tile' })
 const broken = ref(false)
 // A load error belongs to one file's content; another file, or replaced content, starts unbroken.
-watch(() => [props.file.id, props.file.version], () => { broken.value = false })
+watch([() => props.file.id, () => props.file.version], () => { broken.value = false })
 const isImage = computed(() => props.file.contentType.startsWith('image/') && !broken.value)
 const src = computed(() => filesApi.contentUrl(props.file.id, props.file.version))
 const typeDisplay = computed(() => fileTypeDisplay(props.file.contentType, props.file.fileName))

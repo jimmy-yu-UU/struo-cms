@@ -10,10 +10,11 @@ function extensionOf(fileName: string): string {
   return dot < 0 || dot === fileName.length - 1 ? '' : fileName.slice(dot).toLowerCase()
 }
 
-// Lower-cased, without parameters; an empty or unreadable type is an unknown binary.
+// One `type/subtype` pair, lower-cased and without parameters; anything else (empty, wildcard,
+// whitespace, extra slashes) is an unknown binary.
 function mediaType(declared: string): string {
   const type = declared.split(';')[0].trim().toLowerCase()
-  return type.includes('/') ? type : UNKNOWN
+  return /^[^\s/*]+\/[^\s/*]+$/.test(type) ? type : UNKNOWN
 }
 
 export function isSameFileKind(current: { fileName: string; contentType: string }, next: File): boolean {
