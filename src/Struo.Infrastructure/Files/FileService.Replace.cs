@@ -9,9 +9,6 @@ namespace Struo.Infrastructure.Files;
 
 public sealed partial class FileService
 {
-    // Raised inside the save step when the row was purged or trashed after it was read.
-    private sealed class ReplaceTargetGoneException : Exception;
-
     /// <summary>
     /// Replaces the stored content of a file while its id, content type, status, folder, titles and every
     /// reference to it stay as they are. The new blob is saved under a new key and the row is switched to it
@@ -38,18 +35,11 @@ public sealed partial class FileService
             throw new QueryException(
                 $"'{fileName}' is not the same kind of file as '{current.FileName}'. Replace a file with one of the same type.");
 
-        File replaced;
-        try
-        {
-            // The stored type, not the declared one, drives the allow-list, the signature check and the blob.
-            replaced = await ReceiveAsync(
-                content, current.ContentType, length,
-                (buffer, mediaType, dims) => SwitchContentAsync(current, buffer, fileName, mediaType, dims, ct), ct);
-        }
-        catch (ReplaceTargetGoneException)
-        {
-            return null;
-        }
+        // The stored type, not the declared one, drives the allow-list, the signature check and the blob.
+        var replaced = await ReceiveAsync(
+            content, current.ContentType, length,
+            (buffer, mediaType, dims) => SwitchContentAsync(current, buffer, fileName, mediaType, dims, ct), ct);
+        if (replaced is null) return null;
 
         await NotifyAsync(id, ItemChangeKind.Updated);
         await BlobCleanup.TryDeleteAsync(blobs, current.StorageKey, log);
@@ -57,25 +47,42 @@ public sealed partial class FileService
         return replaced;
     }
 
-    private async Task<File> SwitchContentAsync(
+    // Returns null when the row was purged or trashed after it was read; the new blob is then discarded.
+    private async Task<File?> SwitchContentAsync(
         File current, Stream buffer, string fileName, string mediaType, (int Width, int Height)? dims,
         CancellationToken ct)
     {
         var key = StorageKey.Create(fileName);
         await blobs.SaveAsync(key, buffer, mediaType, ct);
 
+        // Set once the update has returned the row: from then on a failure may be a commit that lands anyway.
+        var updateReturned = false;
         try
         {
             var next = WithNewContent(current, key, fileName, buffer.Length, dims);
-            var updated = await repository.InTransactionAsync(
-                () => repository.UpdateAsync(FileCollection.Name, current.Id.ToString(), next, ct), ct);
-            return updated as File ?? throw new ReplaceTargetGoneException();
+            var updated = await repository.InTransactionAsync(async () =>
+            {
+                var result = await repository.UpdateAsync(FileCollection.Name, current.Id.ToString(), next, ct);
+                updateReturned = result is File;
+                return result;
+            }, ct);
+            if (updated is File file) return file;
+        }
+        catch (Exception) when (updateReturned)
+        {
+            log.LogWarning(
+                "Replacing file {FileId} failed after its row update returned; the commit outcome is unknown, so the new blob {StorageKey} is kept.",
+                current.Id, key);
+            throw;
         }
         catch
         {
             await DiscardUnreferencedBlobAsync(current.Id, key);
             throw;
         }
+
+        await DiscardUnreferencedBlobAsync(current.Id, key);
+        return null;
     }
 
     private static File WithNewContent(File current, string key, string fileName, long size, (int Width, int Height)? dims) =>

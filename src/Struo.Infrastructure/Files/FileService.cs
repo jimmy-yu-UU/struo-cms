@@ -80,9 +80,9 @@ public sealed partial class FileService(
     // Validates and spools an incoming body, then hands the drained buffer to `save` together with the
     // bare media type and the probed image dimensions. A buffer-limit breach anywhere inside, `save`
     // included, surfaces as the 413.
-    private async Task<File> ReceiveAsync(
+    private async Task<T> ReceiveAsync<T>(
         Stream content, string contentType, long length,
-        Func<Stream, string, (int Width, int Height)?, Task<File>> save, CancellationToken ct)
+        Func<Stream, string, (int Width, int Height)?, Task<T>> save, CancellationToken ct)
     {
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)

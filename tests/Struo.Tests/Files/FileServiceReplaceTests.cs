@@ -95,15 +95,34 @@ public sealed class FileServiceReplaceTests : IDisposable
     {
         public Exception? UpdateFailure { get; set; }
         public Exception? AfterCommitFailure { get; set; }
+        // The transaction body runs, then the transaction rolls back and this is thrown.
+        public Exception? RollbackFailure { get; set; }
+        // The update is written with no transaction around it and then reports this instead of its result.
+        public Exception? FailureAfterWrite { get; set; }
 
-        public Task<object?> UpdateAsync(string collection, string id, object entity, CancellationToken ct = default) =>
-            UpdateFailure is { } failure ? Task.FromException<object?>(failure) : inner.UpdateAsync(collection, id, entity, ct);
+        public async Task<object?> UpdateAsync(string collection, string id, object entity, CancellationToken ct = default)
+        {
+            if (UpdateFailure is { } failure) throw failure;
+            var result = await inner.UpdateAsync(collection, id, entity, ct);
+            if (FailureAfterWrite is { } afterWrite) throw afterWrite;
+            return result;
+        }
 
         public Task InTransactionAsync(Func<Task> body, CancellationToken ct = default) =>
             inner.InTransactionAsync(body, ct);
 
         public async Task<T> InTransactionAsync<T>(Func<Task<T>> body, CancellationToken ct = default)
         {
+            if (FailureAfterWrite is not null) return await body();
+            if (RollbackFailure is { } rollback)
+            {
+                await inner.InTransactionAsync<T>(async () =>
+                {
+                    await body();
+                    throw rollback;
+                }, ct);
+            }
+
             var result = await inner.InTransactionAsync(body, ct);
             if (AfterCommitFailure is { } failure) throw failure;
             return result;
@@ -407,6 +426,7 @@ public sealed class FileServiceReplaceTests : IDisposable
         _listener.Calls.Should().BeEmpty();
     }
 
+    // The commit went through, so the update's own return is the evidence and the blob stays.
     [Fact]
     public async Task A_new_blob_the_row_already_points_at_is_never_deleted()
     {
@@ -418,7 +438,45 @@ public sealed class FileServiceReplaceTests : IDisposable
         (await act.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("after commit");
         var row = await RowAsync(old.Id);
         row.StorageKey.Should().NotBe(old.StorageKey);
-        _storage.Blobs.Should().ContainKey(row.StorageKey);
+        _storage.Blobs[row.StorageKey].Should().Equal(8, 8);
+    }
+
+    // The update fails before it reports a row, so only the re-read can tell the new blob is in use.
+    [Fact]
+    public async Task A_new_blob_the_row_points_at_is_kept_when_the_update_reports_failure()
+    {
+        var old = await SeedAsync("a.bin", "application/octet-stream");
+        _repo.FailureAfterWrite = new IOException("reply lost");
+
+        var act = async () => await ReplaceAsync(old.Id, "b.bin", "application/octet-stream", [8, 8]);
+
+        (await act.Should().ThrowAsync<IOException>()).Which.Message.Should().Be("reply lost");
+        var row = await RowAsync(old.Id);
+        row.StorageKey.Should().NotBe(old.StorageKey);
+        _storage.Blobs[row.StorageKey].Should().Equal(8, 8);
+        _log.Entries.Should().NotContain(e => e.Level == LogLevel.Warning);
+    }
+
+    // The commit outcome is unknown, so the new blob is kept even though the re-read would show the old key.
+    [Fact]
+    public async Task A_failure_after_the_update_returned_keeps_the_new_blob_and_warns_once()
+    {
+        var old = await SeedAsync("a.bin", "application/octet-stream");
+        _repo.RollbackFailure = new IOException("connection lost during commit");
+
+        var act = async () => await ReplaceAsync(old.Id, "b.bin", "application/octet-stream", [8, 8]);
+
+        (await act.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("during commit");
+        var row = await RowAsync(old.Id);
+        row.StorageKey.Should().Be(old.StorageKey);
+        row.Version.Should().Be(old.Version);
+        _storage.Blobs.Should().HaveCount(2);
+        _storage.Blobs[old.StorageKey].Should().Equal(1, 2, 3);
+        _storage.Blobs.Values.Should().Contain(b => b.SequenceEqual(new byte[] { 8, 8 }));
+        var warning = _log.Entries.Where(e => e.Level == LogLevel.Warning).Should().ContainSingle().Subject;
+        warning.Message.Should().Contain(old.Id.ToString())
+            .And.Contain(_storage.Blobs.Keys.Single(k => k != old.StorageKey));
+        _listener.Calls.Should().BeEmpty();
     }
 
     [Fact]
