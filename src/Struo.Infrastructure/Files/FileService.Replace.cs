@@ -20,11 +20,15 @@ public sealed partial class FileService
     /// is not the row's version or the row changed while the content was received, and
     /// <see cref="QueryException"/> when the upload is not the same kind of file (see <see cref="SameFileKind"/>)
     /// or its bytes do not match the file's stored content type. A failure leaves the original readable.
+    /// Throws <see cref="InvalidOperationException"/> inside an open transaction: the old blob is deleted right
+    /// after the update, which an outer rollback would not undo.
     /// </summary>
     public async Task<File?> ReplaceContentAsync(
         Guid id, Stream content, string fileName, string contentType, long length,
         long? expectedVersion = null, CancellationToken ct = default)
     {
+        if (db.Ado.IsAnyTran())
+            throw new InvalidOperationException("Replacing a file's content cannot run inside an open transaction.");
         NulCharacter.RequireNone("fileName", fileName);
         var current = await GetAsync(id, ct);
         if (current is null) return null;
@@ -60,7 +64,6 @@ public sealed partial class FileService
         var key = StorageKey.Create(fileName);
         await blobs.SaveAsync(key, buffer, mediaType, ct);
 
-        // The update re-reads the row after writing, so it can throw once the new key is already stored.
         try
         {
             var next = WithNewContent(current, key, fileName, buffer.Length, dims);

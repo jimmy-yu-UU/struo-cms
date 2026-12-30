@@ -4,8 +4,8 @@ namespace Struo.Application.Files;
 /// Decides whether a replacement counts as the same kind of file as the one it replaces. Any one of
 /// three rules is enough: the same non-empty extension; the same content type that is not
 /// <c>application/octet-stream</c>; or no extension on either side and the same content type.
-/// Extensions are compared without regard to case, so a type the browser reports differently per
-/// operating system (zip, csv) does not matter.
+/// Extensions are compared without regard to case. An equal extension is accepted without looking at the
+/// content type, so a type the browser reports differently per operating system (zip, csv) does not matter.
 /// </summary>
 public static class SameFileKind
 {

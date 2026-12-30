@@ -692,9 +692,10 @@ notification per write rather than sharing `ItemService`'s call sites, immediate
 commits (`RestoreAsync` in particular has no `InTransactionAsync` wrapper of its own — it is a single
 atomic `UPDATE`, and the notification follows straight after it):
 `UploadAsync` → `Created`, `ReplaceContentAsync` → `Updated` (once, after the version-guarded update
-commits; the old blob is deleted and the cached variants cleared afterwards, best-effort), `TrashAsync` → `Trashed` (only when the atomic trash `UPDATE` affected a
-row), `RestoreAsync` → `Restored` (same gate), `DeleteAsync` (purge) → the pipeline's whole change set
-(see below): `Purged` for the file plus `Updated` for the `SetNull` children and junction parents.
+commits; the old blob is deleted and the cached variants cleared afterwards, best-effort),
+`TrashAsync` → `Trashed` (only when the atomic trash `UPDATE` affected a row), `RestoreAsync` → `Restored`
+(same gate), `DeleteAsync` (purge) → the pipeline's whole change set (see below): `Purged` for the file
+plus `Updated` for the `SetNull` children and junction parents.
 `ItemService.DeleteAsync` hands the `file` collection to `FileDeleteHandler`, an
 `ICollectionDeleteHandler` that calls `IFileLifecycle` (implemented by `FileService`), so the items
 API, GraphQL and the media library share one delete path, Restrict guard included.

@@ -182,18 +182,31 @@ public sealed class FileServiceReplaceTests : IDisposable
 
     public void Dispose() => _file.Dispose();
 
-    private async Task<File> SeedAsync(string name, string type, byte[]? bytes = null, int width = 1)
+    private static readonly Guid Seeder = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+
+    private async Task<Guid> SeedFolderAsync()
+    {
+        var folder = new MediaFolder { Id = Guid.NewGuid(), Name = "Folder" };
+        await _db.Insertable(folder).ExecuteCommandAsync();
+        return folder.Id;
+    }
+
+    private async Task<File> SeedAsync(
+        string name, string type, byte[]? bytes = null, int width = 1, Guid? folderId = null)
     {
         var key = $"seed/{Guid.NewGuid():N}";
         _storage.Blobs[key] = bytes ?? [1, 2, 3];
         var row = new File
         {
             Id = Guid.NewGuid(), StorageKey = key, FileName = name, ContentType = type, Size = 3, Width = width,
-            Height = width, Status = "published", FolderId = null, Version = 3,
+            Height = width, Status = "published", FolderId = folderId, Version = 3,
             CreatedAt = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
         };
         await _db.Insertable(row).ExecuteCommandAsync();
         await _db.Insertable(new FileTranslation { FileId = row.Id, Locale = "en", Title = "Keep me" }).ExecuteCommandAsync();
+        // The audit hook stamps the current user on insert; a column expression leaves it alone.
+        await _db.Updateable<File>().SetColumns(f => new File { UpdatedBy = Seeder }).Where(f => f.Id == row.Id)
+            .ExecuteCommandAsync();
         return (await _svc.GetAsync(row.Id))!;
     }
 
@@ -214,7 +227,10 @@ public sealed class FileServiceReplaceTests : IDisposable
     [Fact]
     public async Task Replace_keeps_identity_and_swaps_the_content()
     {
-        var old = await SeedAsync("a.png", "image/png", Png(1), width: 5);
+        var folderId = await SeedFolderAsync();
+        var old = await SeedAsync("a.png", "image/png", Png(1), width: 5, folderId: folderId);
+        old.FolderId.Should().Be(folderId);
+        old.UpdatedBy.Should().Be(Seeder).And.NotBe(Tester);
         var bytes = Png(40);
 
         var result = await ReplaceAsync(old.Id, "b.png", "image/png", bytes);
@@ -431,5 +447,58 @@ public sealed class FileServiceReplaceTests : IDisposable
         result!.StorageKey.Should().NotBe(old.StorageKey);
         _log.Entries.Should().Contain(e => e.Level == LogLevel.Warning && e.Message.Contains(old.StorageKey));
         _variants.Removed.Should().Equal(old.Id);
+    }
+
+    [Fact]
+    public async Task A_matching_expected_version_succeeds()
+    {
+        var old = await SeedAsync("a.bin", "application/octet-stream");
+
+        var result = await ReplaceAsync(old.Id, "b.bin", "application/octet-stream", [6, 6], old.Version);
+
+        result.Should().NotBeNull();
+        result!.Version.Should().Be(old.Version + 1);
+    }
+
+    // The update finds the row trashed, so it reports no row and the replace answers null (not found).
+    [Fact]
+    public async Task A_file_trashed_while_the_blob_is_saved_is_not_changed_and_leaves_no_new_blob()
+    {
+        var old = await SeedAsync("a.bin", "application/octet-stream");
+        _storage.AfterSave = () => _db.Updateable<File>()
+            .SetColumns(f => new File { DeletedAt = DateTime.UtcNow }).Where(f => f.Id == old.Id).ExecuteCommand();
+
+        var result = await ReplaceAsync(old.Id, "b.bin", "application/octet-stream", [6, 6]);
+
+        result.Should().BeNull();
+        AssertUntouched(old);
+        var row = await RowAsync(old.Id);
+        row.StorageKey.Should().Be(old.StorageKey);
+        row.FileName.Should().Be("a.bin");
+        row.Version.Should().Be(old.Version);
+        _listener.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Replace_inside_an_open_transaction_is_refused_and_changes_nothing()
+    {
+        var old = await SeedAsync("a.bin", "application/octet-stream");
+        _db.Ado.BeginTran();
+        try
+        {
+            var act = async () => await ReplaceAsync(old.Id, "b.bin", "application/octet-stream", [6, 6]);
+
+            await act.Should().ThrowAsync<InvalidOperationException>();
+        }
+        finally
+        {
+            _db.Ado.RollbackTran();
+        }
+
+        AssertUntouched(old);
+        var row = await RowAsync(old.Id);
+        row.StorageKey.Should().Be(old.StorageKey);
+        row.Version.Should().Be(old.Version);
+        _listener.Calls.Should().BeEmpty();
     }
 }

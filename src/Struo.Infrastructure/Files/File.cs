@@ -9,7 +9,7 @@ namespace Struo.Infrastructure.Files;
 /// Framework-owned media asset. Collection route is <c>file</c> (camelCase of the type name).
 /// The translatable <c>title</c>/<c>alt</c> live on the <see cref="FileTranslation"/> sidecar;
 /// system-derived metadata (filename/contentType/size/width/height/storageKey) is set at upload
-/// and is read-only thereafter. PK is a <see cref="Guid"/>, assigned by the create flow.
+/// and changes only when the file's content is replaced (<c>FileService.ReplaceContentAsync</c>). PK is a <see cref="Guid"/>, assigned by the create flow.
 /// </summary>
 [SugarTable("files")]
 [SugarIndex("ix_{table}_folderid", nameof(FolderId), OrderByType.Asc)]

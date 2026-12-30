@@ -14,7 +14,8 @@ namespace Struo.Infrastructure.Files;
 
 /// <summary>
 /// Orchestrates file uploads (validate → store bytes → extract image dimensions → insert a
-/// <see cref="File"/> row with the configured default status) and file lookup/trash/restore/purge. Lives in Infrastructure so it can
+/// <see cref="File"/> row with the configured default status), in-place content replacement, and file
+/// lookup/trash/restore/purge. Lives in Infrastructure so it can
 /// reference the framework <see cref="File"/> entity directly. Bypasses <c>ItemService</c>, so each
 /// write path raises its own post-commit <see cref="IItemChangeNotifier"/> notification.
 /// </summary>
@@ -206,7 +207,7 @@ public sealed partial class FileService(
             FileName = ClampFileName(fileName),
             ContentType = contentType,
             // `length` is the client-declared Content-Length, which a lying client can
-            // understate; `buffer` has already been fully drained (see UploadAsync) so its Length
+            // understate; `buffer` has already been fully drained (see ReceiveAsync) so its Length
             // is the true byte count actually stored, and overflow past MaxUploadBytes has already
             // thrown by this point.
             Size = buffer.Length,
