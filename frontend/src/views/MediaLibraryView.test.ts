@@ -1455,7 +1455,7 @@ describe('MediaLibraryView', () => {
       await flushPromises()
       expect(w.findComponent({ name: 'MediaDetailDialog' }).props('file')).toEqual(
         expect.objectContaining({ id: 'f1', fileName: 'new.png', size: 4096, width: 2, height: 2, version: 4, createdAt: rows[0].createdAt }))
-      expect(list.mock.calls.length).toBe(calls + 1)
+      expect(list.mock.calls).toHaveLength(calls + 1)
     })
 
     it('does not touch the open dialog when the replaced file is another one, but still reloads', async () => {
@@ -1467,7 +1467,7 @@ describe('MediaLibraryView', () => {
       w.findComponent({ name: 'MediaDetailDialog' }).vm.$emit('replaced', { id: 'other', fileName: 'x.png', contentType: 'image/png', size: 9, width: 1, height: 1, status: 'draft', folderId: null, version: 2 })
       await flushPromises()
       expect(w.findComponent({ name: 'MediaDetailDialog' }).props('file')).toEqual(rows[0])
-      expect(list.mock.calls.length).toBe(calls + 1)
+      expect(list.mock.calls).toHaveLength(calls + 1)
     })
 
     // Permissions: MediaGrid's Delete entry requires canDelete('file'); MediaFolderCards'/

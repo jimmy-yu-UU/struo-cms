@@ -23,6 +23,7 @@ import { formatFileSize } from '../../lib/formatFileSize'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { createLatestWins } from '../../lib/latestWins'
 import { isSameFileKind } from '../../lib/sameFileKind'
+import { toFileRow } from '../../lib/toFileRow'
 import { fileTypeDisplay } from '../../lib/fileTypeDisplay'
 import { uploadTooLargeMessage } from '../../lib/apiErrorMessage'
 import type { FormModel } from '../../types/itemForm'
@@ -408,7 +409,7 @@ async function onReplacePicked(e: Event): Promise<void> {
   if (!next || !props.canWrite || replaceDisabled.value || !raw.value) return
   error.value = ''
   const loadedId = String(raw.value.id)
-  const current = { fileName: String(raw.value.fileName ?? ''), contentType: String(raw.value.contentType ?? '') }
+  const current = toFileRow(raw.value)
   if (!isSameFileKind(current, next)) {
     error.value = t('media.replaceWrongType', {
       expected: typeLabel(current.contentType, current.fileName),
