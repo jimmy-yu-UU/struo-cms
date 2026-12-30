@@ -367,7 +367,9 @@ async function onReplaced(fileId: string, result: ReplacedFile): Promise<void> {
   await focusIfLost(() => replaceButton.value?.$el)
 }
 
-// Asks first, then sends the version the form holds. The answer may arrive after the dialog closed or moved on.
+// Asks first, then sends the version of the item on screen. The form's version is not used: a save conflict
+// refreshes it without refreshing what is shown, and a replace accepted on it would discard content the user
+// never saw. The answer may arrive after the dialog closed or moved on.
 async function sendReplacement(loadedId: string, currentName: string, next: File): Promise<void> {
   const accepted = await confirm.require({
     header: t('media.replaceConfirmHeader'),
@@ -381,7 +383,8 @@ async function sendReplacement(loadedId: string, currentName: string, next: File
   error.value = ''
   let result: ReplacedFile
   try {
-    result = await filesApi.replaceContent(loadedId, next, model.value.version)
+    const shown = raw.value?.version
+    result = await filesApi.replaceContent(loadedId, next, typeof shown === 'number' ? shown : undefined)
   } catch (e) {
     setReplacing(loadedId, false)
     await onReplaceFailed(loadedId, e)
@@ -403,6 +406,7 @@ async function onReplacePicked(e: Event): Promise<void> {
   // Cleared so choosing the same file again fires another change event.
   input.value = ''
   if (!next || !props.canWrite || replaceDisabled.value || !raw.value) return
+  error.value = ''
   const loadedId = String(raw.value.id)
   const current = { fileName: String(raw.value.fileName ?? ''), contentType: String(raw.value.contentType ?? '') }
   if (!isSameFileKind(current, next)) {
@@ -543,10 +547,10 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
         </div>
       </div>
 
-      <!-- The replace button is the only control; this input is hidden from assistive technology and the tab order. -->
+      <!-- display:none keeps this input out of the tab order and assistive technology; the replace button opens it. -->
       <input
         v-if="file && canWrite"
-        ref="fileInput" type="file" class="sr-only" tabindex="-1" aria-hidden="true"
+        ref="fileInput" type="file" class="hidden" :aria-label="$t('media.replace')"
         :accept="replaceAccept" @change="onReplacePicked"
       />
 

@@ -112,12 +112,14 @@ describe('MediaDetailDialog replace file', () => {
     expect(w.find('input[type="file"]').exists()).toBe(false)
   })
 
-  it('keeps the file input out of assistive technology and the tab order', async () => {
+  it('hides the file input with display:none and gives it the button name', async () => {
     const w = mountDialog()
     await flushPromises()
     const input = w.find('input[type="file"]')
-    expect(input.attributes('aria-hidden')).toBe('true')
-    expect(input.attributes('tabindex')).toBe('-1')
+    expect(input.classes()).toContain('hidden')
+    expect(input.attributes('aria-label')).toBe('Replace file')
+    expect(input.attributes('aria-hidden')).toBeUndefined()
+    expect(input.attributes('tabindex')).toBeUndefined()
   })
 
   it('limits the picker to the original extension and type, leaving out octet-stream', async () => {
@@ -186,6 +188,17 @@ describe('MediaDetailDialog replace file', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('shows no earlier error behind a confirmation that is declined', async () => {
+    confirmRequire.mockResolvedValue(false)
+    const w = mountDialog()
+    await flushPromises()
+    await pick(w, png('b.webp', 'image/webp'))
+    expect(w.find('.md-error').exists()).toBe(true)
+    await pick(w, png())
+    expect(confirmRequire).toHaveBeenCalledTimes(1)
+    expect(w.find('.md-error').exists()).toBe(false)
+  })
+
   it('accepts the same extension when the browser reports another or an empty type', async () => {
     const send = vi.spyOn(filesApi, 'replaceContent').mockResolvedValue({ ...replaced, fileName: 'b.ZIP' })
     vi.mocked(itemsApi.get).mockResolvedValue({ ...item, fileName: 'a.zip', contentType: 'application/zip' } as never)
@@ -243,6 +256,19 @@ describe('MediaDetailDialog replace file', () => {
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', summary: 'File replaced' }))
     expect(w.emitted('replaced')).toEqual([[replaced]])
     expect(w.emitted('close')).toBeFalsy()
+  })
+
+  it('sends the version on screen after a save conflict refreshed only the form token', async () => {
+    const send = vi.spyOn(filesApi, 'replaceContent').mockRejectedValue(new ApiError(409, 'x', 'VERSION_CONFLICT'))
+    vi.spyOn(itemsApi, 'update').mockRejectedValue(new ApiError(409, 'x', 'VERSION_CONFLICT'))
+    const w = mountDialog()
+    await flushPromises()
+    vi.mocked(itemsApi.get).mockResolvedValue({ ...item, version: 5 } as never)
+    await (w.vm as unknown as { onSave: () => Promise<void> }).onSave()
+    await flushPromises()
+    const file = png()
+    await pick(w, file)
+    expect(send).toHaveBeenCalledWith('f1', file, 3)
   })
 
   it('keeps an unsaved title through the replace, and the next Save sends the new version', async () => {
