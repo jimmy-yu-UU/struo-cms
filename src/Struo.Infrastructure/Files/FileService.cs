@@ -252,7 +252,7 @@ public sealed partial class FileService(
         db.Queryable<File>().ClearFilter<Struo.Domain.Auditing.ISoftDeletable>().In(id).AnyAsync(ct);
 
     // This is the media library's PURGE operation (permanent, hard delete) — the default
-    // FilesController DELETE is TrashAsync above; DeleteAsync is invoked via ?purge=true and must
+    // FilesController DELETE is TrashAsync below; DeleteAsync is invoked via ?purge=true and must
     // therefore still find an already-trashed row, so the lookup clears the ISoftDeletable filter
     // (Updateable/Deleteable below already bypass it; only this initial Queryable read needed it).
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
@@ -280,7 +280,8 @@ public sealed partial class FileService(
         return true;
     }
 
-    // Best-effort like the blob delete: the row is gone, so a cache that cannot be cleaned costs only disk.
+    // Best-effort like the blob delete: a cache that cannot be cleaned costs only disk. Called after a
+    // purge (the row is gone) and after a replace (the row is live, its old variants are stale).
     private async Task TryRemoveVariantsAsync(Guid fileId)
     {
         if (variantCache is null) return;
