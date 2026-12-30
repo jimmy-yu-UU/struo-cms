@@ -120,8 +120,8 @@ public sealed partial class DiskImageVariantCache(string rootPath, long maxBytes
     // any step (a purge of the file, another version's write, a maintenance pass), so a missing path
     // starts the attempt again. The replaced length is measured inside the attempt, because whatever
     // removed the directory already took the old file off the total. From the second attempt on, a file
-    // directory that is gone means the file was purged (the one other remover, a sweep of an hour-old
-    // empty directory, gives the same answer), so nothing is recreated and the write is a miss. When the
+    // directory that is gone means the file was purged or its content replaced (a sweep of an hour-old
+    // empty directory gives the same answer), so nothing is recreated and the write is a miss. When the
     // attempts run out the variant is dropped (the cache is an optimization) and logged once. Both
     // "directory not found" and "file not found" mean the same here, whatever the platform throws.
     private async Task<long?> StoreAsync(string dir, string tempPath, string path, byte[] bytes, CancellationToken ct)
@@ -236,7 +236,7 @@ public sealed partial class DiskImageVariantCache(string rootPath, long maxBytes
             if (!IsLeftoverFailure(remainingFailure))
                 ExceptionDispatchInfo.Capture(remainingFailure).Throw();
             if (_logger.IsEnabled(LogLevel.Warning))
-                _logger.LogWarning(remainingFailure, "Image variants of a purged file remain under {Path}.", dir);
+                _logger.LogWarning(remainingFailure, "Image variants of a file remain under {Path}.", dir);
             return;
         }
 

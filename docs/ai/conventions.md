@@ -698,8 +698,8 @@ none is ever surfaced client-side.
   refused wherever a client string is bound for storage: 400 `BAD_USER_INPUT`, naming the field and never
   the value, on every backend. `NulCharacterBodyCheck` scans an item body for it (every string and property
   name below a field, a `Json` field's raw text excepted), and `NulCharacter.RequireNone` guards the other
-  boundaries: a file upload's `fileName`, `brandName` of `PUT /api/settings/branding`, and `email` and
-  `name` of `POST /api/users`. The read side refuses it the same way before any query runs, because
+  boundaries: a file upload's or replace's `fileName`, `brandName` of `PUT /api/settings/branding`, and
+  `email` and `name` of `POST /api/users`. The read side refuses it the same way before any query runs, because
   PostgreSQL answers SQLSTATE 22021 for it: `QueryValidator.Validate` (through `NulCharacterQueryCheck`)
   covers every string of a list or query request (filter paths and values, `search`, sort, fields, facets,
   aggregate and the deep tree) on REST and GraphQL, `IdParsing.ParseTo` and the revert guard cover item

@@ -22,8 +22,9 @@ using Xunit;
 namespace Struo.Tests.Files;
 
 /// <summary>
-/// The request body of <c>POST /api/files</c> and <c>PUT /api/files/{id}/content</c>, through the whole pipeline: what is read before the caller
-/// is authorized, which size cap the endpoint gets, and what an unreadable form answers.
+/// The request body of <c>POST /api/files</c> and <c>PUT /api/files/{id}/content</c>, through the whole
+/// pipeline: what is read before the caller is authorized, which size cap the endpoint gets, and what an
+/// unreadable form answers.
 /// </summary>
 [Collection("ApiIntegration")]
 public class FileUploadRequestBodyEndpointTests(ApiFactory factory)
