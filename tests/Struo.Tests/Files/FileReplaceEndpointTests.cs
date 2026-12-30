@@ -158,6 +158,31 @@ public class FileReplaceEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Contents_that_do_not_match_the_stored_type_are_400()
+    {
+        var c = await factory.CreateAuthenticatedClientAsync();
+        var original = Png(0);
+        var id = await UploadPngAsync(c, original);
+
+        var resp = await c.PutAsync($"/api/files/{id}/content", Part(Encoding.UTF8.GetBytes("not a png"), "img.png", "image/png"));
+
+        (await ErrorOf(resp, HttpStatusCode.BadRequest)).GetProperty("code").GetString().Should().Be("BAD_USER_INPUT");
+        (await c.GetByteArrayAsync($"/api/files/{id}/content")).Should().Equal(original);
+    }
+
+    [Fact]
+    public async Task An_empty_file_is_400()
+    {
+        var c = await factory.CreateAuthenticatedClientAsync();
+        var id = await UploadAsync(c, "keep");
+
+        var resp = await c.PutAsync($"/api/files/{id}/content", Part([], "f.txt", "text/plain"));
+
+        (await ErrorOf(resp, HttpStatusCode.BadRequest)).GetProperty("code").GetString().Should().Be("BAD_USER_INPUT");
+        (await ContentAsync(c, id)).Should().Be("keep");
+    }
+
+    [Fact]
     public async Task A_missing_file_part_is_400()
     {
         var c = await factory.CreateAuthenticatedClientAsync();

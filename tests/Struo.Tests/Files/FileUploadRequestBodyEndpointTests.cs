@@ -22,7 +22,7 @@ using Xunit;
 namespace Struo.Tests.Files;
 
 /// <summary>
-/// The request body of <c>POST /api/files</c>, through the whole pipeline: what is read before the caller
+/// The request body of <c>POST /api/files</c> and <c>PUT /api/files/{id}/content</c>, through the whole pipeline: what is read before the caller
 /// is authorized, which size cap the endpoint gets, and what an unreadable form answers.
 /// </summary>
 [Collection("ApiIntegration")]
@@ -31,7 +31,7 @@ public class FileUploadRequestBodyEndpointTests(ApiFactory factory)
     private const int Limit = 64;
     private const string UnreadableForm = "The request form could not be read.";
 
-    /// <summary>Replaces the body of every POST to /api/files with a counting stream and records the
+    /// <summary>Replaces the body of every POST or PUT to /api/files with a counting stream and records the
     /// request-size feature each request ends up with.</summary>
     private sealed class Probe
     {
@@ -48,7 +48,8 @@ public class FileUploadRequestBodyEndpointTests(ApiFactory factory)
                 var feature = new RecordingLimitFeature();
                 context.Features.Set<IHttpMaxRequestBodySizeFeature>(feature);
                 probe.Features[context.Request.Path.Value!] = feature;
-                if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path.StartsWithSegments("/api/files"))
+                if ((HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method))
+                    && context.Request.Path.StartsWithSegments("/api/files"))
                 {
                     probe.Body = new CountingBodyStream(context.Request.Body);
                     context.Request.Body = probe.Body;
@@ -148,6 +149,47 @@ public class FileUploadRequestBodyEndpointTests(ApiFactory factory)
         JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement.GetProperty("error")
             .GetProperty("message").GetString().Should().Be("Write not permitted.");
         probe.Body!.Bytes.Should().Be(0, "the write grant is checked before the form is read");
+    }
+
+    private static async Task<string> UploadAsync(HttpClient client)
+    {
+        var resp = await client.PostAsync("/api/files", Multipart(8));
+        resp.StatusCode.Should().Be(HttpStatusCode.Created, await resp.Content.ReadAsStringAsync());
+        return JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement
+            .GetProperty("data").GetProperty("id").GetString()!;
+    }
+
+    [Fact]
+    public async Task A_replace_by_a_caller_without_the_file_write_grant_is_refused_without_reading_the_body()
+    {
+        var probe = new Probe();
+        using var host = Host(probe);
+        var id = await UploadAsync(await AdminAsync(host));
+        var (email, password, _) = await factory.SeedEditorAsync(["fxArticle", "file"], ["fxArticle"]);
+        var client = await LoginAsync(host, email, password);
+        probe.Body = null;
+
+        var resp = await client.PutAsync($"/api/files/{id}/content", Multipart(8192));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement.GetProperty("error")
+            .GetProperty("message").GetString().Should().Be("Write not permitted.");
+        probe.Body!.Bytes.Should().Be(0, "the write grant is checked before the form is read");
+    }
+
+    [Fact]
+    public async Task The_replace_endpoint_gets_the_upload_limit_plus_headroom()
+    {
+        var probe = new Probe();
+        using var host = Host(probe);
+        var client = await AdminAsync(host);
+        var id = await UploadAsync(client);
+        var path = $"/api/files/{id}/content";
+
+        var resp = await client.PutAsync(path, Multipart(8));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        probe.Features[path].MaxRequestBodySize.Should().Be(Limit + FileStorageOptions.UploadFramingHeadroomBytes);
     }
 
     [Fact]

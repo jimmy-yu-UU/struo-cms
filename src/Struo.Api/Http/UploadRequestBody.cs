@@ -11,9 +11,11 @@ namespace Struo.Api.Http;
 /// <summary>
 /// The request body of the upload endpoints, <c>POST /api/files</c> and <c>PUT /api/files/{id}/content</c>.
 /// The server's default body cap (30,000,000 bytes) would stop an upload below
-/// <c>Struo:Files:MaxUploadBytes</c> once that key is raised above it, so the cap for these endpoints alone is <c>MaxUploadBytes</c> plus <see cref="FileStorageOptions.UploadFramingHeadroomBytes"/>. A body over the
-/// cap is refused as <see cref="PayloadTooLargeException"/>, the same error and limit detail as an
-/// over-limit file; a form that cannot be read is a 400 with a fixed message, and a read that times out is a 408.
+/// <c>Struo:Files:MaxUploadBytes</c> once that key is raised above it, so the cap for these endpoints
+/// alone is <c>MaxUploadBytes</c> plus <see cref="FileStorageOptions.UploadFramingHeadroomBytes"/>.
+/// A body over the cap is refused as <see cref="PayloadTooLargeException"/>, the same error and limit
+/// detail as an over-limit file; a form that cannot be read is a 400 with a fixed message, and a read
+/// that times out is a 408.
 /// </summary>
 internal static class UploadRequestBody
 {

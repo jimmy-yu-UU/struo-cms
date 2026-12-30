@@ -59,8 +59,9 @@ public sealed class FilesController(
     }
 
     // Replaces the content of an existing file; the id, URL, content type, status, folder, titles and every
-    // reference to the file stay as they are. The write grant is checked, and an over-cap body refused,
-    // by UploadBodyLimitFilter before any of the body is read.
+    // reference to the file stay as they are. UploadBodyLimitFilter checks the write grant before any of the
+    // body is read and sets the body cap, which cuts off an oversized body while it is read; a file just over
+    // MaxUploadBytes is refused by the service.
     [HttpPut("{id:guid}/content")]
     [Authorize(AuthenticationSchemes = AuthSchemes.CookieOrBearer)]
     [TypeFilter<UploadBodyLimitFilter>]
@@ -69,10 +70,11 @@ public sealed class FilesController(
         var part = await ReadFilePartAsync(ct);
         if (part.Failure is not null) return part.Failure;
         var file = part.File!;
-        var expectedVersion = ParseExpectedVersion(part.Form!["version"].ToString());
+        // An absent or empty `version` field means no check.
+        var expectedVersion = VersionQuery.Parse(part.Form!["version"].OfType<string>().Where(v => v.Length > 0).ToArray());
 
-        // A browser does not know the type of a file it was given, so the declared type may be empty; the
-        // service judges the upload by the same-kind rule rather than by the declared type alone.
+        // The declared type is empty when the client omits the part's Content-Type header; the service
+        // judges the upload by the same-kind rule rather than by the declared type alone.
         await using var stream = file.OpenReadStream();
         var replaced = await files.ReplaceContentAsync(
             id, stream, file.FileName, file.ContentType, file.Length, expectedVersion, ct);
@@ -99,15 +101,6 @@ public sealed class FilesController(
         return file is null
             ? new(form, null, ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Missing 'file' part."))
             : new(form, file, null);
-    }
-
-    // An absent or empty `version` field means no check; anything else must be one integer.
-    private static long? ParseExpectedVersion(string raw)
-    {
-        if (raw.Length == 0) return null;
-        return long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var version)
-            ? version
-            : throw new InvalidVersionException("version must be an integer.");
     }
 
     [HttpGet("{id:guid}")]

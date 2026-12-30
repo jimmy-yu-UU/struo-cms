@@ -22,16 +22,19 @@ namespace Struo.Tests.Files;
 [Collection("ApiIntegration")]
 public class FileDownloadDuringReplaceTests(ApiFactory factory)
 {
-    // Wraps the configured storage. While armed, the first read of any blob first runs the hook (the
-    // concurrent replace) and then reports the blob as missing, as storage does once the old blob is deleted.
+    // Wraps the configured storage. While armed, every read first runs BeforeRead (the concurrent replace,
+    // given the number of the read) and the first MissingReads reads then report the blob as missing, as
+    // storage does once the old blob is deleted. A read past MaxReads fails, so a retry loop ends the test.
+    private const int MaxReads = 5;
+
     private sealed class InterceptingStorage : IFileStorage
     {
         private IFileStorage _inner = null!;
         private int _reads;
 
         public bool Armed { get; set; }
-        public bool AlwaysMissing { get; set; }
-        public Func<Task>? BeforeFirstRead { get; set; }
+        public int MissingReads { get; set; } = 1;
+        public Func<int, Task>? BeforeRead { get; set; }
         public int Reads => _reads;
 
         public IFileStorage Wrap(IFileStorage inner)
@@ -44,8 +47,9 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         {
             if (!Armed) return await _inner.OpenReadAsync(key, ct);
             var attempt = Interlocked.Increment(ref _reads);
-            if (attempt == 1 && BeforeFirstRead is not null) await BeforeFirstRead();
-            if (attempt == 1 || AlwaysMissing) throw new FileBlobNotFoundException(key);
+            if (attempt > MaxReads) throw new InvalidOperationException("The blob was read in a loop.");
+            if (BeforeRead is not null) await BeforeRead(attempt);
+            if (attempt <= MissingReads) throw new FileBlobNotFoundException(key);
             return await _inner.OpenReadAsync(key, ct);
         }
 
@@ -109,7 +113,8 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         var c = await SignedInAsync(host);
         var id = await UploadAsync(c, Encoding.UTF8.GetBytes("old"), "f.txt", "text/plain");
         storage.Armed = true;
-        storage.BeforeFirstRead = () => ReplaceAsync(c, id, Encoding.UTF8.GetBytes("new"), "g.txt", "text/plain");
+        storage.BeforeRead = n =>
+            n == 1 ? ReplaceAsync(c, id, Encoding.UTF8.GetBytes("new"), "g.txt", "text/plain") : Task.CompletedTask;
 
         var resp = await c.GetAsync($"/api/files/{id}/content");
 
@@ -128,7 +133,7 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         var red = Png(255);
         var id = await UploadAsync(c, Png(0), "img.png", "image/png");
         storage.Armed = true;
-        storage.BeforeFirstRead = () => ReplaceAsync(c, id, red, "img.png", "image/png");
+        storage.BeforeRead = n => n == 1 ? ReplaceAsync(c, id, red, "img.png", "image/png") : Task.CompletedTask;
 
         var resp = await c.GetAsync($"/api/files/{id}/content?width=64&format=png");
 
@@ -139,9 +144,12 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         served.Avg().Should().BeApproximately(fromRed.Avg(), 1);
         storage.Reads.Should().Be(2);
 
-        // The variant was keyed to the new version, so the next request is a cache hit on the new bytes.
-        storage.Armed = false;
+        // The variant was keyed to the new version, so the next request is a cache hit on the new bytes:
+        // the blob is not read again, and storage would report it missing if it were.
+        storage.BeforeRead = null;
+        storage.MissingReads = int.MaxValue;
         var again = await c.GetByteArrayAsync($"/api/files/{id}/content?width=64&format=png");
+        storage.Reads.Should().Be(2);
         using var cached = Image.NewFromBuffer(again);
         cached.Avg().Should().BeApproximately(fromRed.Avg(), 1);
     }
@@ -160,8 +168,9 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         })).EnsureSuccessStatusCode();
         var anonymous = host.CreateClient();
         storage.Armed = true;
-        storage.BeforeFirstRead = async () =>
+        storage.BeforeRead = async n =>
         {
+            if (n != 1) return;
             await ReplaceAsync(c, id, Encoding.UTF8.GetBytes("new"), "g.txt", "text/plain");
             (await c.PutAsJsonAsync($"/api/items/file/{id}", new
             {
@@ -183,7 +192,7 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         var c = await SignedInAsync(host);
         var id = await UploadAsync(c, Encoding.UTF8.GetBytes("old"), "f.txt", "text/plain");
         storage.Armed = true;
-        storage.AlwaysMissing = true;
+        storage.MissingReads = int.MaxValue;
 
         var resp = await c.GetAsync($"/api/files/{id}/content");
 
@@ -199,12 +208,14 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         var c = await SignedInAsync(host);
         var id = await UploadAsync(c, Encoding.UTF8.GetBytes("old"), "f.txt", "text/plain");
         storage.Armed = true;
-        storage.AlwaysMissing = true;
-        storage.BeforeFirstRead = () => ReplaceAsync(c, id, Encoding.UTF8.GetBytes("new"), "g.txt", "text/plain");
+        storage.MissingReads = int.MaxValue;
+        // A replace lands before every read, so the key differs each time the row is read again.
+        storage.BeforeRead = n =>
+            ReplaceAsync(c, id, Encoding.UTF8.GetBytes("new" + n), "g.txt", "text/plain");
 
         var resp = await c.GetAsync($"/api/files/{id}/content");
 
         resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        storage.Reads.Should().Be(2);
+        storage.Reads.Should().Be(2, "the row is read again once, never in a loop");
     }
 }
