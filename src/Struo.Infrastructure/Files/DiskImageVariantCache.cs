@@ -212,7 +212,7 @@ public sealed partial class DiskImageVariantCache(string rootPath, long maxBytes
             }
             catch (Exception ex) when (VariantCacheLayout.IsMissingPath(ex) && !Directory.Exists(dir))
             {
-                return;   // the directory itself is gone: another purge removed it first, and accounted for it
+                return;   // the directory itself is gone: a purge or a replace removed it first, and accounted for it
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

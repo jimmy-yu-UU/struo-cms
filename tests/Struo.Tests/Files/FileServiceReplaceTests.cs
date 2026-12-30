@@ -534,6 +534,7 @@ public sealed class FileServiceReplaceTests : IDisposable
         row.StorageKey.Should().Be(old.StorageKey);
         row.FileName.Should().Be("a.bin");
         row.Version.Should().Be(old.Version);
+        _variants.Removed.Should().BeEmpty();
         _listener.Calls.Should().BeEmpty();
     }
 

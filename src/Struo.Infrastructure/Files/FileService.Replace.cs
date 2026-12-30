@@ -68,21 +68,29 @@ public sealed partial class FileService
             }, ct);
             if (updated is File file) return file;
         }
-        catch (Exception) when (updateReturned)
-        {
-            log.LogWarning(
-                "Replacing file {FileId} failed after its row update returned; the commit outcome is unknown, so the new blob {StorageKey} is kept.",
-                current.Id, key);
-            throw;
-        }
         catch
         {
-            await DiscardUnreferencedBlobAsync(current.Id, key);
+            await SettleNewBlobAsync(current.Id, key, updateReturned);
             throw;
         }
 
-        await DiscardUnreferencedBlobAsync(current.Id, key);
+        await SettleNewBlobAsync(current.Id, key, updateReturned);
         return null;
+    }
+
+    // After the row update returned, a failure may be a commit that lands anyway, so the blob is kept and
+    // reported; otherwise it goes once the row is seen not to point at it.
+    private async Task SettleNewBlobAsync(Guid fileId, string key, bool updateReturned)
+    {
+        if (!updateReturned)
+        {
+            await DiscardUnreferencedBlobAsync(fileId, key);
+            return;
+        }
+
+        log.LogWarning(
+            "Replacing file {FileId} failed after its row update returned; the commit outcome is unknown, so the new blob {StorageKey} is kept.",
+            fileId, key);
     }
 
     private static File WithNewContent(File current, string key, string fileName, long size, (int Width, int Height)? dims) =>
