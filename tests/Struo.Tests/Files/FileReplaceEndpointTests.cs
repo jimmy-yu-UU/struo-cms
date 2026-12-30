@@ -212,6 +212,36 @@ public class FileReplaceEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_repeated_version_is_400()
+    {
+        var c = await factory.CreateAuthenticatedClientAsync();
+        var id = await UploadAsync(c, "keep");
+        var form = Text("x", version: "1");
+        form.Add(new StringContent("2"), "version");
+
+        var resp = await c.PutAsync($"/api/files/{id}/content", form);
+
+        var error = await ErrorOf(resp, HttpStatusCode.BadRequest);
+        error.GetProperty("code").GetString().Should().Be("INVALID_VERSION");
+        error.GetProperty("message").GetString().Should().Be("version must be supplied at most once.");
+        (await ContentAsync(c, id)).Should().Be("keep");
+    }
+
+    [Fact]
+    public async Task A_body_that_is_not_multipart_is_400()
+    {
+        var c = await factory.CreateAuthenticatedClientAsync();
+        var id = await UploadAsync(c, "keep");
+
+        var resp = await c.PutAsync($"/api/files/{id}/content", new StringContent("{}", Encoding.UTF8, "application/json"));
+
+        var error = await ErrorOf(resp, HttpStatusCode.BadRequest);
+        error.GetProperty("code").GetString().Should().Be("BAD_USER_INPUT");
+        error.GetProperty("message").GetString().Should().Be("Expected multipart/form-data.");
+        (await ContentAsync(c, id)).Should().Be("keep");
+    }
+
+    [Fact]
     public async Task An_empty_version_means_no_check()
     {
         var c = await factory.CreateAuthenticatedClientAsync();

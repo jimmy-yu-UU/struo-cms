@@ -65,13 +65,14 @@ public sealed class FilesController(
     [HttpPut("{id:guid}/content")]
     [Authorize(AuthenticationSchemes = AuthSchemes.CookieOrBearer)]
     [TypeFilter<UploadBodyLimitFilter>]
-    public async Task<IActionResult> Replace(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Replace(
+        Guid id, [FromForm(Name = "version")] string[]? version, CancellationToken ct)
     {
         var part = await ReadFilePartAsync(ct);
         if (part.Failure is not null) return part.Failure;
         var file = part.File!;
         // An absent or empty `version` field means no check.
-        var expectedVersion = VersionQuery.Parse(part.Form!["version"].OfType<string>().Where(v => v.Length > 0).ToArray());
+        var expectedVersion = VersionQuery.Parse(version?.Where(v => !string.IsNullOrEmpty(v)).ToArray());
 
         // The declared type is empty when the client omits the part's Content-Type header; the service
         // judges the upload by the same-kind rule rather than by the declared type alone.

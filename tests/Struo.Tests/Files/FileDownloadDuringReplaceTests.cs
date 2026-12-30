@@ -37,7 +37,7 @@ public class FileDownloadDuringReplaceTests(ApiFactory factory)
         public Func<int, Task>? BeforeRead { get; set; }
         public int Reads => _reads;
 
-        public IFileStorage Wrap(IFileStorage inner)
+        public InterceptingStorage Wrap(IFileStorage inner)
         {
             _inner = inner;
             return this;
