@@ -12,6 +12,9 @@ export type FileMeta = {
   folderId: string | null
 }
 
+// The upload's metadata plus the row version the replacement produced.
+export type ReplacedFile = FileMeta & { version: number }
+
 export const filesApi = {
   async upload(file: File, folderId?: string | null): Promise<FileMeta> {
     const form = new FormData()
@@ -27,7 +30,17 @@ export const filesApi = {
   async restore(id: string): Promise<void> {
     await apiClient.post<void>(apiPath('files', id, 'restore'))
   },
-  contentUrl(id: string): string {
-    return apiClient.urlFor(apiPath('files', id, 'content'))
+  // `version` is the row version the replacement is based on; omitted, the server skips the check.
+  async replaceContent(id: string, file: File, version?: number): Promise<ReplacedFile> {
+    const form = new FormData()
+    form.append('file', file)
+    if (version !== undefined) form.append('version', String(version))
+    return apiClient.putForm<ReplacedFile>(apiPath('files', id, 'content'), form)
+  },
+  // With a version the URL changes when the content does, so the browser fetches a replaced image again.
+  contentUrl(id: string, version?: number): string {
+    const params = new URLSearchParams()
+    if (version !== undefined) params.set('v', String(version))
+    return apiClient.urlFor(withQuery(apiPath('files', id, 'content'), params))
   },
 }

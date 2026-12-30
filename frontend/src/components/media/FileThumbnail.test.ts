@@ -70,6 +70,21 @@ describe('FileThumbnail', () => {
     expect(w.text()).not.toContain('a.png')
   })
 
+  it('carries the version in the image URL and follows it', async () => {
+    const w = mount(FileThumbnail, { props: { file: { ...image, version: 2 } } })
+    expect(w.get('img').attributes('src')).toMatch(/\/files\/f1\/content\?v=2$/)
+    await w.setProps({ file: { ...image, version: 3 } })
+    expect(w.get('img').attributes('src')).toMatch(/\/files\/f1\/content\?v=3$/)
+  })
+
+  it('tries an image that failed to load again when only the version changes', async () => {
+    const w = mount(FileThumbnail, { props: { file: { ...image, version: 2 } } })
+    await w.get('img').trigger('error')
+    expect(w.find('img').exists()).toBe(false)
+    await w.setProps({ file: { ...image, version: 3 } })
+    expect(w.get('img').attributes('src')).toMatch(/\?v=3$/)
+  })
+
   it('shows the image again when the same component is given another file after a load error', async () => {
     const w = mount(FileThumbnail, { props: { file: image } })
     await w.get('img').trigger('error')

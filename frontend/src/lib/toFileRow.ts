@@ -31,6 +31,7 @@ export function toFileRow(raw: Record<string, unknown>): FileRow {
     height: optNum(raw.height),
     status: optStr(raw.status),
     createdAt: optStr(raw.createdAt),
+    version: typeof raw.version === 'number' ? raw.version : undefined,
   }
 }
 

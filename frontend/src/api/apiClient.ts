@@ -78,6 +78,10 @@ export class ApiClient {
     return this.request<T>('POST', path, form)
   }
 
+  putForm<T>(path: string, form: FormData): Promise<T> {
+    return this.request<T>('PUT', path, form)
+  }
+
   getRaw<T>(path: string): Promise<T> {
     return this.request<T>('GET', path, undefined, { unwrap: false })
   }

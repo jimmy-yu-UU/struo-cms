@@ -91,7 +91,7 @@ const isLiteral = (t: Token | undefined): boolean =>
 
 // ---- rules --------------------------------------------------------------------------------------
 
-const REQUEST_METHODS = new Set(['get', 'getRaw', 'post', 'postForm', 'put', 'putEnveloped', 'delete', 'urlFor'])
+const REQUEST_METHODS = new Set(['get', 'getRaw', 'post', 'postForm', 'put', 'putForm', 'putEnveloped', 'delete', 'urlFor'])
 const OPENERS = new Set([ts.SyntaxKind.OpenParenToken, ts.SyntaxKind.OpenBracketToken, ts.SyntaxKind.OpenBraceToken])
 const CLOSERS = new Set([ts.SyntaxKind.CloseParenToken, ts.SyntaxKind.CloseBracketToken, ts.SyntaxKind.CloseBraceToken])
 

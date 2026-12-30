@@ -58,5 +58,33 @@ describe('filesApi', () => {
 
   it('contentUrl builds the content path', () => {
     expect(filesApi.contentUrl('f1')).toMatch(/\/files\/f1\/content$/)
+    expect(filesApi.contentUrl('f1', 3)).toMatch(/\/files\/f1\/content\?v=3$/)
+  })
+
+  it('contentUrl carries version 0', () => {
+    expect(filesApi.contentUrl('f1', 0)).toMatch(/\/files\/f1\/content\?v=0$/)
+  })
+
+  it('replaceContent puts the file and the version', async () => {
+    const spy = vi.spyOn(apiClient, 'putForm').mockResolvedValue({ id: 'f1', version: 4 } as never)
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+    const res = await filesApi.replaceContent('f1', file, 3)
+    expect(res.version).toBe(4)
+    const [path, form] = spy.mock.calls[0]
+    expect(path).toBe('/files/f1/content')
+    expect((form as FormData).get('file')).toBe(file)
+    expect((form as FormData).get('version')).toBe('3')
+  })
+
+  it('replaceContent sends version 0', async () => {
+    const spy = vi.spyOn(apiClient, 'putForm').mockResolvedValue({ id: 'f1', version: 1 } as never)
+    await filesApi.replaceContent('f1', new File(['x'], 'a.png'), 0)
+    expect((spy.mock.calls[0][1] as FormData).get('version')).toBe('0')
+  })
+
+  it('replaceContent omits the version when none is given', async () => {
+    const spy = vi.spyOn(apiClient, 'putForm').mockResolvedValue({ id: 'f1', version: 1 } as never)
+    await filesApi.replaceContent('f1', new File(['x'], 'a.png'))
+    expect((spy.mock.calls[0][1] as FormData).has('version')).toBe(false)
   })
 })

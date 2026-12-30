@@ -15,6 +15,21 @@ function mockFetch(status: number, body: unknown) {
 describe('ApiClient', () => {
   beforeEach(() => vi.restoreAllMocks())
 
+  it('putForm sends the form with the CSRF header and no Content-Type', async () => {
+    const f = mockFetch(200, { success: true, data: { id: 'f1' } })
+    vi.stubGlobal('fetch', f)
+    const form = new FormData()
+    form.append('file', new File(['x'], 'a.png'))
+    const result = await new ApiClient('/api').putForm<{ id: string }>('/files/f1/content', form)
+    expect(result).toEqual({ id: 'f1' })
+    const [url, init] = f.mock.calls[0]
+    expect(url).toBe('/api/files/f1/content')
+    expect(init.method).toBe('PUT')
+    expect(init.body).toBe(form)
+    expect(init.headers).toEqual({ 'X-Struo-CSRF': '1' })
+    expect(init.headers).not.toHaveProperty('Content-Type')
+  })
+
   it('unwraps the data envelope on success', async () => {
     vi.stubGlobal('fetch', mockFetch(200, { success: true, data: { id: 'u1' } }))
     const c = new ApiClient('/api')

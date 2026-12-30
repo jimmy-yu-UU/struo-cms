@@ -13,6 +13,7 @@ export type FileRow = {
   height?: number | null
   status?: string
   createdAt?: string
+  version?: number
 }
 
 // `tile` is the media-grid square; `sm` is the inline row thumbnail every list-shaped consumer
@@ -22,10 +23,10 @@ export type FileRow = {
 // so the image carries an empty alt.
 const props = withDefaults(defineProps<{ file: FileRow; size?: 'tile' | 'sm' }>(), { size: 'tile' })
 const broken = ref(false)
-// A load error belongs to one file; another file starts unbroken.
-watch(() => props.file.id, () => { broken.value = false })
+// A load error belongs to one file's content; another file, or replaced content, starts unbroken.
+watch(() => [props.file.id, props.file.version], () => { broken.value = false })
 const isImage = computed(() => props.file.contentType.startsWith('image/') && !broken.value)
-const src = computed(() => filesApi.contentUrl(props.file.id))
+const src = computed(() => filesApi.contentUrl(props.file.id, props.file.version))
 const typeDisplay = computed(() => fileTypeDisplay(props.file.contentType, props.file.fileName))
 // fileTypeDisplay returns PrimeIcons token strings, and resolveIcon maps them to lucide components.
 const typeIcon = computed(() => resolveIcon(typeDisplay.value.icon))
