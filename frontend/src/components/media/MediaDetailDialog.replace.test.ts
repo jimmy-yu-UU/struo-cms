@@ -351,6 +351,21 @@ describe('MediaDetailDialog replace file', () => {
     expect(document.activeElement).toBe(w.find(selector).element)
   })
 
+  it.each([
+    ['the dialog element', (w: Wrapper) => w.find('[role="dialog"]').element as HTMLElement],
+    ['the Replace button', (w: Wrapper) => replaceButton(w)!.element as HTMLElement],
+  ])('moves focus to the conflict notice when focus is on %s', async (_name, holder) => {
+    vi.spyOn(filesApi, 'replaceContent').mockRejectedValueOnce(new ApiError(409, 'x', 'VERSION_CONFLICT'))
+    const w = mountDialog({ attach: true })
+    await flushPromises()
+    const element = holder(w)
+    element.setAttribute('tabindex', '-1')
+    element.focus()
+    expect(document.activeElement).toBe(element)
+    await pick(w, png())
+    expect(document.activeElement).toBe(w.find('.md-conflict').element)
+  })
+
   it('shows an error toast when a replace settles after the component was unmounted', async () => {
     const d = deferred<ReplacedFile>()
     vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)

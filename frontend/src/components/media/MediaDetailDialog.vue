@@ -192,9 +192,7 @@ async function load(): Promise<void> {
 
 // "Reload latest" after a save or replace conflict: the draft stays in the form (inputs disabled) until the
 // fresh copy arrives, which then replaces the model and the baseline in one step. A failure keeps the draft,
-// the conflict notice and its reload button, so the user can retry. After a save conflict the version was
-// already refreshed, so saving over the draft is also possible; after a replace conflict it was not, and
-// only the reload brings the current version.
+// the conflict notice and its reload button, so the user can retry.
 async function reloadAfterConflict(): Promise<void> {
   if (!props.file) return
   const token = loadGuard.next()
@@ -292,14 +290,14 @@ function typeLabel(contentType: string, fileName: string): string {
   return fileTypeDisplay(contentType, fileName).label
 }
 
-// Focus is left alone only on a usable element inside this dialog: the user moved on to a field and keeps typing.
-// Anywhere else it counts as lost: the body, the disabled pressed button, or the confirmation that is still
-// closing and holds focus until its exit animation ends.
+// Focus is left alone only on a control or field inside this dialog that the user moved on to and keeps typing in.
+// Everything else counts as lost: the body, the dialog element itself, the Replace button that started the
+// request, and the confirmation that is still closing and holds focus until its exit animation ends.
 function focusIsKept(): boolean {
   const active = document.activeElement
   const own = gridRoot.value?.closest('[role="dialog"]') ?? gridRoot.value
   if (!(active instanceof HTMLElement) || !own?.contains(active)) return false
-  return !(active as HTMLButtonElement | HTMLInputElement).disabled
+  return active !== own && active !== replaceButton.value?.$el
 }
 
 async function focusIfLost(target: () => HTMLElement | null | undefined): Promise<void> {
