@@ -1444,6 +1444,32 @@ describe('MediaLibraryView', () => {
       expect(w.findComponent({ name: 'MediaDetailDialog' }).props('file')).toBeNull()
     })
 
+    it('merges a replaced file into the open detail dialog and reloads the list', async () => {
+      const list = makeListMock([{ data: rows, total: 1 }, { data: rows, total: 1 }])
+      const w = mountView()
+      await flushPromises()
+      await w.find('.media-tile').trigger('click')
+      const replaced = { id: 'f1', fileName: 'new.png', contentType: 'image/png', size: 4096, width: 2, height: 2, status: 'draft', folderId: null, version: 4 }
+      const calls = list.mock.calls.length
+      w.findComponent({ name: 'MediaDetailDialog' }).vm.$emit('replaced', replaced)
+      await flushPromises()
+      expect(w.findComponent({ name: 'MediaDetailDialog' }).props('file')).toEqual(
+        expect.objectContaining({ id: 'f1', fileName: 'new.png', size: 4096, width: 2, height: 2, version: 4, createdAt: rows[0].createdAt }))
+      expect(list.mock.calls.length).toBe(calls + 1)
+    })
+
+    it('does not touch the open dialog when the replaced file is another one, but still reloads', async () => {
+      const list = makeListMock([{ data: rows, total: 1 }, { data: rows, total: 1 }])
+      const w = mountView()
+      await flushPromises()
+      await w.find('.media-tile').trigger('click')
+      const calls = list.mock.calls.length
+      w.findComponent({ name: 'MediaDetailDialog' }).vm.$emit('replaced', { id: 'other', fileName: 'x.png', contentType: 'image/png', size: 9, width: 1, height: 1, status: 'draft', folderId: null, version: 2 })
+      await flushPromises()
+      expect(w.findComponent({ name: 'MediaDetailDialog' }).props('file')).toEqual(rows[0])
+      expect(list.mock.calls.length).toBe(calls + 1)
+    })
+
     // Permissions: MediaGrid's Delete entry requires canDelete('file'); MediaFolderCards'/
     // MediaFileList's Rename/Delete entries require canManageFolders/canDeleteFolders
     // respectively -- same reasoning as the drag-and-drop canMove props already gated this way.
