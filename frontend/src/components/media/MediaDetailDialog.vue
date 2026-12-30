@@ -47,8 +47,11 @@ const saving = ref(false)
 const conflict = ref(false)
 // What the conflict notice says: a save raised it (`save`) or a content replacement did (`replace`).
 const conflictKind = ref<'save' | 'replace'>('save')
-const replacing = ref(false)
-// The conflict notice is an alert a save raises; it takes focus, since Save is disabled while the request runs.
+// Ids of the files whose replacement request is running. Closing or switching the dialog does not stop a request,
+// so it is tracked per file and the dialog only reads whether the file on screen is in it.
+const replacingIds = ref<ReadonlySet<string>>(new Set())
+const replacing = computed(() => props.file !== null && replacingIds.value.has(props.file.id))
+// The conflict notice is an alert a save or a replace raises; it takes focus when the button that raised it is disabled.
 const conflictNotice = ref<HTMLElement | null>(null)
 const error = ref('')
 const errorBlock = ref<HTMLElement | null>(null)
@@ -130,7 +133,6 @@ const replaceDisabled = computed(() => !canSave.value || saving.value || replaci
 
 const loadGuard = createLatestWins()
 const recoverGuard = createLatestWins()
-const replaceGuard = createLatestWins()
 
 // Parses a fetched item into the form; relations stay out of the model on purpose.
 // relations: {} is deliberate, not an oversight: this dialog does not edit any relation, but
@@ -162,9 +164,6 @@ async function load(): Promise<void> {
   const token = loadGuard.next()
   // A pending conflict recovery belongs to the previous file; invalidate it.
   recoverGuard.next()
-  // A replacement still running belongs to the previous file; it must neither write here nor keep these controls disabled.
-  replaceGuard.next()
-  replacing.value = false
   const fileId = props.file.id
   // Drop the previous file's data first so it can never be shown or saved under the new file.
   raw.value = null
@@ -287,10 +286,19 @@ function typeLabel(contentType: string, fileName: string): string {
   return fileTypeDisplay(contentType, fileName).label
 }
 
-// The pressed button is disabled during the request, which drops its focus: the outcome block takes it instead.
-async function focusAfterReplace(target: () => HTMLElement | null | undefined): Promise<void> {
+// The pressed button is disabled during the request, which drops its focus to the body. The outcome takes focus
+// only then: a user who moved on to a field keeps typing there.
+async function focusIfLost(target: () => HTMLElement | null | undefined): Promise<void> {
   await nextTick()
-  target()?.focus()
+  const active = document.activeElement
+  if (active === null || active === document.body) target()?.focus()
+}
+
+function setReplacing(fileId: string, on: boolean): void {
+  const next = new Set(replacingIds.value)
+  if (on) next.add(fileId)
+  else next.delete(fileId)
+  replacingIds.value = next
 }
 
 // Writes the replacement's metadata into the loaded item and its version into the form; the edits stay.
@@ -303,19 +311,52 @@ function applyReplaced(result: ReplacedFile): void {
   error.value = ''
 }
 
-async function reportReplaceFailure(e: unknown): Promise<void> {
-  if (e instanceof ApiError && e.status === 409 && e.code === 'VERSION_CONFLICT') {
-    conflictKind.value = 'replace'
-    conflict.value = true
-    await focusAfterReplace(() => conflictNotice.value)
-    return
-  }
-  const tooLarge = uploadTooLargeMessage(e)
-  error.value = tooLarge ? t(tooLarge.key, tooLarge.params ?? {}) : e instanceof Error ? e.message : t('media.replaceFailed')
-  await focusAfterReplace(() => errorBlock.value)
+function isConflict(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && e.code === 'VERSION_CONFLICT'
 }
 
-// Asks first, then sends the version the form holds. The answer may arrive after the dialog moved to another file.
+function replaceErrorText(e: unknown): string {
+  if (isConflict(e)) return t('media.replaceConflict')
+  const tooLarge = uploadTooLargeMessage(e)
+  if (tooLarge) return t(tooLarge.key, tooLarge.params ?? {})
+  return e instanceof Error ? e.message : t('media.replaceFailed')
+}
+
+// Where an answer for `fileId` lands: nowhere (another file or none is on screen), a form still loading, or the loaded form.
+function screenState(fileId: string): 'away' | 'loading' | 'loaded' {
+  if (props.file?.id !== fileId) return 'away'
+  return !loading.value && raw.value !== null && String(raw.value.id) === fileId ? 'loaded' : 'loading'
+}
+
+async function onReplaceFailed(fileId: string, e: unknown): Promise<void> {
+  // Only the loaded form has a block to show it in; anywhere else a toast is the one place it cannot be lost.
+  if (screenState(fileId) !== 'loaded') {
+    toast.add({ severity: 'error', summary: replaceErrorText(e), life: 3500 })
+    return
+  }
+  if (isConflict(e)) {
+    conflictKind.value = 'replace'
+    conflict.value = true
+    await focusIfLost(() => conflictNotice.value)
+    return
+  }
+  error.value = replaceErrorText(e)
+  await focusIfLost(() => errorBlock.value)
+}
+
+async function onReplaced(fileId: string, result: ReplacedFile): Promise<void> {
+  const state = screenState(fileId)
+  // A form still loading may have fetched the item before the replacement; it holds no edits yet, so it loads again.
+  if (state === 'loading') void load()
+  if (state !== 'loaded') return
+  // A form loaded after the replacement already holds this version or a later one.
+  const loadedVersion = raw.value?.version
+  if (typeof loadedVersion === 'number' && result.version <= loadedVersion) return
+  applyReplaced(result)
+  await focusIfLost(() => replaceButton.value?.$el)
+}
+
+// Asks first, then sends the version the form holds. The answer may arrive after the dialog closed or moved on.
 async function sendReplacement(loadedId: string, currentName: string, next: File): Promise<void> {
   const accepted = await confirm.require({
     header: t('media.replaceConfirmHeader'),
@@ -324,26 +365,21 @@ async function sendReplacement(loadedId: string, currentName: string, next: File
     acceptLabel: t('media.replace'),
   })
   if (!accepted || !isLoaded(loadedId)) return
-  const token = replaceGuard.next()
-  replacing.value = true
+  setReplacing(loadedId, true)
   conflict.value = false
   error.value = ''
+  let result: ReplacedFile
   try {
-    const result = await filesApi.replaceContent(loadedId, next, model.value.version)
-    toast.add({ severity: 'success', summary: t('media.replaced'), life: 2000 })
-    emit('replaced', result)
-    if (!replaceGuard.isCurrent(token)) return
-    applyReplaced(result)
-    replacing.value = false
-    await focusAfterReplace(() => replaceButton.value?.$el)
+    result = await filesApi.replaceContent(loadedId, next, model.value.version)
   } catch (e) {
-    if (!replaceGuard.isCurrent(token)) {
-      toast.add({ severity: 'error', summary: e instanceof Error ? e.message : t('media.replaceFailed'), life: 3500 })
-      return
-    }
-    replacing.value = false
-    await reportReplaceFailure(e)
+    setReplacing(loadedId, false)
+    await onReplaceFailed(loadedId, e)
+    return
   }
+  setReplacing(loadedId, false)
+  toast.add({ severity: 'success', summary: t('media.replaced'), life: 2000 })
+  emit('replaced', result)
+  await onReplaced(loadedId, result)
 }
 
 function isLoaded(fileId: string): boolean {
@@ -487,7 +523,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
             role="alert"
           >
             <span class="flex-1">{{ conflictText }}</span>
-            <Button type="button" variant="outline" size="sm" :disabled="loading || replacing" @click="onReloadClick()">{{ $t('media.reloadLatest') }}</Button>
+            <Button type="button" variant="outline" size="sm" :disabled="loading" @click="onReloadClick()">{{ $t('media.reloadLatest') }}</Button>
           </div>
           <div v-if="error" ref="errorBlock" tabindex="-1" class="md-error flex items-center gap-3" role="alert">
             <span class="flex-1">{{ error }}</span>

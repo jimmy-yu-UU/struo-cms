@@ -234,8 +234,8 @@ function onDeleted(): void {
   void loadClampingToLastValidPage()
 }
 
-// A replacement keeps the file's id, so the open dialog keeps pointing at it; its row takes the new content
-// facts until the reloaded list supplies the rest.
+// A replacement keeps the file's id, so the open dialog keeps pointing at it. Its row takes the new content
+// facts here; the reload refreshes the list, and `selected` keeps this merged row.
 function onReplaced(file: ReplacedFile): void {
   if (selected.value?.id === file.id) {
     const { fileName, contentType, size, width, height, version } = file

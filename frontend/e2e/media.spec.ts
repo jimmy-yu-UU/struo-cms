@@ -187,7 +187,7 @@ test('Reload latest in the media dialog that fails puts focus on the error', asy
   await expect(mdField(page, 'Title').locator('input')).toHaveValue('local edit')
 })
 
-// A 2x2 opaque-red PNG: same kind as PNG_1X1, different content and dimensions.
+// A 2x2 opaque-black PNG: same kind as PNG_1X1, different content and dimensions.
 const PNG_2X2 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEElEQVR4nGNgYGD4D8UQBgAd9AP9yOH2qAAAAABJRU5ErkJggg==',
   'base64',

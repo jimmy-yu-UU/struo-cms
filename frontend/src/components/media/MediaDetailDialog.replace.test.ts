@@ -153,12 +153,17 @@ describe('MediaDetailDialog replace file', () => {
     await flushPromises()
   })
 
-  it('disables Save, Delete, Replace and Reload while a replace runs, and leaves the text fields editable', async () => {
+  it('disables Save, Delete and Replace while a replace runs, clears an earlier conflict notice, and leaves the text fields editable', async () => {
     const d = deferred<ReplacedFile>()
-    vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+    vi.spyOn(filesApi, 'replaceContent')
+      .mockRejectedValueOnce(new ApiError(409, 'x', 'VERSION_CONFLICT'))
+      .mockReturnValue(d.promise)
     const w = mountDialog()
     await flushPromises()
     await pick(w, png())
+    expect(w.find('.md-conflict').exists()).toBe(true)
+    await pick(w, png())
+    expect(w.find('.md-conflict').exists()).toBe(false)
     expect(replaceButton(w)!.text()).toBe('Replacing…')
     expect(replaceButton(w)!.attributes('disabled')).toBeDefined()
     expect(saveButton(w).attributes('disabled')).toBeDefined()
@@ -260,6 +265,7 @@ describe('MediaDetailDialog replace file', () => {
     vi.spyOn(filesApi, 'replaceContent').mockRejectedValue(new ApiError(409, 'x', 'VERSION_CONFLICT'))
     const w = mountDialog({ attach: true })
     await flushPromises()
+    ;(document.activeElement as HTMLElement | null)?.blur()
     await pick(w, png())
     const notice = w.find('.md-conflict')
     expect(notice.text()).toContain('Someone else changed this file. Reload the latest version, then replace it.')
@@ -305,11 +311,155 @@ describe('MediaDetailDialog replace file', () => {
     const send = vi.spyOn(filesApi, 'replaceContent').mockResolvedValueOnce(replaced)
     const w = mountDialog({ attach: true })
     await flushPromises()
+    // A disabled button drops focus to the body in a browser; jsdom keeps it, so the test does the dropping.
+    ;(document.activeElement as HTMLElement | null)?.blur()
     await pick(w, png())
     expect(document.activeElement).toBe(replaceButton(w)!.element)
     send.mockRejectedValueOnce(new Error('nope'))
+    ;(document.activeElement as HTMLElement | null)?.blur()
     await pick(w, png())
     expect(document.activeElement).toBe(w.find('.md-error').element)
+  })
+
+  it('leaves focus where the user is typing when the replace finishes', async () => {
+    vi.spyOn(filesApi, 'replaceContent').mockResolvedValueOnce(replaced).mockRejectedValueOnce(new Error('nope'))
+    const w = mountDialog({ attach: true })
+    await flushPromises()
+    const title = titleInput(w).element as HTMLInputElement
+    title.focus()
+    await pick(w, png())
+    expect(document.activeElement).toBe(title)
+    await pick(w, png())
+    expect(document.activeElement).toBe(title)
+  })
+
+  it('shows an error toast when a replace fails after the dialog was closed', async () => {
+    const d = deferred<ReplacedFile>()
+    vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+    const w = mountDialog()
+    await flushPromises()
+    await pick(w, png())
+    await w.setProps({ file: null })
+    d.reject(new Error('disk full'))
+    await flushPromises()
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'disk full' }))
+  })
+
+  it.each([
+    [new ApiError(409, 'x', 'VERSION_CONFLICT'), 'Someone else changed this file. Reload the latest version, then replace it.'],
+    [new ApiError(413, 'big', 'PAYLOAD_TOO_LARGE', [{ maxBytes: 2097152 }] as never), 'The file is over the size limit (2.0 MB).'],
+    ['boom', 'Replace failed'],
+  ])('words a failure after a switch in the toast (%#)', async (failure, text) => {
+    const d = deferred<ReplacedFile>()
+    vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+    const w = mountDialog()
+    await flushPromises()
+    await pick(w, png())
+    await w.setProps({ file: rowOf({ id: 'f2' }) as never })
+    await flushPromises()
+    d.reject(failure)
+    await flushPromises()
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: text }))
+  })
+
+  describe('closing and reopening the same file during a replace', () => {
+    const fresh = { ...item, version: 4, size: 4096, width: 2, height: 2 }
+
+    async function reopen(w: Wrapper): Promise<void> {
+      await w.setProps({ file: null })
+      await w.setProps({ file: rowOf() as never })
+    }
+    const vmOf = (w: Wrapper) => w.vm as unknown as { model: { version?: number }; onSave: () => Promise<void> }
+
+    it('keeps the controls disabled after the reopen while the request runs', async () => {
+      const d = deferred<ReplacedFile>()
+      vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+      const w = mountDialog()
+      await flushPromises()
+      await pick(w, png())
+      await reopen(w)
+      await flushPromises()
+      expect(replaceButton(w)!.attributes('disabled')).toBeDefined()
+      expect(saveButton(w).attributes('disabled')).toBeDefined()
+      d.resolve(replaced)
+      await flushPromises()
+      expect(replaceButton(w)!.attributes('disabled')).toBeUndefined()
+    })
+
+    it('applies the answer that arrives after the reload finished, so the next Save sends the new version', async () => {
+      const d = deferred<ReplacedFile>()
+      vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+      const update = vi.spyOn(itemsApi, 'update').mockResolvedValue({} as never)
+      const w = mountDialog()
+      await flushPromises()
+      await pick(w, png())
+      await reopen(w)
+      await flushPromises()
+      d.resolve(replaced)
+      await flushPromises()
+      expect(vmOf(w).model.version).toBe(4)
+      expect(w.text()).toContain('2×2')
+      expect(w.find('.md-preview img').attributes('src')).toContain('v=4')
+      await vmOf(w).onSave()
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith('file', 'f1', expect.objectContaining({ version: 4 }))
+    })
+
+    it('loads again when the answer arrives before the reload finished, so the next Save sends the new version', async () => {
+      const d = deferred<ReplacedFile>()
+      vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+      const update = vi.spyOn(itemsApi, 'update').mockResolvedValue({} as never)
+      const w = mountDialog()
+      await flushPromises()
+      await pick(w, png())
+      const stale = deferred<unknown>()
+      vi.mocked(itemsApi.get).mockReturnValueOnce(stale.promise as never).mockResolvedValue(fresh as never)
+      await reopen(w)
+      d.resolve(replaced)
+      await flushPromises()
+      stale.resolve(item)
+      await flushPromises()
+      expect(vmOf(w).model.version).toBe(4)
+      expect(w.text()).toContain('2×2')
+      await vmOf(w).onSave()
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith('file', 'f1', expect.objectContaining({ version: 4 }))
+    })
+
+    it('shows a failure that arrives before the reload finished as a toast', async () => {
+      const d = deferred<ReplacedFile>()
+      vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+      const w = mountDialog()
+      await flushPromises()
+      await pick(w, png())
+      vi.mocked(itemsApi.get).mockReturnValueOnce(new Promise(() => undefined) as never)
+      await reopen(w)
+      d.reject(new Error('disk full'))
+      await flushPromises()
+      expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'disk full' }))
+    })
+  })
+
+  it('lets two files be replaced at once without one affecting the other\'s controls', async () => {
+    const a = deferred<ReplacedFile>()
+    const b = deferred<ReplacedFile>()
+    vi.spyOn(filesApi, 'replaceContent').mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise)
+    const w = mountDialog()
+    await flushPromises()
+    await pick(w, png())
+    vi.mocked(itemsApi.get).mockResolvedValue({ ...item, id: 'f2', version: 9 } as never)
+    await w.setProps({ file: rowOf({ id: 'f2', version: 9 }) as never })
+    await flushPromises()
+    expect(replaceButton(w)!.attributes('disabled')).toBeUndefined()
+    await pick(w, png())
+    expect(replaceButton(w)!.attributes('disabled')).toBeDefined()
+    a.resolve(replaced)
+    await flushPromises()
+    expect(replaceButton(w)!.attributes('disabled')).toBeDefined()
+    b.resolve({ ...replaced, id: 'f2', version: 10 })
+    await flushPromises()
+    expect(replaceButton(w)!.attributes('disabled')).toBeUndefined()
+    expect((w.vm as unknown as { model: { version?: number } }).model.version).toBe(10)
   })
 
   it('does not write an in-flight result into another file, nor leave its buttons disabled', async () => {
