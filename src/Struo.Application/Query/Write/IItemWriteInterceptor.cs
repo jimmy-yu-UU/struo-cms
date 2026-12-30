@@ -9,7 +9,8 @@ namespace Struo.Application.Query;
 /// <c>QueryException</c> to refuse the write with a 4xx.
 /// <para>
 /// Hooks run for the operations of <see cref="ItemWriteOperation"/> on <see cref="ItemService"/> only:
-/// <c>POST /api/files</c>, <c>POST /api/users</c> and the other dedicated endpoints do not run them, and
+/// <c>POST /api/files</c>, <c>PUT /api/files/{id}/content</c>, <c>POST /api/users</c> and the other dedicated
+/// endpoints do not run them, and
 /// the children of a cascaded purge do not either (<see cref="Changes.IItemChangeListener"/> still sees
 /// them).
 /// </para>

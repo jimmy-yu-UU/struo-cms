@@ -60,8 +60,9 @@ const OIDC_LOCATION = '~ ^/(signin-oidc|signout-callback-oidc)(-[a-z0-9-]+)?$'
 // /graphql/schema.graphql when GraphQl:ExposeSchema is on, each of the first two with or without a
 // trailing slash. ASP.NET routing ignores case.
 const GRAPHQL_LOCATION = '~* ^/graphql(/|/schema/?|/schema\\.graphql)?$'
-// POST /api/files is the only endpoint that takes a multipart upload; it alone gets CLIENT_MAX_BODY_SIZE.
-const UPLOAD_LOCATION = '~* ^/api/files/?$'
+// POST /api/files and PUT /api/files/{id}/content are the endpoints that take a multipart upload; their
+// location alone gets CLIENT_MAX_BODY_SIZE.
+const UPLOAD_LOCATION = '~* ^/api/files(/[^/]+/content)?/?$'
 const PROXIED = ['/api/', UPLOAD_LOCATION, GRAPHQL_LOCATION, OIDC_LOCATION]
 
 // Minimal nginx matcher for the locations in this template: exact (=), regex (~), then the
@@ -195,16 +196,28 @@ describe('nginx template request body limit', () => {
     }
   })
 
-  it.each(['/api/files', '/api/files/', '/API/Files'])('routes %s to the upload location', (path) => {
+  it.each([
+    '/api/files',
+    '/api/files/',
+    '/API/Files',
+    '/api/files/abc/content',
+    '/api/files/abc/content/',
+    '/API/Files/ABC/Content',
+  ])('routes %s to the upload location', (path) => {
     expect(matchLocation(path)).toBe(UPLOAD_LOCATION)
   })
 
-  it.each(['/api/files/abc', '/api/filesx', '/api/files/abc/content', '/api/items/file', '/graphql'])(
-    'leaves %s to a location with the server-wide limit',
-    (path) => {
-      expect(matchLocation(path)).not.toBe(UPLOAD_LOCATION)
-    },
-  )
+  it.each([
+    '/api/files/abc',
+    '/api/filesx',
+    '/api/files/abc/contents',
+    '/api/files/a/b/content',
+    '/api/files//content',
+    '/api/items/file',
+    '/graphql',
+  ])('leaves %s to a location with the server-wide limit', (path) => {
+    expect(matchLocation(path)).not.toBe(UPLOAD_LOCATION)
+  })
 
   it('defaults CLIENT_MAX_BODY_SIZE to 32m in the Dockerfile', () => {
     expect(read('frontend/Dockerfile')).toMatch(/^ENV CLIENT_MAX_BODY_SIZE=32m\s*$/m)
