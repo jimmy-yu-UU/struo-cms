@@ -1,5 +1,33 @@
 # 版本紀錄
 
+## 1.1.0 — 2026-12-31
+
+這一版沒有新的 migration，也沒有破壞性變更。
+
+### 新增
+
+- 媒體庫的檔案可以原地替換內容。後台在檔案詳情視窗多了「替換檔案」；API 是
+  `PUT /api/files/{id}/content`，以 `multipart/form-data` 送 `file`，可另送 `version`（檔案目前的
+  版本，不符時回 `409` `VERSION_CONFLICT`）。需要 `file` 的寫入權限，回應欄位與上傳相同，再加
+  `version`。
+  - 不變的有 id、網址、content type、狀態、資料夾、各語言的標題與替代文字，以及所有引用；檔名、
+    大小與尺寸改成新檔的。
+  - 只接受同一種檔案：副檔名相同（不分大小寫），或 content type 相同且不是
+    `application/octet-stream`；兩邊都沒有副檔名時，content type 相同即可。其他情況回 `400`。
+    內容以原檔的 content type 檢查與存放。
+  - 舊內容不保留，替換後無法復原。替換失敗時原檔照常可讀。
+  - 項目寫入攔截器（`IItemWriteInterceptor`）不會執行；`IItemChangeListener` 收到該檔案的
+    `Updated`。
+- `FileService.ReplaceContentAsync` 供 fork 的程式碼使用。它不能在已開啟的交易裡呼叫，會丟
+  `InvalidOperationException`。
+
+### 變更
+
+- 後台映像的 nginx 把 `CLIENT_MAX_BODY_SIZE` 同時套用在 `/api/files/{id}/content`。自備反向代理、
+  而且只對 `/api/files` 放寬請求大小的部署，要把這個路徑一起加入，否則大檔替換會被代理擋下。
+- 後台的檔案預覽與縮圖網址帶 `?v=<version>`，檔案換過內容後瀏覽器會重新抓取。複製出來的檔案網址
+  與 RichText 內的圖片網址不帶這個參數。
+
 ## 1.0.1 — 2026-12-28
 
 維護版本：更新套件與基底映像。核心自身的程式碼與資料庫結構和 1.0.0 相同，不需要執行 migration。

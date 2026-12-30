@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.1.0 — 2026-12-31
+
+This version has no new migration and no breaking change.
+
+### Added
+
+- The content of a file in the media library can be replaced in place. The admin's file details dialog
+  has "Replace file"; the API is `PUT /api/files/{id}/content`, a `multipart/form-data` request with
+  `file` and, optionally, `version` (the file's current version; another value answers `409`
+  `VERSION_CONFLICT`). It needs write permission on `file` and answers the fields of an upload plus
+  `version`.
+  - The id, URL, content type, status, folder, the title and alt text in every language, and every
+    reference stay the same. The file name, size and dimensions become those of the new file.
+  - Only the same kind of file is accepted: the same extension in any case, or the same content type
+    other than `application/octet-stream`; when neither file has an extension, the same content type
+    is enough. Anything else answers `400`. The content is checked and stored under the original
+    file's content type.
+  - The old content is not kept and cannot be recovered. When a replacement fails, the original stays
+    readable.
+  - Item write interceptors (`IItemWriteInterceptor`) do not run; an `IItemChangeListener` receives
+    `Updated` for the file.
+- `FileService.ReplaceContentAsync` does the same for a fork's own code. It cannot be called inside an
+  open transaction and throws `InvalidOperationException` there.
+
+### Changed
+
+- The admin image's nginx applies `CLIENT_MAX_BODY_SIZE` to `/api/files/{id}/content` as well. A
+  deployment with its own reverse proxy that raises the request size for `/api/files` only adds this
+  path; otherwise the proxy refuses a large replacement.
+- The admin's file previews and thumbnails request `?v=<version>`, so the browser fetches a file again
+  after its content is replaced. A copied file URL and the image URLs in rich text do not carry it.
+
 ## 1.0.1 — 2026-12-28
 
 A maintenance release: package and base-image updates. The core's own code and its database schema are
