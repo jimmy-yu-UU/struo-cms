@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useI18n } from 'vue-i18n'
@@ -53,6 +53,10 @@ const replacingIds = ref<ReadonlySet<string>>(new Set())
 const replacing = computed(() => props.file !== null && replacingIds.value.has(props.file.id))
 // The conflict notice is an alert a save or a replace raises; it takes focus when the button that raised it is disabled.
 const conflictNotice = ref<HTMLElement | null>(null)
+const gridRoot = ref<HTMLElement | null>(null)
+// A request outlives the component; once unmounted nothing on screen can show its outcome.
+let unmounted = false
+onBeforeUnmount(() => { unmounted = true })
 const error = ref('')
 const errorBlock = ref<HTMLElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -186,9 +190,11 @@ async function load(): Promise<void> {
   }
 }
 
-// "Reload latest" after a save conflict: the draft stays in the form (inputs disabled) until the
-// fresh copy arrives, which then replaces the model and the baseline in one step. A failure keeps
-// the draft, the conflict notice and its reload button, so the user can retry or save over it.
+// "Reload latest" after a save or replace conflict: the draft stays in the form (inputs disabled) until the
+// fresh copy arrives, which then replaces the model and the baseline in one step. A failure keeps the draft,
+// the conflict notice and its reload button, so the user can retry. After a save conflict the version was
+// already refreshed, so saving over the draft is also possible; after a replace conflict it was not, and
+// only the reload brings the current version.
 async function reloadAfterConflict(): Promise<void> {
   if (!props.file) return
   const token = loadGuard.next()
@@ -286,12 +292,19 @@ function typeLabel(contentType: string, fileName: string): string {
   return fileTypeDisplay(contentType, fileName).label
 }
 
-// The pressed button is disabled during the request, which drops its focus to the body. The outcome takes focus
-// only then: a user who moved on to a field keeps typing there.
+// Focus is left alone only on a usable element inside this dialog: the user moved on to a field and keeps typing.
+// Anywhere else it counts as lost: the body, the disabled pressed button, or the confirmation that is still
+// closing and holds focus until its exit animation ends.
+function focusIsKept(): boolean {
+  const active = document.activeElement
+  const own = gridRoot.value?.closest('[role="dialog"]') ?? gridRoot.value
+  if (!(active instanceof HTMLElement) || !own?.contains(active)) return false
+  return !(active as HTMLButtonElement | HTMLInputElement).disabled
+}
+
 async function focusIfLost(target: () => HTMLElement | null | undefined): Promise<void> {
   await nextTick()
-  const active = document.activeElement
-  if (active === null || active === document.body) target()?.focus()
+  if (!focusIsKept()) target()?.focus()
 }
 
 function setReplacing(fileId: string, on: boolean): void {
@@ -324,7 +337,7 @@ function replaceErrorText(e: unknown): string {
 
 // Where an answer for `fileId` lands: nowhere (another file or none is on screen), a form still loading, or the loaded form.
 function screenState(fileId: string): 'away' | 'loading' | 'loaded' {
-  if (props.file?.id !== fileId) return 'away'
+  if (unmounted || props.file?.id !== fileId) return 'away'
   return !loading.value && raw.value !== null && String(raw.value.id) === fileId ? 'loaded' : 'loading'
 }
 
@@ -441,7 +454,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
         <DialogDescription>{{ $t('media.detailDescription') }}</DialogDescription>
       </DialogHeader>
 
-      <div v-if="file" class="md-grid">
+      <div v-if="file" ref="gridRoot" class="md-grid">
         <div class="md-left">
           <div class="md-preview rounded-xl">
             <img v-if="isImage" :src="previewSrc" :alt="previewAlt" class="rounded-md" />

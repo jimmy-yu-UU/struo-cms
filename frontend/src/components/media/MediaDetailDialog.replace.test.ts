@@ -333,6 +333,36 @@ describe('MediaDetailDialog replace file', () => {
     expect(document.activeElement).toBe(title)
   })
 
+  it.each([
+    ['conflict', () => vi.spyOn(filesApi, 'replaceContent').mockRejectedValueOnce(new ApiError(409, 'x', 'VERSION_CONFLICT')), '.md-conflict'],
+    ['success', () => vi.spyOn(filesApi, 'replaceContent').mockResolvedValueOnce(replaced), 'button.replace-target'],
+  ])('moves focus to the outcome when it sits outside the dialog, as the closing confirmation does (%s)', async (_name, arrange, selector) => {
+    arrange()
+    const w = mountDialog({ attach: true })
+    await flushPromises()
+    const outside = document.body.appendChild(document.createElement('button'))
+    containers.push(outside)
+    replaceButton(w)!.element.classList.add('replace-target')
+    // reka's focus trap would pull a real focus() on an outside element back into the dialog, so the closing
+    // confirmation's hold on focus is simulated by what the document reports.
+    const held = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(outside)
+    await pick(w, png())
+    held.mockRestore()
+    expect(document.activeElement).toBe(w.find(selector).element)
+  })
+
+  it('shows an error toast when a replace settles after the component was unmounted', async () => {
+    const d = deferred<ReplacedFile>()
+    vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
+    const w = mountDialog()
+    await flushPromises()
+    await pick(w, png())
+    w.unmount()
+    d.reject(new Error('disk full'))
+    await flushPromises()
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'disk full' }))
+  })
+
   it('shows an error toast when a replace fails after the dialog was closed', async () => {
     const d = deferred<ReplacedFile>()
     vi.spyOn(filesApi, 'replaceContent').mockReturnValue(d.promise)
