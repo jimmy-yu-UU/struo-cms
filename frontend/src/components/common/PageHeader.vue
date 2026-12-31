@@ -39,5 +39,5 @@ defineExpose({ focusTitle })
 .head-lead { display: flex; align-items: center; }
 .titles { display: grid; gap: 4px; flex: 1 1 auto; }
 .titles h1 { margin: 0; font-size: 1.5rem; color: var(--fg); }
-.head-actions { display: flex; gap: 10px; align-items: center; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 </style>

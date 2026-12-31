@@ -214,10 +214,10 @@ const loading = ref(true)
 const submitting = ref(false)
 // The item was saved but no page could be opened: the form stays closed, so it cannot be sent again.
 const saveClosed = ref(false)
-// Extension work locks the form, so Save, Enter and the matrix wait for it.
 // Extension work in progress: an action is running, or a refresh it started is still reading.
 const refreshing = ref(0)
 const extensionBusy = computed(() => anyBusy.value || refreshing.value > 0)
+// Extension work locks the form, so Save, Enter and the matrix wait for it.
 const formBusy = computed(() => submitting.value || saveClosed.value || extensionBusy.value)
 // The matrix's own save is running: the form's Save waits, since both would carry the same role version.
 const matrixSaving = computed(() => matrix.value?.saving ?? false)
