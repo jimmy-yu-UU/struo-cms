@@ -22,6 +22,9 @@
 ### 變更
 
 - 頁面頂端的操作按鈕在窄螢幕上會換行。
+- 套件：HtmlSanitizer 為 11.0.103、Scalar.AspNetCore 為 3.6.0、TanStack Table 為 9.3.8。前端的測試與
+  建置工具更新到 `postcss-selector-parser`、`minimatch` 與 `glob` 已公布安全公告的修正版；這三個套件都不會進入
+  建置後的後台。
 
 ## 1.1.0 — 2026-12-31
 
