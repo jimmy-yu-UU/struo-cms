@@ -12,7 +12,7 @@ export function actionsFor<C extends ActionContext, A extends ExtensionAction<C>
     try {
       return action.visible(context)
     } catch (e) {
-      console.error(`Extension action "${action.id}": visible() threw; the action is hidden.`, e)
+      console.error('Extension action "%s": visible() threw; the action is hidden.', action.id, e)
       return false
     }
   })

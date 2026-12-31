@@ -40,7 +40,7 @@ describe('actionsFor', () => {
     const actions = [make('good'), make('boom', { visible: () => { throw new Error('x') } }), make('also')]
     expect(actionsFor(actions, base).map((a) => a.id)).toEqual(['good', 'also'])
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(String(spy.mock.calls[0][0])).toContain('boom')
+    expect(spy.mock.calls[0].slice(0, 2)).toEqual(['Extension action "%s": visible() threw; the action is hidden.', 'boom'])
   })
 })
 

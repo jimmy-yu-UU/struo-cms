@@ -204,7 +204,22 @@ describe('AppShell (unknown extension collections)', () => {
     expect(call.summary).toContain('publish')
     expect(call.summary).toContain('ghost')
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(String(spy.mock.calls[0][0])).toContain('publish')
+    expect(spy).toHaveBeenCalledWith('Extension actions name collections that do not exist: %s', 'publish → ghost')
+  })
+
+  it('says nothing outside development', async () => {
+    vi.stubEnv('DEV', false)
+    try {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      registry.current = { listActions: [action('x', ['ghost'])], rowActions: [], formActions: [] }
+      loadWith(['posts'])
+      mountShell()
+      await flushPromises()
+      expect(toastAdd).not.toHaveBeenCalled()
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('says nothing when the schema fails to load', async () => {

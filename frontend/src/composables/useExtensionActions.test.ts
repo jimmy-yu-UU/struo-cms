@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent, h, nextTick, type Component } from 'vue'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { defineComponent, h, isReactive, nextTick, type Component } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ApiError } from '../api/apiError'
 import { i18n } from '../i18n'
@@ -29,7 +29,13 @@ function deferred<T = void>() {
   return { promise, resolve, reject }
 }
 
-beforeEach(() => { toastAdd.mockClear(); document.body.innerHTML = '' })
+let errorLog: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  toastAdd.mockClear()
+  document.body.innerHTML = ''
+  errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => { errorLog.mockRestore() })
 
 describe('useExtensionActions run', () => {
   it('is busy while pending and idle after success', async () => {
@@ -118,13 +124,14 @@ describe('useExtensionActions dialog', () => {
     const { api } = setup()
     await api.trigger({ ...base, id: 'd', dialog: () => Promise.resolve({ default: Dlg }) }, context)
     expect(api.openDialog.value?.component).toBe(Dlg)
-    expect(Object.isFrozen(api.openDialog.value?.component)).toBe(false)
-    expect((api.openDialog.value?.component as { __v_skip?: boolean }).__v_skip).toBe(true)
+    expect(isReactive(api.openDialog.value?.component)).toBe(false)
   })
 
   it('shows one load-failed toast and opens nothing when the loader rejects', async () => {
     const { api } = setup()
-    await api.trigger({ ...base, id: 'd', dialog: () => Promise.reject(new Error('chunk')) }, context)
+    const failure = new Error('chunk')
+    await api.trigger({ ...base, id: 'd', dialog: () => Promise.reject(failure) }, context)
+    expect(errorLog).toHaveBeenCalledWith('Extension action "%s": the dialog could not be loaded.', 'd', failure)
     expect(toastAdd).toHaveBeenCalledTimes(1)
     expect(toastAdd.mock.calls[0][0]).toMatchObject({
       severity: 'error', summary: i18n.global.t('extensions.dialogLoadFailed'),
@@ -146,8 +153,12 @@ describe('useExtensionActions dialog', () => {
     const { api, wrapper } = setup()
     const opener = wrapper.get('#opener').element as HTMLElement
     opener.focus()
-    await api.trigger({ ...base, id: 'd', dialog: () => Promise.resolve({ default: Dlg }) }, context)
+    const d = deferred<{ default: Component }>()
+    const p = api.trigger({ ...base, id: 'd', dialog: () => d.promise }, context)
     opener.blur()
+    document.body.focus()
+    d.resolve({ default: Dlg })
+    await p
     api.closeDialog()
     expect(api.openDialog.value).toBeNull()
     await nextTick()
@@ -165,6 +176,36 @@ describe('useExtensionActions dialog', () => {
     api.closeDialog()
     await nextTick()
     expect(focus).not.toHaveBeenCalled()
+  })
+})
+
+describe('useExtensionActions superseded requests', () => {
+  const A: Component = defineComponent({ render: () => null })
+  const B: Component = defineComponent({ render: () => null })
+
+  it('keeps a later dialog when an earlier slow loader resolves afterwards', async () => {
+    const { api } = setup()
+    const slow = deferred<{ default: Component }>()
+    const first = api.trigger({ ...base, id: 'a', dialog: () => slow.promise }, context)
+    await api.trigger({ ...base, id: 'b', dialog: () => Promise.resolve({ default: B }) }, context)
+    expect(api.openDialog.value?.component).toBe(B)
+    slow.resolve({ default: A })
+    await first
+    expect(api.openDialog.value?.component).toBe(B)
+    expect(api.isBusy('a')).toBe(false)
+  })
+
+  it('shows no toast for a superseded loader that rejects, but still logs it', async () => {
+    const { api } = setup()
+    const slow = deferred<{ default: Component }>()
+    const failure = new Error('late')
+    const first = api.trigger({ ...base, id: 'a', dialog: () => slow.promise }, context)
+    await api.trigger({ ...base, id: 'b', dialog: () => Promise.resolve({ default: B }) }, context)
+    slow.reject(failure)
+    await first
+    expect(toastAdd).not.toHaveBeenCalled()
+    expect(errorLog).toHaveBeenCalledWith('Extension action "%s": the dialog could not be loaded.', 'a', failure)
+    expect(api.openDialog.value?.component).toBe(B)
   })
 })
 

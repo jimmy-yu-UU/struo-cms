@@ -1,4 +1,4 @@
-import { computed, markRaw, onScopeDispose, nextTick, ref, shallowRef, type Component, type ComputedRef, type ShallowRef } from 'vue'
+import { computed, onScopeDispose, nextTick, ref, shallowRef, type Component, type ComputedRef, type ShallowRef } from 'vue'
 import { i18n } from '../i18n'
 import { traceIdDetail } from '../api/apiClient'
 import { writeFailureMessage } from '../lib/apiErrorMessage'
@@ -22,7 +22,7 @@ export function useExtensionActions(): {
   const busy = ref<ReadonlySet<string>>(new Set())
   const openDialog = shallowRef<OpenDialog | null>(null)
   let alive = true
-  let openings = 0
+  let requests = 0
   let returnFocusTo: HTMLElement | null = null
   onScopeDispose(() => { alive = false })
 
@@ -37,19 +37,22 @@ export function useExtensionActions(): {
     toast.add({ severity: 'error', summary, detail })
   }
 
+  // A later request supersedes an earlier one, so a slow loader never replaces a newer dialog.
   async function load(action: ExtensionAction<ActionContext>, context: ActionContext, opener: HTMLElement | null): Promise<void> {
     if (action.dialog === undefined) return
+    requests += 1
+    const request = requests
     let component: Component
     try {
       component = (await action.dialog()).default
-    } catch {
-      if (alive) showError(i18n.global.t('extensions.dialogLoadFailed'))
+    } catch (e) {
+      console.error('Extension action "%s": the dialog could not be loaded.', action.id, e)
+      if (alive && request === requests) showError(i18n.global.t('extensions.dialogLoadFailed'))
       return
     }
-    if (!alive) return
+    if (!alive || request !== requests) return
     returnFocusTo = opener
-    openings += 1
-    openDialog.value = { component: markRaw(component), context, key: openings }
+    openDialog.value = { component, context, key: request }
   }
 
   async function trigger<C extends ActionContext>(action: ExtensionAction<C>, context: C, key: string = action.id): Promise<void> {

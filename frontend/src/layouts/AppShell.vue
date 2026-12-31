@@ -19,23 +19,23 @@ const route = useRoute()
 const { t } = useI18n()
 const toast = useToast()
 
-// In development, a registered action that names a missing collection is reported once the schema
+// In development, a registered action that names a missing collection is reported when the schema
 // has loaded, because such an action would otherwise never appear.
-watch(
-  () => schema.loaded,
-  (loaded) => {
-    if (!import.meta.env.DEV || !loaded) return
-    const unknown = unknownCollections(extensions, schema.raw.map((c) => c.name))
-    if (unknown.length === 0) return
-    const list = unknown.map((u) => `${u.id} → ${u.collection}`).join(', ')
-    console.error(`Extension actions name collections that do not exist: ${list}`)
-    toast.add({ severity: 'error', summary: t('extensions.unknownCollection', { list }) })
-  },
-  { immediate: true },
-)
+function reportUnknownCollections(loaded: boolean): void {
+  if (!import.meta.env.DEV || !loaded) return
+  const unknown = unknownCollections(extensions, schema.raw.map((c) => c.name))
+  if (unknown.length === 0) return
+  const list = unknown.map((u) => `${u.id} → ${u.collection}`).join(', ')
+  console.error('Extension actions name collections that do not exist: %s', list)
+  toast.add({ severity: 'error', summary: t('extensions.unknownCollection', { list }) })
+}
 
 useSidebarShortcutGuard()
-onMounted(() => { void schema.load() })
+onMounted(() => {
+  void schema.load()
+  // Started after mount so the toaster is already listening, even when the schema was loaded earlier.
+  watch(() => schema.loaded, reportUnknownCollections, { immediate: true })
+})
 </script>
 
 <template>
