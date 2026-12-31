@@ -24,6 +24,9 @@ This version has no new migration and no breaking change.
 ### Changed
 
 - Header action buttons wrap onto a new line on narrow screens.
+- Packages: HtmlSanitizer is 11.0.103, Scalar.AspNetCore 3.6.0 and TanStack Table 9.3.8. The
+  frontend's test and build tools move past the published advisories for `postcss-selector-parser`,
+  `minimatch` and `glob`; none of them is part of the built admin.
 
 ## 1.1.0 — 2026-12-31
 
