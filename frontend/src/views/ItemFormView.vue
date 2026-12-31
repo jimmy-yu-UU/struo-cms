@@ -54,7 +54,7 @@ const langStore = useLanguageStore()
 const confirm = useConfirm()
 const toast = useToast()
 const { t } = useI18n()
-const { anyBusy, isBusy, trigger, openDialog, closeDialog } = useExtensionActions()
+const { anyBusy, trigger, openDialog, closeDialog } = useExtensionActions()
 
 const name = computed(() => route.params.name as string)
 const id = computed(() => (route.params.id as string | undefined) ?? undefined)
@@ -625,7 +625,7 @@ async function reloadLatest(): Promise<boolean> {
 
 // Takes the server's current item as the committed state. `withGrants` re-reads a role's grants even when no
 // permission banner is open. `guarded` drops the result when another committed state arrived while the read
-// was running. Resolves with whether the grants it re-read are now shown; rejects when the read fails. A
+// was running, and keeps edits typed meanwhile. Resolves with whether the grants it re-read are now shown; rejects when the read fails. A
 // result that arrives after the view has gone, or for another item, is dropped.
 async function adoptLatestItem(withGrants: boolean, guarded: boolean): Promise<boolean> {
   const itemId = id.value
@@ -638,8 +638,14 @@ async function adoptLatestItem(withGrants: boolean, guarded: boolean): Promise<b
   })
   if (!alive || id.value !== itemId || !meta.value) return false
   if (token !== undefined && !recoveryGuard.isCurrent(token)) return false
+  const latest = parseItemToForm(meta.value, item, langStore.languages, resolveCollection)
+  // A guarded read can finish after the user typed again: their edits stay, the conflict notice offers the server copy.
+  if (guarded && (hasUnsavedEdits() || rolePanelsDirty())) {
+    keepEditsWithLatest(latest, false)
+    return true
+  }
   recoveryGuard.next()
-  setModel(parseItemToForm(meta.value, item, langStore.languages, resolveCollection))
+  setModel(latest)
   // The fetched copy is the server's committed state: any pending conflict banner and its cached server
   // copy are void. An open permission banner offered the grants reload, so the grants are re-read with the item.
   const grantsRead = withGrants || matrixConflict.value ? rereadGrants() : Promise.resolve(true)
@@ -783,18 +789,19 @@ const formActions = computed<FormAction[]>(() => {
 })
 // A deep compare, read only when an action is rendered.
 const unsavedForActions = computed(() => hasUnsavedEdits() || rolePanelsDirty())
-const waitingForWork = computed(() => formBusy.value || matrixSaving.value || deleting.value)
+const waitingForWork = computed(() => submitting.value || saveClosed.value || matrixSaving.value || deleting.value)
 
-// The running action stays focusable and shows its busy state; the others wait.
-function formActionState(action: FormAction): { busy: boolean; disabled: boolean; hint?: string } {
-  if (isBusy(action.id)) return { busy: true, disabled: false }
+// While extension work runs every action button shows busy; during a save or delete they are disabled.
+function formActionState(): { busy: boolean; disabled: boolean; hint?: string } {
+  // Extension work keeps every button focusable, so the focus an action's opener holds survives a refresh.
+  if (extensionBusy.value) return { busy: true, disabled: false }
   if (waitingForWork.value) return { busy: false, disabled: true }
   if (unsavedForActions.value) return { busy: false, disabled: true, hint: t('extensions.saveFirst') }
   return { busy: false, disabled: false }
 }
 
 // Re-reads the item and takes it as the saved state; the form stays locked meanwhile. Never rejects: a failed
-// read shows in the form's error banner, and a result or failure arriving after the view has gone is dropped.
+// read shows the not-found page or the form's error banner, and a result or failure arriving after the view has gone is dropped.
 async function refresh(): Promise<void> {
   const itemId = id.value
   if (!alive || itemId === undefined) return
@@ -803,8 +810,10 @@ async function refresh(): Promise<void> {
   try {
     await adoptLatestItem(showMatrix.value, true)
     if (stillHere() && name.value === USER_COLLECTION) await captureSavedUser(itemId, true)
+    // Editing the Language collection changes which locale tabs every other form shows.
+    if (stillHere() && name.value === LANGUAGE_COLLECTION) await langStore.reload()
   } catch (e) {
-    if (stillHere()) serverError.value = e instanceof Error ? e.message : t('common.reloadFailed')
+    if (stillHere()) onLatestFetchFailed(e)
   } finally {
     refreshing.value -= 1
   }
@@ -862,7 +871,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
             v-for="action in formActions"
             :key="action.id"
             :action="action"
-            v-bind="formActionState(action)"
+            v-bind="formActionState()"
             @trigger="trigger(action, formContext())"
           />
           <Button v-if="!isCreate && meta.revisions" type="button" variant="ghost" :disabled="extensionBusy" @click="onOpenHistory">

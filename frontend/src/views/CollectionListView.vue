@@ -37,7 +37,7 @@ import { formatClock } from '../lib/formatClock'
 import { pickTranslated, type TranslationMap } from '../lib/pickTranslated'
 import { LANGUAGE_COLLECTION, PUBLIC_ROLE_NAME, ROLE_COLLECTION, USER_COLLECTION } from '../lib/frameworkCollections'
 import type { CreatedUser } from '@/api/usersApi'
-import type { FilterSpec } from '@/lib/buildListQuery'
+import { buildListFilterQuery, type FilterSpec } from '@/lib/buildListQuery'
 import type { FieldMeta } from '../types/schema'
 import { isTextInterface } from '../lib/fieldTypes/textInterfaces'
 
@@ -561,8 +561,8 @@ let mounted = true
 // A load or lock query still in flight when the view unmounts writes nothing.
 onBeforeUnmount(() => { mounted = false; listLoad.next(); lockLoad.next() })
 
-// Extension code gets plain copies: the table's reactive proxies cannot be cloned and a change
-// to them would edit the table.
+// Extension code gets a plain copy of a row: the table's reactive proxy cannot be cloned and a change
+// to it would edit the table.
 function plainCopy<T extends object>(value: T): T {
   return structuredClone(toRaw(value))
 }
@@ -572,17 +572,24 @@ function plainCopy<T extends object>(value: T): T {
 async function refresh(): Promise<void> {
   if (!mounted) return
   try {
-    const pending = loadItems()
-    const seq = loadSeq
-    await pending
-    // A load the user started meanwhile owns the page.
-    if (!mounted || seq !== loadSeq || rows.value.length > 0 || total.value === 0 || tableState.value.page === 0) return
-    const lastPage = Math.ceil(total.value / tableState.value.pageSize) - 1
-    tableState.value = { ...tableState.value, page: lastPage }
-    await loadItems()
+    if (await reloadPage() && mounted && name.value === LANGUAGE_COLLECTION) await langStore.reload()
   } catch (e) {
     if (mounted) error.value = e instanceof Error ? e.message : t('common.loadFailed')
   }
+}
+
+// Resolves with whether this load still owns the page.
+async function reloadPage(): Promise<boolean> {
+  const pending = loadItems()
+  const seq = loadSeq
+  await pending
+  // A load the user started meanwhile owns the page.
+  if (!mounted || seq !== loadSeq) return false
+  if (rows.value.length > 0 || total.value === 0 || tableState.value.page === 0) return true
+  const lastPage = Math.ceil(total.value / tableState.value.pageSize) - 1
+  tableState.value = { ...tableState.value, page: lastPage }
+  await loadItems()
+  return mounted
 }
 
 function baseContext(): ActionContext {
@@ -591,8 +598,8 @@ function baseContext(): ActionContext {
 
 function listContext(): ListActionContext {
   const filter = Object.keys(filters.value).length ? filters.value : undefined
-  const sort = toSortParam(tableState.value.sort)
-  return { ...baseContext(), query: { ...(filter && { filter: plainCopy(filter) }), ...(sort && { sort }) } }
+  const query = buildListFilterQuery({ sort: toSortParam(tableState.value.sort), filter, locale: langStore.defaultCode || undefined })
+  return { ...baseContext(), query }
 }
 
 const listActions = computed<ListAction[]>(() => {

@@ -1,6 +1,5 @@
 import type { Component } from 'vue'
 import type { UiLocale } from '../../locales'
-import type { FilterSpec } from '../buildListQuery'
 
 /** A button label: one string for every locale, or per-locale text that must carry `en`. */
 export type ExtensionLabel = string | ({ en: string } & Partial<Record<UiLocale, string>>)
@@ -13,7 +12,10 @@ export type ActionContext = {
   /** Reloads the data the page shows. */
   refresh: () => Promise<void>
 }
-export type ListActionContext = ActionContext & { query: { filter?: FilterSpec; sort?: string } }
+export type ListActionContext = ActionContext & {
+  /** The filter, sort and locale parameters the list request sends, without paging. */
+  query: URLSearchParams
+}
 export type RowActionContext = ActionContext & { id: string; row: Record<string, unknown> }
 export type FormActionContext = ActionContext & { id: string; version: number | undefined }
 

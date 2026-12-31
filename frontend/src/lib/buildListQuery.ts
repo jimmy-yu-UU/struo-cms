@@ -31,3 +31,14 @@ export function buildListQuery(
   if (deep?.length) params.deep = deep.join(',')
   return params
 }
+
+/**
+ * The parameters a list request sends for filter, sort, search and locale, without paging, `deleted` and
+ * `deep`: the same wire format as `buildListQuery`, a fresh object per call.
+ */
+export function buildListFilterQuery(opts: ListQueryOptions = {}): URLSearchParams {
+  const params = buildListQuery(0, 1, { ...opts, deleted: undefined, deep: undefined })
+  delete params.limit
+  delete params.offset
+  return new URLSearchParams(params)
+}

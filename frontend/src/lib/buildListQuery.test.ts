@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildListQuery } from './buildListQuery'
+import { buildListQuery, buildListFilterQuery } from './buildListQuery'
 
 describe('buildListQuery', () => {
   it('maps page/rows to limit/offset', () => {
@@ -51,5 +51,21 @@ describe('buildListQuery deep', () => {
     expect(p.deep).toBe('parent')
     const p2 = buildListQuery(0, 25, { deep: ['category', 'tags'] })
     expect(p2.deep).toBe('category,tags')
+  })
+})
+
+describe('buildListFilterQuery', () => {
+  it('is the list request without paging and without deleted/deep', () => {
+    const opts = { sort: '-title', filter: { title: { op: '_eq', value: 'a b' } }, locale: 'en', deleted: 'only' as const, deep: ['x'] }
+    const { limit, offset, deleted, deep, ...rest } = buildListQuery(3, 25, opts)
+    expect([limit, offset, deleted, deep]).toEqual(['25', '75', 'only', 'x'])
+    const query = buildListFilterQuery(opts)
+    expect(Object.fromEntries(query)).toEqual(rest)
+    expect(query.toString()).toBe('sort=-title&filter%5Btitle%5D%5B_eq%5D=a+b&locale=en')
+  })
+
+  it('is empty without options and fresh per call', () => {
+    expect(buildListFilterQuery({}).toString()).toBe('')
+    expect(buildListFilterQuery({})).not.toBe(buildListFilterQuery({}))
   })
 })

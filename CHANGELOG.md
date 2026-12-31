@@ -18,6 +18,12 @@ This version has no new migration and no breaking change.
   - A fork's requests use `apiClient` with paths built by `apiPath`, like the rest of the admin's
     source. The registry throws at startup on a duplicate id, a button with no collection, a row
     button without an icon, or one with both or neither of a dialog and a function.
+  - On the list page `context.query` is a `URLSearchParams` with the filter, sort and locale
+    parameters the list request sends, without paging.
+
+### Changed
+
+- Header action buttons wrap onto a new line on narrow screens.
 
 ## 1.1.0 — 2026-12-31
 

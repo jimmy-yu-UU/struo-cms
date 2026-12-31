@@ -7,6 +7,7 @@ import ItemFormView from './ItemFormView.vue'
 import PermissionMatrix from '../components/rbac/PermissionMatrix.vue'
 import { itemsApi } from '../api/itemsApi'
 import { rbacApi } from '../api/rbacApi'
+import { ApiError } from '../api/apiClient'
 import { useAuthStore } from '../stores/authStore'
 import { useSchemaStore } from '../stores/schemaStore'
 import { useLanguageStore } from '../stores/languageStore'
@@ -177,7 +178,7 @@ describe('ItemFormView extension actions', () => {
     await w.get('[data-testid="ext-a"]').trigger('click')
     expect(w.get('[data-testid="form"]').attributes('data-disabled')).toBe('true')
     expect(w.get('[data-testid="ext-a"]').attributes('aria-busy')).toBe('true')
-    expect(w.get('[data-testid="ext-b"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="ext-b"]').attributes('aria-busy')).toBe('true')
     const buttons = w.findAll('.head-actions button')
     const byText = (text: string) => buttons.find((b) => b.text() === text)!
     expect(byText(en.itemForm.save).attributes('disabled')).toBeDefined()
@@ -331,6 +332,29 @@ describe('ItemFormView extension actions', () => {
       expect(vmOf(w).model.shared.status).toBe('fresh')
     })
 
+    it('keeps the opener focusable and busy instead of disabled', async () => {
+      const { w } = await mountWithDetachedRefresh()
+      const opener = w.get('[data-testid="ext-a"]')
+      expect(opener.attributes('disabled')).toBeUndefined()
+      expect(opener.attributes('aria-busy')).toBe('true')
+      ;(opener.element as HTMLElement).focus()
+      expect(document.activeElement).toBe(opener.element)
+      await opener.trigger('click')
+      expect(w.findAll('[data-testid="ext-a"]')).toHaveLength(1)
+    })
+
+    it('keeps edits typed meanwhile, shows the conflict notice and sends the new version on save', async () => {
+      const { w, gate, update } = await mountWithDetachedRefresh()
+      vmOf(w).model.shared.status = 'typed'
+      gate.resolve({ id: '5', status: 'from-server', translations: {}, version: 4 })
+      await flushPromises()
+      expect(vmOf(w).model.shared.status).toBe('typed')
+      expect(vmOf(w).model.version).toBe(4)
+      expect(w.find('.conflict-banner').exists()).toBe(true)
+      await vmOf(w).onSubmit()
+      expect(update).toHaveBeenCalledWith('article', '5', expect.objectContaining({ status: 'typed', version: 4 }))
+    })
+
     it('drops its result when a newer committed state arrived meanwhile', async () => {
       const { w, gate } = await mountWithDetachedRefresh()
       vi.mocked(itemsApi.get).mockResolvedValue({ id: '5', status: 'newer', translations: {}, version: 7 })
@@ -454,5 +478,54 @@ describe('ItemFormView extension actions', () => {
       gate.resolve()
       await deleting
     })
+  })
+
+  it('keeps unsaved matrix ticks and skips the grants re-read when a late refresh arrives', async () => {
+    setup('role', roleMeta, { id: 'r1' })
+    vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([])
+    vi.mocked(itemsApi.get).mockResolvedValue({ id: 'r1', name: 'editor', isSuperAdmin: false, version: 1 })
+    let refresh!: () => Promise<void>
+    registry.formActions = [action('a', { run: (c: FormActionContext) => { refresh = c.refresh } }, ['role'])]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    const gate = deferred<Record<string, unknown>>()
+    vi.mocked(itemsApi.get).mockReturnValueOnce(gate.promise as never)
+    const inFlight = refresh()
+    const matrix = w.findComponent(PermissionMatrix).vm as unknown as {
+      toggle: (c: string, k: string, v: boolean) => void; dirty: boolean }
+    matrix.toggle('article', 'write', true)
+    gate.resolve({ id: 'r1', name: 'server', isSuperAdmin: false, version: 6 })
+    await inFlight
+    expect(matrix.dirty).toBe(true)
+    expect(rbacApi.getRolePermissions).toHaveBeenCalledTimes(1)
+    expect(vmOf(w).model.shared.name).toBe('editor')
+    expect(vmOf(w).model.version).toBe(6)
+  })
+
+  it('shows the not-found page when the refresh read answers NOT_FOUND', async () => {
+    setup('article', articleMeta, { id: '5' })
+    let refresh!: () => Promise<void>
+    registry.formActions = [action('a', { run: (c: FormActionContext) => { refresh = c.refresh } })]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    vi.mocked(itemsApi.get).mockRejectedValue(new ApiError(404, 'gone', 'NOT_FOUND'))
+    await refresh()
+    await flushPromises()
+    expect(w.text()).toContain(en.itemForm.itemNotFound)
+    expect(w.find('[data-testid="form"]').exists()).toBe(false)
+  })
+
+  it('refresh of the language collection reloads the language store', async () => {
+    const languageMeta = { name: 'language', label: 'Language', fields: [{ ...field, name: 'name' }], relations: [] }
+    setup('language', languageMeta, { id: 'l1' })
+    vi.mocked(itemsApi.get).mockResolvedValue({ id: 'l1', name: 'English', version: 1 })
+    const lang = useLanguageStore()
+    lang.reload = vi.fn().mockResolvedValue(undefined)
+    let refresh!: () => Promise<void>
+    registry.formActions = [action('a', { run: (c: FormActionContext) => { refresh = c.refresh } }, ['language'])]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    await refresh()
+    expect(lang.reload).toHaveBeenCalledTimes(1)
   })
 })

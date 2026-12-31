@@ -64,7 +64,7 @@ describe('defineExtensions typing', () => {
     const result = defineExtensions({
       listActions: [{
         id: 'l', collections: ['posts'], label: 'L',
-        run: ({ query, collection }) => { seen.push(collection, String(query.sort)) },
+        run: ({ query, collection }) => { seen.push(collection, query.toString()) },
         visible: ({ canDelete }) => canDelete,
       }],
       rowActions: [{

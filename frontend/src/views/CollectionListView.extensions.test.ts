@@ -10,6 +10,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useSchemaStore } from '../stores/schemaStore'
 import { useLanguageStore } from '../stores/languageStore'
 import type { ListAction, RowAction, ListActionContext, RowActionContext } from '../lib/extensions'
+import { buildListQuery, type FilterSpec } from '../lib/buildListQuery'
 import en from '../locales/en'
 
 const registry = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const registry = vi.hoisted(() => ({
 }))
 vi.mock('@/extensions', () => ({ default: registry }))
 
+const DRAFT: FilterSpec = { status: { op: '_eq', value: 'draft' } }
 const mockRoute = reactive({ params: { name: 'article' } })
 vi.mock('vue-router', () => ({
   useRoute: () => mockRoute,
@@ -118,7 +120,7 @@ describe('CollectionListView extension actions', () => {
     registry.rowActions = [rowAction('b')]
     const w = await mountView()
     expect(extIds(w)).toEqual(['ext-a', 'ext-b', 'ext-b'])
-    ;(w.vm as unknown as { setMode: (m: 'trash') => void }).setMode('trash')
+    w.vm.setMode('trash')
     await flushPromises()
     expect(w.find('[data-testid^="ext-"]').exists()).toBe(false)
   })
@@ -136,8 +138,8 @@ describe('CollectionListView extension actions', () => {
     const run = vi.fn()
     registry.rowActions = [rowAction('a', { run })]
     const w = await mountView()
-    const vm = w.vm as unknown as { onFilterApply: (s: unknown) => void; onTableState: (s: unknown) => void }
-    vm.onFilterApply({ status: { _eq: 'draft' } })
+    const vm = w.vm
+    vm.onFilterApply(DRAFT)
     await flushPromises()
     await w.findAll('[data-testid="ext-a"]')[1].trigger('click')
     expect(run).toHaveBeenCalledTimes(1)
@@ -147,24 +149,25 @@ describe('CollectionListView extension actions', () => {
     expect(typeof ctx.refresh).toBe('function')
   })
 
-  it('gives a header action the filter and sort the list sends, and omits empty ones', async () => {
+  it('gives a header action the list request parameters without paging', async () => {
     seed()
     const run = vi.fn()
     registry.listActions = [listAction('a', { run })]
     const w = await mountView()
     await w.get('[data-testid="ext-a"]').trigger('click')
     await flushPromises()
-    expect((run.mock.calls[0][0] as ListActionContext).query).toEqual({})
-    const vm = w.vm as unknown as { onFilterApply: (s: unknown) => void; onTableState: (s: unknown) => void }
-    const filter = { status: { _eq: 'draft' } }
-    vm.onFilterApply(filter)
-    vm.onTableState({ sort: [{ id: 'status', desc: true }], page: 0, pageSize: 25 })
+    expect((run.mock.calls[0][0] as ListActionContext).query.toString()).toBe('locale=en')
+    w.vm.onFilterApply(DRAFT)
+    w.vm.onTableState({ sort: [{ id: 'status', desc: true }], page: 0, pageSize: 25 })
     await flushPromises()
     await w.get('[data-testid="ext-a"]').trigger('click')
-    expect((run.mock.calls[1][0] as ListActionContext).query).toEqual({ filter, sort: '-status' })
+    const query = (run.mock.calls[1][0] as ListActionContext).query
+    expect(query).toBeInstanceOf(URLSearchParams)
+    expect(query.toString()).toBe('sort=-status&filter%5Bstatus%5D%5B_eq%5D=draft&locale=en')
     const sent = vi.mocked(itemsApi.list).mock.calls.at(-1)![1]
-    expect(sent.filter).toEqual(filter)
-    expect(sent.sort).toBe('-status')
+    const { limit, offset, ...ownRequest } = buildListQuery(sent.page, sent.rows, sent)
+    expect([limit, offset]).toEqual(['25', '0'])
+    expect(Object.fromEntries(query)).toEqual(ownRequest)
   })
 
   it('runs a row action once on a double click while another row still works', async () => {
@@ -203,8 +206,8 @@ describe('CollectionListView extension actions', () => {
     registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
     vi.mocked(itemsApi.list).mockResolvedValue({ data: rows(25, 26), total: 60 })
     const w = await mountView()
-    const vm = w.vm as unknown as { onFilterApply: (s: unknown) => void; onTableState: (s: unknown) => void; onPageChange: (p: number) => void }
-    vm.onFilterApply({ status: { _eq: 'draft' } })
+    const vm = w.vm
+    vm.onFilterApply(DRAFT)
     vm.onTableState({ sort: [{ id: 'status', desc: false }], page: 0, pageSize: 25 })
     vm.onPageChange(1)
     await flushPromises()
@@ -213,7 +216,7 @@ describe('CollectionListView extension actions', () => {
     await refresh()
     expect(itemsApi.list).toHaveBeenCalledTimes(1)
     expect(itemsApi.list).toHaveBeenCalledWith('article', expect.objectContaining({
-      page: 1, rows: 25, sort: 'status', filter: { status: { _eq: 'draft' } },
+      page: 1, rows: 25, sort: 'status', filter: DRAFT,
     }))
   })
 
@@ -223,7 +226,7 @@ describe('CollectionListView extension actions', () => {
     registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
     vi.mocked(itemsApi.list).mockResolvedValue({ data: rows(25), total: 26 })
     const w = await mountView()
-    ;(w.vm as unknown as { onPageChange: (p: number) => void }).onPageChange(1)
+    w.vm.onPageChange(1)
     await flushPromises()
     await w.get('[data-testid="ext-a"]').trigger('click')
     vi.mocked(itemsApi.list).mockClear()
@@ -232,7 +235,7 @@ describe('CollectionListView extension actions', () => {
       .mockResolvedValueOnce({ data: rows(25), total: 25 })
     await refresh()
     expect(vi.mocked(itemsApi.list).mock.calls.map((c) => c[1].page)).toEqual([1, 0])
-    expect((w.vm as unknown as { tableState: { page: number } }).tableState.page).toBe(0)
+    expect(w.vm.tableState.page).toBe(0)
   })
 
   it('refresh sends nothing after the view unmounts', async () => {
@@ -268,26 +271,16 @@ describe('CollectionListView extension actions', () => {
     expect(w.find('[data-testid="dlg"]').exists()).toBe(false)
   })
 
-  it('hands the action plain copies of the row and the filter', async () => {
+  it('hands the action a plain copy of the row', async () => {
     seed()
     const rowRun = vi.fn()
-    const listRun = vi.fn()
     registry.rowActions = [rowAction('r', { run: rowRun })]
-    registry.listActions = [listAction('l', { run: listRun })]
     const w = await mountView()
-    const vm = w.vm as unknown as { onFilterApply: (s: unknown) => void; rows: { status: string }[]; filters: unknown }
-    vm.onFilterApply({ status: { _eq: 'draft' } })
-    await flushPromises()
     await w.findAll('[data-testid="ext-r"]')[0].trigger('click')
-    await w.get('[data-testid="ext-l"]').trigger('click')
     const row = (rowRun.mock.calls[0][0] as RowActionContext).row
-    const filter = (listRun.mock.calls[0][0] as ListActionContext).query.filter as Record<string, unknown>
     expect(() => structuredClone(row)).not.toThrow()
-    expect(() => structuredClone(filter)).not.toThrow()
     row.status = 'changed'
-    filter.status = 'changed'
-    expect(vm.rows[0].status).toBe('draft')
-    expect(vm.filters).toEqual({ status: { _eq: 'draft' } })
+    expect(w.vm.rows[0].status).toBe('draft')
   })
 
   it('refresh resolves and shows the list error when the load fails', async () => {
@@ -308,7 +301,7 @@ describe('CollectionListView extension actions', () => {
     registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
     vi.mocked(itemsApi.list).mockResolvedValue({ data: [], total: 25 })
     const w = await mountView()
-    const vm = w.vm as unknown as { onPageChange: (p: number) => void }
+    const vm = w.vm
     vm.onPageChange(1)
     await flushPromises()
     await w.get('[data-testid="ext-a"]').trigger('click')
@@ -347,7 +340,7 @@ describe('CollectionListView extension actions', () => {
     await w.get('[data-testid="ext-a"]').trigger('click')
     let resolveList!: (v: { data: { id: string; email: string }[]; total: number }) => void
     vi.mocked(itemsApi.list).mockReturnValueOnce(new Promise((r) => { resolveList = r }))
-    const rowsRef = (w.vm as unknown as { rows: unknown[] }).rows
+    const rowsRef = w.vm.rows
     const refreshing = refresh()
     await flushPromises()
     w.unmount()
@@ -364,7 +357,7 @@ describe('CollectionListView extension actions', () => {
     registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
     vi.mocked(itemsApi.list).mockResolvedValue({ data: [], total: 25 })
     const w = await mountView()
-    ;(w.vm as unknown as { onPageChange: (p: number) => void }).onPageChange(1)
+    w.vm.onPageChange(1)
     await flushPromises()
     await w.get('[data-testid="ext-a"]').trigger('click')
     vi.mocked(itemsApi.list).mockClear()
@@ -376,5 +369,28 @@ describe('CollectionListView extension actions', () => {
     resolveList({ data: [], total: 25 })
     await refreshing
     expect(itemsApi.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('refresh of the language collection reloads the language store', async () => {
+    mockRoute.params.name = 'language'
+    const schema = useSchemaStore()
+    schema.collections = [{
+      name: 'language', label: 'Language', defaultDisplayField: 'name',
+      fields: [{ name: 'name', label: 'Name', interface: 'text', required: false, searchable: false,
+        sortable: true, readOnly: false, hidden: false, translatable: false, sort: 0, isSystem: false }],
+      relations: [],
+    }]
+    schema.loaded = true
+    const lang = useLanguageStore()
+    lang.load = vi.fn().mockResolvedValue(undefined)
+    lang.reload = vi.fn().mockResolvedValue(undefined)
+    lang.languages = [{ code: 'en', name: 'English', isDefault: true }]
+    useAuthStore().user = { id: 'u1', isSuperAdmin: true, permissions: {} }
+    let refresh!: () => Promise<void>
+    registry.listActions = [listAction('a', { collections: ['language'], run: (c: ListActionContext) => { refresh = c.refresh } })]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    await refresh()
+    expect(lang.reload).toHaveBeenCalledTimes(1)
   })
 })

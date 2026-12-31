@@ -13,6 +13,10 @@ public sealed class ExtensionsRegistryConventionTests
 {
     private const string Folder = "frontend/src/extensions";
 
+    private const string Because =
+        "the template ships an empty registry; a project that keeps this test project deletes this guard"
+        + " when it registers actions";
+
     private static string[] TrackedFiles(string root)
     {
         // A `git archive` copy carries no index; it holds only tracked files, so the directory is the list.
@@ -31,13 +35,14 @@ public sealed class ExtensionsRegistryConventionTests
     [Fact]
     public void The_shipped_extensions_folder_holds_only_index_ts()
     {
-        TrackedFiles(RepoRoot.Find()).Should().Equal($"{Folder}/index.ts");
+        TrackedFiles(RepoRoot.Find()).Should().Equal(
+            [$"{Folder}/index.ts"], Because);
     }
 
     [Fact]
     public void The_shipped_index_registers_nothing()
     {
         var path = Path.Combine(RepoRoot.Find(), Folder.Replace('/', Path.DirectorySeparatorChar), "index.ts");
-        File.ReadAllText(path).Should().Contain("defineExtensions({})");
+        File.ReadAllText(path).Should().Contain("defineExtensions({})", Because);
     }
 }
