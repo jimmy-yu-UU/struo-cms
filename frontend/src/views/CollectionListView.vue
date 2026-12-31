@@ -14,6 +14,8 @@ import DataTablePagination from '@/components/data/DataTablePagination.vue'
 import FilterBuilder, { type FilterField } from '@/components/data/FilterBuilder.vue'
 import CreateUserDialog from '@/components/account/CreateUserDialog.vue'
 import PageHeader from '../components/common/PageHeader.vue'
+import ExtensionActionButton from '../components/common/ExtensionActionButton.vue'
+import ExtensionDialogHost from '../components/common/ExtensionDialogHost.vue'
 import { useAuthStore } from '../stores/authStore'
 import { useSchemaStore } from '../stores/schemaStore'
 import { useLanguageStore } from '../stores/languageStore'
@@ -23,6 +25,9 @@ import { loginLocksApi, type LoginLockState } from '../api/loginLocksApi'
 import { traceIdDetail } from '../api/apiClient'
 import { writeFailureMessage } from '@/lib/apiErrorMessage'
 import { useToast } from '@/composables/useToast'
+import { useExtensionActions } from '@/composables/useExtensionActions'
+import extensions from '@/extensions'
+import { actionsFor, type ActionContext, type ListAction, type ListActionContext, type RowAction, type RowActionContext } from '@/lib/extensions'
 import { selectListColumns, type ColumnDef as ListColumn } from '../lib/selectListColumns'
 import { formatCell } from '../lib/formatCell'
 import { deleteKindFor, deleteConfirm, purgeConfirm } from '../lib/deleteAction'
@@ -65,6 +70,8 @@ const createUserOpen = ref(false)
 const mode = ref<'active' | 'trash'>('active')
 const showTrashSwitch = computed(() => !!meta.value?.softDelete && canDelete.value)
 const columns = computed(() => (meta.value ? selectListColumns(meta.value) : []))
+const ext = useExtensionActions()
+const { openDialog, closeDialog } = ext
 
 const rows = ref<Row[]>([])
 const total = ref(0)
@@ -290,6 +297,20 @@ function lockCell(row: Row) {
 
 const lockReasonUid = `lock-reason-${useId()}`
 
+function rowExtensionButtons(row: Row) {
+  const here = extensions.rowActions.filter((a) => a.collections.includes(name.value))
+  if (here.length === 0) return []
+  const id = primitiveText(row.id)
+  const context: RowActionContext = { ...baseContext(), id, row }
+  return actionsFor<RowActionContext, RowAction>(here, context).map((action) => {
+    const key = `${action.id}:${id}`
+    return h(ExtensionActionButton, {
+      key: action.id, action, iconOnly: true, busy: ext.isBusy(key),
+      onTrigger: () => ext.trigger(action, context, key),
+    })
+  })
+}
+
 function actionButtons(row: Row) {
   const buttons = []
   if (mode.value === 'active') {
@@ -299,6 +320,7 @@ function actionButtons(row: Row) {
       'aria-label': canWrite.value ? t('collectionList.edit') : t('collectionList.view'),
       onClick: () => onEdit(row),
     }, () => h(canWrite.value ? Pencil : Eye, { class: 'size-4' })))
+    buttons.push(...rowExtensionButtons(row))
     if (canDelete.value) {
       buttons.push(h(Button, {
         variant: 'ghost', size: 'icon', 'data-testid': 'row-delete',
@@ -532,6 +554,40 @@ async function onRestore(row: Row): Promise<void> {
   }
 }
 
+// ---- extension actions ----
+let mounted = true
+onBeforeUnmount(() => { mounted = false })
+
+// Reloads with the current filter, sort and page. When that page has emptied, lands on the last page
+// that still has rows.
+async function refresh(): Promise<void> {
+  if (!mounted) return
+  await loadItems()
+  if (!mounted || rows.value.length > 0 || total.value === 0 || tableState.value.page === 0) return
+  const lastPage = Math.ceil(total.value / tableState.value.pageSize) - 1
+  tableState.value = { ...tableState.value, page: lastPage }
+  await loadItems()
+}
+
+function baseContext(): ActionContext {
+  return { collection: name.value, canRead: canRead.value, canWrite: canWrite.value, canDelete: canDelete.value, refresh }
+}
+
+function listContext(): ListActionContext {
+  const filter = Object.keys(filters.value).length ? filters.value : undefined
+  const sort = toSortParam(tableState.value.sort)
+  return { ...baseContext(), query: { ...(filter && { filter }), ...(sort && { sort }) } }
+}
+
+const listActions = computed<ListAction[]>(() => {
+  const here = extensions.listActions.filter((a) => a.collections.includes(name.value))
+  return mode.value === 'active' && here.length > 0 ? actionsFor(here, listContext()) : []
+})
+
+function onListAction(action: ListAction): void {
+  void ext.trigger(action, listContext())
+}
+
 onMounted(loadItems)
 
 defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilterApply, onEdit, onNew,
@@ -555,6 +611,13 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
     <template v-else>
       <PageHeader :title="meta.label" :caption="totalKnown ? t('collectionList.count', { n: total }) : undefined">
         <template #actions>
+          <ExtensionActionButton
+            v-for="action in listActions"
+            :key="action.id"
+            :action="action"
+            :busy="ext.isBusy(action.id)"
+            @trigger="onListAction(action)"
+          />
           <Button v-if="canCreate" @click="onNew">
             <Plus class="size-4" aria-hidden="true" />
             {{ t('collectionList.new') }}
@@ -607,5 +670,6 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
         @update:page-size="onPageSizeChange"
       />
     </template>
+    <ExtensionDialogHost :dialog="openDialog" @close="closeDialog" />
   </section>
 </template>
