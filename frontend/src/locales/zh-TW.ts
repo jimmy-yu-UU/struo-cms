@@ -52,6 +52,11 @@ export default {
     media: '媒體庫',
     settings: '設定',
   },
+  extensions: {
+    dialogLoadFailed: '無法載入此對話框，請重新整理頁面後再試。',
+    unknownCollection: '登記的按鈕指向不存在的集合：{list}',
+    saveFirst: '請先儲存變更。',
+  },
   shell: {
     collapse: '收合側欄',
     expand: '展開側欄',
