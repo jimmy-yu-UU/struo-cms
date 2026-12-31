@@ -13,7 +13,7 @@ This version has no new migration and no breaking change.
   trash view and the create page have none.
   - Without `visible`, a button shows only to users with write permission on the collection;
     `visible: () => true` shows it to everyone who can open the page. Hiding a button does not
-    protect anything: the API endpoint it calls checks permissions itself.
+    protect anything: the API endpoint it calls must check permissions itself.
   - The action calls `context.refresh()` after it changed data; the page does not reload on its own.
   - A fork's requests use `apiClient` with paths built by `apiPath`, like the rest of the admin's
     source. The registry throws at startup on a duplicate id, a button with no collection, a row

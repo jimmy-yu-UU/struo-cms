@@ -360,7 +360,7 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    read-only.
 6. **A button on the list or edit page** goes in `frontend/src/extensions/index.ts`, never in a view
    (`docs/ai/architecture.md`, "Admin action extensions"). A button that must not reach every writer
-   sets `visible`, and the endpoint it calls checks permissions itself. For example:
+   sets `visible`, and the endpoint it calls must check permissions itself. For example:
 
    ```ts
    export default defineExtensions({
@@ -371,7 +371,8 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    })
    ```
 
-   The dialog calls `context.refresh()` after it changed data. Test the dialog or `run` function with
+   The dialog takes the props `open` and `context`, emits `update:open` with `false` to close, and calls
+   `context.refresh()` after it changed data. Test the dialog or `run` function with
    Vitest next to it; it needs no registry, and its requests use `apiClient` with `apiPath`.
 7. **Gate**: `pnpm test && pnpm build` (the standing gates' frontend pair; `pnpm build` runs
    `vue-tsc -b`, which is CI's only enforcement of the SPA's TypeScript types). A change that alters what

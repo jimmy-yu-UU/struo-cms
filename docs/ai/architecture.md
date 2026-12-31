@@ -808,7 +808,9 @@ and exactly one of `dialog` (a lazy loader for a component) or `run(context)`. T
 
 - **Visibility**: without `visible`, a button shows only to users with write permission on the
   collection; `visible: () => true` shows it to everyone who can open the page. Visibility is not
-  authorization: the endpoint an action calls checks permissions itself.
+  authorization: the endpoint an action calls must check permissions itself.
+- **Dialog**: the component receives the props `open` (always true) and `context`, and emits
+  `update:open` with `false` to close. It is loaded on the first click and mounted anew on every opening.
 - **Refresh**: an action that changed data calls `context.refresh()`; core never does. The context
   holds the values at the moment of the click, so after `refresh()` its `row` and `version` are
   unchanged. `refresh()` never rejects; a failed reload is shown by the page.
