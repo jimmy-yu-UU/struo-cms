@@ -9,7 +9,7 @@ public sealed class FileStorageOptions
     /// <summary>What the multipart framing adds around the file bytes of an upload request body, in
     /// bytes. A request with one file part, a 255-character file name and a <c>folderId</c> part
     /// measured 588 bytes of framing; 64 KiB leaves room for further parts and headers a client adds.
-    /// The upload endpoint's request-body cap is <see cref="MaxUploadBytes"/> plus this.</summary>
+    /// The request-body cap of the upload endpoints is <see cref="MaxUploadBytes"/> plus this.</summary>
     public const long UploadFramingHeadroomBytes = 64 * 1024;
 
     /// <summary>The largest accepted <see cref="MaxUploadBytes"/>: adding the framing headroom to it

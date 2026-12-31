@@ -12,7 +12,8 @@ namespace Struo.Infrastructure.Files;
 /// <summary>
 /// <c>files:sweep</c>: finds blobs in the byte store that no <c>files</c> row references (trashed rows
 /// count as references) and, with <c>--apply</c>, deletes them. Blobs younger than the grace period are
-/// never touched, so an upload still between its blob save and its row insert is safe.
+/// never touched, so an upload still between its blob save and its row insert, or a replace still between
+/// its blob save and its row update, is safe.
 /// </summary>
 internal static class FilesSweepCommand
 {

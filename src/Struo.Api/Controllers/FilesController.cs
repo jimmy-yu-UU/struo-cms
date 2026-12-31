@@ -30,13 +30,10 @@ public sealed class FilesController(
     [TypeFilter<UploadBodyLimitFilter>]
     public async Task<IActionResult> Upload(CancellationToken ct)
     {
-        if (!access.CanWrite())
-            throw new PermissionDeniedException("Write not permitted.");
-        if (!Request.HasFormContentType)
-            return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Expected multipart/form-data.");
-        var form = await Request.ReadFormAsync(ct);
-        var file = form.Files.GetFile("file");
-        if (file is null) return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Missing 'file' part.");
+        var part = await ReadFilePartAsync(ct);
+        if (part.Failure is not null) return part.Failure;
+        var form = part.Form!;
+        var file = part.File!;
 
         Guid? folderId = null;
         var folderRaw = form["folderId"].ToString();
@@ -59,6 +56,52 @@ public sealed class FilesController(
             size = created.Size, width = created.Width, height = created.Height, status = created.Status,
             folderId = created.FolderId
         });
+    }
+
+    // Replaces the content of an existing file; the id, URL, content type, status, folder, titles and every
+    // reference to the file stay as they are. UploadBodyLimitFilter checks the write grant before any of the
+    // body is read and sets the body cap, which cuts off an oversized body while it is read; a file just over
+    // MaxUploadBytes is refused by the service.
+    [HttpPut("{id:guid}/content")]
+    [Authorize(AuthenticationSchemes = AuthSchemes.CookieOrBearer)]
+    [TypeFilter<UploadBodyLimitFilter>]
+    public async Task<IActionResult> Replace(
+        Guid id, [FromForm(Name = "version")] string[]? version, CancellationToken ct)
+    {
+        var part = await ReadFilePartAsync(ct);
+        if (part.Failure is not null) return part.Failure;
+        var file = part.File!;
+        // An absent or empty `version` field means no check.
+        var expectedVersion = VersionQuery.Parse(version?.Where(v => !string.IsNullOrEmpty(v)).ToArray());
+
+        // The declared type is empty when the client omits the part's Content-Type header; the service
+        // judges the upload by the same-kind rule rather than by the declared type alone.
+        await using var stream = file.OpenReadStream();
+        var replaced = await files.ReplaceContentAsync(
+            id, stream, file.FileName, file.ContentType, file.Length, expectedVersion, ct);
+        if (replaced is null) return NotFound();
+        return Ok(new
+        {
+            id = replaced.Id, fileName = replaced.FileName, contentType = replaced.ContentType,
+            size = replaced.Size, width = replaced.Width, height = replaced.Height, status = replaced.Status,
+            folderId = replaced.FolderId, version = replaced.Version
+        });
+    }
+
+    // The multipart `file` part of an upload or a replace, or the 400 that answers a request without one.
+    private readonly record struct FilePart(IFormCollection? Form, IFormFile? File, IActionResult? Failure);
+
+    private async Task<FilePart> ReadFilePartAsync(CancellationToken ct)
+    {
+        if (!access.CanWrite())
+            throw new PermissionDeniedException("Write not permitted.");
+        if (!Request.HasFormContentType)
+            return new(null, null, ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Expected multipart/form-data."));
+        var form = await Request.ReadFormAsync(ct);
+        var file = form.Files.GetFile("file");
+        return file is null
+            ? new(form, null, ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, "Missing 'file' part."))
+            : new(form, file, null);
     }
 
     [HttpGet("{id:guid}")]
@@ -85,11 +128,39 @@ public sealed class FilesController(
         [FromQuery] string? format, [FromQuery] string? fit, [FromQuery] int? quality,
         CancellationToken ct = default)
     {
-        var row = await files.GetAsync(id, ct);
+        var row = await ReadServableRowAsync(id, ct);
         if (row is null) return NotFound();
-        // Same gate as Get above: a non-published file needs a signed-in caller holding the file write
-        // grant, not merely a logged-in session. 404 (not 403) so existence isn't leaked.
-        if (row.Status != "published" && !access.CanReadUnpublished()) return NotFound();
+        var query = new RawImageTransformQuery(width, height, format, fit, quality);
+
+        try
+        {
+            return await ServeAsync(row, query, ct);
+        }
+        catch (FileBlobNotFoundException)
+        {
+            // A replace that committed after the row was read has already removed the old blob. The row
+            // is read again with the same checks, and its content is served once if the key changed.
+            // Nothing has been written to the response yet: the stream starts only after the blob opened.
+            var current = await ReadServableRowAsync(id, ct);
+            if (current is null) return NotFound();
+            if (current.StorageKey == row.StorageKey) throw;
+            return await ServeAsync(current, query, ct);
+        }
+    }
+
+    // The row of a file the caller may read, or null. A non-published file needs a signed-in caller
+    // holding the file write grant, not merely a logged-in session. 404 (not 403) so existence isn't leaked.
+    private async Task<Struo.Infrastructure.Files.File?> ReadServableRowAsync(Guid id, CancellationToken ct)
+    {
+        var row = await files.GetAsync(id, ct);
+        if (row is null) return null;
+        return row.Status != "published" && !access.CanReadUnpublished() ? null : row;
+    }
+
+    private async Task<IActionResult> ServeAsync(
+        Struo.Infrastructure.Files.File row, RawImageTransformQuery query, CancellationToken ct)
+    {
+        var id = row.Id;
 
         // On-the-fly image transform. Only when the caller actually asked for one (at least one
         // of width/height/format present), the content behind this row is a transformable image type, and
@@ -97,19 +168,18 @@ public sealed class FilesController(
         // unchanged for every non-image file and for image requests with no transform params.
         var imageTransform = options.ImageTransform;
         var wantsTransform = imageTransform.Enabled
-            && (width is not null || height is not null || format is not null)
+            && (query.Width is not null || query.Height is not null || query.Format is not null)
             && imageTransform.TransformableContentTypes.Contains(row.ContentType, StringComparer.OrdinalIgnoreCase);
 
         if (wantsTransform)
         {
-            if (!ImageTransformRequestNormalizer.TryNormalize(
-                    new RawImageTransformQuery(width, height, format, fit, quality), imageTransform, out var req, out var requestError))
+            if (!ImageTransformRequestNormalizer.TryNormalize(query, imageTransform, out var req, out var requestError))
                 return ApiResults.Fail(StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput, requestError);
 
             // Version stamp: row.Version (AuditableEntity's optimistic-concurrency counter) rather than
             // UpdatedAt, because UpdatedAt is a non-nullable DateTime here (no "unset" sentinel to
             // reason about) and Version is already the codebase's existing monotonic per-row change
-            // counter — it increments on every update, including a future re-upload/replace, so stale
+            // counter — it increments on every update, including a replace of the content, so stale
             // variants naturally miss instead of serving bytes from a since-replaced file.
             var fileVersion = row.Version.ToString();
             var key = images.Cache.DeriveKey(id, fileVersion, req);

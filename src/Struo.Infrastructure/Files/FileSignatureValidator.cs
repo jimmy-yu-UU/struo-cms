@@ -3,12 +3,12 @@ using System.Text;
 namespace Struo.Infrastructure.Files;
 
 /// <summary>
-/// Conservative content sniffing. The upload path trusts the client-declared content type;
-/// this checks the file's leading "magic bytes" against that declared type for the formats we know a
-/// signature for (images + PDF). If the client claims one of those types but the bytes don't match, the
-/// upload is rejected — this stops a script/HTML payload from being stored as <c>image/png</c> and later
-/// served. Unknown declared types (e.g. text/plain, application/octet-stream) have no signature to check
-/// and are allowed, so arbitrary uploads keep working (no behavior change to the default allow-all).
+/// Conservative content sniffing. An upload trusts the client-declared content type and a replace uses the
+/// file's stored type; either way this checks the file's leading "magic bytes" against that type for the
+/// formats we know a signature for (images + PDF). If the type is one of those but the bytes don't match,
+/// the upload is rejected — this stops a script/HTML payload from being stored as <c>image/png</c> and later
+/// served. Unknown types (e.g. text/plain, application/octet-stream) have no signature to check and are
+/// allowed, so arbitrary uploads keep working (no behavior change to the default allow-all).
 /// </summary>
 public static class FileSignatureValidator
 {

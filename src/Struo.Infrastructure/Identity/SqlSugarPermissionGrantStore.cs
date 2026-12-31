@@ -62,8 +62,7 @@ public sealed class SqlSugarPermissionGrantStore(ISqlSugarClient db) : IPermissi
         if (affected == 0)
         {
             if (!await db.Queryable<Role>().Where(r => r.Id == roleId).AnyAsync(ct)) return null;
-            throw new ConcurrencyConflictException(
-                "The record was modified by someone else since you loaded it. Reload and try again.");
+            throw new ConcurrencyConflictException(ConcurrencyConflictException.StaleRecordMessage);
         }
         return await db.Queryable<Role>().Where(r => r.Id == roleId).Select(r => r.Version).FirstAsync(ct);
     }

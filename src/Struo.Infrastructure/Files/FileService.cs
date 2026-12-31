@@ -14,11 +14,12 @@ namespace Struo.Infrastructure.Files;
 
 /// <summary>
 /// Orchestrates file uploads (validate → store bytes → extract image dimensions → insert a
-/// <see cref="File"/> row with the configured default status) and file lookup/trash/restore/purge. Lives in Infrastructure so it can
+/// <see cref="File"/> row with the configured default status), in-place content replacement, and file
+/// lookup/trash/restore/purge. Lives in Infrastructure so it can
 /// reference the framework <see cref="File"/> entity directly. Bypasses <c>ItemService</c>, so each
 /// write path raises its own post-commit <see cref="IItemChangeNotifier"/> notification.
 /// </summary>
-public sealed class FileService(
+public sealed partial class FileService(
     ISqlSugarClient db,
     FileStorageServices storage,
     FileServiceCollaborators collaborators,
@@ -71,6 +72,18 @@ public sealed class FileService(
         CancellationToken ct = default)
     {
         NulCharacter.RequireNone("fileName", fileName);
+        return await ReceiveAsync(
+            content, contentType, length,
+            (buffer, mediaType, dims) => SaveAsync(buffer, fileName, mediaType, dims, folderId, ct), ct);
+    }
+
+    // Validates and spools an incoming body, then hands the drained buffer to `save` together with the
+    // bare media type and the probed image dimensions. A buffer-limit breach anywhere inside, `save`
+    // included, surfaces as the 413.
+    private async Task<T> ReceiveAsync<T>(
+        Stream content, string contentType, long length,
+        Func<Stream, string, (int Width, int Height)?, Task<T>> save, CancellationToken ct)
+    {
         if (length <= 0) throw new QueryException("Empty file.");
         if (length > fileOptions.MaxUploadBytes)
             throw TooLarge();
@@ -127,7 +140,7 @@ public sealed class FileService(
             var dims = imageReader.TryRead(buffer, mediaType);
             buffer.Position = 0;
 
-            return await SaveAsync(buffer, fileName, mediaType, dims, folderId, ct);
+            return await save(buffer, mediaType, dims);
         }
         catch (IOException ex) when (ex.Message.Contains("Buffer limit", StringComparison.OrdinalIgnoreCase))
         {
@@ -194,7 +207,7 @@ public sealed class FileService(
             FileName = ClampFileName(fileName),
             ContentType = contentType,
             // `length` is the client-declared Content-Length, which a lying client can
-            // understate; `buffer` has already been fully drained (see UploadAsync) so its Length
+            // understate; `buffer` has already been fully drained (see ReceiveAsync) so its Length
             // is the true byte count actually stored, and overflow past MaxUploadBytes has already
             // thrown by this point.
             Size = buffer.Length,
@@ -239,7 +252,7 @@ public sealed class FileService(
         db.Queryable<File>().ClearFilter<Struo.Domain.Auditing.ISoftDeletable>().In(id).AnyAsync(ct);
 
     // This is the media library's PURGE operation (permanent, hard delete) — the default
-    // FilesController DELETE is TrashAsync above; DeleteAsync is invoked via ?purge=true and must
+    // FilesController DELETE is TrashAsync below; DeleteAsync is invoked via ?purge=true and must
     // therefore still find an already-trashed row, so the lookup clears the ISoftDeletable filter
     // (Updateable/Deleteable below already bypass it; only this initial Queryable read needed it).
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
@@ -267,7 +280,8 @@ public sealed class FileService(
         return true;
     }
 
-    // Best-effort like the blob delete: the row is gone, so a cache that cannot be cleaned costs only disk.
+    // Best-effort like the blob delete: a cache that cannot be cleaned costs only disk. Called after a
+    // purge (the row is gone) and after a replace (the row is live, its old variants are stale).
     private async Task TryRemoveVariantsAsync(Guid fileId)
     {
         if (variantCache is null) return;

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useI18n } from 'vue-i18n'
-import { Copy, Trash2 } from '@lucide/vue'
+import { Copy, Trash2, Replace } from '@lucide/vue'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import FileThumbnail, { type FileRow } from './FileThumbnail.vue'
 import { itemsApi } from '../../api/itemsApi'
-import { filesApi } from '../../api/filesApi'
+import { filesApi, type ReplacedFile } from '../../api/filesApi'
 import { ApiError } from '../../api/apiClient'
 import { useSchemaStore } from '../../stores/schemaStore'
 import { useLanguageStore } from '../../stores/languageStore'
@@ -22,10 +22,14 @@ import { deleteConfirm } from '../../lib/deleteAction'
 import { formatFileSize } from '../../lib/formatFileSize'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { createLatestWins } from '../../lib/latestWins'
+import { isSameFileKind } from '../../lib/sameFileKind'
+import { toFileRow } from '../../lib/toFileRow'
+import { fileTypeDisplay } from '../../lib/fileTypeDisplay'
+import { uploadTooLargeMessage } from '../../lib/apiErrorMessage'
 import type { FormModel } from '../../types/itemForm'
 
 const props = defineProps<{ file: FileRow | null; canWrite: boolean; canDelete: boolean }>()
-const emit = defineEmits<{ (e: 'close'): void; (e: 'saved'): void; (e: 'deleted'): void }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'saved'): void; (e: 'deleted'): void; (e: 'replaced', file: ReplacedFile): void }>()
 
 const confirm = useConfirm()
 const toast = useToast()
@@ -42,10 +46,22 @@ const activeLocale = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const conflict = ref(false)
-// The conflict notice is an alert a save raises; it takes focus, since Save is disabled while the request runs.
+// What the conflict notice says: a save raised it (`save`) or a content replacement did (`replace`).
+const conflictKind = ref<'save' | 'replace'>('save')
+// Ids of the files whose replacement request is running. Closing or switching the dialog does not stop a request,
+// so it is tracked per file and the dialog only reads whether the file on screen is in it.
+const replacingIds = ref<ReadonlySet<string>>(new Set())
+const replacing = computed(() => props.file !== null && replacingIds.value.has(props.file.id))
+// The conflict notice is an alert a save or a replace raises; it takes focus when the button that raised it is disabled.
 const conflictNotice = ref<HTMLElement | null>(null)
+const gridRoot = ref<HTMLElement | null>(null)
+// A request outlives the component; once unmounted nothing on screen can show its outcome.
+let unmounted = false
+onBeforeUnmount(() => { unmounted = true })
 const error = ref('')
 const errorBlock = ref<HTMLElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+const replaceButton = ref<{ $el: HTMLElement } | null>(null)
 
 const fileMeta = computed(() => schema.get('file'))
 // Save is only offered for the item that is actually loaded: while a switch is loading, or when
@@ -62,7 +78,21 @@ const previewAlt = computed(() => {
   return typeof alt === 'string' && alt.trim() !== '' ? alt : (props.file?.fileName ?? '')
 })
 const isImage = computed(() => (props.file?.contentType ?? '').startsWith('image/'))
-const previewSrc = computed(() => (props.file ? filesApi.contentUrl(props.file.id) : ''))
+// The loaded item's version keys the preview, so replaced content is fetched again; the row's version covers the
+// moment before the item has loaded.
+const previewVersion = computed(() => {
+  const loaded = raw.value && String(raw.value.id) === props.file?.id ? raw.value.version : undefined
+  return typeof loaded === 'number' ? loaded : props.file?.version
+})
+const previewSrc = computed(() => (props.file ? filesApi.contentUrl(props.file.id, previewVersion.value) : ''))
+// The loaded file's extension and type, so the picker starts on files of the same kind.
+const replaceAccept = computed(() => {
+  const name = typeof raw.value?.fileName === 'string' ? raw.value.fileName : ''
+  const dot = name.lastIndexOf('.')
+  const type = typeof raw.value?.contentType === 'string' ? raw.value.contentType.trim().toLowerCase() : ''
+  return [dot >= 0 && dot < name.length - 1 ? name.slice(dot).toLowerCase() : '', type === 'application/octet-stream' ? '' : type]
+    .filter((v) => v !== '').join(',') || undefined
+})
 const dimensions = computed(() => {
   const w = raw.value?.width as number | undefined
   const h = raw.value?.height as number | undefined
@@ -102,6 +132,9 @@ function onLocaleToggle(value: unknown): void {
 // ui/button has no `loading` prop, so the in-flight save state is surfaced through this label
 // swap plus :disabled on the button.
 const saveLabel = computed(() => (saving.value ? t('media.saving') : t('media.save')))
+const replaceLabel = computed(() => (replacing.value ? t('media.replacing') : t('media.replace')))
+const conflictText = computed(() => t(conflictKind.value === 'replace' ? 'media.replaceConflict' : 'media.saveConflict'))
+const replaceDisabled = computed(() => !canSave.value || saving.value || replacing.value)
 
 const loadGuard = createLatestWins()
 const recoverGuard = createLatestWins()
@@ -143,6 +176,7 @@ async function load(): Promise<void> {
   baseline.value = snapshotModel(model.value)
   loading.value = true
   conflict.value = false
+  conflictKind.value = 'save'
   error.value = ''
   try {
     const item = await fetchItem(fileId)
@@ -157,9 +191,9 @@ async function load(): Promise<void> {
   }
 }
 
-// "Reload latest" after a save conflict: the draft stays in the form (inputs disabled) until the
-// fresh copy arrives, which then replaces the model and the baseline in one step. A failure keeps
-// the draft, the conflict notice and its reload button, so the user can retry or save over it.
+// "Reload latest" after a save or replace conflict: the draft stays in the form (inputs disabled) until the
+// fresh copy arrives, which then replaces the model and the baseline in one step. A failure keeps the draft,
+// the conflict notice and its reload button, so the user can retry.
 async function reloadAfterConflict(): Promise<void> {
   if (!props.file) return
   const token = loadGuard.next()
@@ -191,11 +225,12 @@ async function onReloadClick(): Promise<void> {
 }
 
 async function onSave(): Promise<void> {
-  if (saving.value || !canSave.value || !fileMeta.value || !raw.value) return
+  if (saving.value || replacing.value || !canSave.value || !fileMeta.value || !raw.value) return
   // The id of the LOADED item, so the update can only ever target the file whose data is in the form.
   const savedId = String(raw.value.id)
   saving.value = true
   conflict.value = false
+  conflictKind.value = 'save'
   error.value = ''
   try {
     const payload = buildItemPayload(fileMeta.value, model.value, locales.value, 'update',
@@ -240,7 +275,7 @@ async function recoverFromConflict(fileId: string): Promise<void> {
 }
 
 async function onDelete(): Promise<void> {
-  if (!props.file) return
+  if (!props.file || replacing.value) return
   const id = props.file.id
   if (!(await confirm.require(deleteConfirm(t, 'soft')))) return
   try {
@@ -250,6 +285,139 @@ async function onDelete(): Promise<void> {
   } catch (e) {
     error.value = e instanceof Error ? e.message : t('media.deleteFailed')
   }
+}
+
+function typeLabel(contentType: string, fileName: string): string {
+  return fileTypeDisplay(contentType, fileName).label
+}
+
+// Focus is left alone only on a control or field inside this dialog that the user moved on to and keeps typing in.
+// Everything else counts as lost: the body, the dialog element itself, the Replace button that started the
+// request, and the confirmation that is still closing and holds focus until its exit animation ends.
+function focusIsKept(): boolean {
+  const active = document.activeElement
+  const own = gridRoot.value?.closest('[role="dialog"]') ?? gridRoot.value
+  if (!(active instanceof HTMLElement) || !own?.contains(active)) return false
+  return active !== own && active !== replaceButton.value?.$el
+}
+
+async function focusIfLost(target: () => HTMLElement | null | undefined): Promise<void> {
+  await nextTick()
+  if (!focusIsKept()) target()?.focus()
+}
+
+function setReplacing(fileId: string, on: boolean): void {
+  const next = new Set(replacingIds.value)
+  if (on) next.add(fileId)
+  else next.delete(fileId)
+  replacingIds.value = next
+}
+
+// Writes the replacement's metadata into the loaded item and its version into the form; the edits stay.
+function applyReplaced(result: ReplacedFile): void {
+  if (!raw.value) return
+  const { fileName, contentType, size, width, height, version } = result
+  raw.value = { ...raw.value, fileName, contentType, size, width, height, version }
+  model.value = { ...model.value, version }
+  conflict.value = false
+  error.value = ''
+}
+
+function isConflict(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && e.code === 'VERSION_CONFLICT'
+}
+
+function replaceErrorText(e: unknown): string {
+  if (isConflict(e)) return t('media.replaceConflict')
+  const tooLarge = uploadTooLargeMessage(e)
+  if (tooLarge) return t(tooLarge.key, tooLarge.params ?? {})
+  return e instanceof Error ? e.message : t('media.replaceFailed')
+}
+
+// Where an answer for `fileId` lands: nowhere (another file or none is on screen), a form still loading, or the loaded form.
+function screenState(fileId: string): 'away' | 'loading' | 'loaded' {
+  if (unmounted || props.file?.id !== fileId) return 'away'
+  return !loading.value && raw.value !== null && String(raw.value.id) === fileId ? 'loaded' : 'loading'
+}
+
+async function onReplaceFailed(fileId: string, e: unknown): Promise<void> {
+  // Only the loaded form has a block to show it in; anywhere else a toast is the one place it cannot be lost.
+  if (screenState(fileId) !== 'loaded') {
+    toast.add({ severity: 'error', summary: replaceErrorText(e), life: 3500 })
+    return
+  }
+  if (isConflict(e)) {
+    conflictKind.value = 'replace'
+    conflict.value = true
+    await focusIfLost(() => conflictNotice.value)
+    return
+  }
+  error.value = replaceErrorText(e)
+  await focusIfLost(() => errorBlock.value)
+}
+
+async function onReplaced(fileId: string, result: ReplacedFile): Promise<void> {
+  const state = screenState(fileId)
+  // A form still loading may have fetched the item before the replacement; it holds no edits yet, so it loads again.
+  if (state === 'loading') void load()
+  if (state !== 'loaded') return
+  // A form loaded after the replacement already holds this version or a later one.
+  const loadedVersion = raw.value?.version
+  if (typeof loadedVersion === 'number' && result.version <= loadedVersion) return
+  applyReplaced(result)
+  await focusIfLost(() => replaceButton.value?.$el)
+}
+
+// Asks first, then sends the version of the item on screen. The form's version is not used: a save conflict
+// refreshes it without refreshing what is shown, and a replace accepted on it would discard content the user
+// never saw. The answer may arrive after the dialog closed or moved on.
+async function sendReplacement(loadedId: string, currentName: string, next: File): Promise<void> {
+  const accepted = await confirm.require({
+    header: t('media.replaceConfirmHeader'),
+    message: t('media.replaceConfirmMessage', { current: currentName, next: next.name }),
+    severity: 'danger',
+    acceptLabel: t('media.replace'),
+  })
+  if (!accepted || !isLoaded(loadedId)) return
+  setReplacing(loadedId, true)
+  conflict.value = false
+  error.value = ''
+  let result: ReplacedFile
+  try {
+    const shown = raw.value?.version
+    result = await filesApi.replaceContent(loadedId, next, typeof shown === 'number' ? shown : undefined)
+  } catch (e) {
+    setReplacing(loadedId, false)
+    await onReplaceFailed(loadedId, e)
+    return
+  }
+  setReplacing(loadedId, false)
+  toast.add({ severity: 'success', summary: t('media.replaced'), life: 2000 })
+  emit('replaced', result)
+  await onReplaced(loadedId, result)
+}
+
+function isLoaded(fileId: string): boolean {
+  return !loading.value && raw.value !== null && String(raw.value.id) === fileId && props.file?.id === fileId
+}
+
+async function onReplacePicked(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement
+  const next = input.files?.[0]
+  // Cleared so choosing the same file again fires another change event.
+  input.value = ''
+  if (!next || !props.canWrite || replaceDisabled.value || !raw.value) return
+  error.value = ''
+  const loadedId = String(raw.value.id)
+  const current = toFileRow(raw.value)
+  if (!isSameFileKind(current, next)) {
+    error.value = t('media.replaceWrongType', {
+      expected: typeLabel(current.contentType, current.fileName),
+      actual: typeLabel(next.type, next.name),
+    })
+    return
+  }
+  await sendReplacement(loadedId, current.fileName, next)
 }
 
 async function onCopyUrl(): Promise<void> {
@@ -289,10 +457,20 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
         <DialogDescription>{{ $t('media.detailDescription') }}</DialogDescription>
       </DialogHeader>
 
-      <div v-if="file" class="md-grid">
-        <div class="md-preview rounded-xl">
-          <img v-if="isImage" :src="previewSrc" :alt="previewAlt" class="rounded-md" />
-          <FileThumbnail v-else :file="file" />
+      <div v-if="file" ref="gridRoot" class="md-grid">
+        <div class="md-left">
+          <div class="md-preview rounded-xl">
+            <img v-if="isImage" :src="previewSrc" :alt="previewAlt" class="rounded-md" />
+            <FileThumbnail v-else :file="file" />
+          </div>
+          <Button
+            v-if="canWrite"
+            ref="replaceButton" type="button" variant="outline"
+            :disabled="replaceDisabled" @click="fileInput?.click()"
+          >
+            <Replace aria-hidden="true" />
+            {{ replaceLabel }}
+          </Button>
         </div>
         <div class="md-fields">
           <ToggleGroup
@@ -360,7 +538,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
             class="md-conflict flex items-center gap-3 rounded-md border border-warning bg-warning/10 px-3 py-2 text-foreground"
             role="alert"
           >
-            <span class="flex-1">{{ $t('media.saveConflict') }}</span>
+            <span class="flex-1">{{ conflictText }}</span>
             <Button type="button" variant="outline" size="sm" :disabled="loading" @click="onReloadClick()">{{ $t('media.reloadLatest') }}</Button>
           </div>
           <div v-if="error" ref="errorBlock" tabindex="-1" class="md-error flex items-center gap-3" role="alert">
@@ -370,17 +548,24 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
         </div>
       </div>
 
+      <!-- display:none keeps this input out of the tab order and assistive technology; the replace button opens it. -->
+      <input
+        v-if="file && canWrite"
+        ref="fileInput" type="file" class="hidden" :aria-label="$t('media.replace')"
+        :accept="replaceAccept" @change="onReplacePicked"
+      />
+
       <DialogFooter class="md-foot">
         <Button
           v-if="canDelete"
-          type="button" variant="ghost"
+          type="button" variant="ghost" :disabled="replacing"
           class="mr-auto text-destructive hover:text-destructive"
           @click="onDelete"
         >
           <Trash2 aria-hidden="true" />
           {{ $t('media.delete') }}
         </Button>
-        <Button v-if="canWrite" type="button" :disabled="saving || !canSave" @click="onSave">{{ saveLabel }}</Button>
+        <Button v-if="canWrite" type="button" :disabled="saving || replacing || !canSave" @click="onSave">{{ saveLabel }}</Button>
       </DialogFooter>
     </DialogScrollContent>
   </Dialog>
@@ -388,6 +573,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
 
 <style scoped>
 .md-grid { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
+.md-left { display: grid; gap: 10px; align-content: start; }
 .md-preview {
   border: 1px solid var(--border);
   background: var(--surface-2); padding: 10px; display: flex; align-items: center; justify-content: center;

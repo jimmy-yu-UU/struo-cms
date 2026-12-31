@@ -20,7 +20,7 @@ import MediaMoveDialog from '../components/media/MediaMoveDialog.vue'
 import MediaSelectionToolbar from '../components/media/MediaSelectionToolbar.vue'
 import type { FileRow } from '../components/media/FileThumbnail.vue'
 import { itemsApi } from '../api/itemsApi'
-import { filesApi } from '../api/filesApi'
+import { filesApi, type ReplacedFile } from '../api/filesApi'
 import { useAuthStore } from '../stores/authStore'
 import { useLanguageStore } from '../stores/languageStore'
 import { debounce } from '../lib/debounce'
@@ -232,6 +232,16 @@ function onDeleted(): void {
   if (selected.value) selection.value = removeFromSelection(selection.value, 'file', selected.value.id)
   selected.value = null
   void loadClampingToLastValidPage()
+}
+
+// A replacement keeps the file's id, so the open dialog keeps pointing at it. Its row takes the new content
+// facts here; the reload refreshes the list, and `selected` keeps this merged row.
+function onReplaced(file: ReplacedFile): void {
+  if (selected.value?.id === file.id) {
+    const { fileName, contentType, size, width, height, version } = file
+    selected.value = { ...selected.value, fileName, contentType, size, width, height, version }
+  }
+  void load()
 }
 
 async function onRestore(id: string): Promise<void> {
@@ -664,7 +674,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
 
     <MediaUploadDialog v-model:visible="uploadOpen" :folder-id="searchActive ? null : currentFolderId" @done="() => { clearSelection(); reload() }" />
     <MediaDetailDialog :file="selected" :can-write="canWrite" :can-delete="canDelete"
-                       @close="selected = null" @saved="load" @deleted="onDeleted" />
+                       @close="selected = null" @saved="load" @deleted="onDeleted" @replaced="onReplaced" />
 
     <MediaFolderNameDialog v-model:visible="createOpen" :header="t('media.folderNew')" @submit="onCreateFolder" />
     <MediaFolderNameDialog :visible="renameTarget !== null" :header="t('media.folderRename')"

@@ -186,3 +186,33 @@ test('Reload latest in the media dialog that fails puts focus on the error', asy
   await expect(error).toBeFocused()
   await expect(mdField(page, 'Title').locator('input')).toHaveValue('local edit')
 })
+
+// A 2x2 opaque-black PNG: same kind as PNG_1X1, different content and dimensions.
+const PNG_2X2 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEElEQVR4nGNgYGD4D8UQBgAd9AP9yOH2qAAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+test('Replace file swaps the content in place: new dimensions, same URL, new bytes', async ({ page }) => {
+  await login(page)
+  await page.goto('/media')
+  const fileName = `e2e-media-replace-${STAMP}-${Date.now()}.png`
+  const id = await uploadOne(page, fileName)
+  await openDetailByName(page, fileName)
+  const fileUrlInput = detailDialog(page).locator('#md-file-url')
+  const urlBefore = await fileUrlInput.inputValue()
+  await expect(detailDialog(page).getByText('1×1', { exact: true })).toBeVisible()
+
+  const replaceResponse = page.waitForResponse(
+    (r) => r.url().includes(`/api/files/${id}/content`) && r.request().method() === 'PUT',
+  )
+  await detailDialog(page).locator('input[type="file"]').setInputFiles({ name: `replacement-${STAMP}.png`, mimeType: 'image/png', buffer: PNG_2X2 })
+  await page.getByRole('alertdialog', { name: 'Replace file' }).getByRole('button', { name: 'Replace file' }).click()
+  expect((await replaceResponse).status()).toBe(200)
+
+  await expect(detailDialog(page).getByText('2×2', { exact: true })).toBeVisible()
+  await expect(fileUrlInput).toHaveValue(urlBefore)
+  const served = await page.request.get(urlBefore)
+  expect(served.ok()).toBeTruthy()
+  expect(Buffer.compare(await served.body(), PNG_2X2)).toBe(0)
+})

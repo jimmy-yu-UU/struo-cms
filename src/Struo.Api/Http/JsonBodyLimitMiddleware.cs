@@ -25,8 +25,8 @@ namespace Struo.Api.Http;
 /// (<see cref="MultipartMessage"/>) before its size is checked and before its body is read. A GET to
 /// <c>/graphql</c> whose <c>variables</c> or <c>extensions</c> query-string value fails
 /// <see cref="GraphQlQueryStringCheck"/> is answered 400 <c>BAD_USER_INPUT</c>. Every 413 carries
-/// <see cref="TooLargeMessage"/>, which names no limit. Multipart uploads to the REST upload endpoint
-/// are not JSON and keep <c>Struo:Files:MaxUploadBytes</c>.
+/// <see cref="TooLargeMessage"/>, which names no limit. Multipart uploads to the REST upload
+/// endpoints are not JSON and keep <c>Struo:Files:MaxUploadBytes</c>.
 /// </summary>
 public sealed class JsonBodyLimitMiddleware(
     RequestDelegate next, IOptions<ApiOptions> options, ILogger<JsonBodyLimitMiddleware> logger)

@@ -29,6 +29,16 @@ describe('toFileRow', () => {
     })
   })
 
+  it('maps the version when it is a number', () => {
+    expect(toFileRow({ id: 'f1', version: 4 }).version).toBe(4)
+    expect(toFileRow({ id: 'f1', version: 0 }).version).toBe(0)
+  })
+
+  it('leaves the version undefined when absent or not a number', () => {
+    expect(toFileRow({ id: 'f1' }).version).toBeUndefined()
+    expect(toFileRow({ id: 'f1', version: '4' }).version).toBeUndefined()
+  })
+
   it('maps an array of raw rows', () => {
     const raw = [
       { id: 'f1', fileName: 'a.png', contentType: 'image/png', size: 1 },

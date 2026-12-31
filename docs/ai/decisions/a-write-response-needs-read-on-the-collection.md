@@ -21,6 +21,10 @@ projection: the revision snapshot, the change notification and an interceptor se
 The response of `POST /api/files` is not narrowed. It carries the metadata of the file the caller
 has just sent, and the metadata of a published file is readable anonymously.
 
+The response of `PUT /api/files/{id}/content` is not narrowed either. It carries the metadata that
+`GET /api/files/{id}` serves, which a caller with the write grant can always read, and the new
+`version`.
+
 ## Why
 
 A write needs the write grant only, so a response that echoes the stored item reads it for a caller

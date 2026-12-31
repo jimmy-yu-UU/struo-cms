@@ -206,7 +206,7 @@ public sealed class SqlSugarItemRepository(
                 .ExecuteCommandAsync(ct);
             if (affected == 0)
                 throw new Struo.Domain.Query.ConcurrencyConflictException(
-                    "The record was modified by someone else since you loaded it. Reload and try again.");
+                    Struo.Domain.Query.ConcurrencyConflictException.StaleRecordMessage);
             return true;
         }
 
