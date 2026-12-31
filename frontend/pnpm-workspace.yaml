@@ -16,12 +16,12 @@
 # - js-beautify asks for glob 13 and, through it and editorconfig 3, for
 #   minimatch 10; neither advisory has a fix on those majors. js-beautify
 #   loads both packages only from its command-line entry; @vue/test-utils
-#   calls its programmatic API, so a test run loads neither. glob 14 and
+#   calls its programmatic API, so a test run loads neither. glob 15 and
 #   editorconfig 4 ask for minimatch 11 themselves.
 #
 # Re-run `pnpm audit` after editing this file, and drop entries once the
 # packages upstream have moved past them on their own.
 overrides:
-  postcss-selector-parser@<7.1.6: '>=7.1.6 <8'
-  minimatch@>=7.0.0 <11.0.10: '>=11.0.10 <12'
-  glob@>=9.0.0 <14.0.2: '>=14.0.2 <15'
+  postcss-selector-parser@<7.1.8: '>=7.1.8 <8'
+  minimatch@>=7.0.0 <11.0.25: '>=11.0.25 <12'
+  glob@>=9.0.0 <15.0.5: '>=15.0.5 <16'
