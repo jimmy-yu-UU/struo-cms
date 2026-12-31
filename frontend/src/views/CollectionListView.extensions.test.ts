@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import CollectionListView from './CollectionListView.vue'
 import { itemsApi } from '../api/itemsApi'
+import { loginLocksApi } from '../api/loginLocksApi'
 import { useAuthStore } from '../stores/authStore'
 import { useSchemaStore } from '../stores/schemaStore'
 import { useLanguageStore } from '../stores/languageStore'
@@ -130,7 +131,7 @@ describe('CollectionListView extension actions', () => {
     expect(extIds(w)).toEqual(['ext-b', 'ext-d'])
   })
 
-  it('runs a row action with the row, its id and the query', async () => {
+  it('runs a row action with the row and its id', async () => {
     seed()
     const run = vi.fn()
     registry.rowActions = [rowAction('a', { run })]
@@ -265,5 +266,115 @@ describe('CollectionListView extension actions', () => {
     expect(seen[0]).toMatchObject({ collection: 'article', canWrite: true })
     await w.get('[data-testid="dlg-close"]').trigger('click')
     expect(w.find('[data-testid="dlg"]').exists()).toBe(false)
+  })
+
+  it('hands the action plain copies of the row and the filter', async () => {
+    seed()
+    const rowRun = vi.fn()
+    const listRun = vi.fn()
+    registry.rowActions = [rowAction('r', { run: rowRun })]
+    registry.listActions = [listAction('l', { run: listRun })]
+    const w = await mountView()
+    const vm = w.vm as unknown as { onFilterApply: (s: unknown) => void; rows: { status: string }[]; filters: unknown }
+    vm.onFilterApply({ status: { _eq: 'draft' } })
+    await flushPromises()
+    await w.findAll('[data-testid="ext-r"]')[0].trigger('click')
+    await w.get('[data-testid="ext-l"]').trigger('click')
+    const row = (rowRun.mock.calls[0][0] as RowActionContext).row
+    const filter = (listRun.mock.calls[0][0] as ListActionContext).query.filter as Record<string, unknown>
+    expect(() => structuredClone(row)).not.toThrow()
+    expect(() => structuredClone(filter)).not.toThrow()
+    row.status = 'changed'
+    filter.status = 'changed'
+    expect(vm.rows[0].status).toBe('draft')
+    expect(vm.filters).toEqual({ status: { _eq: 'draft' } })
+  })
+
+  it('refresh resolves and shows the list error when the load fails', async () => {
+    seed()
+    let refresh!: () => Promise<void>
+    registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    vi.mocked(itemsApi.list).mockRejectedValue(new Error('boom'))
+    await expect(refresh()).resolves.toBeUndefined()
+    await flushPromises()
+    expect(w.text()).toContain('boom')
+  })
+
+  it('skips the last-page fallback when a newer load started during the refresh', async () => {
+    seed()
+    let refresh!: () => Promise<void>
+    registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
+    vi.mocked(itemsApi.list).mockResolvedValue({ data: [], total: 25 })
+    const w = await mountView()
+    const vm = w.vm as unknown as { onPageChange: (p: number) => void }
+    vm.onPageChange(1)
+    await flushPromises()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    vi.mocked(itemsApi.list).mockClear()
+    let resolveFirst!: (v: { data: never[]; total: number }) => void
+    vi.mocked(itemsApi.list)
+      .mockReturnValueOnce(new Promise((r) => { resolveFirst = r }))
+      .mockReturnValue(new Promise(() => {}))
+    const refreshing = refresh()
+    await flushPromises()
+    vm.onPageChange(1)
+    resolveFirst({ data: [], total: 25 })
+    await refreshing
+    await flushPromises()
+    expect(vi.mocked(itemsApi.list).mock.calls.map((c) => c[1].page)).toEqual([1, 1])
+  })
+
+  it('an unmount during a refresh writes no rows and sends no lock query', async () => {
+    mockRoute.params.name = 'user'
+    const schema = useSchemaStore()
+    schema.collections = [{
+      name: 'user', label: 'User', defaultDisplayField: 'email',
+      fields: [{ name: 'email', label: 'Email', interface: 'text', required: false, searchable: false,
+        sortable: true, readOnly: false, hidden: false, translatable: false, sort: 0, isSystem: false }],
+      relations: [],
+    }]
+    schema.loaded = true
+    const lang = useLanguageStore()
+    lang.load = vi.fn().mockResolvedValue(undefined)
+    lang.languages = [{ code: 'en', name: 'English', isDefault: true }]
+    useAuthStore().user = { id: 'u1', isSuperAdmin: true, permissions: {} }
+    let refresh!: () => Promise<void>
+    registry.listActions = [listAction('a', { collections: ['user'], run: (c: ListActionContext) => { refresh = c.refresh } })]
+    vi.mocked(itemsApi.list).mockResolvedValue({ data: [], total: 0 })
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    let resolveList!: (v: { data: { id: string; email: string }[]; total: number }) => void
+    vi.mocked(itemsApi.list).mockReturnValueOnce(new Promise((r) => { resolveList = r }))
+    const rowsRef = (w.vm as unknown as { rows: unknown[] }).rows
+    const refreshing = refresh()
+    await flushPromises()
+    w.unmount()
+    resolveList({ data: [{ id: '1', email: 'a@b.c' }], total: 1 })
+    await refreshing
+    await flushPromises()
+    expect(rowsRef).toEqual([])
+    expect(loginLocksApi.query).not.toHaveBeenCalled()
+  })
+
+  it('an unmount during a refresh sends no fallback request', async () => {
+    seed()
+    let refresh!: () => Promise<void>
+    registry.listActions = [listAction('a', { run: (c: ListActionContext) => { refresh = c.refresh } })]
+    vi.mocked(itemsApi.list).mockResolvedValue({ data: [], total: 25 })
+    const w = await mountView()
+    ;(w.vm as unknown as { onPageChange: (p: number) => void }).onPageChange(1)
+    await flushPromises()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    vi.mocked(itemsApi.list).mockClear()
+    let resolveList!: (v: { data: never[]; total: number }) => void
+    vi.mocked(itemsApi.list).mockReturnValueOnce(new Promise((r) => { resolveList = r }))
+    const refreshing = refresh()
+    await flushPromises()
+    w.unmount()
+    resolveList({ data: [], total: 25 })
+    await refreshing
+    expect(itemsApi.list).toHaveBeenCalledTimes(1)
   })
 })

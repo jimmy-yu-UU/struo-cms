@@ -57,6 +57,18 @@ describe('ExtensionActionButton', () => {
     expect(wrapper.emitted('trigger')).toBeUndefined()
   })
 
+  it.each([
+    ['outline', false, 'hover:bg-background', 'hover:bg-accent'],
+    ['ghost', true, 'hover:bg-transparent', 'hover:bg-accent'],
+  ])('a busy %s button has no hover highlight', (_variant, iconOnly, neutral, highlight) => {
+    const busy = make({ busy: true, iconOnly }).wrapper.get('button').classes()
+    expect(busy).toContain(neutral)
+    expect(busy).toContain('dark:hover:bg-' + (iconOnly ? 'transparent' : 'input/30'))
+    expect(busy).not.toContain(highlight)
+    const idle = make({ iconOnly }).wrapper.get('button').classes()
+    expect(idle).toContain(highlight)
+  })
+
   it('an idle button carries no busy attributes', () => {
     const button = make().wrapper.get('button')
     expect(button.attributes('aria-busy')).toBeUndefined()

@@ -18,6 +18,14 @@ const label = computed(() => resolveLabel(props.action.label, locale.value))
 const hintId = `ext-hint-${useId()}`
 const hinted = computed(() => props.disabled === true && props.hint !== undefined)
 
+// Greyed, default cursor and no hover highlight, so it reads as non-interactive while it stays focusable.
+const busyClass = computed(() => [
+  'opacity-50 cursor-default',
+  props.iconOnly
+    ? 'hover:bg-transparent hover:text-inherit dark:hover:bg-transparent'
+    : 'hover:bg-background hover:text-foreground dark:hover:bg-input/30',
+])
+
 // A busy button stays focusable, so it is not `disabled`; the click is dropped here.
 function onClick(): void {
   if (!props.busy) emit('trigger')
@@ -51,7 +59,7 @@ function onClick(): void {
     :aria-label="iconOnly ? label : undefined"
     :aria-busy="busy ? 'true' : undefined"
     :aria-disabled="busy ? 'true' : undefined"
-    :class="busy ? 'opacity-50 cursor-default' : undefined"
+    :class="busy ? busyClass : undefined"
     :disabled="disabled"
     @click="onClick"
   >

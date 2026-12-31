@@ -2,7 +2,7 @@
 <!-- No route-params watcher: AppShell's keyed <router-view> remounts this view on a collection
      switch (see AppShell.vue's :key="route.path" comment). -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, h, useId } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, h, useId, toRaw } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Plus, Pencil, Eye, Trash2, Undo2 } from '@lucide/vue'
@@ -301,7 +301,7 @@ function rowExtensionButtons(row: Row) {
   const here = extensions.rowActions.filter((a) => a.collections.includes(name.value))
   if (here.length === 0) return []
   const id = primitiveText(row.id)
-  const context: RowActionContext = { ...baseContext(), id, row }
+  const context: RowActionContext = { ...baseContext(), id, row: plainCopy(row) }
   return actionsFor<RowActionContext, RowAction>(here, context).map((action) => {
     const key = `${action.id}:${id}`
     return h(ExtensionActionButton, {
@@ -403,6 +403,7 @@ const tableColumns = computed<DataTableColumn<Row>[]>(() => {
 
 // Latest-wins guard: a slow earlier load must not clobber a newer one's state.
 const listLoad = createLatestWins()
+let loadSeq = 0
 
 // Set when a load bailed because the schema failed to load: a later successful schema load, made
 // anywhere (the sidebar's Retry), runs the load again.
@@ -413,6 +414,7 @@ watch(() => schema.loaded, (loaded) => {
 
 async function loadItems(): Promise<void> {
   const token = listLoad.next()
+  loadSeq += 1
   awaitingSchema = false
   await schema.load() // dedup via store's `loaded` flag; retries on hard refresh/deep link where the
   // parent's schema.load() hasn't resolved yet when this view's onMounted(loadItems) fires
@@ -556,17 +558,31 @@ async function onRestore(row: Row): Promise<void> {
 
 // ---- extension actions ----
 let mounted = true
-onBeforeUnmount(() => { mounted = false })
+// A load or lock query still in flight when the view unmounts writes nothing.
+onBeforeUnmount(() => { mounted = false; listLoad.next(); lockLoad.next() })
+
+// Extension code gets plain copies: the table's reactive proxies cannot be cloned and a change
+// to them would edit the table.
+function plainCopy<T extends object>(value: T): T {
+  return structuredClone(toRaw(value))
+}
 
 // Reloads with the current filter, sort and page. When that page has emptied, lands on the last page
-// that still has rows.
+// that still has rows. Never rejects: a failed load shows the list's own error.
 async function refresh(): Promise<void> {
   if (!mounted) return
-  await loadItems()
-  if (!mounted || rows.value.length > 0 || total.value === 0 || tableState.value.page === 0) return
-  const lastPage = Math.ceil(total.value / tableState.value.pageSize) - 1
-  tableState.value = { ...tableState.value, page: lastPage }
-  await loadItems()
+  try {
+    const pending = loadItems()
+    const seq = loadSeq
+    await pending
+    // A load the user started meanwhile owns the page.
+    if (!mounted || seq !== loadSeq || rows.value.length > 0 || total.value === 0 || tableState.value.page === 0) return
+    const lastPage = Math.ceil(total.value / tableState.value.pageSize) - 1
+    tableState.value = { ...tableState.value, page: lastPage }
+    await loadItems()
+  } catch (e) {
+    if (mounted) error.value = e instanceof Error ? e.message : t('common.loadFailed')
+  }
 }
 
 function baseContext(): ActionContext {
@@ -576,7 +592,7 @@ function baseContext(): ActionContext {
 function listContext(): ListActionContext {
   const filter = Object.keys(filters.value).length ? filters.value : undefined
   const sort = toSortParam(tableState.value.sort)
-  return { ...baseContext(), query: { ...(filter && { filter }), ...(sort && { sort }) } }
+  return { ...baseContext(), query: { ...(filter && { filter: plainCopy(filter) }), ...(sort && { sort }) } }
 }
 
 const listActions = computed<ListAction[]>(() => {

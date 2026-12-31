@@ -96,8 +96,9 @@ function captureSavedRole(): void {
 }
 // Whether the user being edited belongs to a super-admin role, read from its saved roles.
 const savedUserIsSuperAdmin = ref(false)
-async function captureSavedUser(userId: string): Promise<void> {
-  savedUserIsSuperAdmin.value = false
+// `keepCurrent` leaves the flag as it is until the response arrives (a re-read of an item that was loaded).
+async function captureSavedUser(userId: string, keepCurrent = false): Promise<void> {
+  if (!keepCurrent) savedUserIsSuperAdmin.value = false
   if (callerIsSuperAdmin.value) return
   try {
     const eff = await rbacApi.getEffectivePermissions(userId)
@@ -213,8 +214,11 @@ const loading = ref(true)
 const submitting = ref(false)
 // The item was saved but no page could be opened: the form stays closed, so it cannot be sent again.
 const saveClosed = ref(false)
-// A running extension action locks the form, so Save, Enter and the matrix wait for it.
-const formBusy = computed(() => submitting.value || saveClosed.value || anyBusy.value)
+// Extension work locks the form, so Save, Enter and the matrix wait for it.
+// Extension work in progress: an action is running, or a refresh it started is still reading.
+const refreshing = ref(0)
+const extensionBusy = computed(() => anyBusy.value || refreshing.value > 0)
+const formBusy = computed(() => submitting.value || saveClosed.value || extensionBusy.value)
 // The matrix's own save is running: the form's Save waits, since both would carry the same role version.
 const matrixSaving = computed(() => matrix.value?.saving ?? false)
 const deleting = ref(false)
@@ -620,23 +624,24 @@ async function reloadLatest(): Promise<boolean> {
 }
 
 // Takes the server's current item as the committed state. `withGrants` re-reads a role's grants even when no
-// permission banner is open. Resolves with whether the grants it re-read are now shown; rejects when the read
-// fails. A result that arrives after the view has gone, or for another item, is dropped.
-async function adoptLatestItem(withGrants: boolean): Promise<boolean> {
+// permission banner is open. `guarded` drops the result when another committed state arrived while the read
+// was running. Resolves with whether the grants it re-read are now shown; rejects when the read fails. A
+// result that arrives after the view has gone, or for another item, is dropped.
+async function adoptLatestItem(withGrants: boolean, guarded: boolean): Promise<boolean> {
   const itemId = id.value
   if (!meta.value || itemId === undefined) return false
-  // The POST /revert response omits translations + relations, so re-fetch the full item (same shape
-  // as the edit-load) rather than trusting the emitted payload. setModel re-baselines, so the form
-  // is not considered dirty afterward. The drawer owns the success toast.
+  const token = guarded ? recoveryGuard.next() : undefined
+  // The item is re-fetched in full (same shape as the edit-load) rather than trusting a partial response.
+  // setModel re-baselines, so the form is not considered dirty afterward.
   const item = await itemsApi.get(name.value, itemId, {
     deep: editableRelations.value,
   })
   if (!alive || id.value !== itemId || !meta.value) return false
+  if (token !== undefined && !recoveryGuard.isCurrent(token)) return false
   recoveryGuard.next()
   setModel(parseItemToForm(meta.value, item, langStore.languages, resolveCollection))
-  // The fetched copy is the server's committed state (after a revert, or the revert-conflict reload):
-  // any pending conflict banner and its cached server copy are void. An open permission banner offered
-  // the grants reload, so the grants are re-read with the item.
+  // The fetched copy is the server's committed state: any pending conflict banner and its cached server
+  // copy are void. An open permission banner offered the grants reload, so the grants are re-read with the item.
   const grantsRead = withGrants || matrixConflict.value ? rereadGrants() : Promise.resolve(true)
   conflict.value = false
   matrixConflict.value = false
@@ -644,16 +649,16 @@ async function adoptLatestItem(withGrants: boolean): Promise<boolean> {
   latestFromServer = null
   errors.value = {}
   serverError.value = ''
-  // A revert can restore the role's super-admin flag.
   if (name.value === ROLE_COLLECTION) captureSavedRole()
   return grantsRead
 }
 
 // Resolves with whether the latest copy of the item, and the grants an open permission banner offered to reload,
-// are now shown.
+// are now shown. The POST /revert response omits translations and relations, so the item is re-read; the
+// drawer owns the success toast. A revert can restore the role's super-admin flag, which the re-read captures.
 async function onReverted(): Promise<boolean> {
   try {
-    return await adoptLatestItem(false)
+    return await adoptLatestItem(false, false)
   } catch (e) {
     serverError.value = e instanceof Error ? e.message : t('common.reloadFailed')
     return false
@@ -689,7 +694,7 @@ function onRevertConflictClosed(): void {
 }
 
 async function onDelete(): Promise<void> {
-  if (deleting.value || anyBusy.value) return
+  if (deleting.value || extensionBusy.value) return
   deleting.value = true
   try {
     await deleteAfterConfirm()
@@ -778,23 +783,35 @@ const formActions = computed<FormAction[]>(() => {
 })
 // A deep compare, read only when an action is rendered.
 const unsavedForActions = computed(() => hasUnsavedEdits() || rolePanelsDirty())
+const waitingForWork = computed(() => formBusy.value || matrixSaving.value || deleting.value)
 
 // The running action stays focusable and shows its busy state; the others wait.
 function formActionState(action: FormAction): { busy: boolean; disabled: boolean; hint?: string } {
   if (isBusy(action.id)) return { busy: true, disabled: false }
+  if (waitingForWork.value) return { busy: false, disabled: true }
   if (unsavedForActions.value) return { busy: false, disabled: true, hint: t('extensions.saveFirst') }
-  return { busy: false, disabled: formBusy.value || matrixSaving.value || deleting.value }
+  return { busy: false, disabled: false }
 }
 
-// Re-reads the item and takes it as the saved state.
+// Re-reads the item and takes it as the saved state; the form stays locked meanwhile. Never rejects: a failed
+// read shows in the form's error banner, and a result or failure arriving after the view has gone is dropped.
 async function refresh(): Promise<void> {
   const itemId = id.value
-  await adoptLatestItem(showMatrix.value)
-  if (alive && itemId !== undefined && id.value === itemId && name.value === USER_COLLECTION) void captureSavedUser(itemId)
+  if (!alive || itemId === undefined) return
+  const stillHere = (): boolean => alive && id.value === itemId
+  refreshing.value += 1
+  try {
+    await adoptLatestItem(showMatrix.value, true)
+    if (stillHere() && name.value === USER_COLLECTION) await captureSavedUser(itemId, true)
+  } catch (e) {
+    if (stillHere()) serverError.value = e instanceof Error ? e.message : t('common.reloadFailed')
+  } finally {
+    refreshing.value -= 1
+  }
 }
 
 function onOpenHistory(): void {
-  if (!anyBusy.value) showHistory.value = true
+  if (!extensionBusy.value) showHistory.value = true
 }
 
 onMounted(init)
@@ -848,11 +865,11 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
             v-bind="formActionState(action)"
             @trigger="trigger(action, formContext())"
           />
-          <Button v-if="!isCreate && meta.revisions" type="button" variant="ghost" :disabled="anyBusy" @click="onOpenHistory">
+          <Button v-if="!isCreate && meta.revisions" type="button" variant="ghost" :disabled="extensionBusy" @click="onOpenHistory">
             <History class="size-4" />{{ t('revisions.open') }}
           </Button>
           <Button v-if="!isCreate && canDelete" type="button" variant="destructive"
-                  :disabled="deleteBlockedHint !== undefined || deleting || anyBusy" :title="deleteBlockedHint"
+                  :disabled="deleteBlockedHint !== undefined || deleting || extensionBusy" :title="deleteBlockedHint"
                   :aria-describedby="deleteDescribedBy" @click="onDelete">
             {{ t('itemForm.delete') }}
           </Button>

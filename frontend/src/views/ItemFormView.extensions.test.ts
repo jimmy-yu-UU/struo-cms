@@ -298,4 +298,161 @@ describe('ItemFormView extension actions', () => {
     await w.get('[data-testid="dlg-close"]').trigger('click')
     expect(w.find('[data-testid="dlg"]').exists()).toBe(false)
   })
+
+  describe('a refresh the action does not await', () => {
+    async function mountWithDetachedRefresh() {
+      setup('article', articleMeta, { id: '5' })
+      let refreshed!: Promise<void>
+      registry.formActions = [action('a', { run: (c: FormActionContext) => { refreshed = c.refresh() } })]
+      const update = vi.spyOn(itemsApi, 'update').mockResolvedValue({ id: '5', version: 2 })
+      const w = await mountView()
+      const gate = deferred<Record<string, unknown>>()
+      vi.mocked(itemsApi.get).mockReturnValueOnce(gate.promise as never)
+      await w.get('[data-testid="ext-a"]').trigger('click')
+      await flushPromises()
+      return { w, gate, update, refreshed: () => refreshed }
+    }
+
+    it('locks the form, Save, Delete, History and the other actions until it ends', async () => {
+      const { w, gate, update } = await mountWithDetachedRefresh()
+      expect(w.get('[data-testid="form"]').attributes('data-disabled')).toBe('true')
+      const byText = (text: string) => w.findAll('.head-actions button').find((b) => b.text() === text)!
+      for (const label of [en.itemForm.save, en.itemForm.delete, en.revisions.open]) {
+        expect(byText(label).attributes('disabled')).toBeDefined()
+      }
+      await vmOf(w).onSubmit()
+      await (w.vm as unknown as { onDelete: () => Promise<void> }).onDelete()
+      expect(update).not.toHaveBeenCalled()
+      expect(confirmRequire).not.toHaveBeenCalled()
+      gate.resolve({ id: '5', status: 'fresh', translations: {}, version: 3 })
+      await flushPromises()
+      expect(w.get('[data-testid="form"]').attributes('data-disabled')).toBe('false')
+      expect(byText(en.itemForm.save).attributes('disabled')).toBeUndefined()
+      expect(vmOf(w).model.shared.status).toBe('fresh')
+    })
+
+    it('drops its result when a newer committed state arrived meanwhile', async () => {
+      const { w, gate } = await mountWithDetachedRefresh()
+      vi.mocked(itemsApi.get).mockResolvedValue({ id: '5', status: 'newer', translations: {}, version: 7 })
+      await (w.vm as unknown as { init: () => Promise<void> }).init()
+      gate.resolve({ id: '5', status: 'older', translations: {}, version: 2 })
+      await flushPromises()
+      expect(vmOf(w).model.shared.status).toBe('newer')
+      expect(vmOf(w).model.version).toBe(7)
+    })
+  })
+
+  it('refresh never rejects: a failed read shows the error banner state', async () => {
+    setup('article', articleMeta, { id: '5' })
+    let refresh!: () => Promise<void>
+    registry.formActions = [action('a', { run: (c: FormActionContext) => { refresh = c.refresh } })]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    vi.mocked(itemsApi.get).mockRejectedValue(new Error('read failed'))
+    await expect(refresh()).resolves.toBeUndefined()
+    expect((w.vm as unknown as { serverError: string }).serverError).toBe('read failed')
+  })
+
+  it('refresh sends no request after unmount, and a failure arriving after it is dropped', async () => {
+    setup('article', articleMeta, { id: '5' })
+    let refresh!: () => Promise<void>
+    registry.formActions = [action('a', { run: (c: FormActionContext) => { refresh = c.refresh } })]
+    const w = await mountView()
+    await w.get('[data-testid="ext-a"]').trigger('click')
+    const vm = w.vm as unknown as { serverError: string }
+    let reject!: (e: unknown) => void
+    vi.mocked(itemsApi.get).mockReturnValueOnce(new Promise((_, r) => { reject = r }) as never)
+    const inFlight = refresh()
+    w.unmount()
+    reject(new Error('late failure'))
+    await expect(inFlight).resolves.toBeUndefined()
+    expect(vm.serverError).toBe('')
+    vi.mocked(itemsApi.get).mockClear()
+    await expect(refresh()).resolves.toBeUndefined()
+    expect(itemsApi.get).not.toHaveBeenCalled()
+  })
+
+  describe('a locked super-admin account', () => {
+    async function mountLocked(refreshEffective: () => Promise<{ isSuperAdmin: boolean }>) {
+      setup('user', userMeta, { id: 'u9', permissions: true })
+      vi.mocked(rbacApi.getEffectivePermissions).mockResolvedValueOnce({ isSuperAdmin: true } as never)
+      vi.mocked(itemsApi.get).mockResolvedValue({ id: 'u9', email: 'a@b.c', version: 1 })
+      let refresh!: () => Promise<void>
+      registry.formActions = [action('a', { run: (c: FormActionContext) => { refresh = c.refresh }, visible: () => true }, ['user'])]
+      const w = await mountView()
+      expect(w.find('#item-locked-note').exists()).toBe(true)
+      await w.get('[data-testid="ext-a"]').trigger('click')
+      vi.mocked(rbacApi.getEffectivePermissions).mockImplementationOnce(refreshEffective as never)
+      return { w, refresh }
+    }
+
+    it('stays locked while a refresh waits for the account state', async () => {
+      const gate = deferred<{ isSuperAdmin: boolean }>()
+      const { w, refresh } = await mountLocked(() => gate.promise)
+      const inFlight = refresh()
+      await flushPromises()
+      expect(w.find('#item-locked-note').exists()).toBe(true)
+      gate.resolve({ isSuperAdmin: true })
+      await inFlight
+      expect(w.find('#item-locked-note').exists()).toBe(true)
+    })
+
+    it('stays locked when the account state cannot be read on refresh', async () => {
+      const { w, refresh } = await mountLocked(() => Promise.reject(new Error('down')))
+      await refresh()
+      await flushPromises()
+      expect(w.find('#item-locked-note').exists()).toBe(true)
+    })
+  })
+
+  describe('an action is disabled without a hint while', () => {
+    const hintOf = (w: { find: (s: string) => { exists: () => boolean } }) => w.find('.head-actions span.inline-flex').exists()
+
+    it('the form is saving', async () => {
+      setup('article', articleMeta, { id: '5' })
+      registry.formActions = [action('a')]
+      const gate = deferred<Record<string, unknown>>()
+      vi.spyOn(itemsApi, 'update').mockReturnValue(gate.promise as never)
+      const w = await mountView()
+      const saving = vmOf(w).onSubmit()
+      await nextTick()
+      expect(w.get('[data-testid="ext-a"]').attributes('disabled')).toBeDefined()
+      expect(hintOf(w)).toBe(false)
+      gate.resolve({ id: '5', version: 2 })
+      await saving
+    })
+
+    it('the permission matrix is saving', async () => {
+      setup('role', roleMeta, { id: 'r1' })
+      vi.mocked(rbacApi.getRolePermissions).mockResolvedValue([])
+      vi.mocked(itemsApi.get).mockResolvedValue({ id: 'r1', name: 'editor', isSuperAdmin: false, version: 1 })
+      const gate = deferred<unknown>()
+      vi.mocked(rbacApi.putRolePermissions).mockReturnValue(gate.promise as never)
+      registry.formActions = [action('a', {}, ['role'])]
+      const w = await mountView()
+      const matrix = w.findComponent(PermissionMatrix).vm as unknown as {
+        toggle: (c: string, k: string, v: boolean) => void; save: (v?: number) => Promise<boolean> }
+      matrix.toggle('article', 'write', true)
+      const saving = matrix.save(1)
+      await flushPromises()
+      expect(w.get('[data-testid="ext-a"]').attributes('disabled')).toBeDefined()
+      expect(hintOf(w)).toBe(false)
+      gate.resolve({ version: 2 })
+      await saving
+    })
+
+    it('a delete runs', async () => {
+      setup('article', articleMeta, { id: '5' })
+      registry.formActions = [action('a')]
+      const gate = deferred<void>()
+      vi.spyOn(itemsApi, 'remove').mockReturnValue(gate.promise as never)
+      const w = await mountView()
+      const deleting = (w.vm as unknown as { onDelete: () => Promise<void> }).onDelete()
+      await flushPromises()
+      expect(w.get('[data-testid="ext-a"]').attributes('disabled')).toBeDefined()
+      expect(hintOf(w)).toBe(false)
+      gate.resolve()
+      await deleting
+    })
+  })
 })
