@@ -358,7 +358,22 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    interface enums directly, so *every* declared `FieldInterface` needs a registry entry whether or not
    a collection uses it yet, and one without an entry fails that test rather than silently rendering
    read-only.
-6. **Gate**: `pnpm test && pnpm build` (the standing gates' frontend pair; `pnpm build` runs
+6. **A button on the list or edit page** goes in `frontend/src/extensions/index.ts`, never in a view
+   (`docs/ai/architecture.md`, "Admin action extensions"). A button that must not reach every writer
+   sets `visible`, and the endpoint it calls checks permissions itself. For example:
+
+   ```ts
+   export default defineExtensions({
+     listActions: [{
+       id: 'import', collections: ['products'], label: { en: 'Import', 'zh-TW': '匯入' },
+       dialog: () => import('./ImportProductsDialog.vue'),
+     }],
+   })
+   ```
+
+   The dialog calls `context.refresh()` after it changed data. Test the dialog or `run` function with
+   Vitest next to it; it needs no registry, and its requests use `apiClient` with `apiPath`.
+7. **Gate**: `pnpm test && pnpm build` (the standing gates' frontend pair; `pnpm build` runs
    `vue-tsc -b`, which is CI's only enforcement of the SPA's TypeScript types). A change that alters what
    the chapter "Admin Customization" describes also needs a manual fix list. Run `pnpm e2e` (the `core` Playwright project) as a further check
    for any change touching a critical flow; `pnpm e2e:sample` runs the sample specs and needs the Blog
