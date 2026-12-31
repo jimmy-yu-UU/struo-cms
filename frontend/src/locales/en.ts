@@ -52,6 +52,11 @@ export default {
     media: 'Media Library',
     settings: 'Settings',
   },
+  extensions: {
+    dialogLoadFailed: 'This dialog could not be loaded. Refresh the page and try again.',
+    unknownCollection: 'Registered actions name collections that do not exist: {list}',
+    saveFirst: 'Save your changes first.',
+  },
   shell: {
     collapse: 'Collapse sidebar',
     expand: 'Expand sidebar',

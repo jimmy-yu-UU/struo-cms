@@ -2,7 +2,7 @@
 <!-- No route-params watcher: AppShell's keyed <router-view> remounts this view on a collection
      switch (see AppShell.vue's :key="route.path" comment). -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, h, useId } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, h, useId, toRaw } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Plus, Pencil, Eye, Trash2, Undo2 } from '@lucide/vue'
@@ -14,6 +14,8 @@ import DataTablePagination from '@/components/data/DataTablePagination.vue'
 import FilterBuilder, { type FilterField } from '@/components/data/FilterBuilder.vue'
 import CreateUserDialog from '@/components/account/CreateUserDialog.vue'
 import PageHeader from '../components/common/PageHeader.vue'
+import ExtensionActionButton from '../components/common/ExtensionActionButton.vue'
+import ExtensionDialogHost from '../components/common/ExtensionDialogHost.vue'
 import { useAuthStore } from '../stores/authStore'
 import { useSchemaStore } from '../stores/schemaStore'
 import { useLanguageStore } from '../stores/languageStore'
@@ -23,6 +25,9 @@ import { loginLocksApi, type LoginLockState } from '../api/loginLocksApi'
 import { traceIdDetail } from '../api/apiClient'
 import { writeFailureMessage } from '@/lib/apiErrorMessage'
 import { useToast } from '@/composables/useToast'
+import { useExtensionActions } from '@/composables/useExtensionActions'
+import extensions from '@/extensions'
+import { actionsFor, type ActionContext, type ListAction, type ListActionContext, type RowAction, type RowActionContext } from '@/lib/extensions'
 import { selectListColumns, type ColumnDef as ListColumn } from '../lib/selectListColumns'
 import { formatCell } from '../lib/formatCell'
 import { deleteKindFor, deleteConfirm, purgeConfirm } from '../lib/deleteAction'
@@ -32,7 +37,7 @@ import { formatClock } from '../lib/formatClock'
 import { pickTranslated, type TranslationMap } from '../lib/pickTranslated'
 import { LANGUAGE_COLLECTION, PUBLIC_ROLE_NAME, ROLE_COLLECTION, USER_COLLECTION } from '../lib/frameworkCollections'
 import type { CreatedUser } from '@/api/usersApi'
-import type { FilterSpec } from '@/lib/buildListQuery'
+import { buildListFilterQuery, type FilterSpec } from '@/lib/buildListQuery'
 import type { FieldMeta } from '../types/schema'
 import { isTextInterface } from '../lib/fieldTypes/textInterfaces'
 
@@ -65,6 +70,8 @@ const createUserOpen = ref(false)
 const mode = ref<'active' | 'trash'>('active')
 const showTrashSwitch = computed(() => !!meta.value?.softDelete && canDelete.value)
 const columns = computed(() => (meta.value ? selectListColumns(meta.value) : []))
+const ext = useExtensionActions()
+const { openDialog, closeDialog } = ext
 
 const rows = ref<Row[]>([])
 const total = ref(0)
@@ -290,6 +297,20 @@ function lockCell(row: Row) {
 
 const lockReasonUid = `lock-reason-${useId()}`
 
+function rowExtensionButtons(row: Row) {
+  const here = extensions.rowActions.filter((a) => a.collections.includes(name.value))
+  if (here.length === 0) return []
+  const id = primitiveText(row.id)
+  const context: RowActionContext = { ...baseContext(), id, row: plainCopy(row) }
+  return actionsFor<RowActionContext, RowAction>(here, context).map((action) => {
+    const key = `${action.id}:${id}`
+    return h(ExtensionActionButton, {
+      key: action.id, action, iconOnly: true, busy: ext.isBusy(key),
+      onTrigger: () => ext.trigger(action, context, key),
+    })
+  })
+}
+
 function actionButtons(row: Row) {
   const buttons = []
   if (mode.value === 'active') {
@@ -298,7 +319,7 @@ function actionButtons(row: Row) {
       title: canWrite.value ? t('collectionList.edit') : t('collectionList.view'),
       'aria-label': canWrite.value ? t('collectionList.edit') : t('collectionList.view'),
       onClick: () => onEdit(row),
-    }, () => h(canWrite.value ? Pencil : Eye, { class: 'size-4' })))
+    }, () => h(canWrite.value ? Pencil : Eye, { class: 'size-4' })), ...rowExtensionButtons(row))
     if (canDelete.value) {
       buttons.push(h(Button, {
         variant: 'ghost', size: 'icon', 'data-testid': 'row-delete',
@@ -381,6 +402,7 @@ const tableColumns = computed<DataTableColumn<Row>[]>(() => {
 
 // Latest-wins guard: a slow earlier load must not clobber a newer one's state.
 const listLoad = createLatestWins()
+let loadSeq = 0
 
 // Set when a load bailed because the schema failed to load: a later successful schema load, made
 // anywhere (the sidebar's Retry), runs the load again.
@@ -391,6 +413,7 @@ watch(() => schema.loaded, (loaded) => {
 
 async function loadItems(): Promise<void> {
   const token = listLoad.next()
+  loadSeq += 1
   awaitingSchema = false
   await schema.load() // dedup via store's `loaded` flag; retries on hard refresh/deep link where the
   // parent's schema.load() hasn't resolved yet when this view's onMounted(loadItems) fires
@@ -532,6 +555,61 @@ async function onRestore(row: Row): Promise<void> {
   }
 }
 
+// ---- extension actions ----
+let mounted = true
+// A load or lock query still in flight when the view unmounts writes nothing.
+onBeforeUnmount(() => { mounted = false; listLoad.next(); lockLoad.next() })
+
+// Extension code gets a plain copy of a row: the table's reactive proxy cannot be cloned and a change
+// to it would edit the table.
+function plainCopy<T extends object>(value: T): T {
+  return structuredClone(toRaw(value))
+}
+
+// Reloads with the current filter, sort and page. When that page has emptied, lands on the last page
+// that still has rows. Never rejects: a failed load shows the list's own error.
+async function refresh(): Promise<void> {
+  if (!mounted) return
+  try {
+    if (await reloadPage() && mounted && name.value === LANGUAGE_COLLECTION) await langStore.reload()
+  } catch (e) {
+    if (mounted) error.value = e instanceof Error ? e.message : t('common.loadFailed')
+  }
+}
+
+// Resolves with whether this load still owns the page.
+async function reloadPage(): Promise<boolean> {
+  const pending = loadItems()
+  const seq = loadSeq
+  await pending
+  // A load the user started meanwhile owns the page.
+  if (!mounted || seq !== loadSeq) return false
+  if (rows.value.length > 0 || total.value === 0 || tableState.value.page === 0) return true
+  const lastPage = Math.ceil(total.value / tableState.value.pageSize) - 1
+  tableState.value = { ...tableState.value, page: lastPage }
+  await loadItems()
+  return mounted
+}
+
+function baseContext(): ActionContext {
+  return { collection: name.value, canRead: canRead.value, canWrite: canWrite.value, canDelete: canDelete.value, refresh }
+}
+
+function listContext(): ListActionContext {
+  const filter = Object.keys(filters.value).length ? filters.value : undefined
+  const query = buildListFilterQuery({ sort: toSortParam(tableState.value.sort), filter, locale: langStore.defaultCode || undefined })
+  return { ...baseContext(), query }
+}
+
+const listActions = computed<ListAction[]>(() => {
+  const here = extensions.listActions.filter((a) => a.collections.includes(name.value))
+  return mode.value === 'active' && here.length > 0 ? actionsFor(here, listContext()) : []
+})
+
+function onListAction(action: ListAction): void {
+  void ext.trigger(action, listContext())
+}
+
 onMounted(loadItems)
 
 defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilterApply, onEdit, onNew,
@@ -555,6 +633,13 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
     <template v-else>
       <PageHeader :title="meta.label" :caption="totalKnown ? t('collectionList.count', { n: total }) : undefined">
         <template #actions>
+          <ExtensionActionButton
+            v-for="action in listActions"
+            :key="action.id"
+            :action="action"
+            :busy="ext.isBusy(action.id)"
+            @trigger="onListAction(action)"
+          />
           <Button v-if="canCreate" @click="onNew">
             <Plus class="size-4" aria-hidden="true" />
             {{ t('collectionList.new') }}
@@ -607,5 +692,6 @@ defineExpose({ loadItems, onTableState, onPageChange, onPageSizeChange, onFilter
         @update:page-size="onPageSizeChange"
       />
     </template>
+    <ExtensionDialogHost :dialog="openDialog" @close="closeDialog" />
   </section>
 </template>

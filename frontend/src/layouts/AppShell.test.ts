@@ -6,6 +6,14 @@ import AppShell from './AppShell.vue'
 import { useSchemaStore } from '../stores/schemaStore'
 import { i18n } from '../i18n'
 
+const toastAdd = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useToast', () => ({ useToast: () => ({ add: toastAdd }) }))
+
+const registry = vi.hoisted(() => ({
+  current: { listActions: [], rowActions: [], formActions: [] } as unknown,
+}))
+vi.mock('@/extensions', () => ({ get default() { return registry.current } }))
+
 const routeState = reactive<{ path: string; name: string; params: Record<string, string> }>({
   path: '/',
   name: 'dashboard',
@@ -154,5 +162,77 @@ describe('AppShell (routed-view remount contract)', () => {
     await flushPromises()
 
     expect(mountCount).toBe(baseline + 1)
+  })
+})
+
+describe('AppShell (unknown extension collections)', () => {
+  const action = (id: string, collections: string[]) => ({ id, collections, label: id, run: () => {} })
+  const loadWith = (names: string[]) => {
+    const schema = useSchemaStore()
+    vi.spyOn(schema, 'load').mockImplementation(() => {
+      schema.raw = names.map((name) => ({ name })) as typeof schema.raw
+      schema.loaded = true
+      return Promise.resolve()
+    })
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    registry.current = { listActions: [], rowActions: [], formActions: [] }
+  })
+
+  it('says nothing when every registered collection exists', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    registry.current = { listActions: [action('export', ['posts'])], rowActions: [], formActions: [] }
+    loadWith(['posts'])
+    mountShell()
+    await flushPromises()
+    expect(toastAdd).not.toHaveBeenCalled()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('shows one error toast and one console error naming the action and the collection', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    registry.current = { listActions: [], rowActions: [], formActions: [action('publish', ['ghost'])] }
+    loadWith(['posts'])
+    mountShell()
+    await flushPromises()
+    expect(toastAdd).toHaveBeenCalledTimes(1)
+    const call = toastAdd.mock.calls[0][0]
+    expect(call.severity).toBe('error')
+    expect(call.summary).toContain('publish')
+    expect(call.summary).toContain('ghost')
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith('Extension actions name collections that do not exist: %s', 'publish → ghost')
+  })
+
+  it('says nothing outside development', async () => {
+    vi.stubEnv('DEV', false)
+    try {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      registry.current = { listActions: [action('x', ['ghost'])], rowActions: [], formActions: [] }
+      loadWith(['posts'])
+      mountShell()
+      await flushPromises()
+      expect(toastAdd).not.toHaveBeenCalled()
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('says nothing when the schema fails to load', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    registry.current = { listActions: [action('x', ['ghost'])], rowActions: [], formActions: [] }
+    const schema = useSchemaStore()
+    vi.spyOn(schema, 'load').mockImplementation(() => {
+      schema.loadError = 'down'
+      return Promise.resolve()
+    })
+    mountShell()
+    await flushPromises()
+    expect(toastAdd).not.toHaveBeenCalled()
+    expect(spy).not.toHaveBeenCalled()
   })
 })

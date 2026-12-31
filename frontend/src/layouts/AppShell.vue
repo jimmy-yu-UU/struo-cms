@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { useSchemaStore } from '@/stores/schemaStore'
 import { useSidebarShortcutGuard } from '@/composables/useSidebarShortcutGuard'
+import { useToast } from '@/composables/useToast'
+import extensions from '@/extensions'
+import { unknownCollections } from '@/lib/extensions'
 import TheTopbar from '@/components/shell/TheTopbar.vue'
 import TheSidebar from '@/components/shell/TheSidebar.vue'
 import AppBreadcrumb from '@/components/shell/AppBreadcrumb.vue'
@@ -14,9 +17,25 @@ import ConfirmHost from '@/components/shell/ConfirmHost.vue'
 const schema = useSchemaStore()
 const route = useRoute()
 const { t } = useI18n()
+const toast = useToast()
+
+// In development, a registered action that names a missing collection is reported when the schema
+// has loaded, because such an action would otherwise never appear.
+function reportUnknownCollections(loaded: boolean): void {
+  if (!import.meta.env.DEV || !loaded) return
+  const unknown = unknownCollections(extensions, schema.raw.map((c) => c.name))
+  if (unknown.length === 0) return
+  const list = unknown.map((u) => `${u.id} → ${u.collection}`).join(', ')
+  console.error('Extension actions name collections that do not exist: %s', list)
+  toast.add({ severity: 'error', summary: t('extensions.unknownCollection', { list }) })
+}
 
 useSidebarShortcutGuard()
-onMounted(() => { void schema.load() })
+onMounted(() => {
+  void schema.load()
+  // Started after mount so the toaster is already listening, even when the schema was loaded earlier.
+  watch(() => schema.loaded, reportUnknownCollections, { immediate: true })
+})
 </script>
 
 <template>

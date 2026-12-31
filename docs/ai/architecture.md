@@ -793,6 +793,45 @@ that union or from the registry (see `schema/README.md`). Two distinct extension
   addition to `types.ts` and `registry.ts`. See `docs/ai/task-playbooks.md`,
   "Playbook 2: Add a field type", and the manual's chapter "Field Types and Editors".
 
+### Admin action extensions
+
+`frontend/src/extensions/index.ts` is owned by the fork and ships with an empty registry; core code
+never edits it. It default-exports `defineExtensions({ listActions, rowActions, formActions })`
+(`frontend/src/lib/extensions/`), three arrays of buttons: the list page header, each list row, and the
+edit page header. The trash view and the create page show none.
+
+An action has `id` (unique within its array), `collections` (the collection names it applies to),
+`label` (a string, or per-locale text that carries `en`), an optional `icon` (required on a row action)
+and exactly one of `dialog` (a lazy loader for a component) or `run(context)`. The context carries
+`collection`, `canRead`, `canWrite`, `canDelete` and `refresh()`, plus `query` on the list page, `id` and
+`row` on a row, `id` and `version` on the edit page. `query` is a `URLSearchParams` holding the filter,
+sort and locale parameters the list request sends, without paging: an export action calls
+`apiClient.get(withQuery(apiPath('products', 'export'), query))`.
+
+- **Visibility**: without `visible`, a button shows only to users with write permission on the
+  collection; `visible: () => true` shows it to everyone who can open the page. Visibility is not
+  authorization: the endpoint an action calls must check permissions itself.
+- **Edit page**: an action is disabled, with the hint "Save your changes first", while the form or the
+  permission matrix has unsaved edits. The form is locked (Save, Delete, History, Enter) while an action
+  or a refresh it started is running. A refresh that finishes after the user typed again keeps those
+  edits and shows the conflict notice, which offers the server copy; a refresh whose item does not
+  exist shows the not-found page.
+- **Dialog**: the component receives the props `open` (always true) and `context`, and emits
+  `update:open` with `false` to close. It is loaded on the first click and mounted anew on every opening.
+- **Refresh**: an action that changed data calls `context.refresh()`; core never does. The context
+  holds the values at the moment of the click, so after `refresh()` its `row` and `version` are
+  unchanged. `refresh()` never rejects; a failed reload is shown by the page.
+- **Validation**: `defineExtensions` throws on a duplicate id within an array, an empty `collections`,
+  a row action without an icon, and an action with neither or both of `dialog` and `run`. In development
+  an unknown collection name is reported as a toast and a console error.
+- **Tests**: the frontend convention tests scan `frontend/src/extensions` like all other source, so a fork's API
+  calls go through `apiClient` with paths built by `apiPath`. Core page tests run with an empty registry,
+  so a fork's registrations do not break them. `tests/Struo.Tests.Template` guards that the template
+  ships the empty registry; a fork deletes that guard with that project.
+- The core dialogs, buttons and composables a fork's dialog imports have no compatibility promise.
+
+For the steps, see `docs/ai/task-playbooks.md`, "Playbook 5: Change the admin SPA".
+
 ## Backend request flow (REST)
 
 `ItemsController` (`src/Struo.Api/Controllers/ItemsController.cs`) is the one controller that serves

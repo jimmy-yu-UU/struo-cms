@@ -1,5 +1,5 @@
 import { enableAutoUnmount } from '@vue/test-utils'
-import { afterEach, beforeAll } from 'vitest'
+import { afterEach, beforeAll, vi } from 'vitest'
 
 // Global test setup: jsdom gaps that Vue component libraries assume are present, plus the
 // cross-test isolation guarantee at the bottom of this file.
@@ -74,6 +74,14 @@ if (typeof Element !== 'undefined') {
 // line generalises the fix. Do not remove it as unrelated boilerplate --
 // tests/testIsolation.test.ts fails immediately if it goes.
 enableAutoUnmount(afterEach)
+
+// A fork registers its own buttons in src/extensions/index.ts; core tests run against an empty
+// registry so they never depend on what a fork added. The mock is keyed by module, so imports by
+// alias and by relative path are both replaced. tests/extensionsRegistry.test.ts loads the real file.
+vi.mock('@/extensions', async () => {
+  const { defineExtensions } = await import('@/lib/extensions/defineExtensions')
+  return { default: defineExtensions({}) }
+})
 
 // reka-ui's PopoverContent loads its modal / non-modal implementation through a dynamic import,
 // so the first open of a popover in a test file renders nothing until that module has resolved.

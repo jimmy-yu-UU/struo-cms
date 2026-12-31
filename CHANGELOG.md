@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0 — 2027-01-01
+
+This version has no new migration and no breaking change.
+
+### Added
+
+- A fork can add its own buttons to the admin's list and edit pages. Register them in
+  `frontend/src/extensions/index.ts`, which the template ships empty and a fork owns: `listActions`
+  for the list page header, `rowActions` for each list row and `formActions` for the edit page
+  header. A button opens a dialog or runs a function, and is tied to the collections it names. The
+  trash view and the create page have none.
+  - Without `visible`, a button shows only to users with write permission on the collection;
+    `visible: () => true` shows it to everyone who can open the page. Hiding a button does not
+    protect anything: the API endpoint it calls must check permissions itself.
+  - The action calls `context.refresh()` after it changed data; the page does not reload on its own.
+  - A fork's requests use `apiClient` with paths built by `apiPath`, like the rest of the admin's
+    source. The registry throws at startup on a duplicate id, a button with no collection, a row
+    button without an icon, or one with both or neither of a dialog and a function.
+  - On the list page `context.query` is a `URLSearchParams` with the filter, sort and locale
+    parameters the list request sends, without paging.
+
+### Changed
+
+- Header action buttons wrap onto a new line on narrow screens.
+
 ## 1.1.0 — 2026-12-31
 
 This version has no new migration and no breaking change.

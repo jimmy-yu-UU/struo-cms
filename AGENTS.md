@@ -26,6 +26,11 @@ runs only in the template repository fails on a tracked file there), and a fork 
 and their migrations there, or in a separate content
 class library listed in `Struo:ContentAssemblies`. Everything else under `src/Struo.*` is core.
 
+`frontend/src/extensions/` is the fork's too: it registers extra buttons on the admin's list and edit
+pages and ships empty; core code never edits it (`docs/ai/architecture.md`, "Admin action extensions").
+`tests/Struo.Tests.Template` guards that the registry stays empty; a project that registers actions
+deletes that guard.
+
 `struo.project.props` at the repository root is the fork's own too: it holds the project name and the
 user-secrets id, and a fork's first step is `./struo project:init <Name>`, which sets both and renames
 the solution file.
