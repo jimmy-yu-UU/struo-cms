@@ -319,8 +319,7 @@ function actionButtons(row: Row) {
       title: canWrite.value ? t('collectionList.edit') : t('collectionList.view'),
       'aria-label': canWrite.value ? t('collectionList.edit') : t('collectionList.view'),
       onClick: () => onEdit(row),
-    }, () => h(canWrite.value ? Pencil : Eye, { class: 'size-4' })))
-    buttons.push(...rowExtensionButtons(row))
+    }, () => h(canWrite.value ? Pencil : Eye, { class: 'size-4' })), ...rowExtensionButtons(row))
     if (canDelete.value) {
       buttons.push(h(Button, {
         variant: 'ghost', size: 'icon', 'data-testid': 'row-delete',
