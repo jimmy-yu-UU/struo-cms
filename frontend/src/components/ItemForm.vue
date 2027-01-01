@@ -70,27 +70,6 @@ watch(activeLocale, async () => {
   if (tabBox.left < stripBox.left + TAB_EDGE_GAP) strip.scrollLeft += tabBox.left - stripBox.left - TAB_EDGE_GAP
   else if (tabBox.right > stripBox.right - TAB_EDGE_GAP) strip.scrollLeft += tabBox.right - stripBox.right + TAB_EDGE_GAP
 })
-// The arrow keys, Home and End move between the tabs. The tab is focused without scrolling the page,
-// and the strip scrolls itself. The form opts out of scroll anchoring (overflow-anchor): swapping the
-// language panel otherwise makes the browser shift the page to keep a field below it in place.
-function nextTabIndex(key: string, current: number, count: number): number | null {
-  if (key === 'Home') return 0
-  if (key === 'End') return count - 1
-  if (key === 'ArrowRight') return (current + 1) % count
-  if (key === 'ArrowLeft') return (current - 1 + count) % count
-  return null
-}
-async function onTabKeydown(event: KeyboardEvent): Promise<void> {
-  const codes = props.locales.map((l) => l.code)
-  const next = nextTabIndex(event.key, codes.indexOf(activeLocale.value), codes.length)
-  if (next === null || event.ctrlKey || event.metaKey || event.altKey) return
-  event.preventDefault()
-  event.stopPropagation()
-  activeLocale.value = codes[next]
-  await nextTick()
-  const strip: unknown = tabsListRef.value?.$el
-  if (strip instanceof HTMLElement) strip.querySelector<HTMLElement>('[data-state="active"]')?.focus({ preventScroll: true })
-}
 // Dots only carry information when there is more than one locale AND translatable fields exist.
 const showDots = computed(() => fields.value.translatable.length > 0 && props.locales.length > 1)
 function localeFilled(code: string): boolean {
@@ -217,11 +196,11 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
 </script>
 
 <template>
-  <form ref="formEl" class="item-form grid max-w-[860px] [overflow-anchor:none] grid-cols-[minmax(0,1fr)] gap-[18px]" @submit.prevent="emit('submit')">
+  <form ref="formEl" class="item-form grid max-w-[860px] grid-cols-[minmax(0,1fr)] gap-[18px]" @submit.prevent="emit('submit')">
     <p v-if="serverError" ref="bannerEl" class="error text-destructive m-0" role="alert" tabindex="-1">{{ serverError }}</p>
 
     <Tabs v-if="fields.translatable.length" v-model="activeLocale">
-      <TabsList ref="tabsListRef" class="relative max-w-full justify-start overflow-x-auto" @keydown.capture="onTabKeydown">
+      <TabsList ref="tabsListRef" class="relative max-w-full justify-start overflow-x-auto">
         <TabsTrigger v-for="loc in locales" :key="loc.code" :value="loc.code">
           <span
             v-if="showDots"
