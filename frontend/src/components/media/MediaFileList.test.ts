@@ -519,4 +519,8 @@ describe('MediaFileList', () => {
     const w = mountList()
     expect(w.get('.media-list-box').element.querySelector('table.media-list')).not.toBeNull()
   })
+  it('titles the type of a file with its full text, so a long one can be cut', () => {
+    const w = mountList()
+    expect(w.get('tbody td.media-list__extra').attributes('title')).toBe('image/png')
+  })
 })

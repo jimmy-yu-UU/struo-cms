@@ -267,7 +267,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
               {{ f.fileName }}
             </button>
           </td>
-          <td class="media-list__extra">{{ f.contentType }}</td>
+          <td class="media-list__extra" :title="f.contentType">{{ f.contentType }}</td>
           <td class="media-list__extra">{{ formatFileSize(f.size) }}</td>
           <td class="media-list__extra">{{ dims(f) }}</td>
           <td class="media-list__extra">{{ uploaded(f) }}</td>
@@ -313,6 +313,8 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
 .media-list__name { font-weight: 500; padding: 0; width: 100%; max-width: 0; }
 .media-list th,
 .media-list td:not(.media-list__name) { white-space: nowrap; }
+/* The type of a file can be a long identifier; it is cut, its full text is the title. */
+.media-list td.media-list__extra { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
 .media-list__open {
   display: block;
   overflow: hidden;
@@ -334,7 +336,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
 /* Type, size, dimensions and upload date are in the file's detail dialog. They show only when the
    list itself is wide enough to leave the name about 200px beside them; the list's own width
    counts, not the window's, because the sidebar takes a different share of it at each width. */
-.media-list-box { container-type: inline-size; }
+.media-list-box { container-type: inline-size; width: 100%; }
 @container (max-width: 839px) {
   .media-list__extra { display: none; }
 }
