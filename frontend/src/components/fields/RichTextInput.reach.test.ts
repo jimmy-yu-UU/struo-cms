@@ -206,6 +206,13 @@ describe('a document that ends in a block with no paragraph after it', () => {
     expect(w.emitted('update:modelValue')).toBeUndefined()
     w.unmount()
   })
+
+  it('leaves nothing to undo after opening the document', async () => {
+    const w = mount(RichTextInput, { props: { modelValue: ENDS_IN_CODE }, global: globalOpts })
+    await settle()
+    expect(editorOf(w).can().undo()).toBe(false)
+    w.unmount()
+  })
 })
 
 describe('long press', () => {

@@ -324,6 +324,8 @@ test.describe('several cells selected', () => {
     await page.locator('[data-cmd=table]').first().click()
     await page.locator('[data-cmd=table-deleteColumn]').click()
     await expect(cells).toHaveCount(1)
+    // TipTap focuses the editor one animation frame after the command.
+    await expect(page.locator('.ProseMirror')).toBeFocused()
     await page.keyboard.press('ControlOrMeta+z')
     await expect(cells).toHaveCount(3)
   })

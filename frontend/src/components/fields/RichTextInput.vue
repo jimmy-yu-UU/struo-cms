@@ -305,8 +305,8 @@ const editor = useEditor({
       // first transaction it sees. Without this it arrives inside the first command instead, and a
       // command that holds its transaction across that change is rejected as mismatched (and a
       // toolbar action on an untouched document silently does nothing). An empty transaction makes
-      // the paragraph exist before anybody acts.
-      created.view.dispatch(created.state.tr)
+      // the paragraph exist before anybody acts, and stays out of the undo history.
+      created.view.dispatch(created.state.tr.setMeta('addToHistory', false))
       if (props.disabled) created.setEditable(false)
     } finally { suppressEmit = false }
   },
