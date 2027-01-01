@@ -205,7 +205,7 @@ public sealed partial class CiWorkflowConventionTests
         var lines = WorkflowLines();
         var start = Array.FindIndex(lines, l => l.TrimEnd() == $"  {job}:");
         start.Should().BeGreaterThanOrEqualTo(0, $"ci.yml has a {job} job");
-        return [.. lines.Skip(start + 1).TakeWhile(l => !JobHeader().IsMatch(l)).Select(l => l.Trim())];
+        return [.. lines.Skip(start + 1).TakeWhile(l => !JobHeader().IsMatch(l)).Select(l => l.Trim()).Where(l => !l.StartsWith('#'))];
     }
 
     [Fact]
