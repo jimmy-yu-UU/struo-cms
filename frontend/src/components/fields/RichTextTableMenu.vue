@@ -63,7 +63,7 @@ function onPopoverCloseAutoFocus(event: Event): void {
         <Table />
       </Button>
     </PopoverTrigger>
-    <PopoverContent class="flex w-auto flex-col gap-1 p-2" @close-auto-focus="onPopoverCloseAutoFocus">
+    <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto flex w-auto flex-col gap-1 p-2" @close-auto-focus="onPopoverCloseAutoFocus">
       <RichTextTableGrid @pick="onPick" />
       <button type="button" data-cmd="tableCustomSize"
         class="rounded px-2.5 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"

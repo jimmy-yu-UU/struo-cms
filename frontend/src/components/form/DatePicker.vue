@@ -92,7 +92,7 @@ function onCalendarUpdate(value: DateValue | undefined): void {
         {{ displayText }}
       </Button>
     </PopoverTrigger>
-    <PopoverContent class="w-auto p-0">
+    <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto w-auto p-0">
       <!--
         default-placeholder (not placeholder) seeds which month the grid opens on without taking
         over control of it: Calendar's own placeholder stays uncontrolled, so its internal
