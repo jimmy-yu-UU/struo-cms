@@ -165,6 +165,9 @@ describe('MediaContextMenu, the click that ends a touch press', () => {
     Object.defineProperty(ev, 'pointerType', { value: pointerType })
     el.dispatchEvent(ev)
   }
+  // A click with a click count, as a finger or a mouse makes it; a keyboard click has none.
+  const click = (w: ReturnType<typeof mountMenu>, detail: number) =>
+    w.get('.target').element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
   // Raw touch events: the press, the menu that opens on it, the release, and the click some
   // browsers send when the release comes.
   async function longPress(w: ReturnType<typeof mountMenu>, pointerType = 'touch') {
@@ -190,7 +193,7 @@ describe('MediaContextMenu, the click that ends a touch press', () => {
   it.each(['touch', 'pen'])('swallows the click that ends a %s long press, and only that one', async (type) => {
     const { w, clicks } = mountWithClicks()
     await longPress(w, type)
-    await w.get('.target').trigger('click')
+    click(w, 1)
     expect(clicks).toEqual([])
     await w.get('.target').trigger('click')
     expect(clicks).toEqual(['click'])
@@ -203,6 +206,16 @@ describe('MediaContextMenu, the click that ends a touch press', () => {
     press(w.get('.target').element, 'pointerup', 'touch')
     await w.get('.target').trigger('click')
     expect(clicks).toEqual(['click'])
+  })
+
+  it('lets a keyboard click through after a press that ended without a click', async () => {
+    const { w, clicks } = mountWithClicks()
+    await longPress(w)
+    // Enter on a focused button and element.click() carry no click count.
+    click(w, 0)
+    expect(clicks).toEqual(['click'])
+    click(w, 1)
+    expect(clicks).toEqual(['click', 'click'])
   })
 
   it('does not touch the click after a right click or a menu opened from the keyboard', async () => {

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
-import { EDIT } from './scenarios'
+import { EDIT, LIST } from './scenarios'
+import { PRODUCTS } from './mockData'
 
 const sizeOf = (width: number): Size => SIZES.find((s) => s.width === width) ?? SIZES[0]
 const PHONE = sizeOf(375)
@@ -248,4 +249,32 @@ test.describe('the editor', () => {
       })
     })
   }
+})
+
+test.describe('the loading veil of a collection list', () => {
+  test.use({ size: { width: 320, height: 260, touch: true } })
+
+  test('leaves the top bar usable while the table reloads', async ({ page }) => {
+    await page.goto(LIST)
+    await expect(page.getByText('Name 1').first()).toBeVisible()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    await page.route((url) => url.pathname === `/api/items/${PRODUCTS}`, async (route) => {
+      await gate
+      await route.fallback()
+    })
+    await page.getByRole('button', { name: /^trash$/i }).click()
+    await expect(page.getByRole('status').filter({ hasText: /loading/i }).first()).toBeAttached()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    const hit = await page.evaluate(() => {
+      const veil = document.querySelector('[data-testid=data-table-container] > [role=status]')!.getBoundingClientRect()
+      const header = document.querySelector('header')!.getBoundingClientRect()
+      const top = document.elementFromPoint(header.left + header.width / 2, header.top + header.height / 2)
+      return { reaches: veil.top < header.bottom, over: !!top?.closest('[role=status]') }
+    })
+    release()
+    expect(hit.reaches, 'the veil reaches under the top bar').toBe(true)
+    expect(hit.over, 'the veil is not over the top bar').toBe(false)
+  })
 })

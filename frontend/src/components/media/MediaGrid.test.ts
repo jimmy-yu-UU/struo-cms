@@ -396,7 +396,7 @@ async function rawLongPress(el: Element): Promise<void> {
   el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
   await flushPromises()
   fire('pointerup')
-  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
 }
 
 describe('MediaGrid, the click that ends a long press', () => {

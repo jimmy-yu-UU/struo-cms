@@ -57,6 +57,8 @@ function onOpenChange(open: boolean): void {
 function onClickCapture(ev: MouseEvent): void {
   if (!swallowNextClick.value) return
   swallowNextClick.value = false
+  // A keyboard click (Enter, element.click()) has no click count: it is not the release of a press.
+  if (ev.detail === 0) return
   ev.preventDefault()
   ev.stopImmediatePropagation()
 }

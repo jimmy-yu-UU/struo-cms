@@ -2157,9 +2157,12 @@ describe('MediaLibraryView select mode, the toolbar and a focused item', () => {
   }
 
   it.each([
-    { itemTop: 50, scrolled: -58 },
-    { itemTop: 200, scrolled: undefined },
-  ])('scrolls an item at $itemTop clear of the toolbar', async ({ itemTop, scrolled }) => {
+    { itemTop: 50, visible: true, scrolled: -58 },
+    { itemTop: 200, visible: true, scrolled: undefined },
+    // A press with a pointer focuses without the ring: scrolling then would move the item between
+    // the press and the release.
+    { itemTop: 50, visible: false, scrolled: undefined },
+  ])('scrolls an item at $itemTop clear of the toolbar (focus ring: $visible)', async ({ itemTop, visible, scrolled }) => {
     vi.restoreAllMocks()
     setActivePinia(createPinia())
     seedUser({ write: true })
@@ -2172,6 +2175,8 @@ describe('MediaLibraryView select mode, the toolbar and a focused item', () => {
     const tile = w.get('.media-tile').element as HTMLElement
     vi.spyOn(w.get('.media-toolbar-stick').element, 'getBoundingClientRect').mockReturnValue(rect(56, 100))
     vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue(rect(itemTop, itemTop + 40))
+    const matches = tile.matches.bind(tile)
+    vi.spyOn(tile, 'matches').mockImplementation((selector: string) => (selector === ':focus-visible' ? visible : matches(selector)))
     tile.focus()
     await frame()
     if (scrolled === undefined) expect(scrollBy).not.toHaveBeenCalled()
@@ -2298,6 +2303,37 @@ describe('MediaLibraryView select mode, what is listed and what is selected', ()
     })
   })
 
+  describe('after a failed reload', () => {
+    it('leaves nothing selected out of sight', async () => {
+      const list = makeListMock([{ data: rows, total: 1 }])
+      const w = mountView()
+      await flushPromises()
+      vmOf(w).selection = { files: ['f1'], folders: [] }
+      list.mockRejectedValueOnce(new Error('offline'))
+      await vmOf(w).load()
+      await flushPromises()
+      expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
+    })
+
+    it('leaves no folder selected when the folder list fails', async () => {
+      let fail = false
+      vi.spyOn(itemsApi, 'list').mockImplementation((collection: string) => {
+        if (collection === 'mediaFolder' && fail) return Promise.reject(new Error('offline'))
+        return Promise.resolve((collection === 'mediaFolder'
+          ? { data: [{ id: 'a', name: 'A', parentId: null }], total: 1 } : { data: rows, total: 1 }) as never)
+      })
+      vi.spyOn(itemsApi, 'create').mockResolvedValue({} as never)
+      useAuthStore().user = { id: 'u1', isSuperAdmin: true, permissions: {} } as CurrentUser
+      const w = mountView()
+      await flushPromises()
+      vmOf(w).selection = { files: [], folders: ['a'] }
+      fail = true
+      await vmOf(w).onCreateFolder('x')
+      await flushPromises()
+      expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
+    })
+  })
+
   describe('the focus when the mode ends', () => {
     const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     const settle = async () => { await flushPromises(); await new Promise((r) => setTimeout(r, 5)) }
@@ -2324,6 +2360,39 @@ describe('MediaLibraryView select mode, what is listed and what is selected', ()
       const w = await attached()
       ;(w.get('[data-test=selection-move]').element as HTMLElement).focus()
       vmOf(w).onMoveSubmit('a')
+      await settle()
+      expect(document.activeElement).toBe(w.get('[data-test=select-mode]').element)
+      w.unmount()
+    })
+
+    it('puts the focus back without scrolling the page', async () => {
+      const w = await attached()
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+      ;(w.get('[role=checkbox]').element as HTMLElement).focus()
+      focus.mockClear()
+      escape()
+      await settle()
+      const select = w.get('[data-test=select-mode]').element
+      expect(focus.mock.instances.at(-1)).toBe(select)
+      expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }])
+      w.unmount()
+    })
+
+    it('leaves a move dialog opened with the mode off to give the focus back itself', async () => {
+      makeListMock([{ data: rows, total: 1 }])
+      const w = mount(MediaLibraryView, { attachTo: document.body, global: { plugins: [i18n], stubs, renderStubDefaultSlot: true } })
+      await flushPromises()
+      w.findComponent(MediaMoveDialog).vm.$emit('closed')
+      await settle()
+      expect(document.activeElement).not.toBe(w.get('[data-test=select-mode]').element)
+      w.unmount()
+    })
+
+    it('puts the focus on Select when the dialog closes after a move that ended the mode', async () => {
+      const w = await attached()
+      vmOf(w).onMoveSubmit('a')
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      w.findComponent(MediaMoveDialog).vm.$emit('closed')
       await settle()
       expect(document.activeElement).toBe(w.get('[data-test=select-mode]').element)
       w.unmount()

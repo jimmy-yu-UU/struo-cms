@@ -274,4 +274,104 @@ for (const width of [320, 375]) {
     })
   })
 }
+test.describe('the select mode on a scrolled page', () => {
+  test.use({ size: PHONE })
 
+  async function openInMode(page: Page): Promise<void> {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await selectButton(page).click()
+    await expect(page.getByText('0 selected')).toBeVisible()
+  }
+  const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
+
+  test('a press just below the toolbar selects the item and does not scroll the list', async ({ page }) => {
+    await openInMode(page)
+    const edge = await page.evaluate(() => {
+      const bar = document.querySelector('.media-toolbar-stick')!
+      const tile = document.querySelectorAll('.media-tile')[1]
+      // The bar is stuck only after the page has scrolled past it, so the distance is measured again.
+      for (let pass = 0; pass < 3; pass++) window.scrollBy(0, tile.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 3)
+      return { bottom: bar.getBoundingClientRect().bottom, left: tile.getBoundingClientRect().left + 40 }
+    })
+    await page.waitForTimeout(200)
+    const bottom = await page.evaluate(() => document.querySelector('.media-toolbar-stick')!.getBoundingClientRect().bottom)
+    const before = await scrollY(page)
+    await page.mouse.move(edge.left, bottom + 5)
+    await page.mouse.down()
+    await page.waitForTimeout(150)
+    await page.mouse.up()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await page.waitForTimeout(200)
+    expect(await scrollY(page), 'the list stayed put').toBe(before)
+  })
+
+  test('Clear selection, Escape from a checkbox and a cancelled move leave the page where it is', async ({ page }) => {
+    await openInMode(page)
+    await page.locator('.media-tile').nth(1).click()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    // Taking the toolbar out of the page shortens it by the toolbar's height; a jump to the top is far more.
+    const TOOLBAR_SLACK = 100
+    let start = await scrollY(page)
+    expect(start, 'the page is scrolled').toBeGreaterThan(300)
+
+    await page.locator('[data-test=selection-clear]').click()
+    await page.waitForTimeout(300)
+    expect(await scrollY(page), 'Clear selection').toBeGreaterThan(start - TOOLBAR_SLACK)
+
+    await selectButton(page).click()
+    await page.locator('.media-tile').nth(1).click()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    start = await scrollY(page)
+    await page.locator('.media-tile__check [role=checkbox]').last().focus()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    expect(await scrollY(page), 'Escape').toBeGreaterThan(start - TOOLBAR_SLACK)
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    await page.locator('.media-tile').nth(1).click({ button: 'right' })
+    await expect(page.locator('[data-test=menu-move]')).toBeVisible()
+    start = await scrollY(page)
+    await page.locator('[data-test=menu-move]').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.waitForTimeout(300)
+    expect(await scrollY(page), 'a cancelled move').toBe(start)
+  })
+
+  test('the loading veil leaves the top bar and the toolbar usable', async ({ page }) => {
+    await openInMode(page)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    await page.route((url) => url.pathname === '/api/items/file', async (route) => {
+      await gate
+      await route.fallback()
+    })
+    await page.getByPlaceholder(/search files/i).fill('x')
+    await expect(page.locator('.media-refresh-veil')).toBeVisible()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    const hits = await page.evaluate(() => {
+      const at = (el: Element) => {
+        const box = el.getBoundingClientRect()
+        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      }
+      const veil = document.querySelector('.media-refresh-veil')!.getBoundingClientRect()
+      const header = document.querySelector('header')!.getBoundingClientRect()
+      return {
+        veilTop: veil.top,
+        headerBottom: header.bottom,
+        header: !!at(document.querySelector('header')!)?.closest('.media-refresh-veil'),
+        toolbar: !!at(document.querySelector('.media-selection-toolbar')!)?.closest('.media-refresh-veil'),
+      }
+    })
+    release()
+    expect(hits.veilTop, 'the veil reaches under the top bar').toBeLessThan(hits.headerBottom)
+    expect(hits.header, 'the veil is not over the top bar').toBe(false)
+    expect(hits.toolbar, 'the veil is not over the toolbar').toBe(false)
+  })
+})

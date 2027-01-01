@@ -125,8 +125,16 @@ function refocusIfLost(): void {
   void nextTick(() => setTimeout(() => {
     const active = document.activeElement
     if (active && active !== document.body) return
-    root.value?.querySelector<HTMLElement>('[data-test=select-mode]')?.focus()
+    root.value?.querySelector<HTMLElement>('[data-test=select-mode]')?.focus({ preventScroll: true })
   }, 0))
+}
+// The move dialog hands the focus back to what opened it when it closes. Only a move that ended the
+// select mode needs this help (its opener is gone); any other move leaves the focus to the dialog.
+let refocusAfterMove = false
+function onMoveDialogClosed(): void {
+  if (!refocusAfterMove) return
+  refocusAfterMove = false
+  refocusIfLost()
 }
 
 // The toolbar is there for the whole mode, and while anything is selected with the mode off. It
@@ -139,7 +147,9 @@ const TOOLBAR_CLEARANCE = 8
 function keepClearOfToolbar(ev: FocusEvent): void {
   const bar = toolbarBox.value
   const item = ev.target
-  if (!bar || !(item instanceof HTMLElement) || !item.closest('.media-body')) return
+  // Only a focus the keyboard moved: a press focuses without the ring, and scrolling then would
+  // move the item between the press and the release.
+  if (!bar || !(item instanceof HTMLElement) || !item.closest('.media-body') || !item.matches(':focus-visible')) return
   requestAnimationFrame(() => {
     const overlap = item.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - TOOLBAR_CLEARANCE
     if (overlap < 0) window.scrollBy(0, overlap)
@@ -194,6 +204,7 @@ async function load(): Promise<void> {
     files.value = []
     total.value = 0
     totalKnown.value = false
+    pruneSelection()
   } finally {
     if (mediaLoad.isCurrent(token)) loading.value = false
   }
@@ -326,6 +337,7 @@ async function loadFolders(): Promise<void> {
     // Folder loading is a progressive enhancement on top of the flat file list: if it fails,
     // degrade to a flat list rather than blocking file browsing entirely.
     folders.value = []
+    pruneSelection()
     toast.add({ severity: 'warn', summary: t('media.folderLoadFailed'), life: 3500 })
   }
 }
@@ -429,6 +441,7 @@ async function onDropOn(targetFolderId: string | null, payload: MovePayload): Pr
 // single-item context-menu move funnel through it -- and after either one, the current
 // `selection`'s ids may have left the listing once the dialog's move settles and reloads.
 function onMoveSubmit(targetFolderId: string | null): void {
+  refocusAfterMove = selecting.value
   endSelecting()
   void onDropOn(targetFolderId, movePayload.value)
 }
@@ -628,7 +641,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
       surface to right-click.
     -->
     <ContextMenu>
-      <ContextMenuTrigger as="div" class="media-body relative rounded-xl border border-border bg-muted p-4 min-h-80"
+      <ContextMenuTrigger as="div" class="media-body relative isolate rounded-xl border border-border bg-muted p-4 min-h-80"
                           :aria-busy="loading ? 'true' : 'false'">
         <!-- A refresh over existing content keeps the content and veils it, as DataTable does; an empty
              list shows the loading text below instead. -->
@@ -753,7 +766,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
                            @submit="onRenameFolder" />
     <!-- Reachable via the context menu's "Move to…" entry (onRequestMove); the selection
          toolbar is a second trigger onto the same moveDialogOpen/movePayload state. -->
-    <MediaMoveDialog v-model:visible="moveDialogOpen" :folders="folders" :payload="movePayload" @submit="onMoveSubmit" @closed="refocusIfLost" />
+    <MediaMoveDialog v-model:visible="moveDialogOpen" :folders="folders" :payload="movePayload" @submit="onMoveSubmit" @closed="onMoveDialogClosed" />
   </section>
 </template>
 
