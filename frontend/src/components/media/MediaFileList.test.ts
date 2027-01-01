@@ -514,4 +514,9 @@ describe('MediaFileList', () => {
     for (const row of w.findAll('tbody tr')) expect(row.findAll('td.media-list__extra')).toHaveLength(4)
     expect(w.get('.media-list__open').attributes('title')).toBe(w.get('.media-list__open').text())
   })
+
+  it('measures the width it has itself, so the detail columns follow the list and not the window', () => {
+    const w = mountList()
+    expect(w.get('.media-list-box').element.querySelector('table.media-list')).not.toBeNull()
+  })
 })

@@ -152,6 +152,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
 </script>
 
 <template>
+  <div class="media-list-box">
   <table class="media-list">
     <thead>
       <tr>
@@ -277,6 +278,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
       </MediaContextMenu>
     </tbody>
   </table>
+  </div>
 </template>
 
 <style scoped>
@@ -329,9 +331,11 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
 }
 .media-list__actions-col { width: 6rem; min-width: 6rem; }
 .media-list__actions { display: flex; gap: 4px; justify-content: flex-end; }
-/* Type, size, dimensions and upload date are in the file's detail dialog. Below 768px (where the
-   sidebar becomes a drawer) the row no longer fits beside the name and the actions. */
-@media (max-width: 767px) {
+/* Type, size, dimensions and upload date are in the file's detail dialog. They show only when the
+   list itself is wide enough to leave the name about 200px beside them; the list's own width
+   counts, not the window's, because the sidebar takes a different share of it at each width. */
+.media-list-box { container-type: inline-size; }
+@container (max-width: 839px) {
   .media-list__extra { display: none; }
 }
 .media-list__row[data-dropping='true'] td { box-shadow: inset 0 0 0 1px var(--primary); }
