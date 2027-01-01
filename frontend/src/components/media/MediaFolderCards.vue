@@ -138,7 +138,7 @@ defineExpose({ toggleBatchSelect })
         <!-- A small control around the icon, not the name: Firefox does not start a drag of the
              draggable card from a pointer-down on a button, so the name stays plain text. A click
              on it bubbles to the card's handler, which serves every pointer click on the card. -->
-        <button type="button" class="folder-card__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        <button type="button" data-touch-target class="folder-card__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 :aria-label="openLabel(f, $t)"
                 :aria-disabled="unavailable ? 'true' : undefined"
                 :aria-pressed="pressed(f.id)">

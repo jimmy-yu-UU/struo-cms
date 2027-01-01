@@ -375,6 +375,7 @@ defineExpose({ loadOptions, ensureSelectedLabels, onChange, options, displayOpti
               <button
                 v-if="!disabled && hintFor(opt) === null"
                 type="button"
+                data-touch-target
                 class="inline-flex size-4 items-center justify-center rounded-full hover:bg-foreground/10"
                 :aria-label="t('fields.removeOption', { label: opt.label })"
                 @click="toggleValue(opt.id)"

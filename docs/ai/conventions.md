@@ -798,6 +798,17 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
 `Button` does it with `disabled:pointer-events-none`, and a plain element takes
 `disabled:cursor-default`.
 
+## Touch targets (frontend)
+
+A control a finger taps must answer to an area of at least 24 by 24 px on a touch screen, and a
+dialog's close button to 40 by 40. `frontend/src/assets/tokens.css` ("Touch screens") gives that area
+to checkboxes, radios, switches, the close buttons of dialogs and sheets and the image resize handles,
+and only when the primary pointer is coarse. A control you add that is smaller than 24 px, a
+first-party icon button for example, gets the attribute `data-touch-target` on the element. Its box
+must not clip overflow, and it needs a few pixels to its neighbours. A rule of your own that moves a
+hit area must sit behind `@media (pointer: coarse)` too: `frontend/scripts/checkBuiltCss.ts` fails the
+build otherwise. The layout suite (`e2e/layout/touch.spec.ts`) lists every control below the limit.
+
 ## Tests per layer
 
 - **Backend** (`tests/Struo.Tests`, xUnit, run with `dotnet test`): most tests take a fresh database

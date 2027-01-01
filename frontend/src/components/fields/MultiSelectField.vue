@@ -55,6 +55,7 @@ function toggleValue(value: string): void {
         {{ opt.label }}
         <button
           type="button"
+          data-touch-target
           class="inline-flex size-4 items-center justify-center rounded-full hover:bg-foreground/10"
           :aria-label="t('fields.removeOption', { label: opt.label })"
           :disabled="disabled"

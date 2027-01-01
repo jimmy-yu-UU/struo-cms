@@ -101,7 +101,7 @@ person could not reach: a page wider than the window, a dialog or menu outside i
 by the window or by a box that hides its overflow, a scroller squeezed to nothing, a control before the start
 of its scroller, with no scroll position that brings it into view. A hidden, inert or one-pixel box, and a flat box marked closed, is left out. `reach.spec.ts` checks `reach()` itself on small pages. `structure.spec.ts` adds the list at 1440×900 with the
 sidebar open and folded, the folded sidebar (a rail of icons) at 1024×768 and 1280×400 with more collections
-than fit the window, and checks that the top bar stays at the top of a long page. `editorTouch.spec.ts` drives the rich text editor with touch: a held touch press on a table cell or an image
+than fit the window, and checks that the top bar stays at the top of a long page. `touch.spec.ts` runs the touch sizes only and lists every button, checkbox, radio, switch and image resize handle whose hit area (found with `elementFromPoint` around its centre) is smaller than 24 px, or 40 px for the close button of a dialog, or whose centre or inner points answer to something else. It also checks that a close button's area leaves the title and the first field alone. `TOUCH_REPORT=<file prefix>` writes what each case found. `editorTouch.spec.ts` drives the rich text editor with touch: a held touch press on a table cell or an image
 opens its actions (with and without a `contextmenu` event), a press on text opens no menu, a touch scroll leaves the focus alone, and the
 table button lists the actions while the caret is in a table, an open menu is closed by the next touch, a second finger arms
 nothing, and a touch drag on an image handle commits the width.
