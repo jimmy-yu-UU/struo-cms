@@ -66,3 +66,11 @@ describe('UiLanguageSwitcher', () => {
     expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual(['English', '繁體中文'])
   })
 })
+
+describe('UiLanguageSwitcher width', () => {
+  it('is hidden at 520px and below, where the account menu offers the choice', () => {
+    setActivePinia(createPinia())
+    const wrapper = mountSwitcher()
+    expect(wrapper.find('[role="combobox"]').classes()).toContain('max-[520px]:hidden')
+  })
+})

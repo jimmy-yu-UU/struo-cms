@@ -1,25 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useUiLocaleStore } from '@/stores/uiLocaleStore'
-import type { UiLocale } from '@/locales'
+import { useUiLanguageOptions } from '@/composables/useUiLanguageOptions'
 
-const uiLocale = useUiLocaleStore()
 const { t } = useI18n()
-
-const options = computed(() => uiLocale.enabled.map((value) => ({ value, label: t(`lang.${value}`) })))
-
-function onChange(value: unknown): void {
-  uiLocale.set(value as UiLocale)
-}
+const { options, switchable, current, choose } = useUiLanguageOptions()
 </script>
 
 <template>
   <!-- One enabled locale means nothing to switch; the control is omitted entirely.
-       Hidden on the narrowest viewports via a Tailwind utility on the trigger itself, not a
-       specificity fight in theme.css. -->
-  <Select v-if="options.length > 1" :model-value="uiLocale.locale" @update:model-value="onChange">
+       Hidden at 520px and below by a utility on the trigger; UserMenu offers the same choice
+       from 521px down, so exactly one of the two is displayed at any width. -->
+  <Select v-if="switchable" :model-value="current" @update:model-value="choose">
     <SelectTrigger class="w-36 max-[520px]:hidden" :aria-label="t('lang.label')">
       <SelectValue />
     </SelectTrigger>

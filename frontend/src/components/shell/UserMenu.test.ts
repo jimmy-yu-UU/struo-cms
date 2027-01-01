@@ -7,6 +7,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { i18n } from '../../i18n'
 import { ApiError, apiClient } from '../../api/apiClient'
 import { useSchemaStore } from '../../stores/schemaStore'
+import { useUiLocaleStore } from '../../stores/uiLocaleStore'
 
 const push = vi.fn()
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
@@ -209,5 +210,61 @@ describe('UserMenu', () => {
     const item = wrapper.findAll('[role="menuitem"]').find((el) => el.text().includes('變更密碼'))
     expect(item).toBeUndefined()
     expect(wrapper.findComponent(ChangePasswordDialog).exists()).toBe(false)
+  })
+})
+
+describe('UserMenu interface language', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    localStorage.clear()
+    i18n.global.locale.value = 'zh-TW'
+    useUiLocaleStore().apply('zh-TW')
+    useAuthStore().user = { id: 'u1', name: '陳雅婷', isSuperAdmin: true, permissions: {} }
+  })
+
+  const group = (wrapper: ReturnType<typeof mountMenu>) => wrapper.find('[role="group"][aria-label="介面語言"]')
+
+  it('offers a labelled radio group of the enabled languages, the current one checked', async () => {
+    const wrapper = mountMenu()
+    await openMenu(wrapper)
+    const radios = group(wrapper).findAll('[role="menuitemradio"]')
+    expect(radios.map((r) => r.text())).toEqual(['繁體中文', 'English'])
+    expect(radios.map((r) => r.attributes('aria-checked'))).toEqual(['true', 'false'])
+    expect(wrapper.text()).toContain('介面語言')
+  })
+
+  it('is visible at 520px and below only, the top-bar select taking over from 521px', async () => {
+    const wrapper = mountMenu()
+    await openMenu(wrapper)
+    const classes = wrapper.find('[data-slot="ui-language-menu"]').classes()
+    expect(classes).toContain('min-[521px]:hidden')
+  })
+
+  it('choosing a language calls uiLocale.set and changes the catalog', async () => {
+    const spy = vi.spyOn(useUiLocaleStore(), 'set')
+    const wrapper = mountMenu()
+    await openMenu(wrapper)
+    const en = group(wrapper).findAll('[role="menuitemradio"]').find((r) => r.text() === 'English')
+    await en!.trigger('click')
+    await flushPromises()
+    expect(spy).toHaveBeenCalledWith('en')
+    expect(i18n.global.locale.value).toBe('en')
+  })
+
+  it('is absent with a single enabled language', async () => {
+    useUiLocaleStore().enabled = ['zh-TW']
+    const wrapper = mountMenu()
+    await openMenu(wrapper)
+    expect(wrapper.find('[data-slot="ui-language-menu"]').exists()).toBe(false)
+    expect(wrapper.findAll('[role="menuitemradio"]')).toHaveLength(0)
+  })
+
+  it('lists every language of a fork with more than two', async () => {
+    useUiLocaleStore().enabled = ['zh-TW', 'en', 'fr' as never]
+    i18n.global.mergeLocaleMessage('zh-TW', { lang: { fr: 'Français' } })
+    const wrapper = mountMenu()
+    await openMenu(wrapper)
+    expect(group(wrapper).findAll('[role="menuitemradio"]').map((r) => r.text())).toEqual(['繁體中文', 'English', 'Français'])
   })
 })
