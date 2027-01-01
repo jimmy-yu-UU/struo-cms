@@ -387,9 +387,9 @@ test.describe('resizing an image with a finger', () => {
     await page.locator('.ProseMirror img').click()
   }
 
-  // Touch-type events, for engines that cannot send real touch input: the handle is dragged 60px right.
-  async function dragHandleByTouchEvents(handle: Locator): Promise<void> {
-    await handle.evaluate(async (el) => {
+  // Touch-type events, for engines that cannot send real touch input: the handle is dragged `distance` px right (0 is a tap).
+  async function dragHandleByTouchEvents(handle: Locator, distance = 60): Promise<void> {
+    await handle.evaluate(async (el, far) => {
       const box = el.getBoundingClientRect()
       const x = box.left + box.width / 2
       const y = box.top + box.height / 2
@@ -404,15 +404,15 @@ test.describe('resizing an image with a finger', () => {
         el.dispatchEvent(event)
       }
       send('touchstart', 0)
-      for (let dx = 10; dx <= 60; dx += 10) {
+      for (let dx = 10; dx <= far; dx += 10) {
         send('touchmove', dx)
         await new Promise((resolve) => { setTimeout(resolve, 16) })
       }
-      send('touchend', 60, true)
-    })
+      send('touchend', far, true)
+    }, distance)
   }
 
-  async function dragHandleByRealTouch(page: Page, handle: Locator): Promise<void> {
+  async function dragHandleByRealTouch(page: Page, handle: Locator, distance = 60): Promise<void> {
     const box = (await handle.boundingBox())!
     const x = box.x + box.width / 2
     const y = box.y + box.height / 2
@@ -420,7 +420,7 @@ test.describe('resizing an image with a finger', () => {
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', dx: number): Promise<unknown> =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx, y }] })
     await send('touchStart', 0)
-    for (let dx = 10; dx <= 60; dx += 10) {
+    for (let dx = 10; dx <= distance; dx += 10) {
       await send('touchMove', dx)
       await page.waitForTimeout(16)
     }
@@ -441,5 +441,45 @@ test.describe('resizing an image with a finger', () => {
       'the width is committed to the image',
     ).toMatch(/<img[^>]* width="\d+"/)
     expect((await img.boundingBox())!.width, 'the image is wider').toBeGreaterThan(before + 30)
+  })
+
+  const storedHtml = (page: Page): Promise<string> =>
+    page.evaluate(() => (document.querySelector('.ProseMirror') as unknown as { editor: { getHTML: () => string } }).editor.getHTML())
+
+  test('a tap on a handle stores no width and leaves the image as it was', async ({ page, browserName }) => {
+    await insertSizedImage(page)
+    const img = page.locator('.ProseMirror img')
+    const before = (await img.boundingBox())!.width
+    const handle = page.locator('[data-resize-handle="bottom-right"]')
+    if (browserName === 'chromium') await dragHandleByRealTouch(page, handle, 0)
+    else await dragHandleByTouchEvents(handle, 0)
+    await expect.poll(() => page.locator('[data-resize-container]').getAttribute('data-resize-state'), 'the press is over').toBe('false')
+    expect(await storedHtml(page), 'no width stored').not.toMatch(/<img[^>]* width=/)
+    expect((await img.boundingBox())!.width, 'the image keeps its size').toBeCloseTo(before, 0)
+  })
+
+  test('a click with the mouse on a handle stores no width either', async ({ page }) => {
+    await insertSizedImage(page)
+    await page.locator('[data-resize-handle="bottom-right"]').dispatchEvent('mousedown', { clientX: 0, clientY: 0 })
+    await page.evaluate(() => document.dispatchEvent(new MouseEvent('mouseup')))
+    expect(await storedHtml(page), 'no width stored').not.toMatch(/<img[^>]* width=/)
+    await expect(page.locator('[data-resize-container]')).toHaveAttribute('data-resize-state', 'false')
+  })
+
+  test('a movement of two pixels counts as none and the inline size is put back', async ({ page }) => {
+    await insertSizedImage(page)
+    const img = page.locator('.ProseMirror img')
+    const before = (await img.boundingBox())!.width
+    const handle = page.locator('[data-resize-handle="bottom-right"]')
+    await handle.evaluate(async (el) => {
+      const box = el.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: x, clientY: y }))
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 2, clientY: y }))
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(await storedHtml(page), 'no width stored').not.toMatch(/<img[^>]* width=/)
+    expect((await img.boundingBox())!.width, 'the image keeps its size').toBeCloseTo(before, 0)
   })
 })
