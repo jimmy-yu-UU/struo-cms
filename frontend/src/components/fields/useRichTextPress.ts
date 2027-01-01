@@ -21,7 +21,7 @@ export function useRichTextPress(
   const contextMenuTarget = ref<'table' | 'image' | null>(null)
 
   // Runs in the CAPTURE phase on a wrapper that is a STRICT ANCESTOR of reka's own trigger element
-  // (see the template below), and decides synchronously which menu the user gets.
+  // (see the template in RichTextInput.vue), and decides synchronously which menu the user gets.
   //
   // The handler MUST sit outside RichTextContextMenu, not on the element reka binds to:
   // stopPropagation() does not stop other listeners on the SAME element, and at-target listeners

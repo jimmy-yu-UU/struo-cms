@@ -725,6 +725,23 @@ describe('LoginView', () => {
       }
     })
 
+    it('gives the message the focus when the language list closes after a sign-in failed behind it', async () => {
+      vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'x', 'UNAUTHORIZED'))
+      const wrapper = mountWithSelect({ attachTo: document.body })
+      try {
+        await combobox(wrapper).trigger('pointerdown')
+        await flushPromises()
+        await submitWith(wrapper)
+        const alert = wrapper.find('[role="alert"]').element as HTMLElement
+        expect(document.activeElement).not.toBe(alert)
+        await choose(wrapper, 'English')
+        await flushPromises()
+        expect(document.activeElement).toBe(alert)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
     it('a language chosen while a sign-in is running does not cancel it', async () => {
       let release!: () => void
       const login = vi.spyOn(useAuthStore(), 'login').mockImplementation(() => new Promise<void>((r) => { release = r }))

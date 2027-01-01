@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -76,13 +76,24 @@ async function openApp(): Promise<void> {
 
 // The submit button is disabled while the request runs, which drops the focus onto the page; the
 // message is where it lands once the failure is shown. Only a message that appears takes the focus: a change
-// of interface language rewords the one on screen and leaves the focus where the person put it, and an
-// open language list keeps it too.
+// of interface language rewords the one on screen and leaves the focus where the person put it. While the
+// language list is open it keeps the focus, and the message takes it when the list closes: it sits behind
+// the list, where a screen reader does not announce it.
+let focusMessageWhenListCloses = false
+
 async function showError(message: LocalizedMessage): Promise<void> {
   error.value = message
   await nextTick()
-  if (!languageOpen.value) errorEl.value?.focus()
+  if (languageOpen.value) focusMessageWhenListCloses = true
+  else errorEl.value?.focus()
 }
+
+watch(languageOpen, async (open) => {
+  if (open || !focusMessageWhenListCloses) return
+  focusMessageWhenListCloses = false
+  await nextTick()
+  errorEl.value?.focus()
+})
 
 // The server's prose is English-only and deliberately vague, so it is never displayed: map the
 // machine-readable code to a localized sentence and keep the server message as a last resort.

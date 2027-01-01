@@ -232,6 +232,27 @@ test.describe('the interface language on the login page', () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
     })
 
+    test('a sign-in that fails behind the open list gives its message the focus when the list closes', async ({ page }) => {
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => { release = resolve })
+      await page.route((url) => url.pathname === '/api/auth/login', async (route) => {
+        await gate
+        await route.fulfill({ status: 401, json: { success: false, error: { code: 'UNAUTHORIZED', message: 'x' } } })
+      })
+      await page.goto('/login')
+      await signInAs(page, en.login.submit)
+      await page.getByRole('combobox', { name: en.lang.label }).click()
+      await expect(page.getByRole('listbox')).toBeVisible()
+      release()
+      // While the list is open the page behind it is hidden from the accessibility tree, so the message is found by its role attribute.
+      const message = page.locator('[role=alert]')
+      await expect(message).toHaveText(en.login.invalidCredentials)
+      await expect(message, 'the list still holds the focus').not.toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('listbox')).toBeHidden()
+      await expect(message).toBeFocused()
+    })
+
     test('the control takes the focus after the form, and the email field keeps the autofocus', async ({ page }) => {
       await page.goto('/login')
       await expect(page.getByLabel(/^email/i)).toBeFocused()
