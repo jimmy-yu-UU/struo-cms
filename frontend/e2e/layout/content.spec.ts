@@ -6,6 +6,9 @@ import { openEdit, sizeOf } from './helpers'
 
 const PHONE = sizeOf(375)
 
+// Two engines round a box's edge differently; a difference this small is not a layout fault.
+const SUBPIXEL = 2
+
 type Box = { left: number; right: number; top: number; bottom: number; width: number }
 const boxOf = (page: Page, selector: string, nth = 0): Promise<Box> =>
   page.locator(selector).nth(nth).evaluate((el) => {
@@ -148,7 +151,7 @@ test.describe('a field that failed a save, saved from further down the page', ()
         await page.waitForTimeout(400)
         const box = (await invalid.boundingBox())!
         expect.soft(box.y, 'the field starts below the top bar').toBeGreaterThanOrEqual(bar.bottom)
-        expect.soft(box.y + box.height, 'the field ends inside the window').toBeLessThanOrEqual(page.viewportSize()!.height)
+        expect.soft(box.y + box.height, 'the field ends inside the window').toBeLessThanOrEqual(page.viewportSize()!.height + SUBPIXEL)
       })
     })
   }
@@ -223,7 +226,7 @@ test.describe('the editor', () => {
           el.scrollLeft = el.scrollWidth
           return el.scrollLeft
         })
-        test.skip(scrolled === 0, 'nothing to scroll at this width')
+        expect(scrolled, 'the wide table makes the editor scroll sideways').toBeGreaterThan(0)
         await page.locator('.ProseMirror p').first().click()
         await page.keyboard.press('ControlOrMeta+A')
         const bubble = page.locator('[data-cmd=bold]').last()

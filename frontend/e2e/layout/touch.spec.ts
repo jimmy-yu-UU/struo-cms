@@ -6,7 +6,8 @@ import { AUTH_GROUP, EDIT, GROUPS, type Scenario } from './scenarios'
 import { closeConflicts, coarseQueries, smallTargets, untilSettled } from './touchProbe'
 
 // Every control a finger can reach answers to an area a finger can hit, and its own centre answers
-// to it. Only touch screens are measured: the larger area exists for `pointer: coarse` alone.
+// to it. Only touch screens are measured: the larger areas exist for a coarse pointer (`any-pointer: coarse`
+// for most rules, `pointer: coarse` for the image handles).
 const TOUCH_SIZES = SIZES.filter((size) => size.touch)
 const DRAWER_MAX_WIDTH = 768
 

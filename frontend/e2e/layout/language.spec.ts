@@ -1,6 +1,10 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
 import { sizeOf } from './helpers'
+import { en, HAS_TRADITIONAL_CHINESE, OFFERS_LANGUAGE_CHOICE, UI_LOCALES } from './labels'
+
+const NEEDS_CHINESE = 'this build does not offer Traditional Chinese'
+test.skip(!OFFERS_LANGUAGE_CHOICE, 'this build offers one interface language, so it has no language control')
 
 
 // The top bar's select is shown above 520px, the account menu's radio group at 520px and below; the
@@ -16,7 +20,7 @@ test.describe('the interface language', () => {
         await page.goto('/')
         const account = page.getByRole('button', { name: /account menu/i })
         await expect(account).toBeVisible()
-        const select = page.getByRole('combobox', { name: 'Interface language' })
+        const select = page.getByRole('combobox', { name: en.lang.label })
         await expect(select).toBeVisible({ visible: selectIsShown(size.width) })
         await account.click()
         const radios = page.getByRole('menuitemradio')
@@ -30,9 +34,10 @@ test.describe('the interface language', () => {
     test.use({ size: sizeOf(375) })
 
     test('switches to Traditional Chinese from the account menu and the menu closes', async ({ page }) => {
+      test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
       await page.goto('/')
       await page.getByRole('button', { name: /account menu/i }).click()
-      const group = page.getByRole('group', { name: 'Interface language' })
+      const group = page.getByRole('group', { name: en.lang.label })
       await expect(group.getByRole('menuitemradio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
       await group.getByRole('menuitemradio', { name: '繁體中文' }).click()
       await expect(page.getByRole('menu')).toBeHidden()
@@ -52,7 +57,7 @@ test.describe('the interface language', () => {
     test('a long list of long names stays inside the window', async ({ page }) => {
       await page.goto('/')
       await page.getByRole('button', { name: /account menu/i }).click()
-      const items = page.getByRole('group', { name: 'Interface language' }).getByRole('menuitemradio')
+      const items = page.getByRole('group', { name: en.lang.label }).getByRole('menuitemradio')
       await expect(items.first()).toBeVisible()
       await items.first().evaluate((el) => {
         for (let i = 0; i < 6; i++) {
@@ -97,7 +102,7 @@ test.describe('the boundary at 520 and 521px', () => {
   test.use({ size: { width: 521, height: 800, touch: false } })
 
   const available = async (page: import('@playwright/test').Page) => {
-    const select = await page.getByRole('combobox', { name: 'Interface language' }).isVisible()
+    const select = await page.getByRole('combobox', { name: en.lang.label }).isVisible()
     await page.getByRole('button', { name: /account menu/i }).click()
     await expect(page.getByRole('menu')).toBeVisible()
     const radios = await page.getByRole('menuitemradio').count()
@@ -111,7 +116,7 @@ test.describe('the boundary at 520 and 521px', () => {
     await expect(page.getByRole('button', { name: /account menu/i })).toBeVisible()
     expect(await available(page)).toEqual({ select: true, radios: 0 })
     await page.setViewportSize({ width: 520, height: 800 })
-    expect(await available(page)).toEqual({ select: false, radios: 2 })
+    expect(await available(page)).toEqual({ select: false, radios: UI_LOCALES.length })
     await page.setViewportSize({ width: 521, height: 800 })
     expect(await available(page)).toEqual({ select: true, radios: 0 })
   })
@@ -131,7 +136,7 @@ test.describe('the boundary at 520 and 521px', () => {
 const box = async (locator: Locator) => (await locator.boundingBox())!
 
 async function expectBelowCardInsideWindow(page: Page, size: Size): Promise<void> {
-  const select = page.getByRole('combobox', { name: 'Interface language' })
+  const select = page.getByRole('combobox', { name: en.lang.label })
   await expect(select).toBeVisible()
   await select.scrollIntoViewIfNeeded()
   const card = await box(page.locator('.login-card'))
@@ -170,19 +175,20 @@ test.describe('the interface language on the login page', () => {
         await page.goto('/login')
         await expect(page.getByRole('button', { name: /Company Single Sign-On Provider/ })).toBeVisible()
         await expectBelowCardInsideWindow(page, size)
-        await signInAs(page, 'Sign in')
-        await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
+        await signInAs(page, en.login.submit)
+        await expect(page.getByRole('alert')).toHaveText(en.login.invalidCredentials)
         await expectBelowCardInsideWindow(page, size)
-        await page.getByRole('combobox', { name: 'Interface language' }).click()
-        await expect(page.getByRole('option', { name: '繁體中文' })).toBeVisible()
+        await page.getByRole('combobox', { name: en.lang.label }).click()
+        await expect(page.getByRole('option').first()).toBeVisible()
         const list = await box(page.getByRole('listbox'))
         expect(list.x).toBeGreaterThanOrEqual(-1)
         expect(list.x + list.width).toBeLessThanOrEqual(size.width + 1)
       })
 
       test('a message changes language with the page and does not take the focus again', async ({ page }) => {
+      test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
         await page.goto('/login')
-        await signInAs(page, 'Sign in')
+        await signInAs(page, en.login.submit)
         const alert = page.getByRole('alert')
         await expect(alert).toBeFocused()
         await choose(page, '繁體中文')
@@ -199,7 +205,7 @@ test.describe('the interface language on the login page', () => {
 
     test('the card stays in the middle of the window', async ({ page }) => {
       await page.goto('/login')
-      await expect(page.getByRole('combobox', { name: 'Interface language' })).toBeVisible()
+      await expect(page.getByRole('combobox', { name: en.lang.label })).toBeVisible()
       const card = await box(page.locator('.login-card'))
       expect(Math.abs(card.y + card.height / 2 - 400)).toBeLessThanOrEqual(1)
     })
@@ -209,6 +215,7 @@ test.describe('the interface language on the login page', () => {
     test.use({ size: sizeOf(375), mockOptions: { authenticated: false } })
 
     test('Traditional Chinese applies at once, survives a reload and is the language after signing in', async ({ page }) => {
+      test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
       await page.goto('/login')
       await choose(page, '繁體中文')
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
@@ -226,7 +233,7 @@ test.describe('the interface language on the login page', () => {
       await expect(page.getByLabel(/^email/i)).toBeFocused()
       await page.getByRole('button', { name: /Company Single Sign-On Provider/ }).focus()
       await page.keyboard.press('Tab')
-      await expect(page.getByRole('combobox', { name: 'Interface language' })).toBeFocused()
+      await expect(page.getByRole('combobox', { name: en.lang.label })).toBeFocused()
     })
   })
 })

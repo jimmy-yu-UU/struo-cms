@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { guid, LONG_FOLDER_NAME } from './mockData'
 import { setSidebar } from './helpers'
+import { en, HAS_TRADITIONAL_CHINESE } from './labels'
 
 // The name the list leaves for itself: with the detail columns shown at least this much, otherwise
 // at least the smaller amount.
@@ -12,7 +13,7 @@ async function openListView(page: Page): Promise<void> {
   await page.goto('/media')
   await expect(page.locator('.media-tile').first()).toBeVisible()
   await page.getByLabel(/list view/i).first().click()
-  await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: en.media.colName })).toBeVisible()
 }
 
 // 1193 and 1440 leave the list wide enough for the detail columns with the sidebar open.
@@ -135,7 +136,7 @@ test.describe('inside a folder with a long name', () => {
 })
 
 const PHONE = SIZES.find((s) => s.width === 375)!
-const selectButton = (page: Page) => page.getByRole('button', { name: 'Select', exact: true })
+const selectButton = (page: Page) => page.getByRole('button', { name: en.media.selectMode, exact: true })
 
 test.describe('selecting without a keyboard', () => {
   test.use({ size: PHONE })
@@ -238,11 +239,49 @@ test.describe('selecting without a keyboard', () => {
   })
 })
 
+test.describe('a selection that the list does not hold', () => {
+  test.use({ size: PHONE })
+
+  const tileNamed = (page: Page, name: string) => page.locator('.media-tile', { hasText: name })
+
+  async function startSelecting(page: Page): Promise<void> {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await selectButton(page).tap()
+  }
+
+  test('switching from grid to list view leaves nothing selected', async ({ page }) => {
+    await startSelecting(page)
+    await page.locator('.media-tile').first().tap()
+    await page.locator('.folder-card').first().tap()
+    await expect(page.getByText('2 selected')).toBeVisible()
+    await page.getByLabel(en.media.viewList).first().tap()
+    await expect(page.getByRole('columnheader', { name: en.media.colName })).toBeVisible()
+    await expect(page.getByText('0 selected')).toBeVisible()
+    await expect(page.locator('[data-test=selection-move]')).toBeDisabled()
+  })
+
+  test('a search that replaces the list deselects what left it, and the files that return are not selected', async ({ page }) => {
+    await startSelecting(page)
+    await tileNamed(page, 'notes.txt').tap()
+    await tileNamed(page, 'photo.png').tap()
+    await expect(page.getByText('2 selected')).toBeVisible()
+    await page.getByPlaceholder(en.media.searchPlaceholder).fill('contract')
+    await expect(page.locator('.media-tile')).toHaveCount(1)
+    await expect(page.getByText('0 selected')).toBeVisible()
+    await expect(page.locator('[data-test=selection-move]')).toBeDisabled()
+    await page.getByPlaceholder(en.media.searchPlaceholder).fill('')
+    await expect(page.locator('.media-tile')).toHaveCount(4)
+    await expect(page.getByText('0 selected')).toBeVisible()
+  })
+})
+
 for (const width of [320, 375]) {
   test.describe(`the selection toolbar at ${width}`, () => {
     test.use({ size: SIZES.find((s) => s.width === width)!, mockOptions: { uiLocale: 'zh-TW' } })
 
     test('wraps inside the window', async ({ page }) => {
+      test.skip(!HAS_TRADITIONAL_CHINESE, 'this build does not offer Traditional Chinese')
       await page.goto('/media')
       await expect(page.locator('.media-tile').first()).toBeVisible()
       await page.getByRole('button', { name: '選取', exact: true }).tap()

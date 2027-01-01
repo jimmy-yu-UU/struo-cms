@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { en, OFFERS_LANGUAGE_CHOICE } from './labels'
 import { ITEM_ID, PRODUCTS, ROLE_ID, USER_ID } from './mockData'
 
 // Reports something that is wrong with the way the scenario had to be opened.
@@ -40,7 +41,7 @@ const dialog = (name: RegExp | string) => (page: Page) => page.getByRole('dialog
 const menu = (page: Page) => page.getByRole('menu')
 const command = (page: Page, cmd: string, note: Note) => press(page.locator(`[data-cmd=${cmd}]`).first(), note)
 const firstTile = (page: Page) => page.locator('.media-tile').first()
-const selectButton = (page: Page) => page.getByRole('button', { name: 'Select', exact: true })
+const selectButton = (page: Page) => page.getByRole('button', { name: en.media.selectMode, exact: true })
 
 // The page is ready when every one of these is shown.
 const showing =
@@ -79,6 +80,8 @@ async function selectFirstTile(page: Page): Promise<void> {
   await firstTile(page).click({ modifiers: ['ControlOrMeta'] })
 }
 
+const languageSelect = (page: Page) => page.getByRole('combobox', { name: en.lang.label })
+
 const auth: Scenario[] = [
   {
     name: 'login',
@@ -90,19 +93,24 @@ const auth: Scenario[] = [
     name: 'loginError',
     url: '/login?error=external_login_failed',
     ready: showing((page) => page.getByRole('alert')),
-    opened: (page) => page.getByRole('combobox', { name: 'Interface language' }),
+    opened: OFFERS_LANGUAGE_CHOICE ? languageSelect : (page) => page.getByRole('alert'),
   },
-  {
-    name: 'loginLanguage',
-    url: '/login',
-    ready: showing((page) => page.getByRole('combobox', { name: 'Interface language' })),
-    open: (page, note) => press(page.getByRole('combobox', { name: 'Interface language' }), note),
-    opened: (page) => page.getByRole('option', { name: '繁體中文' }),
-  },
+  // The select exists from two interface languages on.
+  ...(OFFERS_LANGUAGE_CHOICE
+    ? [
+        {
+          name: 'loginLanguage',
+          url: '/login',
+          ready: showing(languageSelect),
+          open: (page: Page, note: Note) => press(languageSelect(page), note),
+          opened: (page: Page) => page.getByRole('option').first(),
+        },
+      ]
+    : []),
 ]
 
 const shell: Scenario[] = [
-  { name: 'dashboard', url: '/', ready: accountMenu, opened: heading('Dashboard') },
+  { name: 'dashboard', url: '/', ready: accountMenu, opened: heading(en.dashboard.title) },
   { name: 'userMenu', url: '/', ready: accountMenu, open: (page, note) => click(page, /account menu/i, note), opened: menu },
   {
     name: 'changePassword',
@@ -120,7 +128,7 @@ const shell: Scenario[] = [
     drawerOnly: true,
     ready: accountMenu,
     open: (page, note) => click(page, /open navigation menu/i, note),
-    opened: (page) => page.getByRole('dialog').getByText('Media Library'),
+    opened: (page) => page.getByRole('dialog').getByText(en.media.title),
   },
   {
     name: 'settings',
@@ -128,7 +136,7 @@ const shell: Scenario[] = [
     ready: showing((page) => page.getByLabel(/site name/i)),
     opened: heading('Site Settings'),
   },
-  { name: 'notFound', url: '/nope/x', ready: accountMenu, opened: heading('Page not found') },
+  { name: 'notFound', url: '/nope/x', ready: accountMenu, opened: heading(en.notFound.title) },
 ]
 
 const list: Scenario[] = [
@@ -241,6 +249,11 @@ const edit: Scenario[] = [
     },
     opened: (page) => dialog(/insert table/i)(page).getByRole('spinbutton').first(),
   },
+]
+
+// The pickers of the edit page and the role and user pages. Each group is one test per size and
+// engine, so they are kept short enough that a slow run or a lost request does not use up the time.
+const fields: Scenario[] = [
   {
     name: 'selectList',
     url: EDIT,
@@ -304,7 +317,7 @@ const media: Scenario[] = [
     url: '/media',
     ready: tiles,
     open: (page, note) => press(page.getByLabel(/list view/i).first(), note),
-    opened: (page) => page.getByRole('columnheader', { name: 'Name' }),
+    opened: (page) => page.getByRole('columnheader', { name: en.media.colName }),
   },
   {
     name: 'confirmDeleteFolder',
@@ -381,6 +394,7 @@ export const GROUPS: ScenarioGroup[] = [
   { name: 'shell', scenarios: shell },
   { name: 'list', scenarios: list },
   { name: 'edit', scenarios: edit },
+  { name: 'fields', scenarios: fields },
   { name: 'media', scenarios: media },
 ]
 
