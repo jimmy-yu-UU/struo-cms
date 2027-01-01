@@ -709,6 +709,22 @@ describe('LoginView', () => {
       }
     })
 
+    it('leaves the focus in an open language list when a sign-in fails', async () => {
+      vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'x', 'UNAUTHORIZED'))
+      const wrapper = mountWithSelect({ attachTo: document.body })
+      try {
+        await combobox(wrapper).trigger('pointerdown')
+        await flushPromises()
+        expect(combobox(wrapper).attributes('aria-expanded')).toBe('true')
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+        await submitWith(wrapper)
+        expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+        expect(focus.mock.contexts).not.toContain(wrapper.find('[role="alert"]').element)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
     it('a language chosen while a sign-in is running does not cancel it', async () => {
       let release!: () => void
       const login = vi.spyOn(useAuthStore(), 'login').mockImplementation(() => new Promise<void>((r) => { release = r }))

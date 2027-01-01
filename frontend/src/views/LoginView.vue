@@ -25,6 +25,8 @@ const password = ref('')
 const error = ref<LocalizedMessage | null>(null)
 const notice = ref<LocalizedMessage | null>(null)
 const submitting = ref(false)
+// True while the language list is open: a failed sign-in leaves the focus in it.
+const languageOpen = ref(false)
 const errorEl = useTemplateRef<HTMLElement>('alertEl')
 // Signed in, but no page could be opened: signing in again would only repeat the request.
 const signedIn = ref(false)
@@ -74,11 +76,12 @@ async function openApp(): Promise<void> {
 
 // The submit button is disabled while the request runs, which drops the focus onto the page; the
 // message is where it lands once the failure is shown. Only a message that appears takes the focus: a change
-// of interface language rewords the one on screen and leaves the focus where the person put it.
+// of interface language rewords the one on screen and leaves the focus where the person put it, and an
+// open language list keeps it too.
 async function showError(message: LocalizedMessage): Promise<void> {
   error.value = message
   await nextTick()
-  errorEl.value?.focus()
+  if (!languageOpen.value) errorEl.value?.focus()
 }
 
 // The server's prose is English-only and deliberately vague, so it is never displayed: map the
@@ -213,7 +216,7 @@ function onSso(providerId: string) {
     </div>
     <div class="login-language">
       <div class="login-language-control">
-        <UiLanguageSwitcher always />
+        <UiLanguageSwitcher always @open-change="languageOpen = $event" />
       </div>
     </div>
   </div>
