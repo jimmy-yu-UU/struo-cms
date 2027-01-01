@@ -200,6 +200,48 @@ public sealed partial class CiWorkflowConventionTests
             "a gating Trivy scan must fail the job on fixable HIGH/CRITICAL findings, ignoring ones with no upstream fix");
     }
 
+    private static List<string> JobLines(string job)
+    {
+        var lines = WorkflowLines();
+        var start = Array.FindIndex(lines, l => l.TrimEnd() == $"  {job}:");
+        start.Should().BeGreaterThanOrEqualTo(0, $"ci.yml has a {job} job");
+        return [.. lines.Skip(start + 1).TakeWhile(l => !JobHeader().IsMatch(l)).Select(l => l.Trim()).Where(l => !l.StartsWith('#'))];
+    }
+
+    [Fact]
+    public void Layout_job_runs_one_engine_per_job_against_the_admin_image_alone()
+    {
+        // A fork that removed the layout suite may remove its job too.
+        if (!Directory.Exists(Path.Combine(RepoRoot.Find(), "frontend", "e2e", "layout"))
+            && !WorkflowLines().Any(l => l.TrimEnd() == "  layout:")) return;
+
+        var job = JobLines("layout");
+
+        job.Should().Contain("fail-fast: false", "one engine failing must not hide the result of the others");
+        job.Should().Contain("browser: [chromium, firefox, webkit]");
+        job.Should().Contain("timeout-minutes: 25");
+        job.Should().Contain("run: pnpm exec playwright install --with-deps \"$BROWSER\"", "each job installs only its own engine");
+        job.Should().Contain(l => l.Contains("docker build --tag struo-admin:layout"), "the suite runs behind nginx's headers");
+        job.Should().NotContain(l => l.Contains("docker compose"), "the suite needs no API and no database");
+        job.Should().Contain(l => l.Contains("--project=\"layout-$BROWSER\""));
+        job.Should().Contain("name: layout-artifacts-${{ matrix.browser }}", "the reports of the engines must not overwrite each other");
+    }
+
+    [Fact]
+    public void E2e_job_runs_the_core_project_in_chromium_only()
+    {
+        var job = JobLines("e2e");
+
+        job.Should().Contain("- run: pnpm exec playwright install --with-deps chromium");
+        job.Should().NotContain(l => l.Contains("e2e:layout"), "the layout suite has a job of its own");
+    }
+
+    [Fact]
+    public void Frontend_job_type_checks_the_playwright_specs()
+    {
+        JobLines("frontend").Should().Contain("- run: pnpm e2e:typecheck");
+    }
+
     [Theory]
     [MemberData(nameof(WorkflowFiles))]
     public void Every_action_is_pinned_to_a_full_commit_sha(string file)

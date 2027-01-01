@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, useId, nextTick, watch } from 'vue'
+import { ref, computed, useId, nextTick, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -53,6 +53,22 @@ const activeLocale = ref(defaultCode.value)
 // A locale list that arrives or changes after mount leaves the user's tab alone while it still exists, else lands on the default.
 watch(() => props.locales, (list) => {
   if (!list.some((l) => l.code === activeLocale.value)) activeLocale.value = defaultCode.value
+})
+// The tab strip scrolls sideways when the locales do not fit. The active tab is brought into view by
+// setting the strip's own scrollLeft: scrollIntoView would also move the page when the strip is
+// above or below the window. A few pixels stay free at the strip's edge so the focus ring is whole.
+const TAB_EDGE_GAP = 3
+const tabsListRef = ref<ComponentPublicInstance | null>(null)
+watch(activeLocale, async () => {
+  await nextTick()
+  const strip: unknown = tabsListRef.value?.$el
+  if (!(strip instanceof HTMLElement)) return
+  const tab = strip.querySelector('[data-state="active"]')
+  if (!tab) return
+  const stripBox = strip.getBoundingClientRect()
+  const tabBox = tab.getBoundingClientRect()
+  if (tabBox.left < stripBox.left + TAB_EDGE_GAP) strip.scrollLeft += tabBox.left - stripBox.left - TAB_EDGE_GAP
+  else if (tabBox.right > stripBox.right - TAB_EDGE_GAP) strip.scrollLeft += tabBox.right - stripBox.right + TAB_EDGE_GAP
 })
 // Dots only carry information when there is more than one locale AND translatable fields exist.
 const showDots = computed(() => fields.value.translatable.length > 0 && props.locales.length > 1)
@@ -142,12 +158,25 @@ function findFieldWrapper(key: string): Element | undefined {
   return [...wrappers].find((el) => el.dataset.fieldKey === key)
 }
 
+// The message can sit below the control, behind the Save bar; it wins over the top of a tall field. The rich
+// text editor scrolls its caret into view when the selection settles, which would undo the first scroll, so the
+// message is brought in once more on the next selection change. A later scroll by the user is left alone.
+const REVEAL_WINDOW_MS = 500
+function revealMessage(wrapper: Element | undefined): void {
+  const message = wrapper?.querySelector('[role="alert"]')
+  if (!message) return
+  const bringIn = (): void => { message.scrollIntoView({ block: 'nearest' }) }
+  bringIn()
+  document.addEventListener('selectionchange', bringIn, { once: true, signal: AbortSignal.timeout(REVEAL_WINDOW_MS) })
+}
+
 // Focuses the control of the field with this key and returns true when one took focus. A wrapper
 // that is not rendered, or that has no focusable control (a read-only field), returns false.
 function focusField(key: string): boolean {
   const wrapper = findFieldWrapper(key)
   const target = wrapper ? focusTarget(wrapper) : null
   target?.focus()
+  if (target) revealMessage(wrapper)
   return target !== null
 }
 
@@ -180,11 +209,11 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
 </script>
 
 <template>
-  <form ref="formEl" class="item-form grid max-w-[860px] gap-[18px]" @submit.prevent="emit('submit')">
+  <form ref="formEl" class="item-form grid max-w-[860px] grid-cols-[minmax(0,1fr)] gap-[18px]" @submit.prevent="emit('submit')">
     <p v-if="serverError" ref="bannerEl" class="error text-destructive m-0" role="alert" tabindex="-1">{{ serverError }}</p>
 
     <Tabs v-if="fields.translatable.length" v-model="activeLocale">
-      <TabsList>
+      <TabsList ref="tabsListRef" class="relative max-w-full justify-start overflow-x-auto">
         <TabsTrigger v-for="loc in locales" :key="loc.code" :value="loc.code">
           <span
             v-if="showDots"
@@ -200,7 +229,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
           </template>
         </TabsTrigger>
       </TabsList>
-      <TabsContent v-for="loc in locales" :key="loc.code" :value="loc.code" class="grid gap-[18px]">
+      <TabsContent v-for="loc in locales" :key="loc.code" :value="loc.code" class="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
         <template v-if="loc.code === activeLocale">
           <Field
             v-for="f in fields.translatable"
@@ -265,7 +294,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
       <FieldError v-if="shownErrors[f.name]" :id="errorId(f.name)" role="alert">{{ shownErrors[f.name] }}</FieldError>
     </Field>
 
-    <section v-if="meta.relations && meta.relations.length" class="relations grid gap-3.5">
+    <section v-if="meta.relations && meta.relations.length" class="relations grid grid-cols-[minmax(0,1fr)] gap-3.5">
       <Field v-for="rel in meta.relations" :key="rel.name" class="field" :data-field-key="rel.name">
         <FieldLabel :for="relationFieldId(rel.name)">{{ rel.label }}</FieldLabel>
         <template v-if="isRelationTargetUnreadable(rel, canReadCollection)">

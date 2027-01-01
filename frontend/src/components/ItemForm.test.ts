@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import ItemForm from './ItemForm.vue'
@@ -480,5 +480,33 @@ describe('ItemForm password hint', () => {
     await flushPromises()
     expect(w.text()).not.toContain(HINT)
     expect(w.get('[data-field-key="apiKey"] .field-input').attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('lets the tab strip shrink and scroll sideways', () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    const list = w.get('[data-slot="tabs-list"]').classes()
+    expect(list).toEqual(expect.arrayContaining(['max-w-full', 'overflow-x-auto', 'justify-start']))
+  })
+  it('gives the form and each panel a single shrinkable column', () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    expect(w.get('form').classes()).toContain('grid-cols-[minmax(0,1fr)]')
+    expect(w.get('[role="tabpanel"]').classes()).toContain('grid-cols-[minmax(0,1fr)]')
+  })
+  it('scrolls the strip itself to the newly active tab and never calls scrollIntoView', async () => {
+    const w = mountForm({ meta, model, locales, errors: {} }, {})
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const strip = w.get('[data-slot="tabs-list"]').element as HTMLElement
+    const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 0, width: right - left, height: 0, x: left, y: 0, toJSON: () => ({}) })
+    strip.getBoundingClientRect = () => box(0, 100)
+    for (const tab of w.findAll('[role="tab"]')) (tab.element as HTMLElement).getBoundingClientRect = () => box(150, 230)
+    ;(w.vm as unknown as { activeLocale: string }).activeLocale = 'zh-TW'
+    await flushPromises()
+    expect(strip.scrollLeft).toBe(230 - 100 + 3)
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
+  })
+  it('keeps the tab-error text inside the strip, which is its containing block', () => {
+    const w = mountForm({ meta, model, locales, errors: { 'zh-TW:title': 'bad' } })
+    expect(w.get('[data-slot="tabs-list"]').classes()).toContain('relative')
   })
 })

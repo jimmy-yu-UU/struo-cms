@@ -3,11 +3,17 @@ import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import RichTextTableMenu from './RichTextTableMenu.vue'
 import { PopoverContent } from '@/components/ui/popover'
+import { IN_TABLE_ACTIONS, DESTRUCTIVE_TABLE_ACTIONS } from './richTextTableActions'
 
 const i18n = createI18n({
   legacy: false, locale: 'en', fallbackLocale: 'en',
   messages: { en: { fields: { richtext: {
-    table: 'Table', customSize: 'Custom size…',
+    table: 'Table', tableActions: 'Table actions',
+    addRowBefore: 'Add row above', addRowAfter: 'Add row below',
+    addColumnBefore: 'Add column left', addColumnAfter: 'Add column right',
+    deleteRow: 'Delete row', deleteColumn: 'Delete column',
+    toggleHeaderRow: 'Toggle header row', deleteTable: 'Delete table',
+    customSize: 'Custom size…',
     tableSizeCols: '{count} column | {count} columns', tableSizeRows: '{count} row | {count} rows',
   } } } },
 })
@@ -71,6 +77,86 @@ describe('RichTextTableMenu', () => {
     w.findComponent(PopoverContent).vm.$emit('closeAutoFocus', event)
     expect(event.defaultPrevented).toBe(false)
     await picked
+    w.unmount()
+  })
+  describe('inside a table', () => {
+    const inTableOpts = { props: { inTable: true }, ...opts }
+
+    it('lists the in-table actions in order with one separator before the deletes, and no insert grid', async () => {
+      const w = mount(RichTextTableMenu, inTableOpts)
+      await w.get('[data-cmd="table"]').trigger('click')
+      const nodes = w.findAll('[data-cmd^="table-"], [data-slot="separator"]')
+      const order = nodes.map((n) => (n.attributes('data-slot') === 'separator' ? '|' : n.attributes('data-cmd')!.slice('table-'.length)))
+      const firstDestructive = IN_TABLE_ACTIONS.findIndex((a) => DESTRUCTIVE_TABLE_ACTIONS.has(a))
+      const expected = IN_TABLE_ACTIONS.flatMap((a, i) => (i === firstDestructive ? ['|', a] : [a]))
+      expect(order).toEqual(expected)
+      expect(w.find('[data-cell="1-1"]').exists()).toBe(false)
+      expect(w.find('[data-cmd="tableCustomSize"]').exists()).toBe(false)
+      w.unmount()
+    })
+
+    it('emits tableAction for the chosen entry and closes', async () => {
+      const w = mount(RichTextTableMenu, inTableOpts)
+      await w.get('[data-cmd="table"]').trigger('click')
+      await w.get('[data-cmd="table-addColumnAfter"]').trigger('click')
+      expect(w.emitted('tableAction')).toEqual([['addColumnAfter']])
+      expect(w.find('[data-cmd="table-addColumnAfter"]').exists()).toBe(false)
+      w.unmount()
+    })
+
+    it('names the button for what it does in a table', () => {
+      const w = mount(RichTextTableMenu, inTableOpts)
+      expect(w.get('[data-cmd="table"]').attributes('aria-label')).toBe('Table actions')
+      w.unmount()
+    })
+
+    it('does not restore focus to the trigger after an action, so the editor keeps it', async () => {
+      const w = mount(RichTextTableMenu, inTableOpts)
+      await w.get('[data-cmd="table"]').trigger('click')
+      const clicked = w.get('[data-cmd="table-deleteTable"]').trigger('click')
+      const event = new Event('closeAutoFocus', { cancelable: true })
+      w.findComponent(PopoverContent).vm.$emit('closeAutoFocus', event)
+      expect(event.defaultPrevented).toBe(true)
+      await clicked
+      w.unmount()
+    })
+
+    it('keeps the height cap and inner scroll on the action list', async () => {
+      const w = mount(RichTextTableMenu, inTableOpts)
+      await w.get('[data-cmd="table"]').trigger('click')
+      const cls = w.html()
+      expect(cls).toContain('max-h-(--reka-popover-content-available-height)')
+      expect(cls).toContain('overflow-y-auto')
+      w.unmount()
+    })
+  })
+
+  it('keeps showing the actions while it closes after an action, even when the caret leaves the table', async () => {
+    const w = mount(RichTextTableMenu, { props: { inTable: true }, ...opts })
+    await w.get('[data-cmd="table"]').trigger('click')
+    await w.get('[data-cmd="table-deleteTable"]').trigger('click')
+    await w.setProps({ inTable: false })
+    expect(w.find('[data-cell="1-1"]').exists()).toBe(false)
+    await w.get('[data-cmd="table"]').trigger('click')
+    expect(w.find('[data-cell="1-1"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('closes when it becomes disabled while open', async () => {
+    const w = mount(RichTextTableMenu, { props: { inTable: false }, ...opts })
+    await w.get('[data-cmd="table"]').trigger('click')
+    expect(w.get('[data-cmd="table"]').attributes('data-state')).toBe('open')
+    await w.setProps({ disabled: true })
+    expect(w.get('[data-cmd="table"]').attributes('data-state')).toBe('closed')
+    w.unmount()
+  })
+
+  it('keeps the insert grid and the plain name when not in a table', async () => {
+    const w = mount(RichTextTableMenu, { props: { inTable: false }, ...opts })
+    expect(w.get('[data-cmd="table"]').attributes('aria-label')).toBe('Table')
+    await w.get('[data-cmd="table"]').trigger('click')
+    expect(w.find('[data-cell="1-1"]').exists()).toBe(true)
+    expect(w.find('[data-cmd="table-addRowBefore"]').exists()).toBe(false)
     w.unmount()
   })
 })

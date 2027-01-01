@@ -116,7 +116,10 @@ watch(() => route.path, () => {
       </SidebarMenu>
     </SidebarHeader>
 
-    <SidebarContent>
+    <!-- The folded rail scrolls vertically when the collections do not fit the window; its
+         scrollbar is hidden so it cannot cover the 32px icons (wheel, touch and keyboard still scroll). -->
+    <SidebarContent
+      class="group-data-[collapsible=icon]:overflow-x-hidden group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:[scrollbar-width:none] group-data-[collapsible=icon]:[&::-webkit-scrollbar]:hidden">
       <div v-if="schema.loadError" class="m-2 grid gap-2 rounded-md border border-destructive p-3 text-sm text-destructive" role="alert">
         <span>{{ schema.loadError }}</span>
         <button type="button" class="justify-self-start rounded-sm border border-border px-3 py-1" @click="schema.load()">

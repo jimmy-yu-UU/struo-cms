@@ -25,7 +25,7 @@ const i18n = createI18n({
     copyUrl: 'Copy URL', urlCopied: 'URL copied', copyFailed: 'Could not copy URL',
     statusPublished: 'Published', statusPublishedHint: 'Anyone with the link', statusDraftHint: 'Writers only', statusUnsaved: 'Not saved yet',
     save: 'Save', saving: 'Saving…', delete: 'Delete file', saveConflict: 'Changed elsewhere', reloadLatest: 'Reload latest', saveFailed: 'Save failed',
-    colSize: 'Size', colDimensions: 'Dimensions', colUploaded: 'Uploaded',
+    colType: 'Type', colSize: 'Size', colDimensions: 'Dimensions', colUploaded: 'Uploaded',
     folderField: 'Folder', folderUncategorized: 'Uncategorized',
   }, confirm: {
     softDeleteHeader: 'Move to trash', softDeleteMessage: 'Move this item to trash? You can restore it later.',
@@ -122,6 +122,21 @@ describe('MediaDetailDialog', () => {
     const vm = w.vm as unknown as { model: { translations: Record<string, Record<string, unknown>>; version?: number } }
     expect(vm.model.translations.en.title).toBe('Hello')
     expect(vm.model.version).toBe(3)
+  })
+
+  it('lists the content type beside the other file facts, cut with an ellipsis and carrying a title', async () => {
+    const long = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    vi.spyOn(itemsApi, 'get').mockResolvedValue({ ...item, contentType: long } as never)
+    const w = mountDialog()
+    await flushPromises()
+    const facts = w.findAll('.md-kv').filter((row) => row.text().startsWith('Type'))
+    expect(facts).toHaveLength(1)
+    const value = facts[0].get('b')
+    expect(value.text()).toBe(long)
+    expect(value.attributes('title')).toBe(long)
+    expect(value.classes()).toContain('md-kv-value')
+    const rows = w.findAll('.md-kv').map((row) => row.get('span').text())
+    expect(rows.slice(0, 4)).toEqual(['Type', 'Dimensions', 'Size', 'Uploaded'])
   })
 
   it('saves via itemsApi.update with a payload including version, then emits saved', async () => {

@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { ref, type ComponentPublicInstance } from 'vue'
+import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Table } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Separator } from '@/components/ui/separator'
 import RichTextTableGrid from './RichTextTableGrid.vue'
+import { IN_TABLE_ACTIONS, DESTRUCTIVE_TABLE_ACTIONS, type TableAction } from './richTextTableActions'
 
 defineOptions({ name: 'RichTextTableMenu' })
 
-defineProps<{ disabled?: boolean }>()
+// `inTable`: the caret is in a table, so the popover lists that table's actions (the same list as the
+// context menu) instead of the insert grid.
+const props = defineProps<{ disabled?: boolean; inTable?: boolean }>()
 const emit = defineEmits<{
   (e: 'insert', size: { rows: number; cols: number; withHeaderRow: boolean }): void
   // Carries this popover's own trigger button so RichTextInput can restore focus to it when the
   // dialog this opens is cancelled -- see onCustomSize below.
   (e: 'customSize', restoreFocusTo: HTMLElement | null): void
+  (e: 'tableAction', action: TableAction): void
 }>()
 
 const { t } = useI18n()
@@ -27,9 +32,25 @@ function onPick(size: { rows: number; cols: number }): void {
   open.value = false
 }
 
-// Set only for the custom-size path below, checked and cleared by onPopoverCloseAutoFocus --
-// never for onPick's own close, where restoring focus to this popover's own trigger button is
-// exactly the correct, wanted behaviour.
+// One separator, before the first destructive action; the destructive actions are contiguous.
+const actionEntries = computed(() => IN_TABLE_ACTIONS.map((action, i) => ({
+  action,
+  separated: DESTRUCTIVE_TABLE_ACTIONS.has(action) && !DESTRUCTIVE_TABLE_ACTIONS.has(IN_TABLE_ACTIONS[i - 1]!),
+})))
+
+// What the open popover shows. It follows `inTable` only while open: the list must not turn into the
+// insert grid during the moment it takes to close after an action that removed the table.
+const contentInTable = ref(props.inTable)
+watch(() => props.inTable, (value) => { if (open.value) contentInTable.value = value })
+watch(open, (isOpen) => { if (isOpen) contentInTable.value = props.inTable })
+// A popover that is open when the editor turns read-only must not stay usable.
+watch(() => props.disabled, (disabled) => { if (disabled) open.value = false })
+
+const triggerLabel = computed(() => t(props.inTable ? 'fields.richtext.tableActions' : 'fields.richtext.table'))
+
+// Set for the custom-size path and for a table action, checked and cleared by
+// onPopoverCloseAutoFocus -- never for onPick's own close, where restoring focus to this popover's
+// own trigger button is exactly the correct, wanted behaviour.
 let suppressCloseAutoFocus = false
 
 // Hands the trigger button over with the event: suppressCloseAutoFocus above means this popover
@@ -39,6 +60,14 @@ function onCustomSize(): void {
   suppressCloseAutoFocus = true
   const el: unknown = triggerRef.value?.$el
   emit('customSize', el instanceof HTMLElement ? el : null)
+  open.value = false
+}
+
+// The action has already put focus and the selection back in the editor (RichTextInput's
+// onTableAction), so the next action applies to the same cell; the trigger must not take focus.
+function onAction(action: TableAction): void {
+  suppressCloseAutoFocus = true
+  emit('tableAction', action)
   open.value = false
 }
 
@@ -59,15 +88,25 @@ function onPopoverCloseAutoFocus(event: Event): void {
            type="button" onto what it wraps: this sits inside ItemForm.vue's <form>, so the Button
            does not rely on the merge behaviour of the component wrapping it. -->
       <Button ref="triggerRef" type="button" variant="ghost" size="icon" data-cmd="table" :disabled="disabled"
-        :aria-label="t('fields.richtext.table')" :title="t('fields.richtext.table')">
+        :aria-label="triggerLabel" :title="triggerLabel">
         <Table />
       </Button>
     </PopoverTrigger>
-    <PopoverContent class="flex w-auto flex-col gap-1 p-2" @close-auto-focus="onPopoverCloseAutoFocus">
-      <RichTextTableGrid @pick="onPick" />
-      <button type="button" data-cmd="tableCustomSize"
-        class="rounded px-2.5 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-        @click="onCustomSize">{{ t('fields.richtext.customSize') }}</button>
+    <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto flex w-auto flex-col gap-1 p-2" @close-auto-focus="onPopoverCloseAutoFocus">
+      <template v-if="contentInTable">
+        <template v-for="entry in actionEntries" :key="entry.action">
+          <Separator v-if="entry.separated" class="my-1" />
+          <button type="button" :data-cmd="`table-${entry.action}`"
+            class="rounded px-2.5 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+            @click="onAction(entry.action)">{{ t(`fields.richtext.${entry.action}`) }}</button>
+        </template>
+      </template>
+      <template v-else>
+        <RichTextTableGrid @pick="onPick" />
+        <button type="button" data-cmd="tableCustomSize"
+          class="rounded px-2.5 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+          @click="onCustomSize">{{ t('fields.richtext.customSize') }}</button>
+      </template>
     </PopoverContent>
   </Popover>
 </template>

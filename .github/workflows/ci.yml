@@ -141,6 +141,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm test
       - run: pnpm build
+      # The Playwright specs are type-checked here, not by `pnpm build`.
+      - run: pnpm e2e:typecheck
 
   # Builds the two container images (root Dockerfile for the API, frontend/Dockerfile
   # for the admin SPA) and smoke-tests each one, then smoke-tests the Compose stack
@@ -295,7 +297,8 @@ jobs:
   # `docker` job smoke-tests: the admin SPA on port 8080 serves the built assets and
   # proxies /api to the API, so the browser and the specs' API calls share one origin
   # and one cookie jar. The `sample` project stays out: it needs the Blog sample installed
-  # (`./struo sample:install`), which the shipped template is not.
+  # (`./struo sample:install`), which the shipped template is not. The layout suite has a job of its
+  # own, `layout`.
   #
   # The job is independent of `docker`; it builds its own images through Compose. It needs
   # no secret: the admin password is random per run and only the specs and the stack see it.
@@ -339,6 +342,80 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-artifacts
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Runs the layout suite (`pnpm e2e:layout`) in Chromium, Firefox and WebKit, one job each. The suite
+  # answers every /api request from a mock, so the job builds and starts only the admin image, as the
+  # `docker` job does: the page comes with the headers nginx sends, and no API or database is needed.
+  # A repository without frontend/e2e/layout has nothing to run and the job ends green after its first
+  # step. Firefox and WebKit take about twice as long as Chromium on four cores.
+  #
+  # The run step passes `--reporter=list,html` and `--trace=retain-on-failure`, so a failed run leaves
+  # an HTML report and a trace per failed test; they are uploaded only when the run fails.
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Look for the layout suite
+        id: suite
+        run: |
+          if [ -d e2e/layout ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "frontend/e2e/layout is not in this repository; there is nothing to run."
+          fi
+      - if: steps.suite.outputs.present == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - if: steps.suite.outputs.present == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      # --ignore-scripts for the same reason as in the frontend job.
+      - if: steps.suite.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # Only this job's engine and the system libraries it needs.
+      - if: steps.suite.outputs.present == 'true'
+        run: pnpm exec playwright install --with-deps "$BROWSER"
+      - name: Build and start the admin image
+        if: steps.suite.outputs.present == 'true'
+        run: |
+          docker build --tag struo-admin:layout .
+          docker run --detach --name admin --publish 8080:8080 struo-admin:layout
+          for _ in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8080/ | grep --quiet 'assets/index-'; then exit 0; fi
+            sleep 1
+          done
+          docker logs admin
+          exit 1
+      - name: Run the layout suite
+        if: steps.suite.outputs.present == 'true'
+        run: |
+          PLAYWRIGHT_HTML_OPEN=never E2E_ALL_BROWSERS=1 E2E_BASE_URL=http://localhost:8080 \
+            pnpm e2e:layout --project="layout-$BROWSER" --reporter=list,html --trace=retain-on-failure
+      - name: Upload the Playwright report and failure traces
+        if: failure() && steps.suite.outputs.present == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: layout-artifacts-${{ matrix.browser }}
           path: |
             frontend/test-results/
             frontend/playwright-report/

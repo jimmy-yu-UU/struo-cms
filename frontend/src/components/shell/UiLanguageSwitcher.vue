@@ -1,26 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useUiLocaleStore } from '@/stores/uiLocaleStore'
-import type { UiLocale } from '@/locales'
+import { useUiLanguageOptions } from '@/composables/useUiLanguageOptions'
 
-const uiLocale = useUiLocaleStore()
+// `always` keeps the select at every width, for a page with no account menu (the login page).
+defineProps<{ always?: boolean }>()
+// Tells the page whether the list is open, so it can keep from taking the focus off it.
+const emit = defineEmits<{ 'open-change': [open: boolean] }>()
+
 const { t } = useI18n()
-
-const options = computed(() => uiLocale.enabled.map((value) => ({ value, label: t(`lang.${value}`) })))
-
-function onChange(value: unknown): void {
-  uiLocale.set(value as UiLocale)
-}
+const { options, switchable, current, choose } = useUiLanguageOptions()
 </script>
 
 <template>
   <!-- One enabled locale means nothing to switch; the control is omitted entirely.
-       Hidden on the narrowest viewports via a Tailwind utility on the trigger itself, not a
-       specificity fight in theme.css. -->
-  <Select v-if="options.length > 1" :model-value="uiLocale.locale" @update:model-value="onChange">
-    <SelectTrigger class="w-36 max-[520px]:hidden" :aria-label="t('lang.label')">
+       Hidden at 520px and below by a utility on the trigger; UserMenu offers the same choice
+       at 520px and below, so exactly one of the two is available at any width. The login page
+       has no account menu and passes `always`. -->
+  <Select v-if="switchable" :model-value="current" :aria-label="t('lang.label')" @update:model-value="choose" @update:open="emit('open-change', $event)">
+    <SelectTrigger :class="['w-36', !always && '[@media(max-width:520px)]:hidden']" :aria-label="t('lang.label')">
       <SelectValue />
     </SelectTrigger>
     <SelectContent>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
@@ -18,6 +18,9 @@ const props = defineProps<{ disabled?: boolean; target: 'table' | 'image' | null
 const emit = defineEmits<{
   (e: 'tableAction', action: TableAction): void
   (e: 'imageAction', action: ImageAction): void
+  // The menu has just opened, from a right click or a long press. A long press carries no
+  // `contextmenu` event on every platform, so the caller places the selection on this.
+  (e: 'open'): void
 }>()
 
 const { t } = useI18n()
@@ -60,11 +63,16 @@ function runImage(action: ImageAction): void {
   emit('imageAction', action)
 }
 
-defineExpose({ runTable, runImage })
+// Held here so the owner can close a menu that its own capture-phase handlers hid the outside
+// press from (see RichTextInput's onContentPointerDown).
+const open = ref(false)
+watch(open, (isOpen) => { if (isOpen) emit('open') })
+
+defineExpose({ runTable, runImage, isOpen: () => open.value, close: () => { open.value = false } })
 </script>
 
 <template>
-  <ContextMenu>
+  <ContextMenu v-model:open="open">
     <!-- `disabled` restores the native browser menu and suppresses ours entirely. -->
     <ContextMenuTrigger :disabled="props.disabled" as-child>
       <slot />

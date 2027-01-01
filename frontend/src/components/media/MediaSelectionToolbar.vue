@@ -5,13 +5,16 @@ import { Button } from '@/components/ui/button'
 import { selectionCount } from '../../lib/mediaSelection'
 import type { MovePayload } from '../../lib/mediaMove'
 
-// The selection toolbar: shown only while the shared batch selection (owned by
-// MediaLibraryView, the same MovePayload passed to MediaGrid/MediaFolderCards/MediaFileList) is
-// non-empty. Renders the count, a Move to… trigger onto the existing move dialog (via the same
+// The selection toolbar: shown while the shared batch selection (owned by MediaLibraryView, the same
+// MovePayload passed to MediaGrid/MediaFolderCards/MediaFileList) is non-empty, and for the whole of the
+// select mode. Renders the count, a Move to… trigger onto the existing move dialog (via the same
 // `requestMove` event name MediaGrid/MediaFolderCards/MediaFileList already use for their own
-// context-menu "Move to…" entries, so the view wires this the exact same way), and a clear button.
+// context-menu "Move to…" entries, so the view wires this the exact same way), and a last button that
+// ends the selection: "Exit selection" while the mode is on, "Clear selection" otherwise.
 const props = defineProps<{
   selection: MovePayload
+  // The select mode is on: the toolbar is there from its start, with nothing selected yet.
+  selecting?: boolean
   canMoveFiles: boolean
   canMoveFolders: boolean
 }>()
@@ -55,13 +58,15 @@ defineExpose({ onMove })
        generate no rule at all -- see MediaContextMenu.vue's own comment on the analogous
        text-destructive-foreground trap. bg-card + border-border matches TheTopbar's own panel
        styling (border-b border-border bg-card). -->
-  <div v-if="count > 0" class="media-selection-toolbar flex items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2 mb-3">
-    <span class="text-sm">{{ t('media.selectionCount', { n: count }) }}</span>
+  <div v-if="count > 0 || selecting" class="media-selection-toolbar flex flex-wrap items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2">
+    <!-- An output is a live region: the count is read out as it changes, and it stays in the page
+         for the whole mode. -->
+    <output class="text-sm" data-test="selection-count">{{ t('media.selectionCount', { n: count }) }}</output>
     <Button type="button" size="sm" data-test="selection-move" :disabled="!canMove" @click="onMove">
       {{ t('media.moveTo') }}
     </Button>
     <Button type="button" variant="ghost" size="sm" data-test="selection-clear" @click="emit('clear')">
-      {{ t('media.selectionClear') }}
+      {{ t(selecting ? 'media.selectionExit' : 'media.selectionClear') }}
     </Button>
   </div>
 </template>

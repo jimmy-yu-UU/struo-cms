@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMediaQuery } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { KeyRound, LogOut, User } from '@lucide/vue'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useUiLanguageOptions } from '@/composables/useUiLanguageOptions'
 import ChangePasswordDialog from '@/components/account/ChangePasswordDialog.vue'
 import { useAuthStore } from '@/stores/authStore'
 import { resetSessionStores } from '@/stores/resetSessionStores'
@@ -14,6 +16,12 @@ import { resetSessionStores } from '@/stores/resetSessionStores'
 const auth = useAuthStore()
 const router = useRouter()
 const { t } = useI18n()
+
+const { options: languageOptions, switchable: languageSwitchable, current: currentLanguage, choose: chooseLanguage } =
+  useUiLanguageOptions()
+
+// The top bar's language select is hidden at this width and below; the menu offers the choice instead.
+const phoneWidth = useMediaQuery('(max-width: 520px)')
 
 const passwordDialogOpen = ref(false)
 
@@ -55,7 +63,7 @@ async function onLogout(): Promise<void> {
         <span class="sr-only">{{ t('user.accountMenuHint') }}</span>
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    <DropdownMenuContent align="end" class="max-w-[calc(100vw-1rem)]">
       <DropdownMenuLabel class="grid gap-0.5">
         <b class="text-sm">{{ displayName }}</b>
         <span v-if="auth.user?.email && auth.user?.name" class="text-xs font-normal text-muted-foreground">
@@ -63,6 +71,24 @@ async function onLogout(): Promise<void> {
         </span>
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
+      <!-- 520px and below only: the top bar's language select is hidden there, so the same choice is
+           offered here. Rendered (not hidden) so that above 520px it takes no part in the menu's keyboard
+           order; exactly one of the two controls is available at any width. -->
+      <div v-if="languageSwitchable && phoneWidth" data-slot="ui-language-menu">
+        <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">
+          {{ t('lang.label') }}
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          :model-value="currentLanguage"
+          :aria-label="t('lang.label')"
+          @update:model-value="chooseLanguage"
+        >
+          <DropdownMenuRadioItem v-for="o in languageOptions" :key="o.value" :value="o.value" class="[overflow-wrap:anywhere]">
+            {{ o.label }}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+      </div>
       <!-- Self-service password change lives here, not on the User edit form: that form needs read
            on `user`, which no ordinary role is normally granted, and its reset action needs write
            on `user` (ItemFormView.vue). This dropdown is the only route every signed-in user reliably

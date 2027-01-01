@@ -98,6 +98,9 @@ const dimensions = computed(() => {
   const h = raw.value?.height as number | undefined
   return w && h ? `${w}×${h}` : '—'
 })
+const typeText = computed(() =>
+  typeof raw.value?.contentType === 'string' && raw.value.contentType !== '' ? raw.value.contentType : '—',
+)
 const sizeText = computed(() =>
   typeof raw.value?.size === 'number' ? formatFileSize(raw.value.size as number) : '—',
 )
@@ -477,6 +480,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
             v-if="localeOptions.length > 1"
             type="single"
             variant="outline"
+            class="max-w-full justify-start overflow-x-auto"
             :model-value="activeLocale"
             @update:model-value="onLocaleToggle"
           >
@@ -501,6 +505,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
               @update:model-value="setField('alt', String($event ?? ''))"
             />
           </label>
+          <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colType') }}</span><b class="md-kv-value" :title="typeText">{{ typeText }}</b></div>
           <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colDimensions') }}</span><b>{{ dimensions }}</b></div>
           <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colSize') }}</span><b>{{ sizeText }}</b></div>
           <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colUploaded') }}</span><b>{{ uploadedText }}</b></div>
@@ -572,23 +577,25 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
 </template>
 
 <style scoped>
-.md-grid { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
-.md-left { display: grid; gap: 10px; align-content: start; }
+.md-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
+.md-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .md-preview {
   border: 1px solid var(--border);
   background: var(--surface-2); padding: 10px; display: flex; align-items: center; justify-content: center;
   min-height: 200px; overflow: hidden;
 }
 .md-preview img { max-width: 100%; max-height: 260px; object-fit: contain; }
-.md-fields { display: grid; gap: 12px; align-content: start; }
-.md-field { display: grid; gap: 4px; }
+.md-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.md-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .md-field > span, .md-field > label { font-size: .8rem; font-weight: 500; }
 .md-kv { display: flex; justify-content: space-between; gap: 12px; font-size: .85rem; }
 .md-kv b { color: var(--fg); font-weight: 600; }
+.md-kv > span { flex-shrink: 0; }
+.md-kv-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-url { display: flex; gap: 6px; align-items: center; }
 .md-hint { display: block; margin: 0; font-size: .75rem; }
 .md-unsaved { color: var(--warn); }
 .md-conflict { margin: 0; font-size: .85rem; }
 .md-error { margin: 0; color: var(--danger); font-size: .85rem; }
-@media (max-width: 640px) { .md-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .md-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

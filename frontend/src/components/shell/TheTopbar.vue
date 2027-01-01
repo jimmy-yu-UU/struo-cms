@@ -16,7 +16,7 @@ const { t } = useI18n()
        past a plain shrink-0 header instead of the header staying pinned. sticky keeps it glued
        to the top of whichever ancestor actually scrolls (the document here, since nothing
        between this header and the viewport sets overflow). -->
-  <header class="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-4">
+  <header class="sticky top-0 z-10 flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-border bg-card px-4">
     <!-- SidebarTrigger doesn't set inheritAttrs: false and its root is <Button>, so aria-label
          lands on the button and takes precedence over the sr-only text, making shell.openMenu this
          button's accessible name. `label` supplies the translated sr-only text. -->

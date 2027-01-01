@@ -18,6 +18,10 @@
 @custom-variant dark (&:is(.app-dark *));
 
 :root {
+  /* The height of the sticky top bar; the page keeps a focused or revealed element below it. */
+  --topbar-height: 3.5rem;
+  /* The bar that holds Save on the create and edit pages below 768px, without the bottom safe area. */
+  --save-bar-height: 3.75rem;
   --background: #ffffff;
   --foreground: #111827;
   --card: #ffffff;
@@ -154,6 +158,21 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: calc(var(--topbar-height) + 1rem);
+  }
+
+  /* While a page has its Save bar (pinned to the bottom below 768px) the end of the page stays clear of it
+     and a focused or revealed element stops above it. The rules apply only while the bar is in the page. */
+  @media (width < 48rem) {
+    html:has([data-save-bar]) {
+      scroll-padding-bottom: calc(var(--save-bar-height) + env(safe-area-inset-bottom) + 1rem);
+    }
+    body:has([data-save-bar]) {
+      padding-bottom: calc(var(--save-bar-height) + env(safe-area-inset-bottom));
+    }
+  }
+
   /* Tailwind v4's preflight is `border: 0 solid` with NO colour (v3 defaulted every bare border
      to gray-200), so a vendored `border`/`border-r`/`border-b` utility with no accompanying
      colour class resolves to currentColor — i.e. whatever text colour happens to sit on that
@@ -181,10 +200,120 @@
     cursor: pointer;
   }
 
+  /* Text the user or the server wrote (names, messages) has no break to wrap at, so it may wrap at any
+     character instead of running out of its box. */
+  h1, h2, h3,
+  [role="alert"], [role="status"], output,
+  [data-slot="breadcrumb-link"], [data-slot="breadcrumb-page"],
+  [data-slot="dialog-title"], [data-slot="dialog-description"],
+  [data-slot="alert-dialog-title"], [data-slot="alert-dialog-description"],
+  [data-slot="sheet-title"], [data-slot="sheet-description"],
+  [data-sonner-toast] {
+    overflow-wrap: anywhere;
+  }
+
+  /* A heading in an editor table sits beside long cells; it may not break inside its words. */
+  .ProseMirror :is(h1, h2, h3) {
+    overflow-wrap: break-word;
+  }
+
+  /* A dialog is a grid whose single track is automatic, so a name without a break would widen the
+     track and push the buttons out of the box. The track may shrink instead. Popovers and sheets also
+     carry the role, but they are not grids, so the rule changes nothing for them. */
+  :is([role="dialog"], [role="alertdialog"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* A disabled control shows the default cursor; a text field would otherwise show the text
      cursor. */
   :is(:disabled, [aria-disabled="true"], [data-disabled]) {
     cursor: default;
+  }
+}
+
+/* Touch screens: a small control gets an invisible hit area of at least 1.5rem, and a dialog's close
+   button 2.5rem, so a fingertip lands on it. The area is an `::after` that does not move or resize the
+   control, so a control needs no `overflow: hidden` on itself and must sit in a box that does not clip
+   the area. Vendored controls are picked by `data-slot`, first-party ones carry `data-touch-target`.
+   A screen with any coarse pointer gets the areas, a laptop with a touch screen and a mouse
+   included: the area is not painted, and a mouse click near a control still reaches it. The image
+   resize handles follow the primary pointer only, see the second block. */
+@layer base {
+  @media (any-pointer: coarse) {
+    :is([data-slot="checkbox"], [data-slot="radio-group-item"], [data-slot="switch"], [data-touch-target]) {
+      --touch-target: 1.5rem;
+      position: relative;
+    }
+
+    /* The close button of a dialog, alert dialog or sheet: the last button directly in the box, with a
+       label for screen readers only. It keeps the absolute position its own classes give it (`relative`
+       here loses to that utility and only keeps the area inside any other button that matches); the
+       area leans toward the corner, away from the title. */
+    :is([role="dialog"], [role="alertdialog"]) > button:last-child:has(> .sr-only) {
+      --touch-target: 2.5rem;
+      position: relative;
+      --touch-x: 0.25rem;
+      --touch-y: -0.25rem;
+    }
+
+    :is(
+      [data-slot="checkbox"], [data-slot="radio-group-item"], [data-slot="switch"], [data-touch-target],
+      :is([role="dialog"], [role="alertdialog"]) > button:last-child:has(> .sr-only)
+    )::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: var(--touch-target);
+      min-height: var(--touch-target);
+      translate: calc(-50% + var(--touch-x, 0px)) calc(-50% + var(--touch-y, 0px));
+    }
+  }
+
+  /* The editor's image resize handles. A handle is pressed with a finger only where the primary pointer
+     is coarse; with a mouse beside a touch screen they keep their size. Upstream positions them
+     absolutely. A handle sits on the image's edge and the editor's box clips 0.625rem outside it, so
+     the area leans inward on the side that meets the box. */
+  @media (pointer: coarse) {
+    [data-resize-handle] {
+      --touch-target: 1.5rem;
+    }
+    [data-resize-handle*="left"] { --touch-x: 0.125rem; }
+    [data-resize-handle*="right"] { --touch-x: -0.125rem; }
+    [data-resize-handle*="top"] { --touch-y: 0.125rem; }
+    [data-resize-handle*="bottom"] { --touch-y: -0.125rem; }
+
+    [data-resize-handle]::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: var(--touch-target);
+      min-height: var(--touch-target);
+      translate: calc(-50% + var(--touch-x, 0px)) calc(-50% + var(--touch-y, 0px));
+    }
+
+    /* A small image keeps the area on its bottom-right handle only (`data-small`, set from the image's
+       size), leaning outward, so the rest of the image answers to a tap. */
+    [data-resize-container][data-small] [data-resize-handle]:not([data-resize-handle="bottom-right"])::after {
+      content: none;
+    }
+    [data-resize-container][data-small] [data-resize-handle="bottom-right"] {
+      --touch-x: 0.25rem;
+      --touch-y: 0.25rem;
+    }
+  }
+}
+
+/* A chip clips what sticks out of it, and its `overflow-hidden` is a utility, which a rule in the base
+   layer cannot beat. The chip's remove button needs the room for its area. */
+@media (any-pointer: coarse) {
+  [data-slot="badge"]:has([data-touch-target]) {
+    overflow: visible;
   }
 }
 

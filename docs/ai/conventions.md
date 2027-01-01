@@ -798,6 +798,35 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
 `Button` does it with `disabled:pointer-events-none`, and a plain element takes
 `disabled:cursor-default`.
 
+## Layout on every screen (frontend)
+
+The admin works from 320px wide, by touch, mouse and keyboard.
+
+- Wide content scrolls in its own box; the page never scrolls sideways. A grid that can hold long
+  content has a `minmax(0, 1fr)` track, and a flex child that may shrink has `min-w-0`.
+- No action depends only on hover, a right click or a modifier key. Give it a visible control as well.
+- A dialog that can be taller than the window uses `DialogScrollContent`. A popover takes
+  `max-h-(--reka-popover-content-available-height)` and `overflow-y-auto`.
+- A page or dialog you add to the template gets a scenario in `frontend/e2e/layout/scenarios.ts`. In a fork
+  that has its own pages, put them in a spec file of their own beside the core ones and leave `scenarios.ts`
+  alone. `frontend/e2e/README.md` says how to run the suite, what to adapt in a fork and how to remove it.
+
+## Touch targets (frontend)
+
+A control a finger taps must answer to an area of at least 24 by 24 px on a touch screen, and a
+dialog's close button to 40 by 40. `frontend/src/assets/tokens.css` ("Touch screens") gives that area
+to checkboxes, radios, switches and the close buttons of dialogs and sheets on any screen that has a
+coarse pointer (`any-pointer: coarse`), and to the image resize handles when the primary pointer is
+coarse. A control you add that is smaller than 24 px, a first-party icon button for example, gets the
+attribute `data-touch-target` on the element. Its box must not clip overflow, and it needs a few
+pixels to its neighbours.
+
+The area comes from `--touch-target`. `frontend/scripts/checkBuiltCss.ts` fails the build when a rule
+that uses that property sits outside a coarse-pointer media query, or when the `::after` rules that
+size the area lose one of the controls above. The layout suite (`e2e/layout/touch.spec.ts`) lists the
+controls below the limit in the pages and dialogs its scenarios open; a control in a menu or dialog
+that no scenario opens needs a scenario.
+
 ## Tests per layer
 
 - **Backend** (`tests/Struo.Tests`, xUnit, run with `dotnet test`): most tests take a fresh database
@@ -849,13 +878,16 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
   above states: it lives in `frontend/tests/`, not next to a source file, and runs under Vitest's
   `node` environment rather than `jsdom` (a `// @vitest-environment node` pragma, needed to read the
   snapshot file from disk without Vite's dev-server URL rewriting getting in the way).
-- **E2E** (Playwright, `frontend/playwright.config.ts`): two projects — `core` (`pnpm e2e`) runs
-  framework-only specs under `frontend/e2e/` (excluding `e2e/sample/**`) against the shipped
+- **E2E** (Playwright, `frontend/playwright.config.ts`): `core` (`pnpm e2e`) runs
+  framework-only specs under `frontend/e2e/` (excluding `e2e/sample/**` and `e2e/layout/**`) against the shipped
   template with zero content collections; `sample` (`pnpm e2e:sample`) runs `e2e/sample/**` and
   needs the Blog sample installed (`./struo sample:install`) and migrated first and is added to the config only while `e2e/sample/` exists.
-  Both need a live API and database, not just a build. CI's `e2e` job runs `core` against the
-  Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); `sample` is not run by
-  CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
+  Both need a live API and database, not just a build. The `layout-chromium`, `layout-firefox` and `layout-webkit`
+  projects (`pnpm e2e:layout`; the last two only with `E2E_ALL_BROWSERS=1`) run `e2e/layout/**` with every `/api`
+  request answered by a mock, so they need only a served build; they exist while `e2e/layout/` does.
+  `pnpm e2e:typecheck` type-checks the `core` and `layout` specs; `e2e/sample` is not included. CI's `e2e` job runs `core` in Chromium against the
+  Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); its `layout` job runs the layout
+  suite, one job per engine, against the admin image alone; `sample` is not run by CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
   a `docker` job (builds and smoke-tests the two container images and the Compose stack —
   the manual's chapter "Deployment", sections "The two container images" and "The local Compose
   stack") and two `sonar-*` jobs; none of these is a standing gate. The root `Dockerfile`'s floating

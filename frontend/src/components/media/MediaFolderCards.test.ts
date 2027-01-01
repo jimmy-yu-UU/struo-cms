@@ -395,3 +395,84 @@ describe('MediaFolderCards', () => {
     })
   })
 })
+
+describe('MediaFolderCards selecting', () => {
+  it('shows a checkbox named after each folder before anything is selected', () => {
+    const w = mountCards(false, { selecting: true, canMove: true })
+    const boxes = w.findAll('[role="checkbox"]')
+    expect(boxes).toHaveLength(2)
+    expect(w.get(`label[for="${boxes[0].attributes('id')}"]`).text()).toContain('Alpha')
+  })
+
+  it('toggles the folder on a tap of the card or of its open control, and never opens it', async () => {
+    const w = mountCards(false, { selecting: true, canMove: true })
+    await w.findAll('.folder-card')[0].trigger('click')
+    await w.findAll('.folder-card')[1].find('.folder-card__open').trigger('click')
+    await w.findAll('.folder-card')[1].find('.folder-card__name').trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['folder', 'a'], ['folder', 'b'], ['folder', 'b']])
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('does nothing on a tap of a folder that cannot be moved, and marks it unavailable', async () => {
+    const w = mountCards(false, { selecting: true, canMove: false })
+    const card = w.findAll('.folder-card')[0]
+    expect(card.classes()).toContain('is-unavailable')
+    await card.trigger('click')
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('opens the folder on a plain click while it is off', async () => {
+    const w = mountCards(false, { canMove: true })
+    await w.findAll('.folder-card')[0].trigger('click')
+    expect(w.emitted('open')?.[0]).toEqual(['a'])
+    expect(w.findAll('.folder-card')[0].attributes('aria-disabled')).toBeUndefined()
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])('a %o click toggles in both states', async (mods) => {
+    for (const selecting of [false, true]) {
+      const w = mountCards(false, { selecting, canMove: true })
+      await w.findAll('.folder-card')[0].trigger('click', mods)
+      expect(w.emitted('toggleSelect')).toEqual([['folder', 'a']])
+      expect(w.emitted('open')).toBeUndefined()
+    }
+  })
+})
+describe('MediaFolderCards selecting, for a screen reader', () => {
+  it('gives the open control a pressed state in the mode only', () => {
+    const on = mountCards(false, { selecting: true, canMove: true, selection: { files: [], folders: ['b'] } })
+    expect(on.findAll('.folder-card__open').map((b) => b.attributes('aria-pressed'))).toEqual(['false', 'true'])
+    const off = mountCards(false, { canMove: true })
+    expect(off.get('.folder-card__open').attributes('aria-pressed')).toBeUndefined()
+  })
+
+  it('puts aria-disabled on the control, not on the card', () => {
+    const w = mountCards(false, { selecting: true, canMove: false })
+    expect(w.get('.folder-card').attributes('aria-disabled')).toBeUndefined()
+    expect(w.get('.folder-card__open').attributes('aria-disabled')).toBe('true')
+  })
+})
+// Raw touch events: a long press opens the menu, and some browsers send a click on the release.
+async function rawLongPress(el: Element): Promise<void> {
+  const fire = (type: string) => {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+    Object.defineProperty(ev, 'pointerType', { value: 'touch' })
+    el.dispatchEvent(ev)
+  }
+  fire('pointerdown')
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await flushPromises()
+  fire('pointerup')
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+}
+
+describe('MediaFolderCards, the click that ends a long press', () => {
+  it.each([false, true])('opens nothing and toggles nothing, then the next tap works (mode on: %s)', async (selecting) => {
+    const w = mountCards(false, { selecting, canMove: true })
+    await rawLongPress(w.findAll('.folder-card')[0].element)
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    await w.findAll('.folder-card')[0].trigger('click')
+    expect(selecting ? w.emitted('toggleSelect') : w.emitted('open')).toHaveLength(1)
+  })
+})

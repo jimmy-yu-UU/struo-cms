@@ -507,4 +507,128 @@ describe('MediaFileList', () => {
       expect(setData).toHaveBeenCalledWith(DRAG_MIME, serializeMovePayload(selection))
     })
   })
+
+  it('marks the cells that hide on a narrow window and titles the name with the full name', () => {
+    const w = mountList({ folders })
+    expect(w.findAll('th.media-list__extra')).toHaveLength(4)
+    for (const row of w.findAll('tbody tr')) expect(row.findAll('td.media-list__extra')).toHaveLength(4)
+    expect(w.get('.media-list__open').attributes('title')).toBe(w.get('.media-list__open').text())
+  })
+
+  it('measures the width it has itself, so the detail columns follow the list and not the window', () => {
+    const w = mountList()
+    expect(w.get('.media-list-box').element.querySelector('table.media-list')).not.toBeNull()
+  })
+  it('titles the type of a file with its full text, so a long one can be cut', () => {
+    const w = mountList()
+    expect(w.get('tbody td.media-list__extra').attributes('title')).toBe('image/png')
+  })
+})
+
+describe('MediaFileList selecting', () => {
+  const grants = { canMoveFiles: true, canMoveFolders: true, folders }
+
+  it('shows a checkbox named after each file and folder before anything is selected', () => {
+    const w = mountList({ selecting: true, ...grants })
+    const labels = w.findAll('[role="checkbox"]').map((b) => b.attributes('aria-label'))
+    expect(labels).toHaveLength(3)
+    expect(labels.join('|')).toContain('Docs')
+    expect(labels.join('|')).toContain('a.png')
+  })
+
+  it('shows no checkbox while it is off and nothing is selected', () => {
+    expect(mountList({ ...grants }).find('[role="checkbox"]').exists()).toBe(false)
+  })
+
+  it('toggles a file on a tap of the row or its name, and does not open it', async () => {
+    const w = mountList({ selecting: true, ...grants })
+    const row = w.findAll('tbody tr')[1]
+    await row.trigger('click')
+    await row.find('.media-list__open').trigger('click')
+    await row.find('.file-thumb').trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['file', 'f1'], ['file', 'f1'], ['file', 'f1']])
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('toggles a folder on a tap of the row or its name, and does not open it', async () => {
+    const w = mountList({ selecting: true, ...grants })
+    const row = w.findAll('tbody tr')[0]
+    await row.trigger('click')
+    await row.find('.media-list__open').trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['folder', 'd1'], ['folder', 'd1']])
+    expect(w.emitted('openFolder')).toBeUndefined()
+  })
+
+  it('does nothing on a tap of an item that cannot be moved, and marks the row unavailable', async () => {
+    const w = mountList({ selecting: true, canMoveFiles: false, canMoveFolders: false, folders })
+    for (const row of w.findAll('tbody tr')) {
+      expect(row.attributes('aria-disabled')).toBe('true')
+      expect(row.classes()).toContain('is-unavailable')
+      await row.trigger('click')
+      await row.find('.media-list__open').trigger('click')
+    }
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('openFolder')).toBeUndefined()
+  })
+
+  it('marks only what cannot be moved', () => {
+    const w = mountList({ selecting: true, canMoveFiles: true, canMoveFolders: false, folders })
+    const rows = w.findAll('tbody tr')
+    expect(rows[0].attributes('aria-disabled')).toBe('true')
+    expect(rows[1].attributes('aria-disabled')).toBeUndefined()
+  })
+
+  it('opens on a plain click while it is off', async () => {
+    const w = mountList({ ...grants })
+    await w.findAll('tbody tr')[1].trigger('click')
+    await w.findAll('tbody tr')[0].trigger('click')
+    expect(w.emitted('open')?.[0]).toEqual(['f1'])
+    expect(w.emitted('openFolder')?.[0]).toEqual(['d1'])
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])('a %o click toggles in both states', async (mods) => {
+    for (const selecting of [false, true]) {
+      const w = mountList({ selecting, ...grants })
+      await w.findAll('tbody tr')[1].trigger('click', mods)
+      await w.findAll('tbody tr')[0].trigger('click', mods)
+      expect(w.emitted('toggleSelect')).toEqual([['file', 'f1'], ['folder', 'd1']])
+    }
+  })
+})
+describe('MediaFileList selecting, for a screen reader', () => {
+  it('gives each name button a pressed state in the mode only', () => {
+    const grants = { canMoveFiles: true, canMoveFolders: true, folders, selection: { files: ['f2'], folders: ['d1'] } }
+    const on = mountList({ selecting: true, ...grants })
+    expect(on.findAll('.media-list__open').map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false', 'true'])
+    const off = mountList({ ...grants })
+    expect(off.findAll('.media-list__open').map((b) => b.attributes('aria-pressed'))).toEqual([undefined, undefined, undefined])
+  })
+})
+// Raw touch events: a long press opens the menu, and some browsers send a click on the release.
+async function rawLongPress(el: Element): Promise<void> {
+  const fire = (type: string) => {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+    Object.defineProperty(ev, 'pointerType', { value: 'touch' })
+    el.dispatchEvent(ev)
+  }
+  fire('pointerdown')
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await flushPromises()
+  fire('pointerup')
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+}
+
+describe('MediaFileList, the click that ends a long press', () => {
+  it.each([false, true])('opens nothing and toggles nothing on a file row or a folder row, then the next tap works (mode on: %s)', async (selecting) => {
+    for (const [index, opened] of [[1, 'open'], [0, 'openFolder']] as const) {
+      const w = mountList({ selecting, canMoveFiles: true, canMoveFolders: true, folders })
+      await rawLongPress(w.findAll('tbody tr')[index].element)
+      expect(w.emitted(opened)).toBeUndefined()
+      expect(w.emitted('toggleSelect')).toBeUndefined()
+      await w.findAll('tbody tr')[index].trigger('click')
+      expect(selecting ? w.emitted('toggleSelect') : w.emitted(opened)).toHaveLength(1)
+
+    }
+  })
 })

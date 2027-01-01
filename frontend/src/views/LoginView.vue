@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -9,19 +9,24 @@ import PasswordInput from '@/components/form/PasswordInput.vue'
 import { useAuthStore, SessionNotKeptError } from '../stores/authStore'
 import { useAppConfigStore } from '../stores/appConfigStore'
 import { apiClient, ApiError } from '../api/apiClient'
-import { fixedSentenceFor } from '../api/errorCodeMessage'
+import { fixedMessageFor } from '../api/errorCodeMessage'
 import { apiPath, withRawQuery } from '../api/apiPath'
-import { tooManyRequestsMessage } from '@/lib/apiErrorMessage'
+import { tooManyRequestsMessage, type LocalizedMessage } from '@/lib/apiErrorMessage'
 import { encodeRedirectParam, safeRedirect, ssoReturnUrl } from '@/lib/safeRedirect'
 import { resolveSsoIcon } from '@/lib/ssoIcons'
 import { navigationCompleted } from '@/lib/navigation'
 import BrandMark from '../components/shell/BrandMark.vue'
+import UiLanguageSwitcher from '../components/shell/UiLanguageSwitcher.vue'
 
 const email = ref('')
 const password = ref('')
-const error = ref('')
-const notice = ref('')
+// What to say, not the sentence: the text is worded on every render, so it follows the interface
+// language when that changes while the message is on screen.
+const error = ref<LocalizedMessage | null>(null)
+const notice = ref<LocalizedMessage | null>(null)
 const submitting = ref(false)
+// True while the language list is open: a failed sign-in leaves the focus in it.
+const languageOpen = ref(false)
 const errorEl = useTemplateRef<HTMLElement>('alertEl')
 // Signed in, but no page could be opened: signing in again would only repeat the request.
 const signedIn = ref(false)
@@ -37,10 +42,13 @@ const { brandName, oidcProviders } = storeToRefs(appConfig)
 const redirectTarget = safeRedirect(route.query.redirect)
 
 const submitLabel = computed(() => (submitting.value ? t('login.submitting') : t('login.submit')))
+const worded = (message: LocalizedMessage | null): string => (message ? t(message.key, message.params ?? {}) : '')
+const errorText = computed(() => worded(error.value))
+const noticeText = computed(() => worded(notice.value))
 
 async function onSubmit() {
   if (submitting.value || signedIn.value) return
-  error.value = ''
+  error.value = null
   submitting.value = true
   try {
     await auth.login(email.value, password.value)
@@ -63,34 +71,44 @@ async function openApp(): Promise<void> {
   if (await navigationCompleted(() => router.push(redirectTarget ?? { name: 'dashboard' }))) return
   signedIn.value = true
   if (await navigationCompleted(() => router.replace({ name: 'dashboard' }))) return
-  await showError(t('login.signedInNotOpened'))
+  await showError({ key: 'login.signedInNotOpened' })
 }
 
 // The submit button is disabled while the request runs, which drops the focus onto the page; the
-// message is where it lands once the failure is shown.
-async function showError(message: string): Promise<void> {
+// message is where it lands once the failure is shown. Only a message that appears takes the focus: a change
+// of interface language rewords the one on screen and leaves the focus where the person put it. While the
+// language list is open it keeps the focus, and the message takes it when the list closes: it sits behind
+// the list, where a screen reader does not announce it.
+let focusMessageWhenListCloses = false
+
+async function showError(message: LocalizedMessage): Promise<void> {
   error.value = message
   await nextTick()
-  errorEl.value?.focus()
+  if (languageOpen.value) focusMessageWhenListCloses = true
+  else errorEl.value?.focus()
 }
+
+watch(languageOpen, async (open) => {
+  if (open || !focusMessageWhenListCloses) return
+  focusMessageWhenListCloses = false
+  await nextTick()
+  errorEl.value?.focus()
+})
 
 // The server's prose is English-only and deliberately vague, so it is never displayed: map the
 // machine-readable code to a localized sentence and keep the server message as a last resort.
 // UNAUTHORIZED covers both "wrong password" and "no such account" — that pair must stay
 // indistinguishable (the account-enumeration surface), so they share one message here by design;
 // a future maintainer should not "improve" this by splitting them back apart.
-function loginErrorMessage(e: unknown): string {
-  if (e instanceof SessionNotKeptError) return t('login.sessionNotKept')
-  if (!(e instanceof ApiError)) return t('login.failed')
+function loginErrorMessage(e: unknown): LocalizedMessage {
+  if (e instanceof SessionNotKeptError) return { key: 'login.sessionNotKept' }
+  if (!(e instanceof ApiError)) return { key: 'login.failed' }
   switch (e.code) {
-    case 'UNAUTHORIZED': return t('login.invalidCredentials')
-    case 'ACCOUNT_INACTIVE': return t('login.accountInactive')
-    case 'DATABASE_UNAVAILABLE': return fixedSentenceFor(e.code, e.retryAfterSeconds) ?? t('login.failed')
-    case 'TOO_MANY_REQUESTS': {
-      const m = tooManyRequestsMessage(e)
-      return t(m.key, m.params ?? {})
-    }
-    default: return t('login.failed')
+    case 'UNAUTHORIZED': return { key: 'login.invalidCredentials' }
+    case 'ACCOUNT_INACTIVE': return { key: 'login.accountInactive' }
+    case 'DATABASE_UNAVAILABLE': return fixedMessageFor(e.code, e.retryAfterSeconds) ?? { key: 'login.failed' }
+    case 'TOO_MANY_REQUESTS': return tooManyRequestsMessage(e)
+    default: return { key: 'login.failed' }
   }
 }
 
@@ -117,7 +135,7 @@ const REASON_NOTICE_KEYS: Record<string, string> = {
 function showReasonNotice(): boolean {
   const reason = route.query.reason
   if (typeof reason !== 'string' || !Object.hasOwn(REASON_NOTICE_KEYS, reason)) return false
-  notice.value = t(REASON_NOTICE_KEYS[reason])
+  notice.value = { key: REASON_NOTICE_KEYS[reason] }
   return true
 }
 
@@ -127,7 +145,7 @@ onMounted(() => {
   if (code === undefined && !hasReason) return
   if (code !== undefined) {
     const key = typeof code === 'string' && Object.hasOwn(SSO_ERROR_KEYS, code) ? SSO_ERROR_KEYS[code] : undefined
-    error.value = t(key ?? 'login.ssoFailed')
+    error.value = { key: key ?? 'login.ssoFailed' }
   }
   // Drop the one-shot params so a refresh does not show the message again; the redirect stays.
   void router.replace(redirectTarget ? { name: 'login', query: { redirect: redirectTarget } } : { name: 'login' })
@@ -184,18 +202,18 @@ function onSso(providerId: string) {
 
         <Button type="submit" class="w-full" :disabled="submitting || signedIn">{{ submitLabel }}</Button>
 
-        <output v-if="notice" class="notice block text-muted-foreground">{{ notice }}</output>
-        <p v-if="error" ref="alertEl" class="error" role="alert" tabindex="-1">{{ error }}</p>
+        <output v-if="noticeText" class="notice block text-muted-foreground">{{ noticeText }}</output>
+        <p v-if="errorText" ref="alertEl" class="error" role="alert" tabindex="-1">{{ errorText }}</p>
 
         <template v-if="oidcProviders.length > 0">
           <div class="divider text-muted-foreground" role="separator" :aria-label="t('login.or')">{{ t('login.or') }}</div>
-          <div class="grid gap-2">
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
             <Button
               v-for="provider in oidcProviders"
               :key="provider.id"
               type="button"
               variant="secondary"
-              class="sso-btn w-full"
+              class="sso-btn h-auto min-h-9 w-full whitespace-normal"
               data-test="sso"
               :data-provider="provider.id"
               @click="onSso(provider.id)"
@@ -207,21 +225,42 @@ function onSso(providerId: string) {
         </template>
       </form>
     </div>
+    <div class="login-language">
+      <div class="login-language-control">
+        <UiLanguageSwitcher always @open-change="languageOpen = $event" />
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .login-wrap {
   min-height: 100dvh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 24px;
   background: var(--bg);
 }
+/* An empty space above and the language control below share what the card leaves over, so the card
+   stays centred. The control never shrinks below its own height: a window too short for both lifts the
+   card only as far as needed, and then the page scrolls. */
+.login-wrap::before {
+  content: '';
+  flex: 1 1 0;
+}
+.login-language {
+  flex: 1 1 0;
+}
+.login-language-control {
+  padding-top: 16px;
+}
 .login-card {
+  flex: none;
   width: min(420px, 100%);
   padding: 40px 36px 32px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 26px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -240,10 +279,12 @@ function onSso(providerId: string) {
 }
 .login-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .divider {

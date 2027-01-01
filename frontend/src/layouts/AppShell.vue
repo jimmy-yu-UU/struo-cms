@@ -41,7 +41,7 @@ onMounted(() => {
 <template>
   <SidebarProvider>
     <TheSidebar />
-    <SidebarInset>
+    <SidebarInset class="min-w-0">
       <TheTopbar />
       <!-- SidebarInset already renders the document's <main data-slot="sidebar-inset"> — a
            second nested <main> here would be invalid HTML and give screen readers two
@@ -50,7 +50,9 @@ onMounted(() => {
            bounded height to scroll within (min-h-svh is a floor, not a cap), so that class
            was dead — scrolling genuinely happens at the document level; see TheTopbar's
            sticky header for how the topbar stays pinned through that. overflow-x-clip is
-           real and stays: it bounds horizontal overflow regardless of vertical scroll model. -->
+           real and stays: it bounds horizontal overflow regardless of vertical scroll model.
+           SidebarInset is a flex item next to the sidebar gap; min-w-0 lets it shrink to the
+           space left, so wide content cannot push the page wider than the window. -->
       <div class="min-w-0 flex-1 overflow-x-clip bg-card">
         <div class="px-7 pb-12 pt-6 max-[520px]:px-4 max-[520px]:pb-10 max-[520px]:pt-4">
           <AppBreadcrumb />

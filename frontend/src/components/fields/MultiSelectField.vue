@@ -51,11 +51,12 @@ function toggleValue(value: string): void {
          hazards. Each chip's own remove button carries the accessible name; the Badge text beside
          it is plain content. -->
     <div v-if="selectedOptions.length" class="flex flex-wrap gap-1.5">
-      <Badge v-for="opt in selectedOptions" :key="opt.value" variant="secondary" class="gap-1 py-0.5 pr-1">
-        {{ opt.label }}
+      <Badge v-for="opt in selectedOptions" :key="opt.value" variant="secondary" class="max-w-full gap-1 py-0.5 pr-1">
+        <span class="min-w-0 truncate" :title="opt.label">{{ opt.label }}</span>
         <button
           type="button"
-          class="inline-flex size-4 items-center justify-center rounded-full hover:bg-foreground/10"
+          data-touch-target
+          class="inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-foreground/10"
           :aria-label="t('fields.removeOption', { label: opt.label })"
           :disabled="disabled"
           @click="toggleValue(opt.value)"

@@ -29,9 +29,12 @@ const props = withDefaults(defineProps<{
   trashMode?: boolean
   // Batch selection: the same MovePayload the view shares across all four media surfaces.
   selection?: MovePayload
+  // Selection mode: a tap toggles the row in the batch selection instead of opening it, and the
+  // checkboxes show before anything is selected.
+  selecting?: boolean
 }>(), {
   folders: () => [], canManageFolders: false, canMoveFiles: false, canMoveFolders: false,
-  selection: () => ({ files: [], folders: [] }),
+  selection: () => ({ files: [], folders: [] }), selecting: false,
 })
 
 const emit = defineEmits<{
@@ -51,6 +54,14 @@ const emit = defineEmits<{
 const droppingId = ref<string | null>(null)
 
 const hasSelection = computed(() => selectionCount(props.selection) > 0)
+const showChecks = computed(() => props.selecting || hasSelection.value)
+// In the mode an item the user may not move is greyed and ignores a tap.
+const filesUnavailable = computed(() => props.selecting && !props.canMoveFiles)
+const foldersUnavailable = computed(() => props.selecting && !props.canMoveFolders)
+// The name button is a toggle while selecting: a screen reader hears whether the row is selected.
+function pressed(unavailable: boolean, picked: boolean): 'true' | 'false' | undefined {
+  return props.selecting && !unavailable ? String(picked) as 'true' | 'false' : undefined
+}
 function isPickedFile(id: string): boolean { return props.selection.files.includes(id) }
 function isPickedFolder(id: string): boolean { return props.selection.folders.includes(id) }
 // The real guards -- reachable from both the checkbox and the ctrl/shift-click row click below,
@@ -65,11 +76,11 @@ function toggleFolderSelect(id: string): void {
   emit('toggleSelect', 'folder', id)
 }
 function onFileRowClick(ev: MouseEvent, id: string): void {
-  if (ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleFileSelect(id); return }
+  if (props.selecting || ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleFileSelect(id); return }
   emit('open', id)
 }
 function onFolderRowClick(ev: MouseEvent, id: string): void {
-  if (ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleFolderSelect(id); return }
+  if (props.selecting || ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleFolderSelect(id); return }
   emit('openFolder', id)
 }
 
@@ -152,16 +163,17 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
 </script>
 
 <template>
+  <div class="media-list-box">
   <table class="media-list">
     <thead>
       <tr>
-        <th v-if="hasSelection" class="media-list__select-col"></th>
+        <th v-if="showChecks" class="media-list__select-col"></th>
         <th class="media-list__thumb-col text-muted-foreground"></th>
         <th class="text-muted-foreground">{{ $t('media.colName') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colType') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colSize') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colDimensions') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colUploaded') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colType') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colSize') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colDimensions') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colUploaded') }}</th>
         <th v-if="showActionsColumn()" class="media-list__actions-col text-muted-foreground"></th>
       </tr>
     </thead>
@@ -175,6 +187,8 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
         @remove="emit('removeFolder', d)"
       >
         <tr class="media-list__row"
+            :class="{ 'is-unavailable': foldersUnavailable }"
+            :aria-disabled="foldersUnavailable ? 'true' : undefined"
             :draggable="canMoveFolders ? 'true' : undefined"
             :data-dropping="droppingId === d.id ? 'true' : undefined"
             @click="onFolderRowClick($event, d.id)"
@@ -184,7 +198,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
             @dragover.prevent="onDragOver($event, d.id)"
             @dragleave="onDragLeave"
             @drop.prevent="onDrop($event, d.id)">
-          <td v-if="hasSelection" class="media-list__select">
+          <td v-if="showChecks" class="media-list__select">
             <Checkbox
               v-if="canMoveFolders"
               :model-value="isPickedFolder(d.id)"
@@ -200,15 +214,18 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
             <button
               type="button"
               class="media-list__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              :title="d.name"
+              :aria-disabled="foldersUnavailable ? 'true' : undefined"
+              :aria-pressed="pressed(foldersUnavailable, isPickedFolder(d.id))"
               @click.stop="onFolderRowClick($event, d.id)"
             >
               {{ d.name }}
             </button>
           </td>
-          <td>{{ $t('media.colTypeFolder') }}</td>
-          <td>—</td>
-          <td>—</td>
-          <td>—</td>
+          <td class="media-list__extra">{{ $t('media.colTypeFolder') }}</td>
+          <td class="media-list__extra">—</td>
+          <td class="media-list__extra">—</td>
+          <td class="media-list__extra">—</td>
           <td v-if="showActionsColumn()" class="media-list__actions">
             <template v-if="canManageFolders">
               <Button type="button" variant="ghost" size="icon-sm" :aria-label="$t('media.folderRename')"
@@ -239,13 +256,15 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
       >
         <tr
           class="media-list__row"
+          :class="{ 'is-unavailable': filesUnavailable }"
+          :aria-disabled="filesUnavailable ? 'true' : undefined"
           :draggable="canMoveFiles ? 'true' : undefined"
           @click="onFileRowClick($event, f.id)"
           @contextmenu.stop
           @pointerdown.stop
           @dragstart="onFileDragStart($event, f)"
         >
-          <td v-if="hasSelection" class="media-list__select">
+          <td v-if="showChecks" class="media-list__select">
             <Checkbox
               v-if="canMoveFiles"
               :model-value="isPickedFile(f.id)"
@@ -259,15 +278,18 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
             <button
               type="button"
               class="media-list__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              :title="f.fileName"
+              :aria-disabled="filesUnavailable ? 'true' : undefined"
+              :aria-pressed="pressed(filesUnavailable, isPickedFile(f.id))"
               @click.stop="onFileRowClick($event, f.id)"
             >
               {{ f.fileName }}
             </button>
           </td>
-          <td>{{ f.contentType }}</td>
-          <td>{{ formatFileSize(f.size) }}</td>
-          <td>{{ dims(f) }}</td>
-          <td>{{ uploaded(f) }}</td>
+          <td class="media-list__extra" :title="f.contentType">{{ f.contentType }}</td>
+          <td class="media-list__extra">{{ formatFileSize(f.size) }}</td>
+          <td class="media-list__extra">{{ dims(f) }}</td>
+          <td class="media-list__extra">{{ uploaded(f) }}</td>
           <td v-if="showActionsColumn()" class="media-list__actions">
             <slot name="actions" :file="f" />
           </td>
@@ -275,6 +297,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
       </MediaContextMenu>
     </tbody>
   </table>
+  </div>
 </template>
 
 <style scoped>
@@ -294,19 +317,31 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
   transition: background var(--speed, .15s);
 }
 .media-list__row:hover { background: var(--surface-2); }
+.media-list__row.is-unavailable { opacity: 0.5; cursor: default; }
+.media-list__row.is-unavailable:hover { background: none; }
+.media-list__row.is-unavailable .media-list__open { cursor: default; }
 .media-list td {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
   color: var(--fg);
   vertical-align: middle;
 }
-.media-list__select-col { width: 40px; }
-.media-list__select { width: 40px; }
+.media-list__select-col { width: 40px; min-width: 40px; }
+.media-list__select { width: 40px; min-width: 40px; }
 .media-list__thumb-col { width: 64px; }
 .media-list__thumb { width: 56px; }
-.media-list__name { font-weight: 500; padding: 0; }
+/* The name takes the width the other cells leave (max-width: 0 with width: 100% is the table-cell
+   idiom for "fill, and let the text truncate"); every other cell keeps its text on one line. */
+.media-list__name { font-weight: 500; padding: 0; width: 100%; max-width: 0; }
+.media-list th,
+.media-list td:not(.media-list__name) { white-space: nowrap; }
+/* The type of a file can be a long identifier; it is cut, its full text is the title. */
+.media-list td.media-list__extra { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
 .media-list__open {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   width: 100%;
   padding: 8px 12px;
   margin: 0;
@@ -318,7 +353,14 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
   text-align: left;
   cursor: pointer;
 }
-.media-list__actions-col { width: 6rem; }
+.media-list__actions-col { width: 6rem; min-width: 6rem; }
 .media-list__actions { display: flex; gap: 4px; justify-content: flex-end; }
+/* Type, size, dimensions and upload date are in the file's detail dialog. They show only when the
+   list itself is wide enough to leave the name about 200px beside them; the list's own width
+   counts, not the window's, because the sidebar takes a different share of it at each width. */
+.media-list-box { container-type: inline-size; width: 100%; }
+@container (max-width: 839px) {
+  .media-list__extra { display: none; }
+}
 .media-list__row[data-dropping='true'] td { box-shadow: inset 0 0 0 1px var(--primary); }
 </style>

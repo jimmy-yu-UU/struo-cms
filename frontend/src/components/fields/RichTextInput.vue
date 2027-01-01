@@ -2,6 +2,7 @@
 import { ref, watch, onBeforeUnmount, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEditor, EditorContent, type Editor } from '@tiptap/vue-3'
+import { Captions } from '@lucide/vue'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
@@ -13,6 +14,7 @@ import Superscript from '@tiptap/extension-superscript'
 import { Placeholder } from '@tiptap/extensions'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import MediaGrid from '../media/MediaGrid.vue'
 import RichTextBubbleMenu from './RichTextBubbleMenu.vue'
 import RichTextCommandButton from './RichTextCommandButton.vue'
@@ -28,9 +30,11 @@ import {
   type RichTextCommand, type RichTextCommandContext,
 } from './richTextCommands'
 import { HEADING_LEVELS, type HeadingLevel } from './richTextHeadings'
-import { isInEditorTable, type TableAction } from './richTextTableActions'
-import { isEditorImage, type ImageAction } from './richTextImageActions'
+import type { TableAction } from './richTextTableActions'
+import type { ImageAction } from './richTextImageActions'
+import { useRichTextPress } from './useRichTextPress'
 import { createDialogFocus } from './richTextDialogFocus'
+import { guardUnmovedResize, markSmallImage, type MarkableView, type ResizableView } from './richTextImageResize'
 import { RichTextSlashExtension } from './richTextSlashExtension'
 import type { FileRow } from '../media/FileThumbnail.vue'
 import { itemsApi } from '../../api/itemsApi'
@@ -39,6 +43,7 @@ import { fileContentDisplayUrl, absolutizeImageSrc, normalizeForStorage } from '
 import { debounce } from '../../lib/debounce'
 import { createLatestWins } from '../../lib/latestWins'
 import { toFileRows } from '../../lib/toFileRow'
+import { scrollClearance } from '../../lib/scrollClearance'
 
 defineOptions({ name: 'RichTextInput' })
 
@@ -221,6 +226,11 @@ function editorAttributes(): Record<string, string> {
   return attributes
 }
 
+// Built in one place for the editor and for the update when an aria prop changes.
+function buildEditorProps() {
+  return { attributes: editorAttributes(), scrollThreshold: scrollClearance, scrollMargin: scrollClearance }
+}
+
 const editor = useEditor({
   content: absolutizeImageSrc(props.modelValue || ''),
   editable: !props.disabled,
@@ -228,7 +238,7 @@ const editor = useEditor({
   // stays full width for its border/toolbar while the content measure caps well short of it,
   // leaving the padded box wider than the editable — the @click.self handler below hands a
   // click landing in that gap off to the editor instead of leaving it dead.
-  editorProps: { attributes: editorAttributes() },
+  editorProps: buildEditorProps(),
   extensions: [
     StarterKit.configure({ heading: { levels: [...HEADING_LEVELS] }, underline: false, link: false }),
     // HTMLAttributes.target/rel: null, not omitted -- the Link extension's own upstream defaults
@@ -258,6 +268,18 @@ const editor = useEditor({
         return {
           ...this.parent?.(),
           height: { default: null, rendered: false },
+        }
+      },
+      // A press on a handle that does not resize the image stores no width; a small image is marked
+      // for the touch styles.
+      addNodeView() {
+        const build = this.parent?.()
+        if (!build) return null
+        return (props) => {
+          const view = build(props)
+          guardUnmovedResize(view as unknown as ResizableView)
+          markSmallImage(view as unknown as MarkableView)
+          return view
         }
       },
     }).configure({
@@ -294,9 +316,16 @@ const editor = useEditor({
   // inside its own nextTick() after reparenting the editor's DOM, which would discard a
   // setEditable() call made any earlier.
   onCreate: ({ editor: created }) => {
-    if (!props.disabled) return
     suppressEmit = true
-    try { created.setEditable(false) } finally { suppressEmit = false }
+    try {
+      // The trailing-node plugin adds the paragraph after a final table, code block or image on the
+      // first transaction it sees. Without this it arrives inside the first command instead, and a
+      // command that holds its transaction across that change is rejected as mismatched (and a
+      // toolbar action on an untouched document silently does nothing). An empty transaction makes
+      // the paragraph exist before anybody acts, and stays out of the undo history.
+      created.view.dispatch(created.state.tr.setMeta('addToHistory', false))
+      if (props.disabled) created.setEditable(false)
+    } finally { suppressEmit = false }
   },
 })
 
@@ -310,7 +339,7 @@ watch(locale, () => {
 })
 
 watch(() => [props.id, props.ariaInvalid, props.ariaDescribedby], () => {
-  editor.value?.setOptions({ editorProps: { attributes: editorAttributes() } })
+  editor.value?.setOptions({ editorProps: buildEditorProps() })
 })
 
 // Keep the editor in sync with external model changes without clobbering the cursor.
@@ -390,58 +419,20 @@ function onTableSizeDialogOpenChange(open: boolean): void {
   if (!open) refocusAfterDialogCancel()
 }
 
-// Which action list RichTextContextMenu shows for the CURRENT right-click.
-const contextMenuTarget = ref<'table' | 'image' | null>(null)
-
 const contentRoot = ref<HTMLElement | null>(null)
+const contextMenuRef = ref<InstanceType<typeof RichTextContextMenu> | null>(null)
+const {
+  contextMenuTarget, onContentContextMenu, onContentPointerDown, finishTouchResize, onContextMenuOpen,
+} = useRichTextPress(editor, () => !!props.disabled, contentRoot, contextMenuRef)
 
-// Runs in the CAPTURE phase on a wrapper that is a STRICT ANCESTOR of reka's own trigger element
-// (see the template below), and decides synchronously which menu the user gets.
-//
-// The handler MUST sit outside RichTextContextMenu, not on the element reka binds to:
-// stopPropagation() does not stop other listeners on the SAME element, and at-target listeners
-// fire in registration order, which is not ours to control. From a strict ancestor the capture
-// listener always runs first, so stopPropagation() reliably keeps the event away from reka.
-//
-// stopPropagation() rather than driving reka's own `disabled` prop, because that prop can never
-// arrive in time: reka's handleContextMenu reads `disabled` synchronously as its first statement,
-// and Vue applies prop updates on a microtask, which cannot run between capture and bubble.
-// Suppressing the event this way also stops ProseMirror's own contextmenu handler, whose only job
-// is to flush a pending IME composition -- an accepted trade for a possibly-stale native menu
-// mid-composition.
-//
-// The image check runs BEFORE the table check, and the order is load-bearing: `<td><img></td>` is
-// legal content and isInEditorTable would match it too, so the reverse order misroutes a click on
-// the image to the table menu.
-function onContentContextMenu(e: MouseEvent): void {
-  const root = contentRoot.value
+// Read while rendering, so the toolbar follows the selection (tiptap's editor state is reactive).
+function caretInTable(): boolean {
+  return !props.disabled && !!editor.value?.isActive('table')
+}
+
+function imageSelected(): boolean {
   const ed = editor.value
-  if (!root || !ed) { e.stopPropagation(); contextMenuTarget.value = null; return }
-
-  const img = isEditorImage(e.target, root)
-  if (img) {
-    if (props.disabled) { contextMenuTarget.value = null; return }
-    // posAtDOM, not posAtCoords like the table branch below: this handler already holds the <img>,
-    // so the position needs no layout. The <img> is never the node view's own `dom` (that is the
-    // [data-resize-container] wrapper) but it is that container's first descendant, so offset 0
-    // resolves to the position immediately before the image node -- which is what
-    // setNodeSelection needs.
-    contextMenuTarget.value = 'image'
-    ed.commands.setNodeSelection(ed.view.posAtDOM(img, 0))
-    return
-  }
-
-  if (!isInEditorTable(e.target, root)) { e.stopPropagation(); contextMenuTarget.value = null; return }
-  // Both disabled branches clear `target` rather than leaving it, so a read-only field can never
-  // keep an action list armed from an earlier right-click made while it was still editable.
-  if (props.disabled) { contextMenuTarget.value = null; return }
-  // Commands act on the current selection, so a right-click on a cell the caret is not in would
-  // otherwise apply to wherever the caret happens to be. posAtCoords needs real layout to resolve
-  // accurate coordinates, and jsdom lays nothing out -- this line needs a live browser check, not a
-  // jsdom test, to confirm the resolved position really does land in the cell under the cursor.
-  const at = ed.view.posAtCoords({ left: e.clientX, top: e.clientY })
-  if (at) ed.commands.focus(at.pos)
-  contextMenuTarget.value = 'table'
+  return !props.disabled && !!ed && selectedNodeOf(ed)?.type.name === 'image'
 }
 
 const imageAltDialogOpen = ref(false)
@@ -508,7 +499,7 @@ defineExpose({ editor, insertImage })
 </script>
 
 <template>
-  <div class="rich-text rounded-md border">
+  <div class="rich-text min-w-0 rounded-md border">
     <div v-if="editor" class="rich-text__toolbar flex flex-wrap gap-1 border-b p-1.5">
       <!--
         Three loops, not one: the heading, colour and table menus are their own components sitting
@@ -525,14 +516,21 @@ defineExpose({ editor, insertImage })
         :active-color="(editor.getAttributes('textStyle').color as string | undefined) ?? null"
         @pick="(c: string) => editor!.chain().focus().setColor(c).run()"
         @clear="editor!.chain().focus().unsetColor().run()" />
-      <RichTextTableMenu :disabled="disabled" @insert="onTableInsert" @custom-size="openTableSizeDialog" />
+      <RichTextTableMenu :disabled="disabled" :in-table="caretInTable()" @insert="onTableInsert"
+        @custom-size="openTableSizeDialog" @table-action="onTableAction" />
+      <Button v-if="imageSelected()" type="button" variant="ghost" size="icon" data-cmd="imageAlt"
+        :aria-label="t('fields.richtext.editAlt')" :title="t('fields.richtext.editAlt')"
+        @click="onImageAction('editAlt')">
+        <Captions />
+      </Button>
       <RichTextCommandButton v-for="cmd in TOOLBAR_AFTER_TABLE" :key="cmd.id" :command="cmd"
         :editor="editor" :disabled="disabled" @run="runCommand(cmd)" />
     </div>
-    <div ref="contentRoot" @contextmenu.capture="onContentContextMenu">
-      <RichTextContextMenu :disabled="disabled" :target="contextMenuTarget"
-        @table-action="onTableAction" @image-action="onImageAction">
-        <EditorContent class="rich-text__content min-h-32 p-2.5" :editor="editor"
+    <div ref="contentRoot" @contextmenu.capture="onContentContextMenu" @pointerdown.capture="onContentPointerDown"
+      @touchend.capture="finishTouchResize" @touchcancel.capture="finishTouchResize">
+      <RichTextContextMenu ref="contextMenuRef" :disabled="disabled" :target="contextMenuTarget"
+        @table-action="onTableAction" @image-action="onImageAction" @open="onContextMenuOpen">
+        <EditorContent class="rich-text__content min-h-32 overflow-x-auto p-2.5" :editor="editor"
           @click.self="editor?.chain().focus().run()" />
       </RichTextContextMenu>
     </div>

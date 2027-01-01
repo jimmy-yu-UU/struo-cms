@@ -62,6 +62,7 @@ function cycle(): void {
     <button
       v-else
       type="button"
+      data-touch-target
       class="inline-flex items-center gap-1 transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none hover:text-foreground"
       :title="actionLabel"
       :aria-label="`${props.label} — ${actionLabel}`"

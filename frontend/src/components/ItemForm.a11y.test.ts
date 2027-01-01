@@ -248,3 +248,32 @@ describe('ItemForm focus on validation errors', () => {
     expect(document.activeElement).toBe(labelTarget(w, 'status'))
   })
 })
+
+describe('ItemForm failed save: the message is brought into view', () => {
+  it('scrolls the message of the field that took focus to the nearest edge', async () => {
+    const meta: CollectionMeta = { name: 'a', label: 'A', relations: [], fields: [field('n', { interface: 'number', label: 'N' })] }
+    const w = mountForm(meta, emptyModel(), { errors: { n: MESSAGE } })
+    await settle()
+    const scroll = vi.fn()
+    const message = w.get('[data-field-key="n"] [role="alert"]').element
+    message.scrollIntoView = scroll
+    await reveal(w)
+    expect(document.activeElement).toBe(labelTarget(w, 'n'))
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'nearest' }))
+  })
+
+  it('scrolls straight away, once more on the next selection change, and then leaves the page to the user', async () => {
+    const meta: CollectionMeta = { name: 'a', label: 'A', relations: [], fields: [field('n', { interface: 'number', label: 'N' })] }
+    const w = mountForm(meta, emptyModel(), { errors: { n: MESSAGE } })
+    await settle()
+    const scroll = vi.fn()
+    w.get('[data-field-key="n"] [role="alert"]').element.scrollIntoView = scroll
+    await reveal(w)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    document.dispatchEvent(new Event('selectionchange'))
+    expect(scroll).toHaveBeenCalledTimes(2)
+    await new Promise((resolve) => { requestAnimationFrame(() => { resolve(null) }) })
+    document.dispatchEvent(new Event('selectionchange'))
+    expect(scroll).toHaveBeenCalledTimes(2)
+  })
+})

@@ -7,7 +7,12 @@ import { folderPath, type FolderRow } from '../../lib/folderTree'
 import { canMoveFolder, type MovePayload } from '../../lib/mediaMove'
 
 const props = defineProps<{ visible: boolean; folders: FolderRow[]; payload: MovePayload }>()
-const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'submit', targetId: string | null): void }>()
+// `closed` fires as the dialog hands the focus back to whatever opened it, which may be gone by then.
+const emit = defineEmits<{
+  (e: 'update:visible', v: boolean): void
+  (e: 'submit', targetId: string | null): void
+  (e: 'closed'): void
+}>()
 
 const { t } = useI18n()
 
@@ -98,7 +103,7 @@ defineExpose({ choose })
   <!-- reka names the open flag `open`; this component's published prop is `visible` (matching
        MediaFolderNameDialog), so the two are bridged here rather than renaming the prop. -->
   <Dialog :open="visible" @update:open="(v: boolean) => emit('update:visible', v)">
-    <DialogContent class="max-w-[min(90vw,420px)] sm:max-w-[min(90vw,420px)]">
+    <DialogContent class="max-w-[min(90vw,420px)] sm:max-w-[min(90vw,420px)]" @close-auto-focus="emit('closed')">
       <DialogHeader>
         <DialogTitle>{{ t('media.moveTo') }}</DialogTitle>
         <!--
@@ -108,7 +113,7 @@ defineExpose({ choose })
         -->
         <DialogDescription>{{ t('media.moveDescription') }}</DialogDescription>
       </DialogHeader>
-      <ul class="move-option-list grid max-h-[60vh] gap-1 overflow-y-auto">
+      <ul class="move-option-list grid grid-cols-[minmax(0,1fr)] max-h-[60vh] gap-1 overflow-y-auto">
         <li v-for="opt in options" :key="opt.id ?? '__root__'">
           <Button
             type="button"
@@ -119,9 +124,10 @@ defineExpose({ choose })
             :style="{ paddingLeft: `${8 + opt.depth * 16}px` }"
             :disabled="opt.disabled"
             :aria-label="`${opt.label} — ${t('media.moveSubmit')}`"
+            :title="opt.label"
             @click="choose(opt)"
           >
-            {{ opt.label }}
+            <span class="truncate">{{ opt.label }}</span>
           </Button>
         </li>
       </ul>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted, useId } from 'vue'
 import { Folder, Pencil, Trash2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -20,7 +20,10 @@ const props = withDefaults(defineProps<{
   canDelete?: boolean
   // Batch selection: the same MovePayload the view shares across all four media surfaces.
   selection?: MovePayload
-}>(), { selection: () => ({ files: [], folders: [] }) })
+  // Selection mode: a tap toggles the folder in the batch selection instead of opening it, and
+  // the checkboxes show before anything is selected.
+  selecting?: boolean
+}>(), { selection: () => ({ files: [], folders: [] }), selecting: false })
 const emit = defineEmits<{
   (e: 'open', id: string): void
   (e: 'rename', folder: FolderRow): void
@@ -32,15 +35,36 @@ const emit = defineEmits<{
 
 const droppingId = ref<string | null>(null)
 
+// The checkbox and the label around it toggle the folder by themselves.
+const isCheckboxClick = (ev: MouseEvent): boolean => ev.target instanceof Element && ev.target.closest('label, [data-slot=checkbox]') !== null
+
 function onCardClick(ev: MouseEvent, id: string): void {
-  // Ctrl/⌘-click and Shift-click enter/extend the batch selection instead of opening.
-  if (ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleBatchSelect(id); return }
+  if (isCheckboxClick(ev)) return
+  // Ctrl/⌘-click and Shift-click enter/extend the batch selection instead of opening, and so does
+  // any click in selection mode.
+  if (props.selecting || ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleBatchSelect(id); return }
   emit('open', id)
 }
+// One id per list and folder, so that two lists on a page never share one.
+const uid = useId()
+const checkId = (id: string): string => `${uid}-check-${id}`
+
 function isPicked(id: string): boolean {
   return props.selection.folders.includes(id)
 }
 const hasSelection = computed(() => selectionCount(props.selection) > 0)
+const showChecks = computed(() => (props.selecting || hasSelection.value) && props.canMove === true)
+// In the mode a folder the user may not move is greyed and ignores a tap.
+const unavailable = computed(() => props.selecting && !props.canMove)
+function pressed(id: string): 'true' | 'false' | undefined {
+  return props.selecting && props.canMove ? String(isPicked(id)) as 'true' | 'false' : undefined
+}
+function openLabel(f: FolderRow, t: (key: string, named?: Record<string, unknown>) => string): string {
+  return props.selecting ? selectLabel(f.name, t) : t('media.folderOpen', { name: f.name })
+}
+function selectLabel(name: string, t: (key: string) => string): string {
+  return `${name}${t('fields.namePairSeparator')}${t('media.selectItem')}`
+}
 // The real guard -- reachable from both the checkbox and the ctrl/shift-click path above, not
 // just whichever one happens to be rendered. Same reasoning as MediaGrid's own toggleBatchSelect.
 function toggleBatchSelect(id: string): void {
@@ -102,6 +126,7 @@ defineExpose({ toggleBatchSelect })
       @remove="emit('remove', f)"
     >
       <div class="folder-card rounded-xl border border-border hover:border-primary"
+           :class="{ 'is-unavailable': unavailable }"
            :draggable="canMove ? 'true' : undefined"
            :data-dropping="droppingId === f.id ? 'true' : undefined"
            @click="onCardClick($event, f.id)"
@@ -111,18 +136,21 @@ defineExpose({ toggleBatchSelect })
            @dragover.prevent="onDragOver($event, f.id)"
            @dragleave="onDragLeave"
            @drop.prevent="onDrop($event, f.id)">
-        <span v-if="hasSelection && canMove" @click.stop>
+        <label v-if="showChecks" :for="checkId(f.id)" class="relative">
+          <span class="sr-only">{{ selectLabel(f.name, $t) }}</span>
           <Checkbox
+            :id="checkId(f.id)"
             :model-value="isPicked(f.id)"
-            :aria-label="`${f.name}${$t('fields.namePairSeparator')}${$t('media.selectItem')}`"
             @update:model-value="toggleBatchSelect(f.id)"
           />
-        </span>
+        </label>
         <!-- A small control around the icon, not the name: Firefox does not start a drag of the
              draggable card from a pointer-down on a button, so the name stays plain text. A click
              on it bubbles to the card's handler, which serves every pointer click on the card. -->
-        <button type="button" class="folder-card__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                :aria-label="$t('media.folderOpen', { name: f.name })">
+        <button type="button" data-touch-target class="folder-card__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                :aria-label="openLabel(f, $t)"
+                :aria-disabled="unavailable ? 'true' : undefined"
+                :aria-pressed="pressed(f.id)">
           <Folder class="size-4 shrink-0 text-primary" aria-hidden="true" />
         </button>
         <span class="folder-card__name">{{ f.name }}</span>
@@ -151,6 +179,14 @@ defineExpose({ toggleBatchSelect })
   transition: border-color var(--speed, .15s), box-shadow var(--speed, .15s);
 }
 .folder-card:hover { box-shadow: var(--shadow-1); }
+.folder-card.is-unavailable,
+.folder-card.is-unavailable:hover {
+  opacity: 0.5;
+  cursor: default;
+  border-color: var(--border);
+  box-shadow: none;
+}
+.folder-card.is-unavailable .folder-card__open { cursor: default; }
 .folder-card__open { display: inline-flex; padding: 2px; border: 0; background: none; cursor: pointer; }
 .folder-card__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
 .folder-card[data-dropping='true'] { outline: 2px solid var(--primary); outline-offset: -2px; }

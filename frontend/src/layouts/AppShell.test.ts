@@ -235,4 +235,8 @@ describe('AppShell (unknown extension collections)', () => {
     expect(toastAdd).not.toHaveBeenCalled()
     expect(spy).not.toHaveBeenCalled()
   })
+
+  it('lets the inset shrink below the width of its content', () => {
+    expect(mountShell().get('[data-slot="sidebar-inset"]').classes()).toContain('min-w-0')
+  })
 })

@@ -148,4 +148,11 @@ describe('MediaMoveDialog', () => {
     w.unmount()
     container.remove()
   })
+
+  it('truncates a folder name in its button and keeps the full name as the title', () => {
+    const w = mountDialog({ files: ['f'], folders: [] })
+    const option = w.get('[data-test="move-option"][data-folder-id="a"]')
+    expect(option.attributes('title')).toBe('A')
+    expect(option.get('span').classes()).toContain('truncate')
+  })
 })

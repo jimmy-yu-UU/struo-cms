@@ -379,8 +379,11 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    the chapter "Admin Customization" describes also needs a manual fix list. Run `pnpm e2e` (the `core` Playwright project) as a further check
    for any change touching a critical flow; `pnpm e2e:sample` runs the sample specs and needs the Blog
    sample installed (`./struo sample:install`) and migrated first. Locally, E2E needs a live API and database reachable at the dev proxy
-   target; it is not one of the standing gates. CI's `e2e` job runs the `core` project against the
-   Compose stack, and the `sample` project is not run by CI.
+   target; it is not one of the standing gates. A change to page layout, dialogs or the shell also needs
+   `pnpm e2e:layout`, which mocks the API and checks the pages and dialogs its scenarios open at every width, and a
+   change to the Playwright specs needs `pnpm e2e:typecheck` (`core` and `layout`; `e2e/sample` is not included). CI's `e2e` job runs the `core` project in Chromium against
+   the Compose stack, its `layout` job runs the layout suite against the admin image alone, and the `sample` project is
+   not run by CI.
 
 ## Next steps
 

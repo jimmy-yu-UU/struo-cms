@@ -66,3 +66,20 @@ describe('UiLanguageSwitcher', () => {
     expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual(['English', '繁體中文'])
   })
 })
+
+describe('UiLanguageSwitcher width', () => {
+  it('is hidden at 520px and below, where the account menu offers the choice', () => {
+    setActivePinia(createPinia())
+    const wrapper = mountSwitcher()
+    expect(wrapper.find('[role="combobox"]').classes()).toContain('[@media(max-width:520px)]:hidden')
+  })
+
+  it('is shown at every width when asked to', () => {
+    setActivePinia(createPinia())
+    const wrapper = mount(UiLanguageSwitcher, {
+      props: { always: true },
+      global: { plugins: [i18n], stubs: { teleport: true }, renderStubDefaultSlot: true },
+    })
+    expect(wrapper.find('[role="combobox"]').classes()).not.toContain('[@media(max-width:520px)]:hidden')
+  })
+})

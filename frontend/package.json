@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "e2e": "playwright test --project=core",
     "e2e:sample": "playwright test --project=sample",
-    "e2e:all": "playwright test"
+    "e2e:layout": "node scripts/runLayoutSuite.ts",
+    "e2e:typecheck": "tsc -p tsconfig.e2e.json --noEmit",
+    "e2e:all": "playwright test --workers=1"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",

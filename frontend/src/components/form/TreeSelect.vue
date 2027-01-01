@@ -112,7 +112,7 @@ function select(key: string | null): void {
         <ChevronDown class="size-4 shrink-0 opacity-50" aria-hidden="true" />
       </Button>
     </PopoverTrigger>
-    <PopoverContent class="w-64 p-1">
+    <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto w-64 p-1">
       <TreeRoot
         v-slot="{ flattenItems }"
         :items="nodes"

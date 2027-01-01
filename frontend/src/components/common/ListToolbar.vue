@@ -34,7 +34,7 @@ function onInput(e: Event): void {
         @input="onInput"
       />
     </span>
-    <div class="filters ml-auto flex items-center gap-2.5">
+    <div class="filters ml-auto flex flex-wrap items-center gap-2.5">
       <slot name="filters" />
     </div>
   </div>

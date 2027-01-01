@@ -174,7 +174,7 @@ watch(columnIdsSignature, () => {
 
     <div
       data-testid="data-table-container"
-      class="relative overflow-x-auto rounded-md border shadow-sm dark:shadow-none"
+      class="relative isolate overflow-x-auto rounded-md border shadow-sm dark:shadow-none"
       :aria-busy="props.loading ? 'true' : 'false'"
     >
       <div

@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import LoginView from './LoginView.vue'
 import { useAuthStore, SessionNotKeptError } from '../stores/authStore'
 import { useAppConfigStore } from '../stores/appConfigStore'
+import { useUiLocaleStore } from '../stores/uiLocaleStore'
 import { i18n } from '../i18n'
 import { ApiError } from '../api/apiClient'
 
@@ -288,6 +289,12 @@ describe('LoginView', () => {
     expect(wrapper.find('[role="separator"]').exists()).toBe(false)
   })
 
+  it('lets a long SSO provider name wrap inside the card', () => {
+    setProviders(MS)
+    const sso = mountLogin().get('[data-test="sso"]')
+    expect(sso.classes()).toEqual(expect.arrayContaining(['h-auto', 'min-h-9', 'whitespace-normal']))
+  })
+
   it('shows the SSO button and navigates on click when oidc is enabled', async () => {
     setProviders(MS)
     const original = window.location
@@ -509,5 +516,247 @@ describe('LoginView', () => {
     route.query = { reason: 'whatever' }
     const wrapper = mountLogin()
     expect(wrapper.find('output.notice').exists()).toBe(false)
+  })
+
+  describe('interface language', () => {
+    // reka-ui's Select portals its list; the stub keeps the options in the wrapper.
+    const mountWithSelect = (options: { attachTo?: HTMLElement } = {}) => mount(LoginView, {
+      global: { plugins: [i18n], stubs: { teleport: true }, renderStubDefaultSlot: true },
+      ...options,
+    })
+    const combobox = (w: ReturnType<typeof mountWithSelect>) => w.find('[role="combobox"]')
+    async function choose(w: ReturnType<typeof mountWithSelect>, label: string) {
+      await combobox(w).trigger('pointerdown')
+      await flushPromises()
+      const option = w.findAll('[role="option"]').find((o) => o.text() === label)
+      expect(option).toBeDefined()
+      await option!.trigger('pointerup')
+      await flushPromises()
+    }
+    const submitWith = async (w: ReturnType<typeof mountWithSelect>) => {
+      await w.find('form').trigger('submit.prevent')
+      await new Promise((r) => setTimeout(r, 0))
+    }
+
+    beforeEach(() => {
+      localStorage.clear()
+      useUiLocaleStore().apply('zh-TW')
+    })
+
+    it('offers one control named by lang.label when several languages are enabled', () => {
+      const wrapper = mountWithSelect()
+      try {
+        const boxes = wrapper.findAll('[role="combobox"]')
+        expect(boxes).toHaveLength(1)
+        expect(boxes[0].attributes('aria-label')).toBe('介面語言')
+        // Shown at every width: the top bar's hide-below-520px rule does not apply here.
+        expect(boxes[0].classes()).not.toContain('[@media(max-width:520px)]:hidden')
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('offers no control with one enabled language', () => {
+      useUiLocaleStore().enabled = ['zh-TW']
+      const wrapper = mountWithSelect()
+      try {
+        expect(wrapper.find('[role="combobox"]').exists()).toBe(false)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('comes after the form, so the form keeps the first tab stops', () => {
+      const wrapper = mountWithSelect()
+      try {
+        const form = wrapper.find('form').element
+        const box = combobox(wrapper).element
+        expect(form.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(form.contains(box)).toBe(false)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('saves the choice, changes the page text and keeps what was typed', async () => {
+      const set = vi.spyOn(useUiLocaleStore(), 'set')
+      const wrapper = mountWithSelect()
+      try {
+        await wrapper.find('input[type="email"]').setValue('a@b.com')
+        await wrapper.find('input[type="password"]').setValue('secret')
+        await choose(wrapper, 'English')
+        expect(set).toHaveBeenCalledWith('en')
+        expect(wrapper.find('button[type="submit"]').text()).toBe('Sign in')
+        expect(wrapper.find('label[for="lg-email"]').text()).toBe('Email')
+        expect((wrapper.find('input[type="email"]').element as HTMLInputElement).value).toBe('a@b.com')
+        expect((wrapper.find('input[type="password"]').element as HTMLInputElement).value).toBe('secret')
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it.each([
+      ['wrong password', new ApiError(401, 'x', 'UNAUTHORIZED'), '電子郵件或密碼不正確。', 'Email or password is incorrect.'],
+      ['a deactivated account', new ApiError(401, 'x', 'ACCOUNT_INACTIVE'), '此帳號已停用，請聯絡管理者。', 'This account has been deactivated. Please contact an administrator.'],
+      ['too many attempts with a wait', new ApiError(429, 'x', 'TOO_MANY_REQUESTS', undefined, 45), '嘗試次數過多，請於 45 秒後再試。', 'Too many attempts. Please try again in 45 seconds.'],
+      ['too many attempts without a wait', new ApiError(429, 'x', 'TOO_MANY_REQUESTS'), '嘗試次數過多，請稍後再試。', 'Too many attempts. Please try again later.'],
+      ['an unavailable database with a wait', new ApiError(503, 'x', 'DATABASE_UNAVAILABLE', undefined, 7), '資料庫暫時無法使用，請於 7 秒後再試。', 'The database is temporarily unavailable. Please try again in 7 seconds.'],
+      ['an unavailable database', new ApiError(503, 'x', 'DATABASE_UNAVAILABLE'), '資料庫暫時無法使用，請稍後再試。', 'The database is temporarily unavailable. Please try again later.'],
+      ['an unrecognised failure', new Error('boom'), '登入失敗，請稍後再試。', 'Login failed. Please try again.'],
+    ])('a message from %s changes language with the page', async (_name, failure, zh, en) => {
+      vi.spyOn(useAuthStore(), 'login').mockRejectedValue(failure)
+      const wrapper = mountWithSelect()
+      try {
+        await submitWith(wrapper)
+        expect(wrapper.find('[role="alert"]').text()).toBe(zh)
+        await choose(wrapper, 'English')
+        expect(wrapper.find('[role="alert"]').text()).toBe(en)
+        await choose(wrapper, '繁體中文')
+        expect(wrapper.find('[role="alert"]').text()).toBe(zh)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('shows the same message for a wrong password and an unknown account in either language', async () => {
+      const wrapper = mountWithSelect()
+      try {
+        const texts: string[] = []
+        for (const label of ['English', '繁體中文']) {
+          await choose(wrapper, label)
+          vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'Invalid credentials.', 'UNAUTHORIZED'))
+          await submitWith(wrapper)
+          texts.push(wrapper.find('[role="alert"]').text())
+          vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'No such account.', 'UNAUTHORIZED'))
+          await submitWith(wrapper)
+          texts.push(wrapper.find('[role="alert"]').text())
+        }
+        expect(texts[0]).toBe(texts[1])
+        expect(texts[2]).toBe(texts[3])
+        expect(texts.join(' ')).not.toMatch(/Invalid credentials\.|No such account\./)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('an SSO error from ?error= changes language with the page; an unknown code keeps the generic message', async () => {
+      route.query = { error: 'external_login_denied' }
+      const wrapper = mountWithSelect()
+      try {
+        await flushPromises()
+        expect(wrapper.find('[role="alert"]').text()).toBe('外部登入已取消或遭拒絕。')
+        await choose(wrapper, 'English')
+        expect(wrapper.find('[role="alert"]').text()).toBe('External sign-in was cancelled or refused.')
+      } finally {
+        wrapper.unmount()
+      }
+      route.query = { error: 'nonsense' }
+      const other = mountWithSelect()
+      try {
+        await flushPromises()
+        await choose(other, 'English')
+        expect(other.find('[role="alert"]').text()).toBe('External sign-in failed. Please try again.')
+        expect(other.text()).not.toContain('nonsense')
+      } finally {
+        other.unmount()
+      }
+    })
+
+    it.each([
+      ['expired', '登入已逾時，請重新登入。', 'Your session has expired. Please sign in again.'],
+    ])('the ?reason=%s notice changes language with the page', async (reason, zh, en) => {
+      route.query = { reason }
+      const wrapper = mountWithSelect()
+      try {
+        await flushPromises()
+        expect(wrapper.find('output.notice').text()).toBe(zh)
+        await choose(wrapper, 'English')
+        expect(wrapper.find('output.notice').text()).toBe(en)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('the logout-incomplete notice changes language with the page', async () => {
+      route.query = { reason: 'logout-incomplete' }
+      const wrapper = mountWithSelect()
+      try {
+        await flushPromises()
+        const zh = wrapper.find('output.notice').text()
+        await choose(wrapper, 'English')
+        expect(wrapper.find('output.notice').text()).not.toBe(zh)
+        expect(wrapper.find('output.notice').text()).toBe(i18n.global.t('user.logoutIncomplete'))
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('does not move the focus to the message again when only the language changes', async () => {
+      vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'x', 'UNAUTHORIZED'))
+      const wrapper = mountWithSelect({ attachTo: document.body })
+      try {
+        await submitWith(wrapper)
+        const alert = wrapper.find('[role="alert"]').element as HTMLElement
+        expect(document.activeElement).toBe(alert)
+        const focus = vi.spyOn(alert, 'focus')
+        const email = wrapper.find('input[type="email"]').element as HTMLInputElement
+        email.focus()
+        await choose(wrapper, 'English')
+        expect(focus).not.toHaveBeenCalled()
+        expect(document.activeElement).not.toBe(alert)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('leaves the focus in an open language list when a sign-in fails', async () => {
+      vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'x', 'UNAUTHORIZED'))
+      const wrapper = mountWithSelect({ attachTo: document.body })
+      try {
+        await combobox(wrapper).trigger('pointerdown')
+        await flushPromises()
+        expect(combobox(wrapper).attributes('aria-expanded')).toBe('true')
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+        await submitWith(wrapper)
+        expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+        expect(focus.mock.contexts).not.toContain(wrapper.find('[role="alert"]').element)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('gives the message the focus when the language list closes after a sign-in failed behind it', async () => {
+      vi.spyOn(useAuthStore(), 'login').mockRejectedValue(new ApiError(401, 'x', 'UNAUTHORIZED'))
+      const wrapper = mountWithSelect({ attachTo: document.body })
+      try {
+        await combobox(wrapper).trigger('pointerdown')
+        await flushPromises()
+        await submitWith(wrapper)
+        const alert = wrapper.find('[role="alert"]').element as HTMLElement
+        expect(document.activeElement).not.toBe(alert)
+        await choose(wrapper, 'English')
+        await flushPromises()
+        expect(document.activeElement).toBe(alert)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('a language chosen while a sign-in is running does not cancel it', async () => {
+      let release!: () => void
+      const login = vi.spyOn(useAuthStore(), 'login').mockImplementation(() => new Promise<void>((r) => { release = r }))
+      const wrapper = mountWithSelect()
+      try {
+        await wrapper.find('form').trigger('submit.prevent')
+        await choose(wrapper, 'English')
+        expect(wrapper.find('button[type="submit"]').text()).toBe('Signing in…')
+        release()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(login).toHaveBeenCalledTimes(1)
+        expect(push).toHaveBeenCalledWith({ name: 'dashboard' })
+      } finally {
+        wrapper.unmount()
+      }
+    })
   })
 })

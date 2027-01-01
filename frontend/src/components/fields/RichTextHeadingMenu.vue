@@ -35,7 +35,7 @@ function label(level: HeadingLevel | null): string {
         {{ label(props.activeLevel) }}
       </Button>
     </PopoverTrigger>
-    <PopoverContent class="flex w-auto min-w-40 flex-col gap-0.5 p-1">
+    <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto flex w-auto min-w-40 flex-col gap-0.5 p-1">
       <button type="button" data-cmd="paragraph" :data-active="props.activeLevel === null"
         class="rounded px-2.5 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent"
         @click="pick(null)">{{ t('fields.richtext.paragraph') }}</button>

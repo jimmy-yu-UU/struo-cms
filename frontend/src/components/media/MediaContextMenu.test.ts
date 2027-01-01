@@ -159,3 +159,71 @@ describe('MediaContextMenu', () => {
     expect(w.find('[data-test="menu-open"]').exists()).toBe(false)
   })
 })
+describe('MediaContextMenu, the click that ends a touch press', () => {
+  const press = (el: Element, type: string, pointerType: string) => {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+    Object.defineProperty(ev, 'pointerType', { value: pointerType })
+    el.dispatchEvent(ev)
+  }
+  // A click with a click count, as a finger or a mouse makes it; a keyboard click has none.
+  const click = (w: ReturnType<typeof mountMenu>, detail: number) =>
+    w.get('.target').element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+  // Raw touch events: the press, the menu that opens on it, the release, and the click some
+  // browsers send when the release comes.
+  async function longPress(w: ReturnType<typeof mountMenu>, pointerType = 'touch') {
+    const el = w.get('.target').element
+    press(el, 'pointerdown', pointerType)
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    press(el, 'pointerup', pointerType)
+  }
+  function mountWithClicks() {
+    const clicks: string[] = []
+    const w = mount(MediaContextMenu, {
+      props: { kind: 'file', canMove: true },
+      slots: { default: '<button type="button" class="target">Item</button>' },
+      attrs: {},
+      global: { plugins: [i18n], stubs: { teleport: true }, renderStubDefaultSlot: true },
+      attachTo: document.body,
+    })
+    w.get('.target').element.addEventListener('click', () => clicks.push('click'))
+    return { w, clicks }
+  }
+
+  it.each(['touch', 'pen'])('swallows the click that ends a %s long press, and only that one', async (type) => {
+    const { w, clicks } = mountWithClicks()
+    await longPress(w, type)
+    click(w, 1)
+    expect(clicks).toEqual([])
+    await w.get('.target').trigger('click')
+    expect(clicks).toEqual(['click'])
+  })
+
+  it('lets the next press through when the browser sent no click after the release', async () => {
+    const { w, clicks } = mountWithClicks()
+    await longPress(w)
+    press(w.get('.target').element, 'pointerdown', 'touch')
+    press(w.get('.target').element, 'pointerup', 'touch')
+    await w.get('.target').trigger('click')
+    expect(clicks).toEqual(['click'])
+  })
+
+  it('lets a keyboard click through after a press that ended without a click', async () => {
+    const { w, clicks } = mountWithClicks()
+    await longPress(w)
+    // Enter on a focused button and element.click() carry no click count.
+    click(w, 0)
+    expect(clicks).toEqual(['click'])
+    click(w, 1)
+    expect(clicks).toEqual(['click', 'click'])
+  })
+
+  it('does not touch the click after a right click or a menu opened from the keyboard', async () => {
+    const { w, clicks } = mountWithClicks()
+    press(w.get('.target').element, 'pointerdown', 'mouse')
+    w.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await w.get('.target').trigger('click')
+    expect(clicks).toEqual(['click'])
+  })
+})

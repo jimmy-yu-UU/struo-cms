@@ -44,4 +44,8 @@ describe('ListToolbar', () => {
   it('renders the filters slot', () => {
     expect(mountLT({}, { filters: '<div class="marker">F</div>' }).find('.marker').exists()).toBe(true)
   })
+
+  it('lets the filters wrap onto the next line', () => {
+    expect(mountLT().get('.filters').classes()).toContain('flex-wrap')
+  })
 })

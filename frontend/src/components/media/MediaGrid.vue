@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import FileThumbnail, { type FileRow } from './FileThumbnail.vue'
 import MediaContextMenu from './MediaContextMenu.vue'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -24,7 +24,10 @@ const props = withDefaults(defineProps<{
   // Defaults to empty so MediaGrid's other callers (FilePicker/FilesField/RichTextInput -- all
   // selectable/multiple pickers, never the batch-move browse mode) don't have to pass one.
   selection?: MovePayload
-}>(), { selection: () => ({ files: [], folders: [] }) })
+  // Selection mode: a tap toggles the file in the batch selection instead of opening it, and the
+  // checkboxes show before anything is selected. Picker modes (selectable, multiple) ignore it.
+  selecting?: boolean
+}>(), { selection: () => ({ files: [], folders: [] }), selecting: false })
 const emit = defineEmits<{
   (e: 'select', id: string): void
   (e: 'toggle', id: string): void
@@ -37,6 +40,7 @@ const emit = defineEmits<{
 function onClick(ev: MouseEvent, id: string): void {
   if (props.multiple) { emit('toggle', id); return }
   if (props.selectable) { emit('select', id); return }
+  if (props.selecting) { toggleBatchSelect(id); return }
   // Ctrl/⌘-click and Shift-click enter/extend the batch selection instead of opening. Only
   // reachable here (not in selectable/multiple picker mode), matching showContextMenu's own gate.
   if (ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleBatchSelect(id); return }
@@ -47,10 +51,22 @@ function isSelected(id: string): boolean {
     ? !!props.selectedIds?.includes(id)
     : props.selectable === true && props.selectedId === id
 }
+// One id per grid and item, so that two grids on a page never share one.
+const uid = useId()
+const checkId = (id: string): string => `${uid}-check-${id}`
+
 function isPicked(id: string): boolean {
   return props.selection.files.includes(id)
 }
 const hasSelection = computed(() => selectionCount(props.selection) > 0)
+const picking = computed(() => props.selecting && !props.selectable && !props.multiple)
+const showChecks = computed(() => (picking.value || hasSelection.value) && props.canMove === true)
+// In the mode a file the user may not move is greyed and ignores a tap.
+const unavailable = computed(() => picking.value && !props.canMove)
+// The tile is a toggle while picking: a screen reader hears whether it is selected.
+function pressed(id: string): 'true' | 'false' | undefined {
+  return picking.value && props.canMove ? String(isPicked(id)) as 'true' | 'false' : undefined
+}
 // The real guard against adding a file to the batch selection without the write grant that
 // already gates dragging it -- reachable from both the checkbox and the ctrl/shift-click path
 // above, not just whichever one happens to be rendered. Same reasoning as MediaContextMenu's own
@@ -101,7 +117,9 @@ defineExpose({ toggleBatchSelect })
         <button
           type="button"
           class="media-tile w-full rounded-xl border border-border hover:border-primary"
-          :class="{ 'is-selected outline-2 -outline-offset-1 outline-primary': isSelected(f.id) }"
+          :class="{ 'is-selected outline-2 -outline-offset-1 outline-primary': isSelected(f.id), 'is-unavailable': unavailable }"
+          :aria-disabled="unavailable ? 'true' : undefined"
+          :aria-pressed="pressed(f.id)"
           @click="onClick($event, f.id)"
           @contextmenu.stop
           @pointerdown.stop
@@ -114,21 +132,25 @@ defineExpose({ toggleBatchSelect })
         v-else
         type="button"
         class="media-tile w-full rounded-xl border border-border hover:border-primary"
-        :class="{ 'is-selected outline-2 -outline-offset-1 outline-primary': isSelected(f.id) }"
+        :class="{ 'is-selected outline-2 -outline-offset-1 outline-primary': isSelected(f.id), 'is-unavailable': unavailable }"
+        :aria-disabled="unavailable ? 'true' : undefined"
+        :aria-pressed="pressed(f.id)"
         @click="onClick($event, f.id)"
       >
         <FileThumbnail :file="f" />
         <span class="media-tile__name">{{ f.fileName }}</span>
       </button>
       <!-- A sibling of the tile button, not a child of it, so a checkbox click never bubbles
-           into the tile's own onClick and needs no .stop. -->
-      <div v-if="hasSelection && canMove" class="media-tile__check absolute left-1 top-1">
+           into the tile's own onClick and needs no .stop. The label passes a tap on the padding
+           around the checkbox to the checkbox itself. -->
+      <label v-if="showChecks" :for="checkId(f.id)" class="media-tile__check absolute left-1 top-1">
+        <span class="sr-only">{{ f.fileName }}{{ $t('fields.namePairSeparator') }}{{ $t('media.selectItem') }}</span>
         <Checkbox
+          :id="checkId(f.id)"
           :model-value="isPicked(f.id)"
-          :aria-label="`${f.fileName}${$t('fields.namePairSeparator')}${$t('media.selectItem')}`"
           @update:model-value="toggleBatchSelect(f.id)"
         />
-      </div>
+      </label>
       <div v-if="$slots.actions" class="media-tile__actions absolute right-1 top-1 flex gap-1">
         <slot name="actions" :file="f" />
       </div>
@@ -156,6 +178,13 @@ defineExpose({ toggleBatchSelect })
   transition: border-color var(--speed, .15s), box-shadow var(--speed, .15s);
 }
 .media-tile:hover { box-shadow: var(--shadow-1); }
+.media-tile.is-unavailable,
+.media-tile.is-unavailable:hover {
+  opacity: 0.5;
+  cursor: default;
+  border-color: var(--border);
+  box-shadow: none;
+}
 .media-tile__name {
   font-size: 13px;
   color: var(--fg);
