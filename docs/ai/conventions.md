@@ -798,6 +798,18 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
 `Button` does it with `disabled:pointer-events-none`, and a plain element takes
 `disabled:cursor-default`.
 
+## Layout on every screen (frontend)
+
+The admin works from 320px wide, by touch, mouse and keyboard.
+
+- Wide content scrolls in its own box; the page never scrolls sideways. A grid that can hold long
+  content has a `minmax(0, 1fr)` track, and a flex child that may shrink has `min-w-0`.
+- No action depends only on hover, a right click or a modifier key. Give it a visible control as well.
+- A dialog that can be taller than the window uses `DialogScrollContent`. A popover takes
+  `max-h-(--reka-popover-content-available-height)` and `overflow-y-auto`.
+- A page or dialog you add gets a scenario in `frontend/e2e/layout/scenarios.ts`.
+  `frontend/e2e/README.md` says how to run the suite.
+
 ## Touch targets (frontend)
 
 A control a finger taps must answer to an area of at least 24 by 24 px on a touch screen, and a

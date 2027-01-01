@@ -17,6 +17,38 @@ This version has no new migration and no breaking change.
   those origins, so an admin served from another origin can read a download's file name and the
   rate-limit wait.
 
+- The admin is usable on phones and tablets, from 320px wide, by touch, mouse or keyboard:
+  - Save stays at the bottom of the screen on the create and edit pages below 768px.
+  - With the caret in a table, the editor's table button lists the row, column and delete actions. An
+    image description button appears while an image is selected. A long press on a table cell or an
+    image opens its menu, and images can be resized by touch.
+  - The media library has a **Select** button: tap files and folders, then move them together.
+    Ctrl, ⌘ and Shift clicks work as they did. The toolbar stays in view while the list scrolls.
+  - The interface language can be changed from the account menu at 520px and below.
+  - Checkboxes, close buttons, sort buttons and other small controls answer to a larger area on
+    devices with a touch screen. They look the same.
+- `pnpm e2e:layout` checks that every page and dialog it knows can be reached at seven window sizes, with
+  a mocked API. CI runs it in Chromium, Firefox and WebKit after the `core` end-to-end tests.
+
+### Changed
+
+- A list with many columns scrolls inside its own box. It does not widen the page any more, so the
+  header buttons stay on screen.
+- Long JSON, tables, links and names in the edit page, dialogs, messages and the media library scroll,
+  wrap or are cut with an ellipsis inside their own box, so the buttons beside them stay reachable.
+- The media library's list view hides type, size, dimensions and upload date when the list is
+  narrower than 840px. They are in the file's detail dialog.
+- Changing between grid and list view in the media library clears the selection.
+- A move that fails for some of the files says how many moved and how many failed.
+
+### Fixed
+
+- In Safari and on Android, the editor's toolbar did nothing on an untouched text that ends in a code
+  block or a table.
+- A click on an image's resize handle without dragging stored the width the image had on that screen.
+- While a scrolled list reloaded, its loading veil covered the top bar.
+- In Safari, a field with an error could end up under the top bar after a failed save.
+
 ## 1.2.0 — 2027-01-01
 
 This version has no new migration and no breaking change.
