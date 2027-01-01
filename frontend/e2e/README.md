@@ -101,7 +101,7 @@ E2E_ALL_BROWSERS=1 E2E_BASE_URL=http://127.0.0.1:5290 pnpm e2e:layout --project=
 
 Unlike `core`, the layout projects run several workers side by side (`pnpm e2e:all` does not).
 
-`pnpm e2e:typecheck` type-checks every spec, the layout ones included. `pnpm build` leaves them out.
+`pnpm e2e:typecheck` type-checks the `core` and `layout` specs; `e2e/sample` is not included. `pnpm build` leaves them out.
 
 ### What a test is
 
@@ -147,8 +147,9 @@ What to adapt:
 - A request your admin makes at every start that the mock does not know fails each test and is named in the
   list of unmatched requests. Give it an answer in `mockApi.ts`.
 - Interface languages come from the build's own list (`src/locales/index.ts`). With one language the language
-  cases are skipped and say why. If the default language is not English, set it with `mockOptions.uiLocale`
-  and change the browser locale in `playwright.config.ts`.
+  cases are skipped and say why. The suite always runs in English, whatever the build's
+  default language is, because the mock selects `en`. Only a build without the English catalog has to change
+  `labels.ts` and the locators that name English labels.
 - The locators that name a label read it from the English catalog. A label you change there changes them too.
 
 To remove the suite, delete `e2e/layout/`. The config then defines no layout project, and the other projects

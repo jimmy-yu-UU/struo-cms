@@ -43,8 +43,8 @@ Type-checks (`vue-tsc -b`) and produces a production bundle in `dist/`.
 ```bash
 pnpm e2e         # core project: framework-only specs
 pnpm e2e:sample  # sample project: requires the Blog sample installed (./struo sample:install); absent once e2e/sample/ is deleted
-pnpm e2e:layout  # layout projects: the pages and dialogs the scenarios open, at every width, API mocked; add --project=layout-webkit for one engine
-pnpm e2e:typecheck  # type-check the Playwright specs (`pnpm build` does not)
+pnpm e2e:layout  # layout projects: the pages and dialogs the scenarios open, at every width, API mocked; one engine: E2E_ALL_BROWSERS=1 pnpm e2e:layout --project=layout-webkit
+pnpm e2e:typecheck  # type-check the core and layout specs (`pnpm build` does not; e2e/sample is not included)
 pnpm e2e:all     # every project, one worker at a time
 ```
 

@@ -32,7 +32,7 @@ This version has no new migration and no breaking change.
 - `pnpm e2e:layout` checks that every page and dialog it knows can be reached at seven window sizes, with
   a mocked API. CI runs it in a job of its own, `layout`: Chromium, Firefox and WebKit each get a job
   that serves the admin image and needs no API or database. The `e2e` job runs the `core` tests in
-  Chromium only. `pnpm e2e:typecheck` type-checks the Playwright specs, which `pnpm build` leaves out.
+  Chromium only. `pnpm e2e:typecheck` type-checks the `core` and `layout` Playwright specs (not `e2e/sample`), which `pnpm build` leaves out.
 
 ### Changed
 
@@ -42,8 +42,8 @@ This version has no new migration and no breaking change.
   wrap or are cut with an ellipsis inside their own box, so the buttons beside them stay reachable.
 - The media library's list view hides type, size, dimensions and upload date when the list is
   narrower than 840px. They are in the file's detail dialog.
-- Changing between grid and list view in the media library clears the selection. A file or folder
-  that leaves the list, after a search for example, leaves the selection too.
+- Changing the view or searching in the media library clears the selection. A file or folder that leaves
+  the list for another reason, a delete or a move for example, leaves the selection too.
 - A move that fails for some of the files says how many moved and how many failed.
 
 ### Fixed

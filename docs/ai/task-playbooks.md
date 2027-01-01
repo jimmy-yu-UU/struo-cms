@@ -381,7 +381,7 @@ the generic list/form pattern at all (a dashboard widget, a bespoke wizard).
    sample installed (`./struo sample:install`) and migrated first. Locally, E2E needs a live API and database reachable at the dev proxy
    target; it is not one of the standing gates. A change to page layout, dialogs or the shell also needs
    `pnpm e2e:layout`, which mocks the API and checks the pages and dialogs its scenarios open at every width, and a
-   change to the Playwright specs needs `pnpm e2e:typecheck`. CI's `e2e` job runs the `core` project in Chromium against
+   change to the Playwright specs needs `pnpm e2e:typecheck` (`core` and `layout`; `e2e/sample` is not included). CI's `e2e` job runs the `core` project in Chromium against
    the Compose stack, its `layout` job runs the layout suite against the admin image alone, and the `sample` project is
    not run by CI.
 

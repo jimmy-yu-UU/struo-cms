@@ -885,7 +885,7 @@ that no scenario opens needs a scenario.
   Both need a live API and database, not just a build. The `layout-chromium`, `layout-firefox` and `layout-webkit`
   projects (`pnpm e2e:layout`; the last two only with `E2E_ALL_BROWSERS=1`) run `e2e/layout/**` with every `/api`
   request answered by a mock, so they need only a served build; they exist while `e2e/layout/` does.
-  `pnpm e2e:typecheck` type-checks the specs of all three suites. CI's `e2e` job runs `core` in Chromium against the
+  `pnpm e2e:typecheck` type-checks the `core` and `layout` specs; `e2e/sample` is not included. CI's `e2e` job runs `core` in Chromium against the
   Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); its `layout` job runs the layout
   suite, one job per engine, against the admin image alone; `sample` is not run by CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
   a `docker` job (builds and smoke-tests the two container images and the Compose stack —

@@ -211,6 +211,10 @@ public sealed partial class CiWorkflowConventionTests
     [Fact]
     public void Layout_job_runs_one_engine_per_job_against_the_admin_image_alone()
     {
+        // A fork that removed the layout suite may remove its job too.
+        if (!Directory.Exists(Path.Combine(RepoRoot.Find(), "frontend", "e2e", "layout"))
+            && !WorkflowLines().Any(l => l.TrimEnd() == "  layout:")) return;
+
         var job = JobLines("layout");
 
         job.Should().Contain("fail-fast: false", "one engine failing must not hide the result of the others");
