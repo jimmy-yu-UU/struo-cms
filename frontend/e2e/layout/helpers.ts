@@ -37,3 +37,41 @@ export async function setSidebar(page: Page, state: 'expanded' | 'collapsed'): P
   }
   await expect(sidebar).toHaveAttribute('data-state', state)
 }
+
+// Resolves after the page has painted this many frames, which is when a layout or a scroll that an
+// event started has been applied.
+export function nextFrames(page: Page, frames = 2): Promise<void> {
+  return page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        let left = count
+        const tick = (): void => {
+          left -= 1
+          if (left <= 0) resolve()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    frames,
+  )
+}
+
+// The vertical scroll position once it has stayed the same for three frames in a row, so that a
+// scroll the page started itself (smooth, or caused by a focus or a layout change) has ended.
+export function scrollSettled(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let last = Math.round(scrollY)
+        let steady = 0
+        const tick = (): void => {
+          const now = Math.round(scrollY)
+          steady = now === last ? steady + 1 : 0
+          last = now
+          if (steady >= 3) resolve(now)
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+}

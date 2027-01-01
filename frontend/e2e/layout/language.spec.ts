@@ -4,6 +4,7 @@ import { sizeOf } from './helpers'
 import { en, HAS_TRADITIONAL_CHINESE, OFFERS_LANGUAGE_CHOICE, UI_LOCALES } from './labels'
 
 const NEEDS_CHINESE = 'this build does not offer Traditional Chinese'
+// One interface language means the build has no language control to measure.
 test.skip(!OFFERS_LANGUAGE_CHOICE, 'this build offers one interface language, so it has no language control')
 
 
@@ -34,6 +35,7 @@ test.describe('the interface language', () => {
     test.use({ size: sizeOf(375) })
 
     test('switches to Traditional Chinese from the account menu and the menu closes', async ({ page }) => {
+      // The Chinese labels below exist only in a build that offers Traditional Chinese.
       test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
       await page.goto('/')
       await page.getByRole('button', { name: /account menu/i }).click()
@@ -186,7 +188,8 @@ test.describe('the interface language on the login page', () => {
       })
 
       test('a message changes language with the page and does not take the focus again', async ({ page }) => {
-      test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
+        // The Chinese labels below exist only in a build that offers Traditional Chinese.
+        test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
         await page.goto('/login')
         await signInAs(page, en.login.submit)
         const alert = page.getByRole('alert')
@@ -215,6 +218,7 @@ test.describe('the interface language on the login page', () => {
     test.use({ size: sizeOf(375), mockOptions: { authenticated: false } })
 
     test('Traditional Chinese applies at once, survives a reload and is the language after signing in', async ({ page }) => {
+      // The Chinese labels below exist only in a build that offers Traditional Chinese.
       test.skip(!HAS_TRADITIONAL_CHINESE, NEEDS_CHINESE)
       await page.goto('/login')
       await choose(page, '繁體中文')

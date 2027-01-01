@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, sizeName, test } from './layoutTest'
 import { LIST } from './scenarios'
 import { PRODUCTS } from './mockData'
-import { openEdit, sizeOf } from './helpers'
+import { nextFrames, openEdit, scrollSettled, sizeOf } from './helpers'
 
 const PHONE = sizeOf(375)
 
@@ -94,8 +94,7 @@ test.describe('the language tabs', () => {
     const before = await page.evaluate(() => scrollY)
     await page.keyboard.press('End')
     await expect(tabs.nth(5)).toBeFocused()
-    await page.waitForTimeout(300)
-    expect(await page.evaluate(() => scrollY), 'the page did not move').toBe(before)
+    expect(await scrollSettled(page), 'the page did not move').toBe(before)
   })
 })
 
@@ -124,7 +123,7 @@ test.describe('a focused field', () => {
         await page.evaluate(() => {
           document.getElementById('late-image')!.style.height = '400px'
         })
-        await page.waitForTimeout(200)
+        await nextFrames(page, 3)
         const after = (await field.boundingBox())!.y
         expect(after, 'the field stays where it was on the screen').toBeCloseTo(before, 0)
       })
@@ -148,7 +147,7 @@ test.describe('a field that failed a save, saved from further down the page', ()
         const bar = await boxOf(page, 'header')
         const invalid = page.locator('[aria-invalid=true]').first()
         await expect(invalid).toBeFocused()
-        await page.waitForTimeout(400)
+        await scrollSettled(page)
         const box = (await invalid.boundingBox())!
         expect.soft(box.y, 'the field starts below the top bar').toBeGreaterThanOrEqual(bar.bottom)
         expect.soft(box.y + box.height, 'the field ends inside the window').toBeLessThanOrEqual(page.viewportSize()!.height + SUBPIXEL)
@@ -263,7 +262,7 @@ test.describe('the loading veil of a collection list', () => {
     await page.getByRole('button', { name: /^trash$/i }).click()
     await expect(page.getByRole('status').filter({ hasText: /loading/i }).first()).toBeAttached()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(200)
+    await scrollSettled(page)
     const hit = await page.evaluate(() => {
       const veil = document.querySelector('[data-testid=data-table-container] > [role=status]')!.getBoundingClientRect()
       const header = document.querySelector('header')!.getBoundingClientRect()

@@ -1,13 +1,14 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { guid, LONG_FOLDER_NAME } from './mockData'
-import { setSidebar } from './helpers'
+import { nextFrames, scrollSettled, setSidebar } from './helpers'
 import { en, HAS_TRADITIONAL_CHINESE } from './labels'
 
 // The name the list leaves for itself: with the detail columns shown at least this much, otherwise
-// at least the smaller amount.
-const NAME_WITH_DETAILS = 200
-const NAME_WITHOUT_DETAILS = 120
+// at least the smaller amount. About 200 and 120 px by design; the limits carry a margin because the
+// system fonts of machines differ and the columns that do not wrap differ with them.
+const NAME_WITH_DETAILS = 180
+const NAME_WITHOUT_DETAILS = 100
 
 async function openListView(page: Page): Promise<void> {
   await page.goto('/media')
@@ -281,6 +282,7 @@ for (const width of [320, 375]) {
     test.use({ size: SIZES.find((s) => s.width === width)!, mockOptions: { uiLocale: 'zh-TW' } })
 
     test('wraps inside the window', async ({ page }) => {
+      // The Chinese labels below exist only in a build that offers Traditional Chinese.
       test.skip(!HAS_TRADITIONAL_CHINESE, 'this build does not offer Traditional Chinese')
       await page.goto('/media')
       await expect(page.locator('.media-tile').first()).toBeVisible()
@@ -326,44 +328,41 @@ test.describe('the select mode on a scrolled page', () => {
       for (let pass = 0; pass < 3; pass++) window.scrollBy(0, tile.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 3)
       return { bottom: bar.getBoundingClientRect().bottom, left: tile.getBoundingClientRect().left + 40 }
     })
-    await page.waitForTimeout(200)
+    await scrollSettled(page)
     const bottom = await page.evaluate(() => document.querySelector('.media-toolbar-stick')!.getBoundingClientRect().bottom)
     const before = await scrollY(page)
     await page.mouse.move(edge.left, bottom + 5)
     await page.mouse.down()
-    await page.waitForTimeout(150)
+    await nextFrames(page)
     await page.mouse.up()
     await expect(page.getByText('1 selected')).toBeVisible()
-    await page.waitForTimeout(200)
-    expect(await scrollY(page), 'the list stayed put').toBe(before)
+    expect(await scrollSettled(page), 'the list stayed put').toBe(before)
   })
 
   test('Clear selection, Escape from a checkbox and a cancelled move leave the page where it is', async ({ page }) => {
     await openInMode(page)
     await page.locator('.media-tile').nth(1).click()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(200)
+    await scrollSettled(page)
     // Taking the toolbar out of the page shortens it by the toolbar's height; a jump to the top is far more.
     const TOOLBAR_SLACK = 100
     let start = await scrollY(page)
     expect(start, 'the page is scrolled').toBeGreaterThan(300)
 
     await page.locator('[data-test=selection-clear]').click()
-    await page.waitForTimeout(300)
-    expect(await scrollY(page), 'Clear selection').toBeGreaterThan(start - TOOLBAR_SLACK)
+    expect(await scrollSettled(page), 'Clear selection').toBeGreaterThan(start - TOOLBAR_SLACK)
 
     await selectButton(page).click()
     await page.locator('.media-tile').nth(1).click()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(200)
+    await scrollSettled(page)
     start = await scrollY(page)
     await page.locator('.media-tile__check [role=checkbox]').last().focus()
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(300)
-    expect(await scrollY(page), 'Escape').toBeGreaterThan(start - TOOLBAR_SLACK)
+    expect(await scrollSettled(page), 'Escape').toBeGreaterThan(start - TOOLBAR_SLACK)
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(200)
+    await scrollSettled(page)
     await page.locator('.media-tile').nth(1).click({ button: 'right' })
     await expect(page.locator('[data-test=menu-move]')).toBeVisible()
     start = await scrollY(page)
@@ -371,8 +370,7 @@ test.describe('the select mode on a scrolled page', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await page.waitForTimeout(300)
-    expect(await scrollY(page), 'a cancelled move').toBe(start)
+    expect(await scrollSettled(page), 'a cancelled move').toBe(start)
   })
 
   test('the loading veil leaves the top bar and the toolbar usable', async ({ page }) => {
@@ -386,7 +384,7 @@ test.describe('the select mode on a scrolled page', () => {
     await page.getByPlaceholder(/search files/i).fill('x')
     await expect(page.locator('.media-refresh-veil')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(200)
+    await scrollSettled(page)
     const hits = await page.evaluate(() => {
       const at = (el: Element) => {
         const box = el.getBoundingClientRect()

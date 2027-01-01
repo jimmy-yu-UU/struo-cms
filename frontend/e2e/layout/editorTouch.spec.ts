@@ -1,12 +1,16 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, sizeName, test } from './layoutTest'
 import { reach } from './reach'
-import { openEdit, sizeOf } from './helpers'
+import { nextFrames, openEdit, sizeOf } from './helpers'
 
 const SIZES_TESTED = [sizeOf(375, 667), sizeOf(667, 375)]
 
 // Longer than the menu's own press delay, so a timer that is still running would have fired.
 const HOLD_MS = 1000
+
+// A case that must show no menu after a long press runs under the page's fake clock, installed before
+// the page loads, and passes the time at once: the menu's timer fires now, or it is not running.
+const holdPastTheDelay = (page: Page): Promise<void> => page.clock.runFor(HOLD_MS)
 const TABLE_ACTIONS = 8
 
 // The cell that holds the heading: a cell in the second table of the long body.
@@ -64,7 +68,6 @@ for (const size of SIZES_TESTED) {
       await openEdit(page)
       const release = await pressDown(page.locator(`${CELL} h2`).first())
       await expect(page.locator('[role=menu]')).toHaveCount(1)
-      await page.waitForTimeout(HOLD_MS)
       await release()
       expect(await menuItems(page)).toHaveLength(TABLE_ACTIONS)
       expect(await reach(page), 'everything is reachable').toEqual([])
@@ -72,17 +75,19 @@ for (const size of SIZES_TESTED) {
     })
 
     test('a long press on a paragraph opens no menu and leaves focus and the caret alone', async ({ page }) => {
+      await page.clock.install()
       await openEdit(page)
       const name = page.getByRole('textbox', { name: /field name/i }).first()
       await name.focus()
       const release = await pressDown(page.locator(PARAGRAPH).first())
-      await page.waitForTimeout(HOLD_MS)
+      await holdPastTheDelay(page)
       await release()
       await expect(page.locator('[role=menu]')).toHaveCount(0)
       await expect(name).toBeFocused()
     })
 
     test('a touch scroll over the editor leaves the focus and the menu alone', async ({ page }) => {
+      await page.clock.install()
       await openEdit(page)
       const name = page.getByRole('textbox', { name: /field name/i }).first()
       await name.focus()
@@ -94,7 +99,7 @@ for (const size of SIZES_TESTED) {
         el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', pointerId: 5 }))
       })
       await release()
-      await page.waitForTimeout(HOLD_MS)
+      await holdPastTheDelay(page)
       await expect(page.locator('[role=menu]')).toHaveCount(0)
       await expect(name).toBeFocused()
     })
@@ -142,7 +147,6 @@ test.describe('an image in the text', () => {
     await insertImage(page)
     const release = await pressDown(page.locator('.ProseMirror img'))
     await expect(page.locator('[role=menu]')).toHaveCount(1)
-    await page.waitForTimeout(HOLD_MS)
     await release()
     expect(await menuItems(page)).toHaveLength(2)
     await page.locator('[role=menu] [data-cmd=image-editAlt]').click()
@@ -182,7 +186,7 @@ test.describe('a right click with a mouse', () => {
     await expect(page.locator('[role=menu]')).toHaveCount(0)
 
     await page.locator(PARAGRAPH).first().click({ button: 'right' })
-    await page.waitForTimeout(300)
+    await nextFrames(page, 3)
     await expect(page.locator('[role=menu]')).toHaveCount(0)
   })
 })
@@ -191,14 +195,16 @@ test.describe('the press that also sends a contextmenu event', () => {
   test.use({ size: sizeOf(375, 667) })
 
   test('opens one menu', async ({ page, browserName }) => {
+    // Only Chromium emulates an Android agent.
     test.skip(browserName !== 'chromium', 'Android sends the event; only Chromium runs there')
+    await page.clock.install()
     await openEdit(page)
     const target = page.locator(`${CELL} h2`).first()
     const release = await pressDown(target)
-    await page.waitForTimeout(500)
+    await page.clock.runFor(500)
     await sendContextMenu(target)
     await expect(page.locator('[role=menu]')).toHaveCount(1)
-    await page.waitForTimeout(HOLD_MS)
+    await holdPastTheDelay(page)
     await release()
     await expect(page.locator('[role=menu]')).toHaveCount(1)
     expect(await menuItems(page)).toHaveLength(TABLE_ACTIONS)
@@ -210,7 +216,9 @@ test.describe('a real touch scroll', () => {
   test.use({ size: sizeOf(375, 667) })
 
   test('over the editor moves the page, not the caret or the focus', async ({ page, browserName }) => {
+    // Only Chromium's protocol can send real touch input.
     test.skip(browserName !== 'chromium', 'Only Chromium can send real touch input')
+    await page.clock.install()
     await openEdit(page)
     const name = page.getByRole('textbox', { name: /field name/i }).first()
     await name.focus()
@@ -223,10 +231,10 @@ test.describe('a real touch scroll', () => {
     await touch('touchStart', startY)
     for (let step = 1; step <= 8; step++) {
       await touch('touchMove', startY - step * 40)
-      await page.waitForTimeout(16)
+      await nextFrames(page, 1)
     }
     await touch('touchEnd', 0)
-    await page.waitForTimeout(HOLD_MS)
+    await holdPastTheDelay(page)
     expect(await page.evaluate(() => scrollY), 'the page scrolled').toBeGreaterThan(0)
     await expect(page.locator('[role=menu]')).toHaveCount(0)
     await expect(name).toBeFocused()
@@ -240,7 +248,6 @@ test.describe('a menu that is open', () => {
     await openEdit(page)
     const release = await pressDown(page.locator(`${CELL} h2`).first())
     await expect(page.locator('[role=menu]')).toHaveCount(1)
-    await page.waitForTimeout(HOLD_MS)
     await release()
     await (await pressDown(page.locator(PARAGRAPH).first()))()
     await expect(page.locator('[role=menu]')).toHaveCount(0)
@@ -249,14 +256,14 @@ test.describe('a menu that is open', () => {
   })
 
   test('is closed, not moved, by a press on another cell', async ({ page }) => {
+    await page.clock.install()
     await openEdit(page)
     const release = await pressDown(page.locator(`${CELL} h2`).first())
     await expect(page.locator('[role=menu]')).toHaveCount(1)
-    await page.waitForTimeout(HOLD_MS)
     await release()
     const other = page.locator('.ProseMirror td:has(h3)').first()
     await pressDown(other)
-    await page.waitForTimeout(HOLD_MS)
+    await holdPastTheDelay(page)
     await expect(page.locator('[role=menu]')).toHaveCount(0)
   })
 })
@@ -268,7 +275,7 @@ test.describe('two fingers', () => {
     await openEdit(page)
     const releaseCell = await pressDown(page.locator(`${CELL} h2`).first())
     const releaseText = await pressDown(page.locator(PARAGRAPH).first(), 1)
-    await page.waitForTimeout(HOLD_MS)
+    await expect(page.locator('[role=menu]')).toHaveCount(1)
     await releaseText()
     await releaseCell()
     await expect(page.locator('[role=menu]')).toHaveCount(1)
@@ -292,7 +299,8 @@ test.describe('the popover after an action', () => {
       }).observe(document.body, { childList: true, subtree: true })
     })
     await page.locator('[data-cmd=table-deleteTable]').click()
-    await page.waitForTimeout(600)
+    await expect(page.locator('[data-cmd^="table-"]')).toHaveCount(0)
+    await nextFrames(page, 3)
     expect(await page.evaluate(() => (window as unknown as { gridSeen: string[] }).gridSeen)).toEqual([])
   })
 })
@@ -334,6 +342,7 @@ for (const android of [false, true]) {
     test.use({ size: sizeOf(375, 667), ...(android ? { userAgent: ANDROID } : {}) })
 
     test.beforeEach(async ({ page, browserName }) => {
+      // The Android agent string is Chromium's.
       test.skip(android && browserName !== 'chromium', 'The Android agent is Chromium')
       await openEdit(page)
       // The editor adds that paragraph in its own create step, a moment after the field is shown and before anyone can act.
@@ -402,7 +411,7 @@ test.describe('resizing an image with a finger', () => {
       send('touchstart', 0)
       for (let dx = 10; dx <= far; dx += 10) {
         send('touchmove', dx)
-        await new Promise((resolve) => { setTimeout(resolve, 16) })
+        await new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()) })
       }
       send('touchend', far, true)
     }, distance)
@@ -418,7 +427,7 @@ test.describe('resizing an image with a finger', () => {
     await send('touchStart', 0)
     for (let dx = 10; dx <= distance; dx += 10) {
       await send('touchMove', dx)
-      await page.waitForTimeout(16)
+      await nextFrames(page, 1)
     }
     await send('touchEnd', 0)
   }
