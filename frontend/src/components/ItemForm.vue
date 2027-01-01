@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, useId, nextTick, watch } from 'vue'
+import { ref, computed, useId, nextTick, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -53,6 +53,15 @@ const activeLocale = ref(defaultCode.value)
 // A locale list that arrives or changes after mount leaves the user's tab alone while it still exists, else lands on the default.
 watch(() => props.locales, (list) => {
   if (!list.some((l) => l.code === activeLocale.value)) activeLocale.value = defaultCode.value
+})
+// The tab strip scrolls sideways when the locales do not fit; the active tab is brought into view
+// inside the strip only ('nearest' on both axes leaves the page where it is).
+const tabsListRef = ref<ComponentPublicInstance | null>(null)
+watch(activeLocale, async () => {
+  await nextTick()
+  const strip: unknown = tabsListRef.value?.$el
+  if (!(strip instanceof HTMLElement)) return
+  strip.querySelector('[data-state="active"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 })
 // Dots only carry information when there is more than one locale AND translatable fields exist.
 const showDots = computed(() => fields.value.translatable.length > 0 && props.locales.length > 1)
@@ -180,11 +189,11 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
 </script>
 
 <template>
-  <form ref="formEl" class="item-form grid max-w-[860px] gap-[18px]" @submit.prevent="emit('submit')">
+  <form ref="formEl" class="item-form grid max-w-[860px] grid-cols-[minmax(0,1fr)] gap-[18px]" @submit.prevent="emit('submit')">
     <p v-if="serverError" ref="bannerEl" class="error text-destructive m-0" role="alert" tabindex="-1">{{ serverError }}</p>
 
     <Tabs v-if="fields.translatable.length" v-model="activeLocale">
-      <TabsList>
+      <TabsList ref="tabsListRef" class="max-w-full justify-start overflow-x-auto">
         <TabsTrigger v-for="loc in locales" :key="loc.code" :value="loc.code">
           <span
             v-if="showDots"
@@ -200,7 +209,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
           </template>
         </TabsTrigger>
       </TabsList>
-      <TabsContent v-for="loc in locales" :key="loc.code" :value="loc.code" class="grid gap-[18px]">
+      <TabsContent v-for="loc in locales" :key="loc.code" :value="loc.code" class="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
         <template v-if="loc.code === activeLocale">
           <Field
             v-for="f in fields.translatable"
@@ -265,7 +274,7 @@ defineExpose({ activeLocale, focusBanner, revealErrors })
       <FieldError v-if="shownErrors[f.name]" :id="errorId(f.name)" role="alert">{{ shownErrors[f.name] }}</FieldError>
     </Field>
 
-    <section v-if="meta.relations && meta.relations.length" class="relations grid gap-3.5">
+    <section v-if="meta.relations && meta.relations.length" class="relations grid grid-cols-[minmax(0,1fr)] gap-3.5">
       <Field v-for="rel in meta.relations" :key="rel.name" class="field" :data-field-key="rel.name">
         <FieldLabel :for="relationFieldId(rel.name)">{{ rel.label }}</FieldLabel>
         <template v-if="isRelationTargetUnreadable(rel, canReadCollection)">

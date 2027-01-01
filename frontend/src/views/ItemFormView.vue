@@ -828,7 +828,7 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
 </script>
 
 <template>
-  <section class="item-form-view grid gap-1">
+  <section class="item-form-view grid grid-cols-[minmax(0,1fr)] gap-1">
     <p v-if="loading" class="text-muted-foreground">{{ t('itemForm.loading') }}</p>
     <div v-else-if="!meta && schema.loadError" class="grid justify-items-start gap-3">
       <p class="error" role="alert">{{ schema.loadError }}</p>

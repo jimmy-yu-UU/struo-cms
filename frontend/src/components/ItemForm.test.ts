@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import ItemForm from './ItemForm.vue'
@@ -480,5 +480,25 @@ describe('ItemForm password hint', () => {
     await flushPromises()
     expect(w.text()).not.toContain(HINT)
     expect(w.get('[data-field-key="apiKey"] .field-input').attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('lets the tab strip shrink and scroll sideways', () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    const list = w.get('[data-slot="tabs-list"]').classes()
+    expect(list).toEqual(expect.arrayContaining(['max-w-full', 'overflow-x-auto', 'justify-start']))
+  })
+  it('gives the form and each panel a single shrinkable column', () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    expect(w.get('form').classes()).toContain('grid-cols-[minmax(0,1fr)]')
+    expect(w.get('[role="tabpanel"]').classes()).toContain('grid-cols-[minmax(0,1fr)]')
+  })
+  it('scrolls the newly active tab into view inside the strip only', async () => {
+    const w = mountForm({ meta, model, locales, errors: {} }, {})
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    ;(w.vm as unknown as { activeLocale: string }).activeLocale = 'zh-TW'
+    await flushPromises()
+    expect(spy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+    expect(spy.mock.contexts.at(-1)).toHaveProperty('dataset.state', 'active')
+    spy.mockRestore()
   })
 })
