@@ -88,9 +88,13 @@ export function smallTargets(page: Page): Promise<string[]> {
   return page.evaluate(findSmallTargets, { minTarget: MIN_TARGET, minClose: MIN_CLOSE_TARGET }).then((list) => [...new Set(list)])
 }
 
-// Whether the engine reports a coarse primary pointer for this page.
-export function isCoarse(page: Page): Promise<boolean> {
-  return page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+// Which coarse-pointer queries the engine answers for this page: the primary pointer (the image
+// handles) and any pointer (everything else).
+export function coarseQueries(page: Page): Promise<{ primary: boolean; any: boolean }> {
+  return page.evaluate(() => ({
+    primary: matchMedia('(pointer: coarse)').matches,
+    any: matchMedia('(any-pointer: coarse)').matches,
+  }))
 }
 
 // Runs inside the page. For the close button of the open dialog or sheet, finds the area that answers

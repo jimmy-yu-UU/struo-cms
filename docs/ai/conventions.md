@@ -802,12 +802,17 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
 
 A control a finger taps must answer to an area of at least 24 by 24 px on a touch screen, and a
 dialog's close button to 40 by 40. `frontend/src/assets/tokens.css` ("Touch screens") gives that area
-to checkboxes, radios, switches, the close buttons of dialogs and sheets and the image resize handles,
-and only when the primary pointer is coarse. A control you add that is smaller than 24 px, a
-first-party icon button for example, gets the attribute `data-touch-target` on the element. Its box
-must not clip overflow, and it needs a few pixels to its neighbours. A rule of your own that moves a
-hit area must sit behind `@media (pointer: coarse)` too: `frontend/scripts/checkBuiltCss.ts` fails the
-build otherwise. The layout suite (`e2e/layout/touch.spec.ts`) lists every control below the limit.
+to checkboxes, radios, switches and the close buttons of dialogs and sheets on any screen that has a
+coarse pointer (`any-pointer: coarse`), and to the image resize handles when the primary pointer is
+coarse. A control you add that is smaller than 24 px, a first-party icon button for example, gets the
+attribute `data-touch-target` on the element. Its box must not clip overflow, and it needs a few
+pixels to its neighbours.
+
+The area comes from `--touch-target`. `frontend/scripts/checkBuiltCss.ts` fails the build when a rule
+that uses that property sits outside a coarse-pointer media query, or when the `::after` rules that
+size the area lose one of the controls above. The layout suite (`e2e/layout/touch.spec.ts`) lists the
+controls below the limit in the pages and dialogs its scenarios open; a control in a menu or dialog
+that no scenario opens needs a scenario.
 
 ## Tests per layer
 

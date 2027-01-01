@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test } from './layoutTest'
 import { settled } from './reach'
 import { AUTH_GROUP, EDIT, GROUPS, type Scenario } from './scenarios'
-import { closeConflicts, isCoarse, smallTargets } from './touchProbe'
+import { closeConflicts, coarseQueries, smallTargets } from './touchProbe'
 
 // Every control a finger can reach answers to an area a finger can hit, and its own centre answers
 // to it. Only touch screens are measured: the larger area exists for `pointer: coarse` alone.
@@ -22,11 +22,13 @@ async function open(page: Page, scenario: Scenario): Promise<void> {
   await settled(page)
 }
 
-// The larger area exists for `pointer: coarse` only, so the engine must report it with touch emulation.
-// Chromium, Firefox and WebKit do; an engine that stops doing so fails here instead of measuring a page
-// without the rules.
+// The larger areas exist for a coarse pointer only (`any-pointer: coarse`; the image handles need
+// `pointer: coarse`), so the engine must report both with touch emulation. Chromium, Firefox and WebKit
+// do; an engine that stops doing so fails here instead of measuring a page without the rules. A
+// laptop with a touch screen and a mouse reports `any-pointer: coarse` and `pointer: fine`; the
+// browsers cannot emulate that pair, so the rules of that case are read through the first query alone.
 async function expectCoarse(page: Page): Promise<void> {
-  expect(await isCoarse(page), 'the engine reports pointer: coarse').toBe(true)
+  expect(await coarseQueries(page), 'the engine reports a coarse pointer').toEqual({ primary: true, any: true })
 }
 
 for (const size of TOUCH_SIZES) {
@@ -172,5 +174,26 @@ test.describe('an icon button that is not the close button', () => {
       return [0.1, 0.5, 0.9].flatMap((fx) => [at(field, fx), at(title, fx)]).filter((hit) => extra.contains(hit)).length
     })
     expect(covered, 'points of the title and the field that answer to the icon button').toBe(0)
+  })
+})
+
+// A chip with a long label cuts the label and keeps its remove button in view, with the full text in the title.
+test.describe('chips with a long label', () => {
+  test.use({ size: SIZES.find((size) => size.width === 320)! })
+
+  test('cut the label, keep the remove button in the window and the text in the title', async ({ page }) => {
+    await page.goto(EDIT)
+    await expect(page.getByRole('textbox', { name: /field name/i }).first()).toHaveValue('Name 1')
+    const remove = page.getByRole('button', { name: /^Remove A pasted sentence/ })
+    await expect(remove).toHaveCount(2)
+    for (const button of await remove.all()) {
+      await button.scrollIntoViewIfNeeded()
+      const box = (await button.boundingBox())!
+      expect(box.x + box.width, 'the remove button ends inside the window').toBeLessThanOrEqual(320)
+      const label = button.locator('xpath=preceding-sibling::span[1]')
+      const cut = await label.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, title: el.getAttribute('title'), text: el.textContent }))
+      expect(cut.cut, 'the label is cut').toBe(true)
+      expect(cut.title, 'the title holds the full text').toBe(cut.text)
+    }
   })
 })

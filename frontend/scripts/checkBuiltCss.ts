@@ -1,7 +1,7 @@
 // Runs after `vite build` (see the "build" script in package.json). The admin has no `not-allowed`
 // cursor: disabled controls show the default cursor. This reads the built stylesheets and fails
 // when a rule still sets that cursor. It also checks that the larger touch areas (the rules that use
-// `--touch-target`) exist and apply to a coarse pointer only.
+// `--touch-target`) exist, name the expected controls and apply to a coarse pointer only.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,34 +50,75 @@ export function checkBuiltCss(files: readonly CssFile[], assetsDir: string): str
   })
 }
 
-const COARSE_MEDIA = /^@media\s*\(\s*pointer\s*:\s*coarse\s*\)$/
 const TOUCH_TARGET = /--touch-target/
+const COARSE_CONDITION = /\(\s*(?:any-)?pointer\s*:\s*coarse\s*\)/
+const AFTER_SELECTOR = /:{1,2}after$/
+const SIZED_BY_TOUCH_TARGET = /min-width\s*:\s*var\(--touch-target\)/
+// What the touch rules must name, as the minified stylesheet writes each selector.
+const EXPECTED_SELECTORS = [
+  '[data-slot=checkbox]',
+  '[data-slot=radio-group-item]',
+  '[data-slot=switch]',
+  '[data-touch-target]',
+  '[data-resize-handle]',
+]
 
-export type TouchTargetRules = { coarse: string[]; other: string[] }
+export type TouchRule = { selector: string; declarations: string }
+export type TouchTargetRules = { coarse: TouchRule[]; other: TouchRule[] }
 
-// The selectors of the rules that use `--touch-target`, split by whether a `(pointer: coarse)`
-// media query encloses them. Walks the braces: the text before a
-// brace is the selector or at-rule, and a block with no block inside is a rule with declarations.
+// A media query that applies to a coarse pointer only: every comma-separated alternative holds a
+// `(pointer: coarse)` or `(any-pointer: coarse)` condition and is not negated.
+function isCoarseMedia(prelude: string): boolean {
+  if (!/^@media\b/i.test(prelude)) return false
+  return prelude
+    .slice('@media'.length)
+    .split(',')
+    .every((alternative) => COARSE_CONDITION.test(alternative) && !/\bnot\b/i.test(alternative))
+}
+
+type Block = { prelude: string; selector: string; own: string; start: number }
+
+// A nested selector is written against its parent: `&` stands for it.
+function resolveSelector(prelude: string, parent: Block | undefined): string {
+  if (!parent || parent.prelude.startsWith('@')) return prelude
+  return prelude.includes('&') ? prelude.replaceAll('&', parent.selector) : `${parent.selector} ${prelude}`
+}
+
+// The rules that use `--touch-target`, split by whether a coarse-pointer media query encloses them.
+// Walks the braces: the text before a brace is the selector or at-rule, and the declarations of a
+// block are what sits in it outside its own nested blocks.
 export function findTouchTargetRules(css: string): TouchTargetRules {
   const result: TouchTargetRules = { coarse: [], other: [] }
-  const open: { prelude: string; start: number; nested: boolean }[] = []
+  const open: Block[] = []
   let start = 0
   for (let i = 0; i < css.length; i++) {
     const ch = css[i]
     if (ch === '{') {
-      const parent = open.at(-1)
-      if (parent) parent.nested = true
-      open.push({ prelude: normalizeSelector(css.slice(start, i)), start: i + 1, nested: false })
+      const prelude = normalizeSelector(css.slice(start, i))
+      open.push({ prelude, selector: resolveSelector(prelude, open.at(-1)), own: '', start: i + 1 })
+      start = i + 1
+    } else if (ch === ';') {
+      const block = open.at(-1)
+      if (block) block.own += css.slice(start, i + 1)
       start = i + 1
     } else if (ch === '}') {
       const block = open.pop()
+      if (block) block.own += css.slice(start, i)
       start = i + 1
-      if (!block || block.nested || !TOUCH_TARGET.test(css.slice(block.start, i))) continue
-      const inCoarse = open.some((ancestor) => COARSE_MEDIA.test(ancestor.prelude))
-      result[inCoarse ? 'coarse' : 'other'].push(block.prelude)
+      if (!block || block.prelude.startsWith('@') || !TOUCH_TARGET.test(block.own)) continue
+      const rule = { selector: block.selector, declarations: normalizeSelector(block.own) }
+      result[open.some((ancestor) => isCoarseMedia(ancestor.prelude)) ? 'coarse' : 'other'].push(rule)
     }
   }
   return result
+}
+
+// The `::after` rules inside the coarse blocks that size the area with the custom property.
+function coarseAreaSelectors(rules: readonly TouchRule[]): string {
+  return rules
+    .filter((rule) => AFTER_SELECTOR.test(rule.selector) && SIZED_BY_TOUCH_TARGET.test(rule.declarations))
+    .map((rule) => rule.selector)
+    .join(',')
 }
 
 export function checkTouchTargetCss(files: readonly CssFile[]): string[] {
@@ -85,12 +126,26 @@ export function checkTouchTargetCss(files: readonly CssFile[]): string[] {
   const outside = perFile.flatMap(({ name, rules }) =>
     rules.other.length === 0
       ? []
-      : [`${name} applies the larger touch area outside \`@media (pointer: coarse)\` in: ${rules.other.join(', ')}.`],
+      : [
+          `${name} applies the larger touch area outside a coarse-pointer media query (\`pointer: coarse\` or \`any-pointer: coarse\`) in: ` +
+            `${rules.other.map((rule) => rule.selector).join(', ')}.`,
+        ],
   )
-  const missing = perFile.every(({ rules }) => rules.coarse.length === 0)
-    ? ['No stylesheet has the touch-area rules inside `@media (pointer: coarse)` (tokens.css, "Touch screens").']
-    : []
-  return [...missing, ...outside]
+  const coarse = perFile.flatMap(({ rules }) => rules.coarse)
+  if (coarse.length === 0) {
+    return ['No stylesheet has the touch-area rules inside a coarse-pointer media query (`pointer: coarse` or `any-pointer: coarse`; tokens.css, "Touch screens").', ...outside]
+  }
+  const areas = coarseAreaSelectors(coarse)
+  if (areas === '') {
+    return [
+      'The touch-area rules have no `::after` rule with `min-width: var(--touch-target)` inside ' +
+        'a coarse-pointer media query (tokens.css, "Touch screens").',
+      ...outside,
+    ]
+  }
+  const missing = EXPECTED_SELECTORS.filter((selector) => !areas.includes(selector))
+  const unnamed = missing.length === 0 ? [] : [`The touch-area \`::after\` rules lack: ${missing.join(', ')}.`]
+  return [...unnamed, ...outside]
 }
 
 function readBuiltCss(dir: string): CssFile[] {
