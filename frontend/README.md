@@ -43,10 +43,11 @@ Type-checks (`vue-tsc -b`) and produces a production bundle in `dist/`.
 ```bash
 pnpm e2e         # core project: framework-only specs
 pnpm e2e:sample  # sample project: requires the Blog sample installed (./struo sample:install); absent once e2e/sample/ is deleted
-pnpm e2e:all     # both
+pnpm e2e:layout  # layout projects: every page and dialog at every width, API mocked
+pnpm e2e:all     # every project, one worker at a time
 ```
 
-Needs a running API and database; see `e2e/README.md` for prerequisites and setup, and
+Except for the layout projects, which mock the API, the tests need a running API and database; see `e2e/README.md` for prerequisites and setup, and
 [chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) for what the test layers cover and what CI does and
 does not run.
 

@@ -125,6 +125,12 @@ function specValue(index: number, long: boolean): string {
 }
 
 const LONG_CODE_BLOCK = `<pre><code>${'const value = compute(first, second); '.repeat(5)}</code></pre>`
+// Extra collections without a group, so each is a row of its own in the sidebar, also in its folded
+// rail; a grouped collection hides in the rail. For a navigation taller than the window.
+export function extraCollections(count: number): Json[] {
+  return Array.from({ length: count }, (_, i) => collection(`probe_extra_${i + 1}`, [field('name', 'text')], { group: null }))
+}
+
 const SIX_COLUMN_TABLE = `<table><tbody><tr>${'<td><p>Specification</p></td>'.repeat(6)}</tr></tbody></table>`
 
 function richBody(long: boolean): string {

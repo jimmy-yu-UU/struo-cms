@@ -3,6 +3,7 @@ import {
   CATEGORIES,
   PRODUCTS,
   SCHEMA,
+  extraCollections,
   SELF_ID,
   files,
   folders,
@@ -22,6 +23,8 @@ export type MockOptions = {
   contentLocales?: number
   // The admin UI language the SPA starts in (a key of its locale catalog).
   uiLocale?: string
+  // Further collections in the sidebar, 0 or more.
+  extraCollections?: number
   // Long names, JSON lines, table cells and URLs in the content. On by default.
   longContent?: boolean
 }
@@ -42,9 +45,14 @@ function ok(route: Route, data: unknown, meta?: Json): Promise<void> {
   return route.fulfill({ status: 200, json: { success: true, data, meta } })
 }
 
-function grants(readOnly: boolean): Record<string, Json> {
+function schemaOf(options: Required<MockOptions>): Json[] {
+  return [...SCHEMA, ...extraCollections(options.extraCollections)]
+}
+
+function grants(options: Required<MockOptions>): Record<string, Json> {
+  const readOnly = options.readOnly
   return Object.fromEntries(
-    SCHEMA.map((c) => [String(c.name), { read: true, write: !readOnly, delete: !readOnly }]),
+    schemaOf(options).map((c) => [String(c.name), { read: true, write: !readOnly, delete: !readOnly }]),
   )
 }
 
@@ -54,7 +62,7 @@ function currentUser(options: Required<MockOptions>): Json {
     email: 'someone.with.a.long.address@example.com',
     name: 'Some One',
     isSuperAdmin: !options.readOnly,
-    permissions: options.readOnly ? grants(true) : {},
+    permissions: options.readOnly ? grants(options) : {},
   }
 }
 
@@ -149,7 +157,7 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
   const key = `${ctx.method} ${ctx.path}`
   if (key === 'GET /config') return ok(route, appConfig())
   if (key === 'GET /languages') return ok(route, languages(ctx.options.contentLocales))
-  if (key === 'GET /schema') return ok(route, SCHEMA)
+  if (key === 'GET /schema') return ok(route, schemaOf(ctx.options))
   if (key === 'GET /auth/me') {
     if (!ctx.options.authenticated) {
       return route.fulfill({ status: 401, json: { success: false, error: { code: 'UNAUTHENTICATED', message: 'Sign in' } } })
@@ -157,7 +165,7 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
     return ok(route, currentUser(ctx.options))
   }
   if (segments[0] === 'schema' && segments.length === 2) {
-    const one = SCHEMA.find((c) => c.name === segments[1])
+    const one = schemaOf(ctx.options).find((c) => c.name === segments[1])
     return one ? ok(route, one) : undefined
   }
   if (segments[0] === 'files' && segments[2] === 'content') {
@@ -181,12 +189,14 @@ const DEFAULTS: Required<MockOptions> = {
   readOnly: false,
   contentLocales: 6,
   uiLocale: 'en',
+  extraCollections: 0,
   longContent: true,
 }
 
 // Answers every /api request from fixed data, so no API, database or password is needed. A request
-// without an answer gets a 404 and is listed in `unmatched`.
-export async function mockApi(page: Page, given: MockOptions = {}): Promise<MockHandle> {
+// without an answer gets a 404 and is listed in `unmatched`; so is an API request to another origin
+// than `origin` (the admin's own), which would reach a real server if it were not mocked.
+export async function mockApi(page: Page, given: MockOptions = {}, origin?: string): Promise<MockHandle> {
   const options = { ...DEFAULTS, ...given }
   const unmatched: string[] = []
   await page.addInitScript((locale) => {
@@ -199,6 +209,10 @@ export async function mockApi(page: Page, given: MockOptions = {}): Promise<Mock
   // Only the API's own path: a dev server also serves source files such as /src/api/apiClient.ts.
   await page.route((url) => url.pathname.startsWith('/api/'), (route) => {
     const request = route.request()
+    if (origin && new URL(request.url()).origin !== origin) {
+      unmatched.push(`other origin: ${request.url()}`)
+      return route.fulfill({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'Wrong origin' } } })
+    }
     const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request) }
     const done = answer(ctx, route)
     if (done) return done

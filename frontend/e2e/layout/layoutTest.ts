@@ -14,11 +14,14 @@ export const SIZES: Size[] = [
   { width: 1280, height: 800, touch: false },
 ]
 export const WIDE: Size = { width: 1440, height: 900, touch: false }
+// A laptop window that is short: a navigation with many entries does not fit its height.
+export const SHORT: Size = { width: 1280, height: 400, touch: false }
 
 export const sizeName = (size: Size): string => `${size.width}x${size.height}`
 
-// Signing out ends in a 401 from /auth/me, which the browser logs; that one is expected.
-const isExpectedSignOut = (url: string, text: string): boolean => url.endsWith('/api/auth/me') && text.includes('401')
+// The login page asks /auth/me whether anybody is signed in and gets a 401, which the browser logs;
+// that message is expected.
+const isSignedOutCheck = (url: string, text: string): boolean => url.endsWith('/api/auth/me') && text.includes('401')
 
 // Only what the admin itself logs counts: a browser extension or ad blocker logs its own requests.
 const isOwnMessage = (url: string, baseURL: string | undefined): boolean => {
@@ -29,9 +32,15 @@ const isOwnMessage = (url: string, baseURL: string | undefined): boolean => {
   }
 }
 
+// A request cut short because the page went elsewhere is not a failure of the page.
+const isNavigationAbort = (errorText: string | undefined): boolean => /abort|cancel|interrupt/i.test(errorText ?? '')
+
 // The page is sized and touch-enabled per test. Firefox has no mobile emulation, so `isMobile`
 // stays off there and only its touch support is switched on. Every test runs behind the API mock,
-// and fails when a request had no mock or the page raised an error.
+// and fails when an API request had no mock or went to another origin, or when the admin page raised
+// an error, failed to load one of its own files or logged one to the console. Requests of the page to
+// other origins cannot be told from those of a browser extension or ad blocker, so only the messages
+// logged by the admin's own origin are judged.
 export const test = base.extend<{ size: Size; mockOptions: MockOptions; mock: MockHandle }>({
   size: [SIZES[0], { option: true }],
   mockOptions: [{}, { option: true }],
@@ -46,13 +55,24 @@ export const test = base.extend<{ size: Size; mockOptions: MockOptions; mock: Mo
   },
   mock: [
     async ({ page, mockOptions, baseURL }, use) => {
-      const handle = await mockApi(page, mockOptions)
+      const origin = baseURL ? new URL(baseURL).origin : undefined
+      const handle = await mockApi(page, mockOptions, origin)
       const raised: string[] = []
       page.on('pageerror', (error) => raised.push(`page error: ${error.message.slice(0, 120)}`))
       page.on('console', (message) => {
         const { url } = message.location()
-        if (message.type() === 'error' && isOwnMessage(url, baseURL) && !isExpectedSignOut(url, message.text())) {
+        if (message.type() === 'error' && isOwnMessage(url, baseURL) && !isSignedOutCheck(url, message.text())) {
           raised.push(`console error: ${message.text().slice(0, 120)} (${url.slice(0, 120)})`)
+        }
+      })
+      page.on('requestfailed', (request) => {
+        if (origin && request.url().startsWith(origin) && !isNavigationAbort(request.failure()?.errorText)) {
+          raised.push(`request failed: ${request.url().slice(0, 120)} ${request.failure()?.errorText}`)
+        }
+      })
+      page.on('response', (response) => {
+        if (origin && response.url().startsWith(origin) && response.status() >= 400 && !response.url().startsWith(`${origin}/api/`)) {
+          raised.push(`${response.status()} for ${response.url().slice(0, 120)}`)
         }
       })
       await use(handle)

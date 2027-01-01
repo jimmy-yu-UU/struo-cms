@@ -77,6 +77,33 @@ test.describe('reach reports', () => {
     const html = '<div data-slot="sidebar" data-state="expanded" style="overflow:hidden;width:100px"><button style="margin-left:150px">Nav</button></div>'
     expect(reports(await problemsFor(page, html), 'CUT', 'Nav')).toBe(true)
   })
+
+  test('a folded sidebar rail with controls below its fold', async ({ page }) => {
+    const rail = (height: number) =>
+      `<div data-slot="sidebar" data-state="collapsed" style="position:fixed;left:0;top:0;width:48px;height:${height}px;overflow:hidden"><button style="display:block">One</button><button style="display:block;margin-top:180px">Last</button></div>`
+    expect(reports(await problemsFor(page, rail(120)), 'CUT', 'Last')).toBe(true)
+  })
+
+  test('a content box squeezed to zero width or to zero height without a closed marker', async ({ page }) => {
+    const narrow = await problemsFor(page, '<div style="overflow:hidden;width:0"><button>Squeezed</button></div>')
+    expect(reports(narrow, 'CUT', 'Squeezed')).toBe(true)
+    const flat = await problemsFor(page, '<div style="overflow:hidden;height:0"><button>Flat</button></div>')
+    expect(reports(flat, 'CUT', 'Flat')).toBe(true)
+  })
+
+  test('a scroller squeezed to zero size', async ({ page }) => {
+    const html = '<div style="overflow-x:auto;width:0"><button>Gone</button></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Gone')).toBe(true)
+  })
+
+  test('a control before the start of its scroller, which no scroll position reaches', async ({ page }) => {
+    const before = '<div style="overflow-x:auto;width:200px"><div style="position:relative;left:-100px"><button>Lost</button></div></div>'
+    expect(reports(await problemsFor(page, before), 'CUT', 'Lost')).toBe(true)
+    const above = '<div style="overflow-y:auto;height:100px"><div style="position:relative;top:-60px"><button>Up</button></div></div>'
+    expect(reports(await problemsFor(page, above), 'CUT', 'Up')).toBe(true)
+    const rtl = '<div dir="rtl" style="overflow-x:auto;width:200px"><div style="position:relative;left:150px"><button>Right</button></div></div>'
+    expect(reports(await problemsFor(page, rtl), 'CUT', 'Right')).toBe(true)
+  })
 })
 
 test.describe('reach accepts', () => {
@@ -101,13 +128,27 @@ test.describe('reach accepts', () => {
     expect(await problemsFor(page, html)).toEqual([])
   })
 
-  test('a collapsed desktop sidebar that is folded away', async ({ page }) => {
-    const html = '<div data-slot="sidebar" data-state="collapsed" style="position:fixed;left:-300px;top:0;width:250px"><button>Nav</button></div>'
+  test('a folded sidebar rail that fits its window', async ({ page }) => {
+    const html = '<div data-slot="sidebar" data-state="collapsed" style="position:fixed;left:0;top:0;width:48px;height:250px;overflow:hidden"><button style="display:block">One</button><button style="display:block">Two</button></div>'
     expect(await problemsFor(page, html)).toEqual([])
   })
 
-  test('controls in a collapsed panel', async ({ page }) => {
-    const html = '<div style="overflow:hidden;height:0"><button>Hidden away</button></div>'
+  test('controls in a panel marked closed or hidden, and in a one pixel box', async ({ page }) => {
+    const html =
+      '<div data-state="closed" style="overflow:hidden;height:0"><button>Away</button></div>' +
+      '<div hidden style="display:block;overflow:hidden;height:0"><button>Hidden</button></div>' +
+      '<div style="overflow:hidden;position:absolute;width:1px;height:1px"><button>Skip</button></div>'
     expect(await problemsFor(page, html)).toEqual([])
+  })
+
+  test('a control scrolled past in its scroller, in both directions of text', async ({ page }) => {
+    const box = (dir: string) => `<div dir="${dir}" class="s" style="overflow-x:auto;width:200px"><div style="width:900px"><button style="margin-left:400px;margin-right:400px">Item</button></div></div>`
+    await page.setContent(`<body style="margin:0">${box('ltr')}${box('rtl')}</body>`)
+    await page.evaluate(() => {
+      const [ltr, rtl] = document.querySelectorAll('.s')
+      ltr.scrollLeft = 450
+      rtl.scrollLeft = -450
+    })
+    expect(await reach(page)).toEqual([])
   })
 })

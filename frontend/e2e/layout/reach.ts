@@ -46,6 +46,22 @@ function findUnreachable(): string[] {
       .slice(0, 28)
   const span = (box: DOMRect): string => `${Math.round(box.left)}..${Math.round(box.right)}`
 
+  // A box that is closed, hidden or a single pixel has nothing on the page; a content box squeezed to
+  // nothing on one axis only is a layout fault and is not exempt.
+  const foldedAway = (box: Element, boxRect: DOMRect): boolean =>
+    (boxRect.width <= 1 && boxRect.height <= 1) || box.matches('[hidden],[inert],[data-state=closed]')
+
+  // Where the element would sit with its scroller at the start position. A scroller reaches
+  // everything from there to its far end, so only a position before the start edge, which no scroll
+  // offset brings into view, is lost. Right-to-left text starts at the right edge.
+  const beforeStart = (box: DOMRect, scroller: Element, scrollerBox: DOMRect, axis: Axis): boolean => {
+    const rtl = axis === 'x' && getComputedStyle(scroller).direction === 'rtl'
+    const offset = axis === 'x' ? scroller.scrollLeft : scroller.scrollTop
+    const [start, end] = edges(box, axis)
+    const [scrollerStart, scrollerEnd] = edges(scrollerBox, axis)
+    return rtl ? end + offset > scrollerEnd + clipTolerance : start + offset < scrollerStart - clipTolerance
+  }
+
   // Follows the part of the element a person can get to along one axis. A scroller lets them reach
   // everything inside it, so from there on its own box is what the outer ancestors must show; a box
   // that hides its overflow must contain what is inside it. Returns where it is cut, or null.
@@ -56,11 +72,14 @@ function findUnreachable(): string[] {
       const style = getComputedStyle(parent)
       const overflow = overflowOf(style, axis)
       const parentBox = parent.getBoundingClientRect()
-      if (/hidden|clip/.test(overflow)) {
+      const isClip = /hidden|clip/.test(overflow)
+      if ((isClip || scrolls(overflow)) && foldedAway(parent, parentBox)) return null
+      const name = `in ${String(parent.className).slice(0, 18)}`
+      if (isClip && sticksOut(box, parentBox, axis, clipTolerance)) return name
+      if (scrolls(overflow)) {
         const [start, end] = edges(parentBox, axis)
-        if (end - start <= 1) return null // folded away: nothing in it is on the page
-        if (sticksOut(box, parentBox, axis, clipTolerance)) return `in ${String(parent.className).slice(0, 18)}`
-      } else if (scrolls(overflow)) {
+        if (end - start <= 1) return `squeezed ${name}`
+        if (beforeStart(box, parent, parentBox, axis)) return `before the start of ${name}`
         if (sticksOut(box, parentBox, axis, clipTolerance)) box = parentBox
       }
       if (style.position === 'fixed') {
@@ -98,8 +117,6 @@ function findUnreachable(): string[] {
   ].filter(isShown)
   const cut: string[] = []
   for (const el of reachable) {
-    // A folded-away sidebar is opened with its trigger; it is not part of the page until then.
-    if (el.closest('[data-slot=sidebar][data-state=collapsed]')) continue
     const box = el.getBoundingClientRect()
     const where = clippedAlong(el, 'x') ?? clippedAlong(el, 'y')
     if (where) cut.push(`${label(el)}(${span(box)})[${where}]`)

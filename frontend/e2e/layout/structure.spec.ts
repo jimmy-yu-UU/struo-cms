@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
+import { expect, SHORT, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { reach } from './reach'
 import { EDIT, LIST } from './scenarios'
 
@@ -50,6 +50,26 @@ async function expectListFits(page: Page, size: Size): Promise<void> {
   expect.soft(x, 'New starts inside the window').toBeGreaterThanOrEqual(0)
   expect.soft(x + width, 'New ends inside the window').toBeLessThanOrEqual(size.width)
   expect.soft(await reach(page), 'everything reachable').toEqual([])
+}
+
+// With this many collections the navigation is taller than either of the two windows below.
+const MANY_COLLECTIONS = 30
+
+for (const size of [SIZES[4], SHORT]) {
+  test.describe(`${sizeName(size)} folded sidebar`, () => {
+    test.use({ size, mockOptions: { extraCollections: MANY_COLLECTIONS } })
+
+    test('every collection of the folded sidebar can be reached', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.getByText(`probe_extra_${MANY_COLLECTIONS}`)).toBeAttached()
+      await setSidebar(page, 'collapsed')
+      // The case only means something when the entries do not fit the window.
+      const content = page.locator('[data-slot=sidebar-content]').first()
+      const taller = await content.evaluate((el) => el.scrollHeight > el.clientHeight)
+      expect(taller, 'the folded sidebar holds more than fits the window').toBe(true)
+      expect(await reach(page), 'everything reachable').toEqual([])
+    })
+  })
 }
 
 for (const size of [...SIZES, WIDE]) {
