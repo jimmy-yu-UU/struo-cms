@@ -367,16 +367,16 @@ defineExpose({ loadOptions, ensureSelectedLabels, onChange, options, displayOpti
               :key="opt.id"
               variant="secondary"
               data-testid="relation-chip"
-              class="gap-1 py-0.5"
+              class="max-w-full gap-1 py-0.5"
               :class="disabled || hintFor(opt) !== null ? '' : 'pr-1'"
               :title="hintFor(opt) ?? undefined"
             >
-              {{ opt.label }}
+              <span class="min-w-0 truncate" :title="hintFor(opt) ?? opt.label">{{ opt.label }}</span>
               <button
                 v-if="!disabled && hintFor(opt) === null"
                 type="button"
                 data-touch-target
-                class="inline-flex size-4 items-center justify-center rounded-full hover:bg-foreground/10"
+                class="inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-foreground/10"
                 :aria-label="t('fields.removeOption', { label: opt.label })"
                 @click="toggleValue(opt.id)"
               >

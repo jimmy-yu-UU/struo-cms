@@ -9,6 +9,7 @@ import {
   folders,
   guid,
   languages,
+  LONG_CHIP_LABEL,
   product,
   revisions,
   type Json,
@@ -139,6 +140,7 @@ function itemList(name: string, long: boolean, placed: Placement): Json[] | unde
     case 'user':
       return [1, 2].map((n) => ({ id: guid(n), version: 1, name: `User ${n}`, email: `user${n}@example.com` }))
     case CATEGORIES:
+      return [...[1, 2, 3].map((n) => ({ id: guid(n), version: 1, name: `Row name ${n}` })), { id: guid(4), version: 1, name: LONG_CHIP_LABEL }]
     case 'role':
       return [1, 2, 3].map((n) => ({ id: guid(n), version: 1, name: `Row name ${n}` }))
     default:

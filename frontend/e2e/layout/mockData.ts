@@ -43,6 +43,10 @@ const OPTIONS = ['Alpha option', 'Beta option', 'Gamma option', 'Delta option', 
   label,
 }))
 
+// An option and a category with a label of 130 characters, as a pasted sentence is, for the chips.
+export const LONG_CHIP_LABEL = 'A pasted sentence that the chip has to cut short, '.repeat(3).slice(0, 130)
+const LONG_OPTION = { value: 'Z', label: LONG_CHIP_LABEL }
+
 function relation(name: string, iface: string, extra: Json = {}): Json {
   return {
     name,
@@ -81,7 +85,7 @@ const productFields: Json[] = [
   field('json', 'json'),
   field('kv', 'keyValue'),
   field('sel', 'select', { options: OPTIONS }),
-  field('multi', 'multiSelect', { options: OPTIONS }),
+  field('multi', 'multiSelect', { options: [...OPTIONS, LONG_OPTION] }),
   field('radio', 'radio', { options: OPTIONS }),
   field('cbg', 'checkboxGroup', { options: OPTIONS }),
   field('when', 'dateTime'),
@@ -153,7 +157,7 @@ export function product(n: number, long: boolean): Json {
     json: long ? { text: LONG_JSON_TEXT } : { a: 1 },
     kv: { key: 'v', k2: long ? LONG_URL : 'short' },
     sel: 'A',
-    multi: ['A', 'B', 'G', 'D'],
+    multi: ['A', 'B', 'G', 'D', 'Z'],
     radio: 'A',
     cbg: ['A'],
     when: '2027-01-01T10:00:00Z',
@@ -164,7 +168,10 @@ export function product(n: number, long: boolean): Json {
     files: [],
     gallery: [],
     rep: [{ a: 'x', n: 1, d: '2027-01-01T10:00:00Z', b: 'text' }],
-    cats: [1, 2, 3].map((k) => ({ id: guid(k), name: `Category long name ${k}` })),
+    cats: [
+      ...[1, 2, 3].map((k) => ({ id: guid(k), name: `Category long name ${k}` })),
+      { id: guid(4), name: LONG_CHIP_LABEL },
+    ],
     translations: { en: { name: `Name ${n}`, summary: 'Summary text' } },
     deletedAt: null,
   }
