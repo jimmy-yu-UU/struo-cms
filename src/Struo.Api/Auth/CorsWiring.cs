@@ -36,7 +36,8 @@ public static class CorsWiring
                 policy.WithOrigins(origins)
                       .AllowCredentials()
                       .AllowAnyHeader()
-                      .AllowAnyMethod();
+                      .AllowAnyMethod()
+                      .WithExposedHeaders("Content-Disposition", "Retry-After");
             });
         });
         return services;

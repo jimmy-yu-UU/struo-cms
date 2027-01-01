@@ -805,8 +805,17 @@ An action has `id` (unique within its array), `collections` (the collection name
 and exactly one of `dialog` (a lazy loader for a component) or `run(context)`. The context carries
 `collection`, `canRead`, `canWrite`, `canDelete` and `refresh()`, plus `query` on the list page, `id` and
 `row` on a row, `id` and `version` on the edit page. `query` is a `URLSearchParams` holding the filter,
-sort and locale parameters the list request sends, without paging: an export action calls
-`apiClient.get(withQuery(apiPath('products', 'export'), query))`.
+sort and locale parameters the list request sends, without paging.
+
+An action that downloads a file calls `apiClient.getFile(path)` (`@/api/apiClient`), which returns
+`{ blob, fileName }`, and hands the result to `saveFile(file, fallbackName)` (`@/lib/saveFile`), which
+opens the browser's download. An export action is
+`saveFile(await apiClient.getFile(withQuery(apiPath('products', 'export'), query)), 'products.xlsx')`.
+`getFile` is for endpoints that return the bytes themselves. With `Struo:Files:PresignedRedirect` on and
+a storage that can sign URLs, `/files/{id}/content` redirects to storage instead, and the browser
+refuses that redirect unless the storage allows the admin's origin with CORS. When the admin and the API
+are on different origins, the API exposes `Content-Disposition` and `Retry-After` to the origins in
+`Struo:Cors:AllowedOrigins`, so `getFile` can read the file name and the rate-limit wait.
 
 - **Visibility**: without `visible`, a button shows only to users with write permission on the
   collection; `visible: () => true` shows it to everyone who can open the page. Visibility is not
