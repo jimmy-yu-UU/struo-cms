@@ -1,9 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
+import { expect, sizeName, test } from './layoutTest'
 import { reach } from './reach'
-import { EDIT } from './scenarios'
+import { openEdit, sizeOf } from './helpers'
 
-const sizeOf = (width: number, height: number): Size => SIZES.find((s) => s.width === width && s.height === height) ?? SIZES[0]
 const SIZES_TESTED = [sizeOf(375, 667), sizeOf(667, 375)]
 
 // Longer than the menu's own press delay, so a timer that is still running would have fired.
@@ -13,12 +12,6 @@ const TABLE_ACTIONS = 8
 // The cell that holds the heading: a cell in the second table of the long body.
 const CELL = '.ProseMirror td:has(h2)'
 const PARAGRAPH = '.ProseMirror > p'
-
-async function openEdit(page: Page): Promise<void> {
-  await page.goto(EDIT)
-  await expect(page.locator('[contenteditable=true]').first()).toBeVisible()
-  await expect(page.getByRole('textbox', { name: /field name/i }).first()).toHaveValue('Name 1')
-}
 
 // A touch pointer goes down on the element's middle and stays there; the page gets no `contextmenu`
 // event, as on iOS Safari. Returns the function that lifts it. A second finger has its own id and is

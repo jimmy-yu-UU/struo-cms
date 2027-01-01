@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
+import { sizeOf } from './helpers'
 
-const sizeOf = (width: number): Size => SIZES.find((s) => s.width === width) ?? SIZES[0]
 
 // The top bar's select is shown above 520px, the account menu's radio group at 520px and below; the
 // two are never both available.

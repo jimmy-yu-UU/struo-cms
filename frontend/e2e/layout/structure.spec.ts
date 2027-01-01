@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, SHORT, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { reach } from './reach'
 import { EDIT, LIST } from './scenarios'
+import { setSidebar } from './helpers'
 
 const DESKTOP_WIDTH = 1280
 
@@ -29,15 +30,6 @@ async function openList(page: Page): Promise<void> {
   await page.goto(LIST)
   await expect(page.getByText('Name 1').first()).toBeVisible()
   await expect(page.getByText('Name 3').first()).toBeVisible()
-}
-
-// The desktop sidebar can be folded away; on a narrow screen it is a drawer and has no such state.
-async function setSidebar(page: Page, state: 'expanded' | 'collapsed'): Promise<void> {
-  const sidebar = page.locator('[data-slot=sidebar][data-state]').first()
-  if ((await sidebar.getAttribute('data-state')) !== state) {
-    await page.getByRole('button', { name: /open navigation menu/i }).click()
-  }
-  await expect(sidebar).toHaveAttribute('data-state', state)
 }
 
 async function expectListFits(page: Page, size: Size): Promise<void> {

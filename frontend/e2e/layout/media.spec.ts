@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { guid, LONG_FOLDER_NAME } from './mockData'
+import { setSidebar } from './helpers'
 
 // The name the list leaves for itself: with the detail columns shown at least this much, otherwise
 // at least the smaller amount.
@@ -12,14 +13,6 @@ async function openListView(page: Page): Promise<void> {
   await expect(page.locator('.media-tile').first()).toBeVisible()
   await page.getByLabel(/list view/i).first().click()
   await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible()
-}
-
-async function setSidebar(page: Page, state: 'expanded' | 'collapsed'): Promise<void> {
-  const sidebar = page.locator('[data-slot=sidebar][data-state]').first()
-  if ((await sidebar.getAttribute('data-state')) !== state) {
-    await page.getByRole('button', { name: /open navigation menu/i }).click()
-  }
-  await expect(sidebar).toHaveAttribute('data-state', state)
 }
 
 // 1193 and 1440 leave the list wide enough for the detail columns with the sidebar open.

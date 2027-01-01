@@ -1,12 +1,11 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
+import { expect, sizeName, test, type Size } from './layoutTest'
+import { openEdit as openEditor, openPage, sizeOf } from './helpers'
 import { EDIT, LIST } from './scenarios'
 import { ROLE_ID, USER_ID } from './mockData'
 
 // Below 768px the Save button of the create and edit pages is pinned to the bottom of the screen in
 // a bar; from 768px it stays in the page header.
-const sizeOf = (width: number, height?: number): Size =>
-  SIZES.find((s) => s.width === width && (height === undefined || s.height === height)) ?? SIZES[0]
 const PHONES = [sizeOf(320), sizeOf(375), sizeOf(667)]
 const WIDER = [sizeOf(768), sizeOf(1280)]
 
@@ -22,13 +21,12 @@ const rectOf = (locator: Locator): Promise<Box> =>
     return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }
   })
 
+// The page with its bar, stylesheets and fonts in; the content page also waits for its editor.
 async function openEdit(page: Page, url = EDIT): Promise<void> {
-  // Leaving the page first keeps an engine from cutting the last page's requests short.
-  await page.goto('about:blank')
-  await page.goto(url)
+  if (url === EDIT) await openEditor(page)
+  else await openPage(page, url)
   await expect(page.locator(BAR)).toBeVisible()
   await expect(page.getByRole('textbox').first()).toBeVisible()
-  await page.evaluate(() => document.fonts.ready)
 }
 
 const scrollTo = (page: Page, where: 'top' | 'middle' | 'end'): Promise<void> =>

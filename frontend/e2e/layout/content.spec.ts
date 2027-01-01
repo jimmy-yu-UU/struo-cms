@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test'
-import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
-import { EDIT, LIST } from './scenarios'
+import { expect, sizeName, test } from './layoutTest'
+import { LIST } from './scenarios'
 import { PRODUCTS } from './mockData'
+import { openEdit, sizeOf } from './helpers'
 
-const sizeOf = (width: number): Size => SIZES.find((s) => s.width === width) ?? SIZES[0]
 const PHONE = sizeOf(375)
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number }
@@ -21,12 +21,6 @@ const runsOut = (page: Page, selector: string): Promise<string[]> =>
 
 const pageWidths = (page: Page) =>
   page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }))
-
-async function openEdit(page: Page): Promise<void> {
-  await page.goto(EDIT)
-  await expect(page.locator('[contenteditable=true]').first()).toBeVisible()
-  await expect(page.getByRole('textbox', { name: /field name/i }).first()).toHaveValue('Name 1')
-}
 
 async function expectInside(page: Page, locator: ReturnType<Page['locator']>, what: string): Promise<void> {
   const size = page.viewportSize()!
