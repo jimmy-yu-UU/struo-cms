@@ -6,9 +6,20 @@ function scrollPadding(side: 'Top' | 'Bottom'): number {
   return Number.parseFloat(value) || 0
 }
 
+// The height in the window that must stay free of clearance, so a short window (a phone with the keyboard
+// open) does not ask for more clearance than it has room for.
+const MIN_FREE_HEIGHT = 48
+
+function bottomClearance(): number {
+  const bottom = scrollPadding('Bottom')
+  const height = globalThis.visualViewport?.height
+  if (height === undefined) return bottom
+  return Math.max(0, Math.min(bottom, height - scrollPadding('Top') - MIN_FREE_HEIGHT))
+}
+
 export const scrollClearance = {
   get top(): number { return scrollPadding('Top') },
-  get bottom(): number { return scrollPadding('Bottom') },
+  get bottom(): number { return bottomClearance() },
   left: 0,
   right: 0,
 }
