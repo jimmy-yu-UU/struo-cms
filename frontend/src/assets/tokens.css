@@ -18,6 +18,8 @@
 @custom-variant dark (&:is(.app-dark *));
 
 :root {
+  /* The height of the sticky top bar; the page keeps a focused or revealed element below it. */
+  --topbar-height: 3.5rem;
   --background: #ffffff;
   --foreground: #111827;
   --card: #ffffff;
@@ -154,6 +156,10 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: calc(var(--topbar-height) + 1rem);
+  }
+
   /* Tailwind v4's preflight is `border: 0 solid` with NO colour (v3 defaulted every bare border
      to gray-200), so a vendored `border`/`border-r`/`border-b` utility with no accompanying
      colour class resolves to currentColor — i.e. whatever text colour happens to sit on that
@@ -191,6 +197,11 @@
   [data-slot="sheet-title"], [data-slot="sheet-description"],
   [data-sonner-toast] {
     overflow-wrap: anywhere;
+  }
+
+  /* A heading in an editor table sits beside long cells; it may not break inside its words. */
+  .ProseMirror :is(h1, h2, h3) {
+    overflow-wrap: break-word;
   }
 
   /* A dialog is a grid whose single track is automatic, so a name without a break would widen the
