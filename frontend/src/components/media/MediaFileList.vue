@@ -158,10 +158,10 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
         <th v-if="hasSelection" class="media-list__select-col"></th>
         <th class="media-list__thumb-col text-muted-foreground"></th>
         <th class="text-muted-foreground">{{ $t('media.colName') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colType') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colSize') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colDimensions') }}</th>
-        <th class="text-muted-foreground">{{ $t('media.colUploaded') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colType') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colSize') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colDimensions') }}</th>
+        <th class="media-list__extra text-muted-foreground">{{ $t('media.colUploaded') }}</th>
         <th v-if="showActionsColumn()" class="media-list__actions-col text-muted-foreground"></th>
       </tr>
     </thead>
@@ -200,15 +200,16 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
             <button
               type="button"
               class="media-list__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              :title="d.name"
               @click.stop="onFolderRowClick($event, d.id)"
             >
               {{ d.name }}
             </button>
           </td>
-          <td>{{ $t('media.colTypeFolder') }}</td>
-          <td>—</td>
-          <td>—</td>
-          <td>—</td>
+          <td class="media-list__extra">{{ $t('media.colTypeFolder') }}</td>
+          <td class="media-list__extra">—</td>
+          <td class="media-list__extra">—</td>
+          <td class="media-list__extra">—</td>
           <td v-if="showActionsColumn()" class="media-list__actions">
             <template v-if="canManageFolders">
               <Button type="button" variant="ghost" size="icon-sm" :aria-label="$t('media.folderRename')"
@@ -259,15 +260,16 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
             <button
               type="button"
               class="media-list__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              :title="f.fileName"
               @click.stop="onFileRowClick($event, f.id)"
             >
               {{ f.fileName }}
             </button>
           </td>
-          <td>{{ f.contentType }}</td>
-          <td>{{ formatFileSize(f.size) }}</td>
-          <td>{{ dims(f) }}</td>
-          <td>{{ uploaded(f) }}</td>
+          <td class="media-list__extra">{{ f.contentType }}</td>
+          <td class="media-list__extra">{{ formatFileSize(f.size) }}</td>
+          <td class="media-list__extra">{{ dims(f) }}</td>
+          <td class="media-list__extra">{{ uploaded(f) }}</td>
           <td v-if="showActionsColumn()" class="media-list__actions">
             <slot name="actions" :file="f" />
           </td>
@@ -300,13 +302,20 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
   color: var(--fg);
   vertical-align: middle;
 }
-.media-list__select-col { width: 40px; }
-.media-list__select { width: 40px; }
+.media-list__select-col { width: 40px; min-width: 40px; }
+.media-list__select { width: 40px; min-width: 40px; }
 .media-list__thumb-col { width: 64px; }
 .media-list__thumb { width: 56px; }
-.media-list__name { font-weight: 500; padding: 0; }
+/* The name takes the width the other cells leave (max-width: 0 with width: 100% is the table-cell
+   idiom for "fill, and let the text truncate"); every other cell keeps its text on one line. */
+.media-list__name { font-weight: 500; padding: 0; width: 100%; max-width: 0; }
+.media-list th,
+.media-list td:not(.media-list__name) { white-space: nowrap; }
 .media-list__open {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   width: 100%;
   padding: 8px 12px;
   margin: 0;
@@ -318,7 +327,12 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
   text-align: left;
   cursor: pointer;
 }
-.media-list__actions-col { width: 6rem; }
+.media-list__actions-col { width: 6rem; min-width: 6rem; }
 .media-list__actions { display: flex; gap: 4px; justify-content: flex-end; }
+/* Type, size, dimensions and upload date are in the file's detail dialog. Below 768px (where the
+   sidebar becomes a drawer) the row no longer fits beside the name and the actions. */
+@media (max-width: 767px) {
+  .media-list__extra { display: none; }
+}
 .media-list__row[data-dropping='true'] td { box-shadow: inset 0 0 0 1px var(--primary); }
 </style>

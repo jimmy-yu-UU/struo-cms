@@ -507,4 +507,11 @@ describe('MediaFileList', () => {
       expect(setData).toHaveBeenCalledWith(DRAG_MIME, serializeMovePayload(selection))
     })
   })
+
+  it('marks the cells that hide on a narrow window and titles the name with the full name', () => {
+    const w = mountList({ folders })
+    expect(w.findAll('th.media-list__extra')).toHaveLength(4)
+    for (const row of w.findAll('tbody tr')) expect(row.findAll('td.media-list__extra')).toHaveLength(4)
+    expect(w.get('.media-list__open').attributes('title')).toBe(w.get('.media-list__open').text())
+  })
 })
