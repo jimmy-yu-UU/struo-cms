@@ -373,3 +373,62 @@ describe('ApiClient 2xx body that is not JSON', () => {
     expect(err).toMatchObject({ status: 200, message: i18n.global.t('common.unexpectedResponse') })
   })
 })
+
+describe('ApiClient.getFile', () => {
+  const fileResponse = (status: number, headers: Record<string, string>, bytes: Uint8Array = new Uint8Array([0, 1, 255])) =>
+    new Response(bytes as BodyInit, { status, headers })
+
+  it('returns the bytes unchanged and reads the name from Content-Disposition', async () => {
+    const sent = new Uint8Array([0, 1, 2, 254, 255])
+    const f = vi.fn().mockResolvedValue(fileResponse(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="r.xlsx"' }, sent))
+    vi.stubGlobal('fetch', f)
+    const file = await new ApiClient('/api').getFile('/export')
+    expect(file.fileName).toBe('r.xlsx')
+    expect(new Uint8Array(await file.blob.arrayBuffer())).toEqual(sent)
+    expect(f).toHaveBeenCalledWith('/api/export', { method: 'GET', credentials: 'include', headers: undefined, body: undefined })
+  })
+
+  it('reports a missing name, an RFC 5987 name and a plain name', async () => {
+    const run = async (cd?: string) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fileResponse(200, cd ? { 'Content-Disposition': cd } : {})))
+      return (await new ApiClient('/api').getFile('/x')).fileName
+    }
+    expect(await run()).toBeUndefined()
+    expect(await run("attachment; filename*=UTF-8''%E7%94%A2.xlsx")).toBe('產.xlsx')
+    expect(await run('attachment; filename=a.csv')).toBe('a.csv')
+  })
+
+  it('throws an ApiError with code and message for 403 and with the trace id for 500', async () => {
+    const body = (code: string, extra = {}) => JSON.stringify({ success: false, error: { code, message: 'Nope.', ...extra } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body('FORBIDDEN'), { status: 403 })))
+    const forbidden = await new ApiClient('/api').getFile('/x').catch((e) => e) as ApiError
+    expect(forbidden).toBeInstanceOf(ApiError)
+    expect(forbidden).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body('X', { traceId: 't1' }), { status: 500 })))
+    const fault = await new ApiClient('/api').getFile('/x').catch((e) => e) as ApiError
+    expect(fault).toMatchObject({ status: 500, code: 'X', traceId: 't1' })
+    expect(fault.message).toContain('Nope.')
+    expect(fault.message).toContain('t1')
+  })
+
+  it('calls the unauthorized handler once on 401 and rejects', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 401 })))
+    const client = new ApiClient('/api')
+    const handler = vi.fn()
+    client.setUnauthorizedHandler(handler)
+    await expect(client.getFile('/x')).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a text/html 200 without Content-Disposition as an unexpected response', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fileResponse(200, { 'Content-Type': 'text/html; charset=utf-8' })))
+    const err = await new ApiClient('/api').getFile('/x').catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 200, message: i18n.global.t('common.unexpectedResponse') })
+  })
+
+  it('returns a text/html body that carries Content-Disposition', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fileResponse(200, { 'Content-Type': 'text/html', 'Content-Disposition': 'attachment; filename="p.html"' })))
+    expect((await new ApiClient('/api').getFile('/x')).fileName).toBe('p.html')
+  })
+})
