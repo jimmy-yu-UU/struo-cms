@@ -8,51 +8,51 @@ function makeView(width = 120, height = 80) {
   container.append(element, handle)
   Object.defineProperty(element, 'offsetWidth', { value: width })
   Object.defineProperty(element, 'offsetHeight', { value: height })
-  const onResize = vi.fn((w: number, h: number) => {
-    element.style.width = `${w}px`
-    element.style.height = `${h}px`
-  })
   const onCommit = vi.fn()
-  const view = { container, element, onResize, onCommit }
+  const view = { container, element, onCommit }
   guardUnmovedResize(view)
-  return { view, handle, element, onResize, onCommit, press: () => handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) }
+  return { view, handle, element, onCommit, press: () => handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) }
 }
 
 describe('guardUnmovedResize', () => {
-  it('commits nothing when the drag never resized the image', () => {
+  it('commits nothing when the size at release is the size at the press', () => {
     const { view, press, onCommit } = makeView()
     press()
     view.onCommit(120, 80)
     expect(onCommit).not.toHaveBeenCalled()
   })
 
-  it('treats a movement below the threshold as none and puts the inline size back', () => {
+  it('treats a change below the threshold as none and puts the inline size back', () => {
     const { view, element, press, onCommit } = makeView()
     element.style.width = '100px'
     press()
-    view.onResize?.(120 + MIN_RESIZE_MOVE - 1, 80)
-    expect(element.style.width).not.toBe('100px')
-    view.onCommit(122, 80)
+    element.style.width = '122px'
+    view.onCommit(120 + MIN_RESIZE_MOVE - 1, 80)
     expect(onCommit).not.toHaveBeenCalled()
     expect(element.style.width).toBe('100px')
     expect(element.style.height).toBe('')
   })
 
-  it('commits a drag that moved the size by the threshold or more', () => {
+  it('commits a size that differs by the threshold or more', () => {
     const { view, press, onCommit } = makeView()
     press()
-    view.onResize?.(120 + MIN_RESIZE_MOVE, 80)
-    view.onCommit(123, 80)
+    view.onCommit(120 + MIN_RESIZE_MOVE, 80)
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(123, 80)
+  })
+
+  it('commits a change in height alone', () => {
+    const { view, press, onCommit } = makeView()
+    press()
+    view.onCommit(120, 80 + MIN_RESIZE_MOVE)
+    expect(onCommit).toHaveBeenCalledOnce()
   })
 
   it('judges each drag on its own', () => {
     const { view, press, onCommit } = makeView()
     press()
-    view.onResize?.(160, 80)
     view.onCommit(160, 80)
     press()
-    view.onCommit(160, 80)
+    view.onCommit(120, 80)
     expect(onCommit).toHaveBeenCalledTimes(1)
   })
 
