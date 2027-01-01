@@ -57,32 +57,71 @@ for (const size of TOUCH_SIZES) {
   })
 }
 
-// The editor's image handles: a finger can grab each one, and a small image can still be tapped.
+// The editor's image handles: a finger can grab them, and the image itself can still be tapped.
+const LARGE_IMAGE = 96
+// Share of a small image that answers to the image, not to a handle, by the image's width. At 24px the
+// seven handles of 10px that stay take much of what is left.
+const FREE_SHARE: Record<number, number> = { 24: 0.4, 32: 0.5, 40: 0.5 }
+
+async function selectImage(page: Page, width: number): Promise<void> {
+  await page.goto(EDIT)
+  await expect(page.locator('[contenteditable=true]').first()).toBeVisible()
+  await expect(page.locator('[data-cmd]').first()).toBeVisible()
+  await page.addStyleTag({ content: `.ProseMirror img { width: ${width}px; }` })
+  await page.locator('.ProseMirror p').first().click()
+  await page.locator('[data-cmd=image]').first().click()
+  await page.getByRole('dialog').locator('.media-tile').first().click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.locator('.ProseMirror img').click()
+  await expect(page.locator('[data-resize-handle="bottom-right"]')).toBeVisible()
+  await expectCoarse(page)
+}
+
+// The share of the image's points, and whether every handle's own centre, that answer as they should.
+function imageAnswers(page: Page): Promise<{ free: number; centre: string | undefined; lostCentres: string[] }> {
+  return page.evaluate(() => {
+    const img = document.querySelector('.ProseMirror img')!
+    img.scrollIntoView({ block: 'center' })
+    const box = img.getBoundingClientRect()
+    let free = 0
+    let total = 0
+    for (let x = box.left + 0.5; x < box.right; x++) {
+      for (let y = box.top + 0.5; y < box.bottom; y++) {
+        total++
+        if (document.elementFromPoint(x, y) === img) free++
+      }
+    }
+    const lostCentres = [...document.querySelectorAll<HTMLElement>('[data-resize-handle]')].flatMap((handle) => {
+      const r = handle.getBoundingClientRect()
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === handle ? [] : [handle.dataset.resizeHandle ?? '']
+    })
+    return { free: free / total, centre: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.localName, lostCentres }
+  })
+}
+
 test.describe('image resize handles on a touch screen', () => {
   test.use({ size: SIZES.find((size) => size.width === 375)! })
 
-  test('the handles are large enough and leave the small image tappable', async ({ page }) => {
-    await page.goto(EDIT)
-    await expect(page.locator('[contenteditable=true]').first()).toBeVisible()
-    await expect(page.locator('[data-cmd]').first()).toBeVisible()
-    await page.addStyleTag({ content: '.ProseMirror img { width: 64px; }' })
-    await page.locator('.ProseMirror p').first().click()
-    await page.locator('[data-cmd=image]').first().click()
-    await page.getByRole('dialog').locator('.media-tile').first().click()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await page.locator('.ProseMirror img').click()
-    await expect(page.locator('[data-resize-handle="bottom-right"]')).toBeVisible()
-    await expectCoarse(page)
+  test('every handle of an image is large enough and the middle of the image is the image', async ({ page }) => {
+    await selectImage(page, LARGE_IMAGE)
     const small = await smallTargets(page)
     expect(small.filter((line) => line.startsWith('div[')), 'the handles').toEqual([])
-    const centreAnswers = await page.evaluate(() => {
-      const img = document.querySelector('.ProseMirror img')!
-      img.scrollIntoView({ block: 'center' })
-      const box = img.getBoundingClientRect()
-      return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.localName
-    })
-    expect(centreAnswers, 'the middle of the image is the image').toBe('img')
+    const answers = await imageAnswers(page)
+    expect(answers.centre, 'the middle of the image is the image').toBe('img')
+    expect(answers.lostCentres, 'a handle whose centre answers to another').toEqual([])
   })
+
+  for (const [width, share] of Object.entries(FREE_SHARE).map(([w, v]) => [Number(w), v] as const)) {
+    test(`a ${width}px image has its bottom-right handle enlarged and most of the image left to tap`, async ({ page }) => {
+      await selectImage(page, width)
+      const small = await smallTargets(page)
+      expect(small.filter((line) => line.startsWith('div[bottom-right]')), 'the bottom-right handle').toEqual([])
+      const answers = await imageAnswers(page)
+      expect(answers.centre, 'the middle of the image is the image').toBe('img')
+      expect(answers.free, 'the share of the image that answers as the image').toBeGreaterThanOrEqual(share)
+      expect(answers.lostCentres, 'a handle whose centre answers to another').toEqual([])
+    })
+  }
 })
 
 // A close button's larger area keeps off the title and the first field.

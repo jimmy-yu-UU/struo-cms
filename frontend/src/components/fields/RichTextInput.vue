@@ -36,7 +36,7 @@ import {
   resolvePressTarget, isTouchOrPen, placeSelection, type PressTarget, type PressPoint,
 } from './richTextPress'
 import { createDialogFocus } from './richTextDialogFocus'
-import { guardUnmovedResize, type ResizableView } from './richTextImageResize'
+import { guardUnmovedResize, markSmallImage, type MarkableView, type ResizableView } from './richTextImageResize'
 import { RichTextSlashExtension } from './richTextSlashExtension'
 import type { FileRow } from '../media/FileThumbnail.vue'
 import { itemsApi } from '../../api/itemsApi'
@@ -266,13 +266,15 @@ const editor = useEditor({
           height: { default: null, rendered: false },
         }
       },
-      // A press on a handle that does not resize the image stores no width.
+      // A press on a handle that does not resize the image stores no width; a small image is marked
+      // for the touch styles.
       addNodeView() {
         const build = this.parent?.()
         if (!build) return null
         return (props) => {
           const view = build(props)
           guardUnmovedResize(view as unknown as ResizableView)
+          markSmallImage(view as unknown as MarkableView)
           return view
         }
       },

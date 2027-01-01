@@ -54,3 +54,25 @@ export function guardUnmovedResize(view: ResizableView): void {
     }
   }
 }
+
+// An image narrower or shorter than this, in pixels, is small: only its bottom-right handle gets
+// the larger touch area (tokens.css), so the rest of the image can still be tapped.
+export const SMALL_IMAGE = 72
+
+export type MarkableView = { container: HTMLElement; element: HTMLElement; destroy: () => void }
+
+// Keeps `data-small` on the view's container while the image is small.
+export function markSmallImage(view: MarkableView): void {
+  if (typeof ResizeObserver === 'undefined') return
+  const update = (): void => {
+    const { width, height } = view.element.getBoundingClientRect()
+    view.container.toggleAttribute('data-small', Math.min(width, height) < SMALL_IMAGE)
+  }
+  const observer = new ResizeObserver(update)
+  observer.observe(view.element)
+  const destroy = view.destroy.bind(view)
+  view.destroy = () => {
+    observer.disconnect()
+    destroy()
+  }
+}

@@ -260,6 +260,16 @@
       min-height: var(--touch-target);
       translate: calc(-50% + var(--touch-x, 0px)) calc(-50% + var(--touch-y, 0px));
     }
+
+    /* A small image keeps the area on its bottom-right handle only (`data-small`, set from the image's
+       size), leaning outward, so the rest of the image answers to a tap. */
+    [data-resize-container][data-small] [data-resize-handle]:not([data-resize-handle="bottom-right"])::after {
+      content: none;
+    }
+    [data-resize-container][data-small] [data-resize-handle="bottom-right"] {
+      --touch-x: 0.25rem;
+      --touch-y: 0.25rem;
+    }
   }
 }
 
