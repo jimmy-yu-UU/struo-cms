@@ -181,6 +181,25 @@
     cursor: pointer;
   }
 
+  /* Text the user or the server wrote (names, messages) has no break to wrap at, so it may wrap at any
+     character instead of running out of its box. */
+  h1, h2, h3,
+  [role="alert"], [role="status"], output,
+  [data-slot="breadcrumb-link"], [data-slot="breadcrumb-page"],
+  [data-slot="dialog-title"], [data-slot="dialog-description"],
+  [data-slot="alert-dialog-title"], [data-slot="alert-dialog-description"],
+  [data-slot="sheet-title"], [data-slot="sheet-description"],
+  [data-sonner-toast] {
+    overflow-wrap: anywhere;
+  }
+
+  /* A dialog is a grid whose single track is automatic, so a name without a break would widen the
+     track and push the buttons out of the box. The track may shrink instead. */
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* A disabled control shows the default cursor; a text field would otherwise show the text
      cursor. */
   :is(:disabled, [aria-disabled="true"], [data-disabled]) {

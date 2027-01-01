@@ -22,7 +22,7 @@ const emit = defineEmits<{
       override supplies no modifier either — a bare max-w-* only loses to another bare max-w-*.
       max-[960px]:max-w-[95vw] caps the dialog at 95vw below a 960px viewport.
     -->
-    <DialogScrollContent class="max-w-[min(78vw,1100px)] max-[960px]:max-w-[95vw]">
+    <DialogScrollContent class="grid-cols-[minmax(0,1fr)] max-w-[min(78vw,1100px)] max-[960px]:max-w-[95vw]">
       <DialogHeader>
         <DialogTitle>{{ $t('media.uploadTitle') }}</DialogTitle>
         <!--

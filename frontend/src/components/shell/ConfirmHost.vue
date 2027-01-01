@@ -59,7 +59,7 @@ function onOpenChange(next: boolean): void {
       z-[60] is the deliberate ceiling for this one singleton only: nothing else in this app should
       go this high, and this comment is where that ceiling is written down.
     -->
-    <AlertDialogContent class="z-[60]">
+    <AlertDialogContent class="z-[60] grid-cols-[minmax(0,1fr)]">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ header }}</AlertDialogTitle>
         <!-- A div, so the list is valid inside it: the dialog's aria-describedby then covers the message, the heading and the list. -->
