@@ -9,10 +9,13 @@ const problemsFor = async (page: Page, html: string) => {
   return reach(page)
 }
 
+const reports = (problems: string[], kind: string, text?: string) =>
+  problems.some((line) => line.startsWith(kind) && (text === undefined || line.includes(text)))
+
 test.describe('reach reports', () => {
   test('a page wider than the window', async ({ page }) => {
     const problems = await problemsFor(page, '<div style="width:900px;height:20px">wide</div><button>Save</button>')
-    expect(problems.some((line) => line.startsWith('PAGE 900/400'))).toBe(true)
+    expect(reports(problems, 'PAGE 900/400')).toBe(true)
   })
 
   test('a button clipped by a box that hides its overflow', async ({ page }) => {
@@ -20,19 +23,59 @@ test.describe('reach reports', () => {
       page,
       '<div style="overflow:hidden;width:150px"><div style="width:400px"><button style="margin-left:120px">Delete</button></div></div>',
     )
-    expect(problems.some((line) => line.startsWith('CUT') && line.includes('Delete'))).toBe(true)
+    expect(reports(problems, 'CUT', 'Delete')).toBe(true)
   })
 
   test('a button outside the window with nothing to scroll it into view', async ({ page }) => {
     const problems = await problemsFor(page, '<button style="position:fixed;left:380px;top:10px;width:80px">Far</button>')
-    expect(problems.some((line) => line.startsWith('CUT') && line.includes('Far'))).toBe(true)
+    expect(reports(problems, 'CUT', 'Far')).toBe(true)
   })
 
   test('a popover outside the window sideways and downwards', async ({ page }) => {
     const sideways = await problemsFor(page, '<div role="menu" style="position:fixed;top:10px;left:300px;width:200px;height:50px">Menu</div>')
-    expect(sideways.some((line) => line.startsWith('DIALOG-X'))).toBe(true)
+    expect(reports(sideways, 'DIALOG-X')).toBe(true)
     const downwards = await problemsFor(page, '<div role="menu" style="position:fixed;top:250px;left:10px;width:200px;height:200px">Menu</div>')
-    expect(downwards.some((line) => line.startsWith('DIALOG-Y'))).toBe(true)
+    expect(reports(downwards, 'DIALOG-Y')).toBe(true)
+  })
+
+  test('a dialog taller than the window even though it scrolls itself', async ({ page }) => {
+    const html = '<div role="dialog" style="position:fixed;top:0;left:10px;width:300px;height:600px;overflow-y:auto"><div style="height:900px"><button>Save</button></div></div>'
+    expect(reports(await problemsFor(page, html), 'DIALOG-Y')).toBe(true)
+  })
+
+  test('a control below the fold of a dialog that hides its overflow', async ({ page }) => {
+    const html = '<div role="dialog" style="position:fixed;top:0;left:10px;width:300px;height:100px;overflow:hidden"><div style="height:400px"><button style="margin-top:250px">Save</button></div></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Save')).toBe(true)
+  })
+
+  test('a scroller wider than the box that clips it', async ({ page }) => {
+    const html = '<div style="overflow:hidden;width:300px"><div style="overflow-x:auto;width:900px"><button style="margin-left:500px">Inside</button></div></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Inside')).toBe(true)
+  })
+
+  test('a hidden box inside a narrower clipping box', async ({ page }) => {
+    const html = '<div style="overflow:hidden;width:200px"><div style="overflow:hidden;width:500px"><button style="margin-left:300px">Deep</button></div></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Deep')).toBe(true)
+  })
+
+  test('a button clipped on its left edge', async ({ page }) => {
+    const html = '<div style="overflow:hidden;width:200px;margin-left:100px"><div style="margin-left:-80px"><button>Left</button></div></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Left')).toBe(true)
+  })
+
+  test('menu items, options and h3 headings that are cut off', async ({ page }) => {
+    const box = (inner: string) => `<div style="overflow:hidden;width:150px">${inner}</div>`
+    const item = await problemsFor(page, box('<div role="menuitem" style="margin-left:120px;width:100px">Item</div>'))
+    expect(reports(item, 'CUT', 'Item')).toBe(true)
+    const option = await problemsFor(page, box('<div role="option" style="margin-left:120px;width:100px">Choice</div>'))
+    expect(reports(option, 'CUT', 'Choice')).toBe(true)
+    const title = await problemsFor(page, box('<h3 style="margin-left:120px;width:100px">Title</h3>'))
+    expect(reports(title, 'CUT', 'Title')).toBe(true)
+  })
+
+  test('an expanded sidebar with a cut control', async ({ page }) => {
+    const html = '<div data-slot="sidebar" data-state="expanded" style="overflow:hidden;width:100px"><button style="margin-left:150px">Nav</button></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Nav')).toBe(true)
   })
 })
 
@@ -48,8 +91,23 @@ test.describe('reach accepts', () => {
     expect(await problemsFor(page, html)).toEqual([])
   })
 
-  test('a tall dialog that scrolls inside itself', async ({ page }) => {
-    const html = '<div role="dialog" style="position:fixed;top:0;left:10px;width:300px;height:600px;overflow-y:auto"><div style="height:900px"><button>Save</button></div></div>'
+  test('a dialog inside the window that scrolls inside itself', async ({ page }) => {
+    const html = '<div role="dialog" style="position:fixed;top:10px;left:10px;width:300px;height:200px;overflow-y:auto"><div style="height:900px"><button>Save</button><button style="margin-top:600px">Last</button></div></div>'
+    expect(await problemsFor(page, html)).toEqual([])
+  })
+
+  test('a scroller inside a clipping box that is wide enough', async ({ page }) => {
+    const html = '<div style="overflow:hidden;width:380px"><div style="overflow-x:auto;width:300px"><div style="width:900px"><button style="margin-left:700px">Far</button></div></div></div>'
+    expect(await problemsFor(page, html)).toEqual([])
+  })
+
+  test('a collapsed desktop sidebar that is folded away', async ({ page }) => {
+    const html = '<div data-slot="sidebar" data-state="collapsed" style="position:fixed;left:-300px;top:0;width:250px"><button>Nav</button></div>'
+    expect(await problemsFor(page, html)).toEqual([])
+  })
+
+  test('controls in a collapsed panel', async ({ page }) => {
+    const html = '<div style="overflow:hidden;height:0"><button>Hidden away</button></div>'
     expect(await problemsFor(page, html)).toEqual([])
   })
 })

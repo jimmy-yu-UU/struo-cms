@@ -1,17 +1,18 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
-import { mockApi } from './mockApi'
 import { reach } from './reach'
 import { EDIT, LIST } from './scenarios'
 
 const DESKTOP_WIDTH = 1280
 
-// Whether an ancestor of the table scrolls sideways, so a wide table stays inside its own box.
-function tableHasOwnScroller(page: Page): Promise<boolean> {
+// Whether an ancestor of the table scrolls sideways and has something to scroll, so a wide table
+// stays inside its own box. The computed overflow alone says nothing: the table component sets it
+// whether or not the content is wider.
+function tableScrolls(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     for (let el = document.querySelector('table')?.parentElement; el; el = el.parentElement) {
       if (el === document.documentElement || el === document.body) return false
-      if (/auto|scroll/.test(getComputedStyle(el).overflowX)) return true
+      if (/auto|scroll/.test(getComputedStyle(el).overflowX)) return el.scrollWidth > el.clientWidth
     }
     return false
   })
@@ -25,9 +26,9 @@ function pageOverflow(page: Page): Promise<{ scrollWidth: number; clientWidth: n
 }
 
 async function openList(page: Page): Promise<void> {
-  await mockApi(page)
   await page.goto(LIST)
   await expect(page.getByText('Name 1').first()).toBeVisible()
+  await expect(page.getByText('Name 3').first()).toBeVisible()
 }
 
 // The desktop sidebar can be folded away; on a narrow screen it is a drawer and has no such state.
@@ -42,7 +43,7 @@ async function setSidebar(page: Page, state: 'expanded' | 'collapsed'): Promise<
 async function expectListFits(page: Page, size: Size): Promise<void> {
   const { scrollWidth, clientWidth } = await pageOverflow(page)
   expect.soft(scrollWidth, 'the page is as wide as the window').toBe(clientWidth)
-  expect.soft(await tableHasOwnScroller(page), 'the table scrolls inside its own container').toBe(true)
+  expect.soft(await tableScrolls(page), 'the table scrolls inside its own container').toBe(true)
   const box = await page.getByRole('button', { name: /^new$/i }).boundingBox()
   expect.soft(box, 'the New button is shown').not.toBeNull()
   const { x, width } = box ?? { x: -1, width: 0 }
@@ -69,11 +70,14 @@ for (const size of [...SIZES, WIDE]) {
     test.use({ size })
 
     test('the top bar stays at the top of a long edit page', async ({ page }) => {
-      await mockApi(page)
       await page.goto(EDIT)
-      await expect(page.getByRole('button', { name: /^save$/i })).toBeAttached()
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+      await expect(page.getByRole('button', { name: /^save$/i })).toBeVisible()
+      await expect
+        .poll(async () => {
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+          return page.evaluate(() => window.scrollY)
+        })
+        .toBeGreaterThan(0)
       const top = await page.locator('header').first().evaluate((el) => el.getBoundingClientRect().top)
       expect(top).toBe(0)
     })

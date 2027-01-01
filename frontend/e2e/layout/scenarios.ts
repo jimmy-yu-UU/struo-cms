@@ -1,44 +1,71 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { ITEM_ID, PRODUCTS, ROLE_ID, USER_ID } from './mockData'
 
-// One thing a person can open: a page, or a dialog, menu or state on it. `opened` names what must
-// be visible once the scenario ran; a scenario that opened nothing fails before it is measured.
+// Reports something that is wrong with the way the scenario had to be opened.
+export type Note = (problem: string) => void
+
+// One thing a person can open: a page, or a dialog, menu or state on it. `ready` waits for the page
+// to show its data; `opened` names what must be visible after `open` ran. A scenario that does not
+// get that far fails before anything is measured.
 export type Scenario = {
   name: string
   url: string
-  open?: (page: Page) => Promise<void>
+  ready: (page: Page) => Promise<void>
+  open?: (page: Page, note: Note) => Promise<void>
   opened: (page: Page) => Locator
-  // Only exists when the navigation is a drawer: widths up to 767.
-  phoneOnly?: boolean
+  // Only exists where the navigation is a drawer: widths up to 768.
+  drawerOnly?: boolean
 }
 
-export type ScenarioGroup = { name: string; authenticated: boolean; scenarios: Scenario[] }
+export type ScenarioGroup = { name: string; scenarios: Scenario[] }
 
+const CLICK_TIMEOUT_MS = 2500
 const LIST = `/collections/${PRODUCTS}`
 const EDIT = `${LIST}/${ITEM_ID}`
-// A control that is cut off or covered cannot be clicked; the click is then sent to it directly, so the
-// scenario still opens what it names and the reach check reports the control itself.
-async function press(target: Locator): Promise<void> {
+
+// A control that is cut off or covered cannot be clicked. The scenario goes on, so the rest of the
+// page is measured, but the refusal is reported: a person could not open it either.
+async function press(target: Locator, note: Note): Promise<void> {
   try {
     await target.click({ timeout: CLICK_TIMEOUT_MS })
   } catch {
+    note(`opener not clickable: ${target}`)
     await target.dispatchEvent('click')
   }
 }
-const CLICK_TIMEOUT_MS = 2500
-const click = (page: Page, name: RegExp) => press(page.getByRole('button', { name }).first())
+
+const click = (page: Page, name: RegExp, note: Note) => press(page.getByRole('button', { name }).first(), note)
 const heading = (name: RegExp | string) => (page: Page) => page.getByRole('heading', { name }).first()
 const dialog = (name: RegExp | string) => (page: Page) => page.getByRole('dialog', { name })
 const menu = (page: Page) => page.getByRole('menu')
-const command = (page: Page, cmd: string) => press(page.locator(`[data-cmd=${cmd}]`).first())
+const command = (page: Page, cmd: string, note: Note) => press(page.locator(`[data-cmd=${cmd}]`).first(), note)
 const firstTile = (page: Page) => page.locator('.media-tile').first()
 
-async function openAccountMenu(page: Page): Promise<void> {
-  await click(page, /account menu/i)
+// The page is ready when every one of these is shown.
+const showing =
+  (...targets: Array<(page: Page) => Locator>) =>
+  async (page: Page): Promise<void> => {
+    for (const target of targets) await expect(target(page)).toBeVisible()
+  }
+
+// The editor and its toolbar load lazily; its buttons are missing from a page measured too early.
+async function editorReady(page: Page): Promise<void> {
+  await expect(page.locator('[contenteditable=true]').first()).toBeVisible()
+  await expect(page.locator('[data-cmd]').first()).toBeVisible()
 }
 
-async function openHistory(page: Page): Promise<void> {
-  await click(page, /^history$/i)
+async function editLoaded(page: Page): Promise<void> {
+  await editorReady(page)
+  await expect(page.getByRole('textbox', { name: /field name/i }).first()).toHaveValue('Name 1')
+}
+
+const rows = showing((page) => page.getByText('Name 1').first(), (page) => page.getByText('Name 3').first())
+const tiles = showing((page) => page.getByText('notes.txt').first(), (page) => page.locator('.media-tile').first())
+const accountMenu = showing((page) => page.getByRole('button', { name: /account menu/i }))
+const saveButton = (page: Page) => page.getByRole('button', { name: /^save$/i })
+
+async function openHistory(page: Page, note: Note): Promise<void> {
+  await click(page, /^history$/i, note)
   await page.locator('.rev-item').first().waitFor()
 }
 
@@ -50,75 +77,89 @@ const auth: Scenario[] = [
   {
     name: 'login',
     url: '/login',
+    ready: showing((page) => page.getByRole('button', { name: /^sign in$/i })),
     opened: (page) => page.getByRole('button', { name: /Company Single Sign-On Provider/ }),
   },
 ]
 
 const shell: Scenario[] = [
-  { name: 'dashboard', url: '/', opened: heading('Dashboard') },
-  { name: 'userMenu', url: '/', open: openAccountMenu, opened: menu },
+  { name: 'dashboard', url: '/', ready: accountMenu, opened: heading('Dashboard') },
+  { name: 'userMenu', url: '/', ready: accountMenu, open: (page, note) => click(page, /account menu/i, note), opened: menu },
   {
     name: 'changePassword',
     url: '/',
-    open: async (page) => {
-      await openAccountMenu(page)
+    ready: accountMenu,
+    open: async (page, note) => {
+      await click(page, /account menu/i, note)
       await page.getByRole('menuitem', { name: /change password/i }).click()
     },
-    opened: dialog(/change password/i),
+    opened: (page) => dialog(/change password/i)(page).getByLabel(/current password/i),
   },
   {
     name: 'sidebar',
     url: '/',
-    phoneOnly: true,
-    open: (page) => click(page, /open navigation menu/i),
-    opened: dialog(/./),
+    drawerOnly: true,
+    ready: accountMenu,
+    open: (page, note) => click(page, /open navigation menu/i, note),
+    opened: (page) => page.getByRole('dialog').getByText('Media Library'),
   },
-  { name: 'settings', url: '/settings', opened: heading('Site Settings') },
-  { name: 'notFound', url: '/nope/x', opened: heading('Page not found') },
+  {
+    name: 'settings',
+    url: '/settings',
+    ready: showing((page) => page.getByLabel(/site name/i)),
+    opened: heading('Site Settings'),
+  },
+  { name: 'notFound', url: '/nope/x', ready: accountMenu, opened: heading('Page not found') },
 ]
 
 const list: Scenario[] = [
-  { name: 'list', url: LIST, opened: (page) => page.getByText('Name 1').first() },
+  { name: 'list', url: LIST, ready: rows, opened: (page) => page.getByRole('table') },
   {
     name: 'listFilter',
     url: LIST,
-    open: (page) => click(page, /add condition/i),
+    ready: rows,
+    open: (page, note) => click(page, /add condition/i, note),
     opened: (page) => page.getByRole('button', { name: /clear conditions/i }),
   },
   {
     name: 'listColumns',
     url: LIST,
-    open: (page) => click(page, /^columns/i),
-    opened: (page) => page.getByRole('menu').or(page.getByRole('dialog')),
+    ready: rows,
+    open: (page, note) => click(page, /^columns/i, note),
+    opened: (page) => page.getByRole('menuitemcheckbox').first(),
   },
   {
     name: 'trash',
     url: LIST,
-    open: (page) => click(page, /^trash$/i),
+    ready: rows,
+    open: (page, note) => click(page, /^trash$/i, note),
     opened: (page) => page.getByText(/viewing the trash/i),
   },
   {
     name: 'createUser',
     url: '/collections/user',
-    open: (page) => click(page, /^new/i),
-    opened: dialog(/new user/i),
+    ready: showing((page) => page.getByText('user1@example.com').first()),
+    open: (page, note) => click(page, /^new/i, note),
+    opened: (page) => dialog(/new user/i)(page).getByLabel(/^email/i),
   },
 ]
 
 const edit: Scenario[] = [
-  { name: 'create', url: `${LIST}/new`, opened: (page) => page.getByRole('button', { name: /^save$/i }) },
-  { name: 'edit', url: EDIT, opened: (page) => page.getByRole('button', { name: /^save$/i }) },
+  { name: 'create', url: `${LIST}/new`, ready: editorReady, opened: saveButton },
+  { name: 'edit', url: EDIT, ready: editLoaded, opened: saveButton },
   {
     name: 'history',
     url: EDIT,
+    ready: editLoaded,
     open: openHistory,
     opened: dialog(/revision history/i),
   },
   {
     name: 'historyDetail',
     url: EDIT,
-    open: async (page) => {
-      await openHistory(page)
+    ready: editLoaded,
+    open: async (page, note) => {
+      await openHistory(page, note)
       await page.locator('.rev-item').first().click()
     },
     opened: (page) => page.getByRole('button', { name: /revert to this revision/i }),
@@ -126,80 +167,101 @@ const edit: Scenario[] = [
   {
     name: 'confirmDelete',
     url: EDIT,
-    open: (page) => click(page, /^delete$/i),
+    ready: editLoaded,
+    open: (page, note) => click(page, /^delete$/i, note),
     opened: (page) => page.getByRole('alertdialog'),
   },
   {
     name: 'link',
     url: EDIT,
-    open: (page) => command(page, 'link'),
-    opened: dialog(/link settings/i),
+    ready: editLoaded,
+    open: (page, note) => command(page, 'link', note),
+    opened: (page) => dialog(/link settings/i)(page).getByLabel(/link url/i),
   },
   {
     name: 'tableMenu',
     url: EDIT,
-    open: (page) => command(page, 'table'),
+    ready: editLoaded,
+    open: (page, note) => command(page, 'table', note),
     opened: (page) => page.getByText(/custom size/i),
   },
   {
     name: 'filePick',
     url: EDIT,
-    open: (page) => click(page, /select files/i),
-    opened: dialog(/select files/i),
+    ready: editLoaded,
+    open: (page, note) => click(page, /select files/i, note),
+    opened: (page) => dialog(/select files/i)(page).getByText('photo.png'),
   },
-  { name: 'roleEdit', url: `/collections/role/${ROLE_ID}`, opened: (page) => page.getByText('Permissions').first() },
-  { name: 'userEdit', url: `/collections/user/${USER_ID}`, opened: (page) => page.getByText('API access token').first() },
+  {
+    name: 'roleEdit',
+    url: `/collections/role/${ROLE_ID}`,
+    ready: showing((page) => page.getByRole('textbox').first(), (page) => page.getByRole('checkbox').first()),
+    opened: (page) => page.getByText('Permissions').first(),
+  },
+  {
+    name: 'userEdit',
+    url: `/collections/user/${USER_ID}`,
+    ready: showing((page) => page.getByRole('textbox').first(), (page) => page.getByText(/issued/i).first()),
+    opened: (page) => page.getByText('API access token').first(),
+  },
 ]
 
 const media: Scenario[] = [
-  { name: 'media', url: '/media', opened: (page) => page.locator('.media-tile').first() },
+  { name: 'media', url: '/media', ready: tiles, opened: firstTile },
   {
     name: 'mediaListView',
     url: '/media',
-    open: (page) => press(page.getByLabel(/list view/i).first()),
+    ready: tiles,
+    open: (page, note) => press(page.getByLabel(/list view/i).first(), note),
     opened: (page) => page.getByRole('columnheader', { name: 'Name' }),
   },
   {
     name: 'mediaDetail',
     url: '/media',
-    open: (page) => press(firstTile(page)),
-    opened: dialog(/file details/i),
+    ready: tiles,
+    open: (page, note) => press(firstTile(page), note),
+    opened: (page) => dialog(/file details/i)(page).getByLabel(/alt text/i),
   },
   {
     name: 'mediaUpload',
     url: '/media',
-    open: (page) => click(page, /^upload/i),
+    ready: tiles,
+    open: (page, note) => click(page, /^upload/i, note),
     opened: dialog(/upload files/i),
   },
   {
     name: 'mediaNewFolder',
     url: '/media',
-    open: (page) => click(page, /new folder/i),
-    opened: dialog(/new folder/i),
+    ready: tiles,
+    open: (page, note) => click(page, /new folder/i, note),
+    opened: (page) => dialog(/new folder/i)(page).getByLabel(/folder name/i),
   },
   {
     name: 'mediaSelected',
     url: '/media',
+    ready: tiles,
     open: selectFirstTile,
     opened: (page) => page.getByText(/1 selected/i),
   },
   {
     name: 'mediaMove',
     url: '/media',
+    ready: tiles,
     open: async (page) => {
       await selectFirstTile(page)
       await page.locator('[data-test=selection-move]').click()
     },
-    opened: dialog(/move to/i),
+    opened: (page) => page.locator('[data-test=move-option]').first(),
   },
 ]
 
 export const GROUPS: ScenarioGroup[] = [
-  { name: 'auth', authenticated: false, scenarios: auth },
-  { name: 'shell', authenticated: true, scenarios: shell },
-  { name: 'list', authenticated: true, scenarios: list },
-  { name: 'edit', authenticated: true, scenarios: edit },
-  { name: 'media', authenticated: true, scenarios: media },
+  { name: 'shell', scenarios: shell },
+  { name: 'list', scenarios: list },
+  { name: 'edit', scenarios: edit },
+  { name: 'media', scenarios: media },
 ]
+
+export const AUTH_GROUP: ScenarioGroup = { name: 'auth', scenarios: auth }
 
 export { EDIT, LIST }

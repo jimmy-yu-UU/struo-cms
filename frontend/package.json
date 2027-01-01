@@ -13,7 +13,7 @@
     "e2e": "playwright test --project=core",
     "e2e:sample": "playwright test --project=sample",
     "e2e:layout": "playwright test --project=layout-*",
-    "e2e:all": "playwright test"
+    "e2e:all": "playwright test --workers=1"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",

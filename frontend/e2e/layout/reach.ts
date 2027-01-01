@@ -8,32 +8,72 @@ function findUnreachable(): string[] {
   const height = window.innerHeight
   const problems: string[] = []
   const tolerance = 1
+  const clipTolerance = 2
 
   if (doc.scrollWidth > width + tolerance) problems.push(`PAGE ${doc.scrollWidth}/${width}`)
 
+  type Axis = 'x' | 'y'
   const isShown = (el: Element): boolean => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
     return box.width > 1 && box.height > 1 && style.visibility !== 'hidden' && style.opacity !== '0'
   }
   const scrolls = (overflow: string): boolean => /auto|scroll/.test(overflow)
+  const overflowOf = (style: CSSStyleDeclaration, axis: Axis): string => (axis === 'x' ? style.overflowX : style.overflowY)
+  const edges = (box: DOMRect, axis: Axis): [number, number] => (axis === 'x' ? [box.left, box.right] : [box.top, box.bottom])
+  const sticksOut = (inner: DOMRect, outer: DOMRect, axis: Axis, slack: number): boolean => {
+    const [start, end] = edges(inner, axis)
+    const [outerStart, outerEnd] = edges(outer, axis)
+    return start < outerStart - slack || end > outerEnd + slack
+  }
+  const isPage = (el: Element): boolean => el === doc || el === document.body
   // The nearest ancestor that scrolls along the axis; a fixed ancestor ends the search because the
   // page cannot scroll it.
-  const scroller = (el: Element, axis: 'x' | 'y'): Element | null => {
-    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+  const scroller = (el: Element, axis: Axis): Element | null => {
+    for (let parent = el.parentElement; parent && !isPage(parent); parent = parent.parentElement) {
       const style = getComputedStyle(parent)
-      if (scrolls(axis === 'x' ? style.overflowX : style.overflowY)) return parent
+      if (scrolls(overflowOf(style, axis))) return parent
       if (style.position === 'fixed') return null
     }
     return null
   }
+  const fieldName = (el: Element): string => (el.matches('input,textarea,select') ? `${el.localName}#${el.id || el.getAttribute('name') || ''}` : '')
   const label = (el: Element): string =>
-    (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.className || '')
+    (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || fieldName(el) || el.className || '')
       .toString()
       .trim()
       .replaceAll(/\s+/g, ' ')
       .slice(0, 28)
   const span = (box: DOMRect): string => `${Math.round(box.left)}..${Math.round(box.right)}`
+
+  // Follows the part of the element a person can get to along one axis. A scroller lets them reach
+  // everything inside it, so from there on its own box is what the outer ancestors must show; a box
+  // that hides its overflow must contain what is inside it. Returns where it is cut, or null.
+  const clippedAlong = (el: Element, axis: Axis): string | null => {
+    let box = el.getBoundingClientRect()
+    let fixed = getComputedStyle(el).position === 'fixed'
+    for (let parent = el.parentElement; parent && !isPage(parent); parent = parent.parentElement) {
+      const style = getComputedStyle(parent)
+      const overflow = overflowOf(style, axis)
+      const parentBox = parent.getBoundingClientRect()
+      if (/hidden|clip/.test(overflow)) {
+        const [start, end] = edges(parentBox, axis)
+        if (end - start <= 1) return null // folded away: nothing in it is on the page
+        if (sticksOut(box, parentBox, axis, clipTolerance)) return `in ${String(parent.className).slice(0, 18)}`
+      } else if (scrolls(overflow)) {
+        if (sticksOut(box, parentBox, axis, clipTolerance)) box = parentBox
+      }
+      if (style.position === 'fixed') {
+        fixed = true
+        break
+      }
+    }
+    if (axis === 'x' || fixed) {
+      const viewport = new DOMRect(0, 0, width, height)
+      if (sticksOut(box, viewport, axis, tolerance)) return 'outside the window'
+    }
+    return null
+  }
 
   const layers = [
     ...document.querySelectorAll('[role=dialog],[role=alertdialog],[role=menu],[data-reka-popper-content-wrapper]'),
@@ -41,8 +81,10 @@ function findUnreachable(): string[] {
   for (const layer of layers) {
     const box = layer.getBoundingClientRect()
     if (box.left < -tolerance || box.right > width + tolerance) problems.push(`DIALOG-X ${span(box)}/${width}`)
+    // Only a scrolling ancestor brings a dialog into view; a dialog that scrolls inside itself is
+    // still too tall for the window if its own box is.
     const outsideY = box.top < -tolerance || box.bottom > height + tolerance
-    if (outsideY && !scroller(layer, 'y') && !scrolls(getComputedStyle(layer).overflowY)) {
+    if (outsideY && !scroller(layer, 'y')) {
       problems.push(`DIALOG-Y ${Math.round(box.top)}..${Math.round(box.bottom)}/${height}`)
     }
   }
@@ -51,27 +93,16 @@ function findUnreachable(): string[] {
   const root: ParentNode = layers.at(-1) ?? document
   const reachable = [
     ...root.querySelectorAll(
-      'button,a[href],input:not([type=hidden]),textarea,select,[role=checkbox],[role=radio],[role=tab],[contenteditable=true],h1,h2,label',
+      'button,a[href],input:not([type=hidden]),textarea,select,[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[contenteditable=true],h1,h2,h3,label',
     ),
   ].filter(isShown)
-  const sidebarIsBehind = !(root instanceof Element && root.matches('[role=dialog]'))
   const cut: string[] = []
   for (const el of reachable) {
-    if (sidebarIsBehind && el.closest('[data-slot=sidebar]')) continue
+    // A folded-away sidebar is opened with its trigger; it is not part of the page until then.
+    if (el.closest('[data-slot=sidebar][data-state=collapsed]')) continue
     const box = el.getBoundingClientRect()
-    if ((box.right > width + tolerance || box.left < -tolerance) && !scroller(el, 'x')) {
-      cut.push(`${label(el)}(${span(box)})`)
-      continue
-    }
-    // Clipped by an ancestor that hides its overflow and does not scroll.
-    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
-      const overflow = getComputedStyle(parent).overflowX
-      if (scrolls(overflow)) break
-      if (/hidden|clip/.test(overflow)) {
-        if (box.right > parent.getBoundingClientRect().right + 2) cut.push(`${label(el)}[in ${String(parent.className).slice(0, 18)}]`)
-        break
-      }
-    }
+    const where = clippedAlong(el, 'x') ?? clippedAlong(el, 'y')
+    if (where) cut.push(`${label(el)}(${span(box)})[${where}]`)
   }
   if (cut.length > 0) problems.push(`CUT(${cut.length}) ${[...new Set(cut)].slice(0, 6).join(' | ')}`)
   return problems

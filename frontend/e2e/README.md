@@ -11,7 +11,7 @@ Three suites, configured as separate Playwright projects (`playwright.config.ts`
 - **`layout-chromium`**, **`layout-firefox`**, **`layout-webkit`** (`pnpm e2e:layout`) — specs under
   `e2e/layout/`: every page and dialog of the admin at phone, tablet and desktop widths, checked for
   anything that is cut off or cannot be reached. See [Layout suite](#layout-suite).
-- **`pnpm e2e:all`** runs every project.
+- **`pnpm e2e:all`** runs every project, one worker in total, so `core` and `sample` never run side by side.
 
 ## Prerequisites
 
@@ -80,8 +80,9 @@ run against `pnpm dev` on `http://localhost:5173`.
 ## Layout suite
 
 The layout projects answer every `/api` request from a mock (`e2e/layout/mockApi.ts`), so they need no API,
-database or password, only a served admin. A request the mock does not know fails the test. The data has
-long names, a wide table, six content languages and a long SSO provider name on purpose.
+database or password, only a served admin. A request the mock does not know, and any error the page raises,
+fails the test. The data has long names, a wide table, six content languages and a long SSO provider
+name on purpose.
 
 Build and serve the admin, then run the suite from `frontend/`:
 
@@ -92,12 +93,13 @@ E2E_BASE_URL=http://127.0.0.1:5290 pnpm e2e:layout
 ```
 
 `layout-chromium` always runs; set `E2E_ALL_BROWSERS=1` to add Firefox and WebKit. Unlike `core`, the
-layout projects run several workers at once.
+layout projects run several workers at once (`pnpm e2e:all` does not).
 
 Each test is one width (320×640, 375×667, 667×375, 768×1024, 1024×768 or 1280×800) and one group of
 pages, so a failure names the engine, the width and the scenario. `reach()` in `e2e/layout/reach.ts` lists what a
-person could not reach: a page wider than the window, a dialog or menu outside it, a button or heading cut off
-with no scroller. `reach.spec.ts` checks `reach()` itself on small pages.
+person could not reach: a page wider than the window, a dialog or menu outside it, a control or heading cut off
+by the window or by a box that hides its overflow, with no scroller to bring it into view. `reach.spec.ts` checks `reach()` itself on small pages. `structure.spec.ts` adds the list at 1440×900 with the
+sidebar open and folded, and checks that the top bar stays at the top of a long page.
 
 ## Artifacts
 

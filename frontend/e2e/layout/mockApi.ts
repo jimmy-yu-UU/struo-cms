@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { Page, Request, Route } from '@playwright/test'
 import {
   CATEGORIES,
   PRODUCTS,
@@ -167,6 +167,15 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
   return accountAnswer(ctx, segments, route)
 }
 
+// The JSON a request carries; null for no body or a body that is not JSON (an upload).
+function jsonBody(request: Request): unknown {
+  try {
+    return request.postDataJSON()
+  } catch {
+    return null
+  }
+}
+
 const DEFAULTS: Required<MockOptions> = {
   authenticated: true,
   readOnly: false,
@@ -181,12 +190,16 @@ export async function mockApi(page: Page, given: MockOptions = {}): Promise<Mock
   const options = { ...DEFAULTS, ...given }
   const unmatched: string[] = []
   await page.addInitScript((locale) => {
-    localStorage.setItem('struo.uiLocale', locale)
+    try {
+      localStorage.setItem('struo.uiLocale', locale)
+    } catch {
+      // about:blank has no storage; the app's own pages do.
+    }
   }, options.uiLocale)
-  await page.route('**/api/**', (route) => {
-    const url = new URL(route.request().url())
+  // Only the API's own path: a dev server also serves source files such as /src/api/apiClient.ts.
+  await page.route((url) => url.pathname.startsWith('/api/'), (route) => {
     const request = route.request()
-    const ctx: Context = { options, path: url.pathname.replace(/^.*?\/api/, ''), method: request.method(), body: request.postDataJSON() }
+    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request) }
     const done = answer(ctx, route)
     if (done) return done
     unmatched.push(`${ctx.method} ${ctx.path}`)

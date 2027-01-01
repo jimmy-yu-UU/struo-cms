@@ -22,12 +22,13 @@ const layoutProject = (browserName: 'chromium' | 'firefox' | 'webkit') => ({
 })
 
 export default defineConfig({
-  // The `core` and `sample` projects use one worker each (set on the project): the specs share one
-  // seeded admin account and one database, so they run one at a time. Against the dev server there is a
-  // second reason: it transforms each Vue SFC/module on demand on first request, and several workers
-  // navigating at once all trigger that cold compile simultaneously and can starve the single
-  // dev-server process past a normal navigation timeout. The layout projects need neither and
-  // take the rest of this pool.
+  // The `core` and `sample` specs share one seeded admin account and one database, so each of those
+  // projects has one worker and its specs run one at a time. Against the dev server there is a second
+  // reason: it transforms each Vue SFC/module on demand on first request, and several workers navigating
+  // at once all trigger that cold compile simultaneously and can starve the single dev-server process
+  // past a normal navigation timeout. Projects do not wait for each other, so a run of several of them
+  // (`pnpm e2e:all`) passes --workers=1 to keep `core` and `sample` apart. The layout projects need
+  // neither limit and take the rest of this pool when they run alone.
   workers: 4,
   // baseURL defaults to localhost (not 127.0.0.1): the specs need cookie-host parity with E2E_API,
   // which also targets localhost — E2E_BASE_URL and E2E_API must use the same host, or auth

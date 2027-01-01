@@ -70,7 +70,8 @@ function collection(name: string, fields: Json[], extra: Json = {}): Json {
   }
 }
 
-// 14 columns in the list: name, summary and twelve spec fields come first.
+// Fourteen text-like fields come first (name, summary, twelve specs). The list shows the first six of
+// them, so the long values sit in those; the form carries all of them and the rest.
 const productFields: Json[] = [
   field('name', 'text', { translatable: true }),
   field('summary', 'textarea', { translatable: true }),
@@ -123,11 +124,12 @@ function specValue(index: number, long: boolean): string {
   return long && index === 0 ? LONG_URL : `Some value ${index}`
 }
 
+const LONG_CODE_BLOCK = `<pre><code>${'const value = compute(first, second); '.repeat(5)}</code></pre>`
 const SIX_COLUMN_TABLE = `<table><tbody><tr>${'<td><p>Specification</p></td>'.repeat(6)}</tr></tbody></table>`
 
 function richBody(long: boolean): string {
   if (!long) return '<p>Short text</p>'
-  return `<p>${LONG_URL}</p>${SIX_COLUMN_TABLE}`
+  return `<p>${LONG_URL}</p>${SIX_COLUMN_TABLE}${LONG_CODE_BLOCK}`
 }
 
 export function product(n: number, long: boolean): Json {
