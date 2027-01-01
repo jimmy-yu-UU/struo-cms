@@ -187,6 +187,63 @@ const edit: Scenario[] = [
     opened: (page) => page.getByText(/custom size/i),
   },
   {
+    name: 'colorMenu',
+    url: EDIT,
+    ready: editLoaded,
+    open: (page, note) => command(page, 'color', note),
+    opened: (page) => page.locator('[data-cmd=colorClear]'),
+  },
+  {
+    name: 'headingMenu',
+    url: EDIT,
+    ready: editLoaded,
+    open: (page, note) => command(page, 'headings', note),
+    opened: (page) => page.locator('[data-cmd=h2]'),
+  },
+  {
+    name: 'slashMenu',
+    url: EDIT,
+    ready: editLoaded,
+    open: async (page) => {
+      await page.locator('[contenteditable=true]').first().click()
+      await page.keyboard.press('ControlOrMeta+End')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('/')
+    },
+    opened: (page) => page.getByRole('listbox', { name: /insert block/i }),
+  },
+  {
+    name: 'tableCustomSize',
+    url: EDIT,
+    ready: editLoaded,
+    open: async (page, note) => {
+      await command(page, 'table', note)
+      await page.getByText(/custom size/i).click()
+    },
+    opened: (page) => dialog(/insert table/i)(page).getByRole('spinbutton').first(),
+  },
+  {
+    name: 'selectList',
+    url: EDIT,
+    ready: editLoaded,
+    open: (page, note) => press(page.getByRole('combobox', { name: /field sel/i }).first(), note),
+    opened: (page) => page.getByRole('listbox'),
+  },
+  {
+    name: 'datePicker',
+    url: EDIT,
+    ready: editLoaded,
+    open: (page, note) => press(page.getByRole('button', { name: /field day/i }).first(), note),
+    opened: (page) => page.locator('[data-slot=popover-content]').getByRole('button').first(),
+  },
+  {
+    name: 'treeSelect',
+    url: EDIT,
+    ready: editLoaded,
+    open: (page, note) => press(page.getByRole('button', { name: /tree/i }).first(), note),
+    opened: (page) => page.getByRole('tree'),
+  },
+  {
     name: 'filePick',
     url: EDIT,
     ready: editLoaded,

@@ -45,7 +45,7 @@ function clear(): void {
     </PopoverTrigger>
     <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto w-auto p-3">
       <div class="grid grid-cols-5 gap-1.5">
-        <button v-for="c in PALETTE" :key="c" type="button" class="size-[22px] rounded border" :data-color="c"
+        <button v-for="c in PALETTE" :key="c" type="button" data-touch-target class="size-[22px] rounded border" :data-color="c"
           :style="{ background: c }" :aria-label="t('fields.richtext.colorSwatch', { color: c })" @click="pick(c)" />
       </div>
       <label class="mt-2 flex items-center gap-1.5 text-sm cursor-pointer">
