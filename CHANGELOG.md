@@ -9,10 +9,10 @@ This version has no new migration and no breaking change.
 - A fork's own buttons can download a file. `apiClient.getFile(path)` fetches an endpoint that returns
   the bytes and resolves to `{ blob, fileName }`; `saveFile(file, fallbackName)` from `@/lib/saveFile`
   opens the browser's download. A failed response throws `ApiError` like every other `apiClient`
-  method, and an HTML page without `Content-Disposition` counts as an unexpected response.
-  `getFile` is for endpoints that send the bytes themselves; `/files/{id}/content` with
-  `Struo:Files:PresignedRedirect` on redirects to storage, which the browser refuses without CORS on
-  the storage.
+  method, and a 204 or an HTML page without `Content-Disposition` counts as an unexpected response.
+  Do not use `getFile` for `/files/{id}/content`: with `Struo:Files:PresignedRedirect` on and a storage
+  that can sign URLs it redirects to the storage, and the browser can block that redirect through the
+  storage's CORS rules or the admin's Content-Security-Policy.
 - When `Struo:Cors:AllowedOrigins` is set, the API exposes `Content-Disposition` and `Retry-After` to
   those origins, so an admin served from another origin can read a download's file name and the
   rate-limit wait.

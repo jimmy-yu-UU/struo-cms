@@ -219,10 +219,11 @@ describe('API paths are built in one place', () => {
   })
 })
 
+const PATH_CALLEES = new Set(['request', 'send'])
+
 // The public methods of a class that hand a path to this.request(method, path, ...) or this.send(method, path, ...):
 // methods and arrow-function properties whose body calls one, with the position of the parameter that is passed as
 // the path. A path that is not one of the method's own parameters has position -1.
-const PATH_CALLEES = new Set(['request', 'send'])
 type PathMethod = { name: string; pathParameter: number }
 
 function pathMethodsOf(text: string, className: string): PathMethod[] {

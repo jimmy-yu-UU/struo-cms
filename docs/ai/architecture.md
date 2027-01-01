@@ -810,11 +810,15 @@ sort and locale parameters the list request sends, without paging.
 An action that downloads a file calls `apiClient.getFile(path)` (`@/api/apiClient`), which returns
 `{ blob, fileName }`, and hands the result to `saveFile(file, fallbackName)` (`@/lib/saveFile`), which
 opens the browser's download. An export action is
-`saveFile(await apiClient.getFile(withQuery(apiPath('products', 'export'), query)), 'products.xlsx')`.
-`getFile` is for endpoints that return the bytes themselves. With `Struo:Files:PresignedRedirect` on and
-a storage that can sign URLs, `/files/{id}/content` redirects to storage instead, and the browser
-refuses that redirect unless the storage allows the admin's origin with CORS. When the admin and the API
-are on different origins, the API exposes `Content-Disposition` and `Retry-After` to the origins in
+`run: async ({ query }) => saveFile(await apiClient.getFile(withQuery(apiPath('products', 'export'), query)), 'products.xlsx')`.
+The button is busy until the promise settles, and a rejection is shown as an error toast.
+
+`getFile` is for endpoints that answer with the file or an error status; a 204 is rejected as an
+unexpected response. Do not use it for `/files/{id}/content`: with `Struo:Files:PresignedRedirect` on and
+a storage that can sign URLs, that endpoint redirects to the storage, and the browser can block the
+redirect through the storage's CORS rules or the admin's Content-Security-Policy (`connect-src`).
+
+When the admin and the API are on different origins, the API exposes `Content-Disposition` and `Retry-After` to the origins in
 `Struo:Cors:AllowedOrigins`, so `getFile` can read the file name and the rate-limit wait.
 
 - **Visibility**: without `visible`, a button shows only to users with write permission on the

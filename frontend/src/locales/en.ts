@@ -10,7 +10,7 @@ export default {
     logout: 'Log out',
     close: 'Close',
     requestFailed: 'Request failed ({status})',
-    unexpectedResponse: 'The server sent a response that is not valid JSON. A proxy or gateway in front of the API may be answering instead.',
+    unexpectedResponse: 'The server sent an unexpected response. A proxy or gateway in front of the API may be answering instead.',
     yes: 'Yes',
     no: 'No',
     loadFailed: 'Failed to load.',

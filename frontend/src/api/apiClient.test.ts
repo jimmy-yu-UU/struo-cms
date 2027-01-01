@@ -427,6 +427,20 @@ describe('ApiClient.getFile', () => {
     expect(err).toMatchObject({ status: 200, message: i18n.global.t('common.unexpectedResponse') })
   })
 
+  it('rejects a 204 as an unexpected response', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
+    const err = await new ApiClient('/api').getFile('/x').catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 204, message: i18n.global.t('common.unexpectedResponse') })
+  })
+
+  it('returns a 200 with zero bytes as an empty file', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fileResponse(200, { 'Content-Disposition': 'attachment; filename="e.csv"' }, new Uint8Array())))
+    const file = await new ApiClient('/api').getFile('/x')
+    expect(file.blob.size).toBe(0)
+    expect(file.fileName).toBe('e.csv')
+  })
+
   it('returns a text/html body that carries Content-Disposition', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fileResponse(200, { 'Content-Type': 'text/html', 'Content-Disposition': 'attachment; filename="p.html"' })))
     expect((await new ApiClient('/api').getFile('/x')).fileName).toBe('p.html')

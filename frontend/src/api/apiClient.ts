@@ -102,11 +102,12 @@ export class ApiClient {
     return this.request<T>('DELETE', path)
   }
 
-  // A GET whose answer is a file. A 2xx HTML page without Content-Disposition is a proxy or login page, not the file.
+  // A GET whose answer is a file. A 204, or a 2xx HTML page without Content-Disposition (a proxy or login page), is not the file.
   async getFile(path: string): Promise<DownloadedFile> {
     const res = await this.send('GET', path)
     const disposition = res.headers.get('Content-Disposition')
-    if (disposition === null && res.headers.get('Content-Type')?.toLowerCase().startsWith('text/html')) {
+    const isHtmlPage = disposition === null && res.headers.get('Content-Type')?.toLowerCase().startsWith('text/html')
+    if (res.status === 204 || isHtmlPage) {
       throw new ApiError(res.status, i18n.global.t('common.unexpectedResponse'))
     }
     return { blob: await res.blob(), fileName: fileNameFromContentDisposition(disposition) }
