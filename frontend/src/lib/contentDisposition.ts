@@ -1,7 +1,7 @@
 type Param = { name: string; value: string }
 
 function isControl(code: number): boolean {
-  return code < 0x20 || code === 0x7f
+  return code < 0x20 || (code >= 0x7f && code <= 0x9f)
 }
 
 // Reads a quoted string starting after its opening quote; a backslash escapes the next character.

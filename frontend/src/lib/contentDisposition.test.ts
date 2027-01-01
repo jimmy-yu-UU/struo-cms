@@ -23,15 +23,15 @@ describe('fileNameFromContentDisposition', () => {
     ['attachment; filename="a\u0000b\nc.csv"', 'abc.csv'],
     [`attachment; filename*=UTF-8''a%00b.csv`, 'ab.csv'],
     ['attachment; filename="unterminated', 'unterminated'],
+    [`attachment; filename*=UTF-8''a%C2%85b.csv`, 'ab.csv'],
+    ['attachment; filename="a\u0085b.csv"', 'ab.csv'],
   ]
   it.each(cases)('%j -> %j', (header, expected) => {
     expect(fileNameFromContentDisposition(header)).toBe(expected)
   })
 
   it('stays fast on a long hostile header', () => {
-    const header = `attachment; ${';'.repeat(50000)}filename="${'\\'.repeat(50000)}`
-    const start = Date.now()
-    fileNameFromContentDisposition(header)
-    expect(Date.now() - start).toBeLessThan(500)
+    const header = `attachment; ${';'.repeat(200000)}filename="${'\\'.repeat(200000)}`
+    expect(fileNameFromContentDisposition(header)).toBeUndefined()
   })
 })

@@ -403,7 +403,7 @@ describe('ApiClient.getFile', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body('FORBIDDEN'), { status: 403 })))
     const forbidden = await new ApiClient('/api').getFile('/x').catch((e) => e) as ApiError
     expect(forbidden).toBeInstanceOf(ApiError)
-    expect(forbidden).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    expect(forbidden).toMatchObject({ status: 403, code: 'FORBIDDEN', message: 'Nope.' })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body('X', { traceId: 't1' }), { status: 500 })))
     const fault = await new ApiClient('/api').getFile('/x').catch((e) => e) as ApiError
     expect(fault).toMatchObject({ status: 500, code: 'X', traceId: 't1' })

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { saveFile } from './saveFile'
 
 describe('saveFile', () => {
+  const originalCreate = URL.createObjectURL
+  const originalRevoke = URL.revokeObjectURL
   let create: ReturnType<typeof vi.fn>
   let revoke: ReturnType<typeof vi.fn>
   let clicked: Array<{ download: string; href: string; attached: boolean }>
@@ -10,7 +12,8 @@ describe('saveFile', () => {
     vi.useFakeTimers()
     create = vi.fn(() => 'blob:mock')
     revoke = vi.fn()
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))
+    URL.createObjectURL = create as typeof URL.createObjectURL
+    URL.revokeObjectURL = revoke as typeof URL.revokeObjectURL
     clicked = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       clicked.push({ download: this.download, href: this.href, attached: document.body.contains(this) })
@@ -19,7 +22,8 @@ describe('saveFile', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
-    vi.unstubAllGlobals()
+    URL.createObjectURL = originalCreate
+    URL.revokeObjectURL = originalRevoke
   })
 
   it('clicks an attached link with the file name, removes it, and revokes the URL after 60 s', () => {
@@ -35,5 +39,13 @@ describe('saveFile', () => {
   it('uses the fallback name when the file has none', () => {
     saveFile({ blob: new Blob(['x']), fileName: undefined }, 'fallback.xlsx')
     expect(clicked[0].download).toBe('fallback.xlsx')
+  })
+
+  it('still removes the link and revokes the URL when the click throws', () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { throw new Error('blocked') })
+    expect(() => saveFile({ blob: new Blob(['x']), fileName: 'a.csv' }, 'f.csv')).toThrow('blocked')
+    expect(document.querySelector('a[download]')).toBeNull()
+    vi.advanceTimersByTime(60_000)
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:mock')
   })
 })

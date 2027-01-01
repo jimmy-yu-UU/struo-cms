@@ -15,6 +15,6 @@ export function saveFile(file: DownloadedFile, fallbackName: string): void {
     link.click()
   } finally {
     link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
   }
-  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
 }

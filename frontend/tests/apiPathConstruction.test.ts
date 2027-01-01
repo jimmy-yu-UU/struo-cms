@@ -219,9 +219,10 @@ describe('API paths are built in one place', () => {
   })
 })
 
-// The public methods of a class that hand a path to this.request(method, path, ...) or this.send(method, path, ...): methods and arrow-function
-// properties whose body calls it, with the position of the parameter that is passed as the path. A path that is not
-// one of the method's own parameters has position -1.
+// The public methods of a class that hand a path to this.request(method, path, ...) or this.send(method, path, ...):
+// methods and arrow-function properties whose body calls one, with the position of the parameter that is passed as
+// the path. A path that is not one of the method's own parameters has position -1.
+const PATH_CALLEES = new Set(['request', 'send'])
 type PathMethod = { name: string; pathParameter: number }
 
 function pathMethodsOf(text: string, className: string): PathMethod[] {
@@ -231,7 +232,7 @@ function pathMethodsOf(text: string, className: string): PathMethod[] {
     const calls: ts.CallExpression[] = []
     const visit = (n: ts.Node): void => {
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
-        && n.expression.expression.kind === ts.SyntaxKind.ThisKeyword && (n.expression.name.text === 'request' || n.expression.name.text === 'send')) calls.push(n)
+        && n.expression.expression.kind === ts.SyntaxKind.ThisKeyword && PATH_CALLEES.has(n.expression.name.text)) calls.push(n)
       ts.forEachChild(n, visit)
     }
     visit(node)
