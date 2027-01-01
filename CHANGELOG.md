@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 — unreleased
+## 1.3.0 — 2027-01-02
 
 This version has no new migration and no breaking change.
 
@@ -16,7 +16,6 @@ This version has no new migration and no breaking change.
 - When `Struo:Cors:AllowedOrigins` is set, the API exposes `Content-Disposition` and `Retry-After` to
   those origins, so an admin served from another origin can read a download's file name and the
   rate-limit wait.
-
 - The admin is usable on phones and tablets, from 320px wide, by touch, mouse or keyboard:
   - Save stays at the bottom of the screen on the create and edit pages below 768px.
   - With the caret in a table, the editor's table button lists the table actions (rows, columns, delete)
