@@ -91,6 +91,12 @@ test.describe('reach reports', () => {
     expect(reports(flat, 'CUT', 'Flat')).toBe(true)
   })
 
+  test('a full-size box marked closed whose control an outer box cuts off', async ({ page }) => {
+    // Reka marks the trigger of a closed menu with data-state=closed; the box is on the page all the same.
+    const html = '<div style="overflow:hidden;width:150px"><div data-state="closed" style="overflow-x:auto;width:400px"><button style="margin-left:250px">Trigger</button></div></div>'
+    expect(reports(await problemsFor(page, html), 'CUT', 'Trigger')).toBe(true)
+  })
+
   test('a scroller squeezed to zero size', async ({ page }) => {
     const html = '<div style="overflow-x:auto;width:0"><button>Gone</button></div>'
     expect(reports(await problemsFor(page, html), 'CUT', 'Gone')).toBe(true)

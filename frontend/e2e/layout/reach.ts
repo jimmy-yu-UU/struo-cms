@@ -46,10 +46,14 @@ function findUnreachable(): string[] {
       .slice(0, 28)
   const span = (box: DOMRect): string => `${Math.round(box.left)}..${Math.round(box.right)}`
 
-  // A box that is closed, hidden or a single pixel has nothing on the page; a content box squeezed to
-  // nothing on one axis only is a layout fault and is not exempt.
+  // A box with nothing on the page: one pixel on both axes, marked hidden or inert, or marked closed
+  // and flat on at least one axis (a collapsed panel). A box that is merely marked closed but has its
+  // size is on the page: Reka puts that marker on visible triggers whose menu is closed. A content
+  // box squeezed to nothing on one axis only, without a marker, is a layout fault and is not exempt.
   const foldedAway = (box: Element, boxRect: DOMRect): boolean =>
-    (boxRect.width <= 1 && boxRect.height <= 1) || box.matches('[hidden],[inert],[data-state=closed]')
+    (boxRect.width <= 1 && boxRect.height <= 1) ||
+    box.matches('[hidden],[inert]') ||
+    (box.matches('[data-state=closed]') && (boxRect.width <= 1 || boxRect.height <= 1))
 
   // Where the element would sit with its scroller at the start position. A scroller reaches
   // everything from there to its far end, so only a position before the start edge, which no scroll

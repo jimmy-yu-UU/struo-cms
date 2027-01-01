@@ -32,8 +32,10 @@ const isOwnMessage = (url: string, baseURL: string | undefined): boolean => {
   }
 }
 
-// A request cut short because the page went elsewhere is not a failure of the page.
-const isNavigationAbort = (errorText: string | undefined): boolean => /abort|cancel|interrupt/i.test(errorText ?? '')
+// What the engines report for a request cut short because the page went elsewhere, which is not a
+// failure of the page. Any other text, such as net::ERR_CONNECTION_ABORTED, is.
+const NAVIGATION_ABORTS = new Set(['net::ERR_ABORTED', 'NS_BINDING_ABORTED', 'Load request cancelled'])
+const isNavigationAbort = (errorText: string | undefined): boolean => NAVIGATION_ABORTS.has(errorText ?? '')
 
 // The page is sized and touch-enabled per test. Firefox has no mobile emulation, so `isMobile`
 // stays off there and only its touch support is switched on. Every test runs behind the API mock,

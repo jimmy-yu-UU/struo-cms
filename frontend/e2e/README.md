@@ -99,7 +99,7 @@ Each test is one width (320×640, 375×667, 667×375, 768×1024, 1024×768 or 12
 pages, so a failure names the engine, the width and the scenario. `reach()` in `e2e/layout/reach.ts` lists what a
 person could not reach: a page wider than the window, a dialog or menu outside it, a control or heading cut off
 by the window or by a box that hides its overflow, a scroller squeezed to nothing, a control before the start
-of its scroller, with no scroll position that brings it into view. A closed, hidden or one-pixel box is left out. `reach.spec.ts` checks `reach()` itself on small pages. `structure.spec.ts` adds the list at 1440×900 with the
+of its scroller, with no scroll position that brings it into view. A hidden, inert or one-pixel box, and a flat box marked closed, is left out. `reach.spec.ts` checks `reach()` itself on small pages. `structure.spec.ts` adds the list at 1440×900 with the
 sidebar open and folded, the folded sidebar (a rail of icons) at 1024×768 and 1280×400 with more collections
 than fit the window, and checks that the top bar stays at the top of a long page.
 
