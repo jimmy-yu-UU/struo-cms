@@ -492,13 +492,31 @@ describe('ItemForm password hint', () => {
     expect(w.get('form').classes()).toContain('grid-cols-[minmax(0,1fr)]')
     expect(w.get('[role="tabpanel"]').classes()).toContain('grid-cols-[minmax(0,1fr)]')
   })
-  it('scrolls the newly active tab into view inside the strip only', async () => {
+  it('scrolls the strip itself to the newly active tab and never calls scrollIntoView', async () => {
     const w = mountForm({ meta, model, locales, errors: {} }, {})
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const strip = w.get('[data-slot="tabs-list"]').element as HTMLElement
+    const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 0, width: right - left, height: 0, x: left, y: 0, toJSON: () => ({}) })
+    strip.getBoundingClientRect = () => box(0, 100)
+    for (const tab of w.findAll('[role="tab"]')) (tab.element as HTMLElement).getBoundingClientRect = () => box(150, 230)
     ;(w.vm as unknown as { activeLocale: string }).activeLocale = 'zh-TW'
     await flushPromises()
-    expect(spy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
-    expect(spy.mock.contexts.at(-1)).toHaveProperty('dataset.state', 'active')
+    expect(strip.scrollLeft).toBe(230 - 100 + 3)
+    expect(spy).not.toHaveBeenCalled()
     spy.mockRestore()
+  })
+  it('keeps the tab-error text inside the strip, which is its containing block', () => {
+    const w = mountForm({ meta, model, locales, errors: { 'zh-TW:title': 'bad' } })
+    expect(w.get('[data-slot="tabs-list"]').classes()).toContain('relative')
+  })
+  it('moves between tabs with End and Home without the library focusing them', async () => {
+    const w = mountForm({ meta, model, locales, errors: {} })
+    const list = w.get('[data-slot="tabs-list"]')
+    await list.trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect((w.vm as unknown as { activeLocale: string }).activeLocale).toBe('zh-TW')
+    await list.trigger('keydown', { key: 'Home' })
+    await flushPromises()
+    expect((w.vm as unknown as { activeLocale: string }).activeLocale).toBe('en')
   })
 })
