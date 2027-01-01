@@ -1,8 +1,9 @@
+// @vitest-environment node
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 
-const css = readFileSync('src/assets/tokens.css', 'utf8')
+const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 
 describe('tokens.css dialog track', () => {
   it('shrinks the single track of every dialog box, including one with no data-slot', () => {
