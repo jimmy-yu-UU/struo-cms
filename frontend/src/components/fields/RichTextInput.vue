@@ -555,7 +555,7 @@ defineExpose({ editor, insertImage })
       the vendored default instead of leaving both classes to fight on source order.
     -->
     <Dialog :open="imageDialogOpen" @update:open="onImageDialogOpenChange">
-      <DialogScrollContent class="grid-cols-[minmax(0,1fr)] max-w-4xl">
+      <DialogScrollContent class="max-w-4xl">
         <DialogHeader>
           <DialogTitle>{{ t('fields.richtext.insertImageTitle') }}</DialogTitle>
           <!--

@@ -218,9 +218,9 @@
   }
 
   /* A dialog is a grid whose single track is automatic, so a name without a break would widen the
-     track and push the buttons out of the box. The track may shrink instead. */
-  [data-slot="dialog-content"],
-  [data-slot="alert-dialog-content"] {
+     track and push the buttons out of the box. The track may shrink instead. Popovers and sheets also
+     carry the role, but they are not grids, so the rule changes nothing for them. */
+  :is([role="dialog"], [role="alertdialog"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 

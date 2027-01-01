@@ -147,7 +147,7 @@ defineExpose({ openDialog, onSelect, clear, resolveCurrent, loadOptions, files, 
         set, class group), and a bare max-w-lg only loses to another bare max-w-* class.
         max-[960px]:max-w-[95vw] widens the dialog on medium viewports rather than keeping the 78vw cap.
       -->
-      <DialogScrollContent class="grid-cols-[minmax(0,1fr)] max-w-[min(78vw,1300px)] max-[960px]:max-w-[95vw]">
+      <DialogScrollContent class="max-w-[min(78vw,1300px)] max-[960px]:max-w-[95vw]">
         <DialogHeader>
           <DialogTitle>{{ t('fields.selectAFile') }}</DialogTitle>
           <!--
