@@ -63,6 +63,12 @@ describe('checkBuiltCss', () => {
     expect(checkBuiltCss([{ name: 'vendor.css', css }], ASSETS)).toEqual([])
     expect(checkBuiltCss([{ name: 'vendor.css', css: css.replace('] [', ']   [') }], ASSETS)).toEqual([])
   })
+
+  it('accepts the same rule with quoted attribute values, as an unminified build writes it', () => {
+    const quoted = `${SONNER.replaceAll('=true', '="true"')}{cursor:not-allowed}`
+    expect(checkBuiltCss([{ name: 'vendor.css', css: quoted }], ASSETS)).toEqual([])
+    expect(findNotAllowedRules(`[data-x='a b']{cursor:not-allowed}`)).toEqual(['[data-x=a b]'])
+  })
 })
 
 const AFTER = 'min-width:var(--touch-target);min-height:var(--touch-target)'
@@ -117,6 +123,12 @@ describe('findTouchTargetRules', () => {
 })
 
 describe('checkTouchTargetCss', () => {
+  it('passes the same rules with quoted attribute values', () => {
+    const quoted = GOOD.replaceAll(/=([a-z-]+)\]/g, '="$1"]')
+    expect(quoted).toContain('[data-slot="checkbox"]')
+    expect(checkTouchTargetCss([{ name: 'index.css', css: quoted }])).toEqual([])
+  })
+
   it('passes the rules inside the block, in one or several stylesheets', () => {
     expect(checkTouchTargetCss([{ name: 'index.css', css: GOOD }, { name: 'other.css', css: '.a{color:red}' }])).toEqual([])
     const split = `@media (any-pointer:coarse){${rule(SELECTORS.slice(0, 4).join(','))}}@media (pointer:coarse){${rule('[data-resize-handle]')}}`

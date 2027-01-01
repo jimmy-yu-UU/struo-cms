@@ -16,7 +16,13 @@ const ASSETS_DIR = fileURLToPath(new URL('../dist/assets', import.meta.url))
 // rule with a more specific selector, so the declaration is present in the build but never wins.
 const OVERRIDDEN_BY_TOKENS = new Set(['[data-sonner-toast][data-styled=true] [data-disabled=true]'])
 
-const normalizeSelector = (selector: string): string => selector.replaceAll(WHITESPACE, ' ').trim()
+const QUOTES = /["']/g
+
+const collapseSpaces = (text: string): string => text.replaceAll(WHITESPACE, ' ').trim()
+
+// An unminified build writes `[data-slot="checkbox"]` where the minified one writes `[data-slot=checkbox]`;
+// a selector is compared without its quotes.
+const normalizeSelector = (selector: string): string => collapseSpaces(selector).replaceAll(QUOTES, '')
 
 // Selectors of the rules that declare the not-allowed cursor. Each chunk ends at a closing brace;
 // the text after its last opening brace is the declaration block, and the selector sits between
@@ -54,7 +60,7 @@ const TOUCH_TARGET = /--touch-target/
 const COARSE_CONDITION = /\(\s*(?:any-)?pointer\s*:\s*coarse\s*\)/
 const AFTER_SELECTOR = /:{1,2}after$/
 const SIZED_BY_TOUCH_TARGET = /min-width\s*:\s*var\(--touch-target\)/
-// What the touch rules must name, as the minified stylesheet writes each selector.
+// What the touch rules must name.
 const EXPECTED_SELECTORS = [
   '[data-slot=checkbox]',
   '[data-slot=radio-group-item]',
@@ -106,7 +112,7 @@ export function findTouchTargetRules(css: string): TouchTargetRules {
       if (block) block.own += css.slice(start, i)
       start = i + 1
       if (!block || block.prelude.startsWith('@') || !TOUCH_TARGET.test(block.own)) continue
-      const rule = { selector: block.selector, declarations: normalizeSelector(block.own) }
+      const rule = { selector: block.selector, declarations: collapseSpaces(block.own) }
       result[open.some((ancestor) => isCoarseMedia(ancestor.prelude)) ? 'coarse' : 'other'].push(rule)
     }
   }
