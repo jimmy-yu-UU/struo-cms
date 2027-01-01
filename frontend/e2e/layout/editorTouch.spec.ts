@@ -336,7 +336,10 @@ for (const android of [false, true]) {
     test.beforeEach(async ({ page, browserName }) => {
       test.skip(android && browserName !== 'chromium', 'The Android agent is Chromium')
       await openEdit(page)
-      expect(await page.evaluate(() => document.querySelector('.ProseMirror')!.lastElementChild!.localName), 'the body ends in a paragraph from the start').toBe('p')
+      // The editor adds that paragraph in its own create step, a moment after the field is shown and before anyone can act.
+      await expect
+        .poll(() => page.evaluate(() => document.querySelector('.ProseMirror')!.lastElementChild!.localName), { message: 'the body ends in a paragraph without any action' })
+        .toBe('p')
     })
 
     test('a heading', async ({ page }) => {
