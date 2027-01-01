@@ -818,8 +818,9 @@ unexpected response. Do not use it for `/files/{id}/content`: with `Struo:Files:
 a storage that can sign URLs, that endpoint redirects to the storage, and the browser can block the
 redirect through the storage's CORS rules or the admin's Content-Security-Policy (`connect-src`).
 
-When the admin and the API are on different origins, the API exposes `Content-Disposition` and `Retry-After` to the origins in
-`Struo:Cors:AllowedOrigins`, so `getFile` can read the file name and the rate-limit wait.
+When the admin and the API are on different origins, the API exposes `Content-Disposition` and
+`Retry-After` to the origins in `Struo:Cors:AllowedOrigins`, so `getFile` can read the file name and the
+rate-limit wait.
 
 - **Visibility**: without `visible`, a button shows only to users with write permission on the
   collection; `visible: () => true` shows it to everyone who can open the page. Visibility is not
