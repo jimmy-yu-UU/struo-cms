@@ -369,3 +369,44 @@ describe('MediaGrid selecting', () => {
     expect(multi.emitted('toggleSelect')).toBeUndefined()
   })
 })
+describe('MediaGrid selecting, for a screen reader and a finger', () => {
+  it('gives each tile a pressed state in the mode only', () => {
+    const on = mountGrid({ selecting: true, canMove: true, selection: { files: ['f2'], folders: [] } })
+    expect(on.findAll('.media-tile').map((t) => t.attributes('aria-pressed'))).toEqual(['false', 'true'])
+    const off = mountGrid({ canMove: true, selection: { files: ['f2'], folders: [] } })
+    expect(off.findAll('.media-tile').map((t) => t.attributes('aria-pressed'))).toEqual([undefined, undefined])
+  })
+
+  it('toggles from the padding around the checkbox, and once from the checkbox itself', async () => {
+    const w = mountGrid({ selecting: true, canMove: true })
+    await w.findAll('.media-tile__check')[0].trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['file', 'f1']])
+    await w.findAll('[role="checkbox"]')[1].trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['file', 'f1'], ['file', 'f2']])
+  })
+})
+// Raw touch events: a long press opens the menu, and some browsers send a click on the release.
+async function rawLongPress(el: Element): Promise<void> {
+  const fire = (type: string) => {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+    Object.defineProperty(ev, 'pointerType', { value: 'touch' })
+    el.dispatchEvent(ev)
+  }
+  fire('pointerdown')
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await flushPromises()
+  fire('pointerup')
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+}
+
+describe('MediaGrid, the click that ends a long press', () => {
+  it.each([false, true])('opens nothing and toggles nothing, then the next tap works (mode on: %s)', async (selecting) => {
+    const w = mountGrid({ selecting, canMove: true }, { attachTo: document.body })
+    await rawLongPress(w.findAll('.media-tile')[0].element)
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    await w.findAll('.media-tile')[0].trigger('click')
+    expect(selecting ? w.emitted('toggleSelect') : w.emitted('open')).toHaveLength(1)
+    w.unmount()
+  })
+})

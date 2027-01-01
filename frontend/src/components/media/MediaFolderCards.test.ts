@@ -416,7 +416,6 @@ describe('MediaFolderCards selecting', () => {
   it('does nothing on a tap of a folder that cannot be moved, and marks it unavailable', async () => {
     const w = mountCards(false, { selecting: true, canMove: false })
     const card = w.findAll('.folder-card')[0]
-    expect(card.attributes('aria-disabled')).toBe('true')
     expect(card.classes()).toContain('is-unavailable')
     await card.trigger('click')
     expect(w.emitted('toggleSelect')).toBeUndefined()
@@ -437,5 +436,43 @@ describe('MediaFolderCards selecting', () => {
       expect(w.emitted('toggleSelect')).toEqual([['folder', 'a']])
       expect(w.emitted('open')).toBeUndefined()
     }
+  })
+})
+describe('MediaFolderCards selecting, for a screen reader', () => {
+  it('gives the open control a pressed state in the mode only', () => {
+    const on = mountCards(false, { selecting: true, canMove: true, selection: { files: [], folders: ['b'] } })
+    expect(on.findAll('.folder-card__open').map((b) => b.attributes('aria-pressed'))).toEqual(['false', 'true'])
+    const off = mountCards(false, { canMove: true })
+    expect(off.get('.folder-card__open').attributes('aria-pressed')).toBeUndefined()
+  })
+
+  it('puts aria-disabled on the control, not on the card', () => {
+    const w = mountCards(false, { selecting: true, canMove: false })
+    expect(w.get('.folder-card').attributes('aria-disabled')).toBeUndefined()
+    expect(w.get('.folder-card__open').attributes('aria-disabled')).toBe('true')
+  })
+})
+// Raw touch events: a long press opens the menu, and some browsers send a click on the release.
+async function rawLongPress(el: Element): Promise<void> {
+  const fire = (type: string) => {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+    Object.defineProperty(ev, 'pointerType', { value: 'touch' })
+    el.dispatchEvent(ev)
+  }
+  fire('pointerdown')
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await flushPromises()
+  fire('pointerup')
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+}
+
+describe('MediaFolderCards, the click that ends a long press', () => {
+  it.each([false, true])('opens nothing and toggles nothing, then the next tap works (mode on: %s)', async (selecting) => {
+    const w = mountCards(false, { selecting, canMove: true })
+    await rawLongPress(w.findAll('.folder-card')[0].element)
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    await w.findAll('.folder-card')[0].trigger('click')
+    expect(selecting ? w.emitted('toggleSelect') : w.emitted('open')).toHaveLength(1)
   })
 })

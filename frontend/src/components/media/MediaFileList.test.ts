@@ -596,3 +596,39 @@ describe('MediaFileList selecting', () => {
     }
   })
 })
+describe('MediaFileList selecting, for a screen reader', () => {
+  it('gives each name button a pressed state in the mode only', () => {
+    const grants = { canMoveFiles: true, canMoveFolders: true, folders, selection: { files: ['f2'], folders: ['d1'] } }
+    const on = mountList({ selecting: true, ...grants })
+    expect(on.findAll('.media-list__open').map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false', 'true'])
+    const off = mountList({ ...grants })
+    expect(off.findAll('.media-list__open').map((b) => b.attributes('aria-pressed'))).toEqual([undefined, undefined, undefined])
+  })
+})
+// Raw touch events: a long press opens the menu, and some browsers send a click on the release.
+async function rawLongPress(el: Element): Promise<void> {
+  const fire = (type: string) => {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+    Object.defineProperty(ev, 'pointerType', { value: 'touch' })
+    el.dispatchEvent(ev)
+  }
+  fire('pointerdown')
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await flushPromises()
+  fire('pointerup')
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+}
+
+describe('MediaFileList, the click that ends a long press', () => {
+  it.each([false, true])('opens nothing and toggles nothing on a file row or a folder row, then the next tap works (mode on: %s)', async (selecting) => {
+    for (const [index, opened] of [[1, 'open'], [0, 'openFolder']] as const) {
+      const w = mountList({ selecting, canMoveFiles: true, canMoveFolders: true, folders })
+      await rawLongPress(w.findAll('tbody tr')[index].element)
+      expect(w.emitted(opened)).toBeUndefined()
+      expect(w.emitted('toggleSelect')).toBeUndefined()
+      await w.findAll('tbody tr')[index].trigger('click')
+      expect(selecting ? w.emitted('toggleSelect') : w.emitted(opened)).toHaveLength(1)
+
+    }
+  })
+})

@@ -7,7 +7,12 @@ import { folderPath, type FolderRow } from '../../lib/folderTree'
 import { canMoveFolder, type MovePayload } from '../../lib/mediaMove'
 
 const props = defineProps<{ visible: boolean; folders: FolderRow[]; payload: MovePayload }>()
-const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'submit', targetId: string | null): void }>()
+// `closed` fires as the dialog hands the focus back to whatever opened it, which may be gone by then.
+const emit = defineEmits<{
+  (e: 'update:visible', v: boolean): void
+  (e: 'submit', targetId: string | null): void
+  (e: 'closed'): void
+}>()
 
 const { t } = useI18n()
 
@@ -98,7 +103,7 @@ defineExpose({ choose })
   <!-- reka names the open flag `open`; this component's published prop is `visible` (matching
        MediaFolderNameDialog), so the two are bridged here rather than renaming the prop. -->
   <Dialog :open="visible" @update:open="(v: boolean) => emit('update:visible', v)">
-    <DialogContent class="max-w-[min(90vw,420px)] sm:max-w-[min(90vw,420px)]">
+    <DialogContent class="max-w-[min(90vw,420px)] sm:max-w-[min(90vw,420px)]" @close-auto-focus="emit('closed')">
       <DialogHeader>
         <DialogTitle>{{ t('media.moveTo') }}</DialogTitle>
         <!--

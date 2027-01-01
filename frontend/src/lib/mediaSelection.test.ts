@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toggleSelection, selectionCount, removeFromSelection } from './mediaSelection'
+import { toggleSelection, selectionCount, removeFromSelection, retainListed, sameSelection } from './mediaSelection'
 import type { MovePayload } from './mediaMove'
 
 describe('toggleSelection', () => {
@@ -96,5 +96,25 @@ describe('selectionCount', () => {
 
   it('is zero for an empty selection', () => {
     expect(selectionCount({ files: [], folders: [] })).toBe(0)
+  })
+})
+describe('retainListed', () => {
+  it('keeps only ids that are still listed', () => {
+    const sel: MovePayload = { files: ['f1', 'f2'], folders: ['d1', 'd2'] }
+    expect(retainListed(sel, ['f2', 'f3'], ['d1'])).toEqual({ files: ['f2'], folders: ['d1'] })
+  })
+  it('returns the same selection when nothing drops out', () => {
+    const sel: MovePayload = { files: ['f1'], folders: [] }
+    expect(retainListed(sel, ['f1'], [])).toBe(sel)
+  })
+})
+
+describe('sameSelection', () => {
+  it('is true for the same ids in any order', () => {
+    expect(sameSelection({ files: ['a', 'b'], folders: ['x'] }, { files: ['b', 'a'], folders: ['x'] })).toBe(true)
+  })
+  it('is false for a different or an empty selection', () => {
+    expect(sameSelection({ files: ['a'], folders: [] }, { files: ['a', 'b'], folders: [] })).toBe(false)
+    expect(sameSelection({ files: [], folders: [] }, { files: [], folders: [] })).toBe(false)
   })
 })

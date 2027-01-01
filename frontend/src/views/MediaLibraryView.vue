@@ -35,10 +35,10 @@ import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useSelectMode } from '@/composables/useSelectMode'
 import { ApiError } from '../api/apiClient'
-import { performMove } from '../lib/mediaMoveActions'
+import { performMove, PartialMoveError } from '../lib/mediaMoveActions'
 import { isNoOpMove, type MovePayload } from '../lib/mediaMove'
 import { readDragPayload } from '../lib/mediaDnd'
-import { toggleSelection, removeFromSelection } from '../lib/mediaSelection'
+import { toggleSelection, removeFromSelection, retainListed, sameSelection, selectionCount } from '../lib/mediaSelection'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -116,13 +116,34 @@ const { selecting, toggle: toggleSelecting, end: endSelecting } = useSelectMode(
   clear: clearSelection,
   // Escape belongs to a dialog while one is open.
   blocked: () => selected.value !== null || moveDialogOpen.value || createOpen.value || uploadOpen.value || renameTarget.value !== null,
+  afterEnd: refocusIfLost,
 })
 const root = ref<HTMLElement | null>(null)
-// Clear selection also leaves the mode; its button is gone by then, so the focus goes to the
-// button that brought the mode in.
-function onClearSelection(): void {
-  endSelecting()
-  void nextTick(() => root.value?.querySelector<HTMLElement>('[data-test=select-mode]')?.focus())
+// What the mode drew (a checkbox, the toolbar's buttons) is gone when it ends; a focus that was in
+// it goes to the button that brought the mode in. A focus that sits somewhere that stays is left.
+function refocusIfLost(): void {
+  void nextTick(() => setTimeout(() => {
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    root.value?.querySelector<HTMLElement>('[data-test=select-mode]')?.focus()
+  }, 0))
+}
+
+// The toolbar is there for the whole mode, and while anything is selected with the mode off. It
+// sticks below the top bar; items keep clear of it when they are scrolled into view.
+const toolbarShown = computed(() => mode.value === 'active' && (selecting.value || selectionCount(selection.value) > 0))
+const toolbarBox = ref<HTMLElement | null>(null)
+// The browser scrolls a focused item in below the top bar but not below this toolbar, so an item
+// that landed under it is scrolled down clear of it.
+const TOOLBAR_CLEARANCE = 8
+function keepClearOfToolbar(ev: FocusEvent): void {
+  const bar = toolbarBox.value
+  const item = ev.target
+  if (!bar || !(item instanceof HTMLElement) || !item.closest('.media-body')) return
+  requestAnimationFrame(() => {
+    const overlap = item.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - TOOLBAR_CLEARANCE
+    if (overlap < 0) window.scrollBy(0, overlap)
+  })
 }
 // The trash is a flat recycle bin across all folders (mirrors CollectionListView's trash mode
 // which also drops per-collection scoping) -- folder cards/breadcrumbs don't apply there.
@@ -166,6 +187,7 @@ async function load(): Promise<void> {
     files.value = toFileRows(res.data)
     total.value = res.total
     totalKnown.value = true
+    pruneSelection()
   } catch (e) {
     if (!mediaLoad.isCurrent(token)) return
     error.value = e instanceof Error ? e.message : t('media.loadFailed')
@@ -175,6 +197,16 @@ async function load(): Promise<void> {
   } finally {
     if (mediaLoad.isCurrent(token)) loading.value = false
   }
+}
+
+// Nothing selected may be out of sight: after a listing or the folder list changed, only what is
+// still listed, and may still be moved, stays selected.
+function pruneSelection(): void {
+  selection.value = retainListed(
+    selection.value,
+    canMoveFiles.value ? files.value.map((f) => f.id) : [],
+    canManageFolders.value ? visibleFolders.value.map((f) => f.id) : [],
+  )
 }
 
 function reload(): void {
@@ -289,6 +321,7 @@ async function loadFolders(): Promise<void> {
   try {
     const res = await itemsApi.list(MEDIA_FOLDER_COLLECTION, { page: 0, rows: 500, sort: 'name', deep: ['parent'] })
     folders.value = toFolderRows(res.data)
+    pruneSelection()
   } catch {
     // Folder loading is a progressive enhancement on top of the flat file list: if it fails,
     // degrade to a flat list rather than blocking file browsing entirely.
@@ -367,6 +400,8 @@ async function onDropOn(targetFolderId: string | null, payload: MovePayload): Pr
   // and isNoOpMove's === check would otherwise treat '' and null as different roots.
   const target = targetFolderId || null
   if (!searchActive.value && isNoOpMove(currentFolderId.value || null, target)) return
+  // Dropping the whole selection is the move the mode was for.
+  if (sameSelection(payload, selection.value)) endSelecting()
   try {
     const { moved, skipped } = await performMove(payload, target, folders.value)
     if (skipped > 0)
@@ -374,7 +409,10 @@ async function onDropOn(targetFolderId: string | null, payload: MovePayload): Pr
     if (moved > 0)
       toast.add({ severity: 'success', summary: t('media.moved', { n: moved }), life: 2500 })
   } catch (e) {
-    toast.add({ severity: 'error', summary: e instanceof Error ? e.message : t('media.moveFailed'), life: 3500 })
+    const summary = e instanceof PartialMoveError
+      ? t('media.movePartial', { moved: e.moved, failed: e.failed, reason: e.message })
+      : e instanceof Error ? e.message : t('media.moveFailed')
+    toast.add({ severity: 'error', summary, life: 5000 })
   } finally {
     await loadFolders()
     await loadClampingToLastValidPage()
@@ -453,7 +491,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
 </script>
 
 <template>
-  <section ref="root" class="media-library">
+  <section ref="root" class="media-library" @focusin="keepClearOfToolbar">
     <PageHeader :title="t('media.title')" :caption="totalKnown ? t('media.count', { n: total }) : undefined">
       <template #actions>
         <Button v-if="canManageFolders" type="button" variant="outline" :disabled="creatingFolder" @click="createOpen = true">
@@ -471,7 +509,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
       <template #filters>
         <Toggle
           v-if="canSelect"
-          variant="outline"
+          class="border border-input shadow-xs data-[state=on]:border-primary data-[state=on]:bg-accent data-[state=on]:text-accent-foreground data-[state=on]:hover:bg-accent"
           data-test="select-mode"
           :model-value="selecting"
           @update:model-value="toggleSelecting()"
@@ -528,11 +566,13 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
          already guaranteed empty while browsing the trash by onToggleSelect's own refusal and by
          setMode always clearing on the way in), matching this codebase's established
          double-gating convention for permission-sensitive UI. -->
-    <MediaSelectionToolbar
-      v-if="mode === 'active'"
-      :selection="selection" :can-move-files="canMoveFiles" :can-move-folders="canManageFolders"
-      @request-move="onRequestMove" @clear="onClearSelection"
-    />
+    <div v-if="toolbarShown" ref="toolbarBox" class="media-toolbar-stick sticky top-(--topbar-height) z-5 bg-background pb-3">
+      <MediaSelectionToolbar
+        :selection="selection" :selecting="selecting"
+        :can-move-files="canMoveFiles" :can-move-folders="canManageFolders"
+        @request-move="onRequestMove" @clear="endSelecting"
+      />
+    </div>
 
     <p
       v-if="mode === 'trash'"
@@ -713,12 +753,13 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
                            @submit="onRenameFolder" />
     <!-- Reachable via the context menu's "Move to…" entry (onRequestMove); the selection
          toolbar is a second trigger onto the same moveDialogOpen/movePayload state. -->
-    <MediaMoveDialog v-model:visible="moveDialogOpen" :folders="folders" :payload="movePayload" @submit="onMoveSubmit" />
+    <MediaMoveDialog v-model:visible="moveDialogOpen" :folders="folders" :payload="movePayload" @submit="onMoveSubmit" @closed="refocusIfLost" />
   </section>
 </template>
 
 <style scoped>
 .media-library { display: block; }
+
 .error { color: var(--danger); font-size: 0.9rem; margin: 0 0 12px; }
 .empty { text-align: center; padding: 40px 0; }
 .media-crumb { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; flex-wrap: wrap; }

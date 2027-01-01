@@ -168,6 +168,60 @@ test.describe('selecting without a keyboard', () => {
     await expect(selectButton(page)).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('checkbox')).toHaveCount(0)
     await expect(page.locator('.media-selection-toolbar')).toHaveCount(0)
+    await expect(page.locator('.media-tile'), 'the moved files left the list').toHaveCount(2)
+    await expect(selectButton(page), 'the focus is on Select, not lost').toBeFocused()
+  })
+
+  test('the first tap moves nothing under the next one', async ({ page }) => {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await selectButton(page).tap()
+    await expect(page.getByText('0 selected')).toBeVisible()
+    await expect(page.locator('[data-test=selection-move]')).toBeDisabled()
+    const card = page.locator('.folder-card').nth(2)
+    const before = (await card.boundingBox())!
+    await page.locator('.folder-card').nth(1).tap()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    const after = (await card.boundingBox())!
+    expect(after.y, 'the third folder did not move').toBe(before.y)
+    await card.tap()
+    await expect(page.getByText('2 selected')).toBeVisible()
+  })
+
+  test('the toolbar stays below the top bar and covers no item that is tabbed to', async ({ page }) => {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await selectButton(page).tap()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const bar = page.locator('.media-selection-toolbar')
+    await expect(bar).toBeVisible()
+    const bars = await page.evaluate(() => ({
+      top: document.querySelector('header')!.getBoundingClientRect().bottom,
+      tool: document.querySelector('.media-selection-toolbar')!.getBoundingClientRect().top,
+    }))
+    expect.soft(bars.tool, 'the toolbar sits right below the top bar').toBeGreaterThanOrEqual(bars.top - 1)
+    expect.soft(bars.tool, 'the toolbar sits right below the top bar').toBeLessThanOrEqual(bars.top + 4)
+    const covered = await page.evaluate(() => {
+      const box = document.querySelector('.media-selection-toolbar')!.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return !hit?.closest('.media-selection-toolbar')
+    })
+    expect(covered, 'nothing lies over the toolbar').toBe(false)
+
+    await page.locator('.media-tile').last().focus()
+    const hidden: string[] = []
+    for (let step = 0; step < 70; step++) {
+      await page.keyboard.press('Shift+Tab')
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      const state = await page.evaluate(() => {
+        const el = document.activeElement
+        const tool = document.querySelector('.media-selection-toolbar')!.getBoundingClientRect().bottom
+        if (!el || !el.closest('.media-body')) return null
+        return { top: el.getBoundingClientRect().top, tool, label: (el.getAttribute('aria-label') || el.textContent || el.className).slice(0, 30) }
+      })
+      if (state && state.top < state.tool - 1) hidden.push(`${state.label} at ${Math.round(state.top)} under ${Math.round(state.tool)}`)
+    }
+    expect(hidden, 'every focused item is below the toolbar').toEqual([])
   })
 
   test('a tap on a file in list view selects it and opens nothing', async ({ page }) => {

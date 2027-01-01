@@ -39,3 +39,19 @@ export function removeFromSelection(sel: MovePayload, kind: 'file' | 'folder', i
 export function selectionCount(sel: MovePayload): number {
   return sel.files.length + sel.folders.length
 }
+
+/**
+ * The part of `sel` that is still listed: ids that left the page (a new search, a move, a reload)
+ * are dropped so nothing out of sight stays selected. Returns `sel` itself when nothing drops out.
+ */
+export function retainListed(sel: MovePayload, fileIds: string[], folderIds: string[]): MovePayload {
+  const files = sel.files.filter((id) => fileIds.includes(id))
+  const folders = sel.folders.filter((id) => folderIds.includes(id))
+  return files.length === sel.files.length && folders.length === sel.folders.length ? sel : { files, folders }
+}
+
+/** True when both hold the same, non-empty set of ids, in any order. */
+export function sameSelection(a: MovePayload, b: MovePayload): boolean {
+  const same = (x: string[], y: string[]): boolean => x.length === y.length && x.every((id) => y.includes(id))
+  return selectionCount(a) > 0 && same(a.files, b.files) && same(a.folders, b.folders)
+}

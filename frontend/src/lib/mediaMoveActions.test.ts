@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { performMove } from './mediaMoveActions'
+import { performMove, PartialMoveError } from './mediaMoveActions'
 import { itemsApi } from '../api/itemsApi'
 import type { FolderRow } from './folderTree'
 
@@ -46,5 +46,20 @@ describe('performMove', () => {
     await expect(performMove({ files: ['f1', 'f2'], folders: [] }, 'd', folders)).rejects.toThrow('boom')
     expect(update).toHaveBeenCalledTimes(2)
     expect(update).toHaveBeenCalledWith('file', 'f2', { folderId: 'd' })
+  })
+})
+describe('performMove, partly failed', () => {
+  it('says how many moved and how many failed, with the first reason', async () => {
+    update.mockRejectedValueOnce(new Error('File is locked'))
+    const err = await performMove({ files: ['f1', 'f2', 'f3'], folders: [] }, 'd', folders).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PartialMoveError)
+    expect(err).toMatchObject({ moved: 2, failed: 1, message: 'File is locked' })
+  })
+
+  it('throws the plain error when nothing moved', async () => {
+    update.mockRejectedValue(new Error('boom'))
+    const err = await performMove({ files: ['f1', 'f2'], folders: [] }, 'd', folders).catch((e: unknown) => e)
+    expect(err).not.toBeInstanceOf(PartialMoveError)
+    expect((err as Error).message).toBe('boom')
   })
 })

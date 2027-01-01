@@ -48,6 +48,9 @@ const hasSelection = computed(() => selectionCount(props.selection) > 0)
 const showChecks = computed(() => (props.selecting || hasSelection.value) && props.canMove === true)
 // In the mode a folder the user may not move is greyed and ignores a tap.
 const unavailable = computed(() => props.selecting && !props.canMove)
+function pressed(id: string): 'true' | 'false' | undefined {
+  return props.selecting && props.canMove ? String(isPicked(id)) as 'true' | 'false' : undefined
+}
 function openLabel(f: FolderRow, t: (key: string, named?: Record<string, unknown>) => string): string {
   return props.selecting ? selectLabel(f.name, t) : t('media.folderOpen', { name: f.name })
 }
@@ -116,7 +119,6 @@ defineExpose({ toggleBatchSelect })
     >
       <div class="folder-card rounded-xl border border-border hover:border-primary"
            :class="{ 'is-unavailable': unavailable }"
-           :aria-disabled="unavailable ? 'true' : undefined"
            :draggable="canMove ? 'true' : undefined"
            :data-dropping="droppingId === f.id ? 'true' : undefined"
            @click="onCardClick($event, f.id)"
@@ -138,7 +140,8 @@ defineExpose({ toggleBatchSelect })
              on it bubbles to the card's handler, which serves every pointer click on the card. -->
         <button type="button" class="folder-card__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 :aria-label="openLabel(f, $t)"
-                :aria-disabled="unavailable ? 'true' : undefined">
+                :aria-disabled="unavailable ? 'true' : undefined"
+                :aria-pressed="pressed(f.id)">
           <Folder class="size-4 shrink-0 text-primary" aria-hidden="true" />
         </button>
         <span class="folder-card__name">{{ f.name }}</span>

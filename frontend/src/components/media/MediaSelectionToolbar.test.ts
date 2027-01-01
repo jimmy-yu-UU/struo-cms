@@ -70,3 +70,30 @@ describe('MediaSelectionToolbar', () => {
     expect(w.get('.media-selection-toolbar').classes()).toContain('flex-wrap')
   })
 })
+describe('MediaSelectionToolbar in the select mode', () => {
+  const empty: MovePayload = { files: [], folders: [] }
+  const mountSelecting = (selection: MovePayload = empty) =>
+    mount(MediaSelectionToolbar, { props: { selection, selecting: true, canMoveFiles: true, canMoveFolders: true }, global: { plugins: [i18n] } })
+
+  it('shows from the start of the mode, with 0 selected and Move to… disabled', () => {
+    const w = mountSelecting()
+    expect(w.find('.media-selection-toolbar').exists()).toBe(true)
+    expect(w.get('[data-test=selection-count]').text()).toBe('0 selected')
+    expect(w.get('[data-test=selection-move]').attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the count in an output that stays in the page as the count changes', async () => {
+    const w = mountSelecting()
+    const count = w.get('[data-test=selection-count]')
+    expect(count.element.tagName).toBe('OUTPUT')
+    await w.setProps({ selection: { files: ['f1'], folders: [] } })
+    expect(w.get('[data-test=selection-count]').element).toBe(count.element)
+    expect(count.text()).toBe('1 selected')
+    expect(w.get('[data-test=selection-move]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('still hides with the mode off and nothing selected', () => {
+    const w = mount(MediaSelectionToolbar, { props: { selection: empty, selecting: false, canMoveFiles: true, canMoveFolders: true }, global: { plugins: [i18n] } })
+    expect(w.find('.media-selection-toolbar').exists()).toBe(false)
+  })
+})

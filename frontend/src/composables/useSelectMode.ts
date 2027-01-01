@@ -11,6 +11,9 @@ export type SelectModeOptions = {
   clear: () => void
   // True while the page itself has a dialog open that Escape belongs to.
   blocked: () => boolean
+  // Runs after the mode ended and the selection was cleared; what it drew (checkboxes, the toolbar)
+  // is gone by then, so it is where a focus that was in it is put back.
+  afterEnd?: () => void
 }
 
 function escapeIsForTheMode(ev: KeyboardEvent, blocked: () => boolean): boolean {
@@ -21,12 +24,13 @@ function escapeIsForTheMode(ev: KeyboardEvent, blocked: () => boolean): boolean 
 
 // The switch that lets items be selected with a tap: whether the mode is on, and how it ends.
 // Ending it always empties the selection, so nothing stays selected out of sight.
-export function useSelectMode({ available, clear, blocked }: SelectModeOptions) {
+export function useSelectMode({ available, clear, blocked, afterEnd }: SelectModeOptions) {
   const selecting = ref(false)
 
   function end(): void {
     selecting.value = false
     clear()
+    afterEnd?.()
   }
   function toggle(): void {
     if (selecting.value) end()

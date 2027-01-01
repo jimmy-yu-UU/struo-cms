@@ -40,7 +40,7 @@ const i18n = createI18n({
     moved: 'Moved {n} item(s)', moveTo: 'Move to…', moveRoot: 'Root', moveSubmit: 'Move',
     menuOpen: 'Open', menuMove: 'Move to…', menuRename: 'Rename', menuDelete: 'Delete',
     menuNewFolder: 'New folder', menuUpload: 'Upload',
-    selectionCount: '{n} selected', selectionClear: 'Clear selection', selectMode: 'Select',
+    selectionCount: '{n} selected', selectionClear: 'Clear selection', selectMode: 'Select', movePartial: 'Moved {moved}, {failed} failed: {reason}',
   }, common: { loading: 'Loading…' }, collectionList: {
     range: 'Showing {from}–{to} of {total}', active: 'Active', trash: 'Trash',
     restore: 'Restore', purge: 'Delete permanently', trashNotice: 'You are viewing the trash.',
@@ -753,6 +753,8 @@ describe('MediaLibraryView', () => {
     } as CurrentUser
     const w = mountView()
     await flushPromises()
+    ;(w.vm as unknown as { selection: MovePayload }).selection = { files: ['f1'], folders: [] }
+    await flushPromises()
     expect(w.findComponent(MediaGrid).props('canMove')).toBe(false)
     expect(w.findComponent(MediaSelectionToolbar).props('canMoveFiles')).toBe(false)
   })
@@ -764,6 +766,8 @@ describe('MediaLibraryView', () => {
       permissions: { file: { read: true, write: true, delete: false }, mediaFolder: { read: true, write: true, delete: true } },
     } as CurrentUser
     const w = mountView()
+    await flushPromises()
+    ;(w.vm as unknown as { selection: MovePayload }).selection = { files: ['f1'], folders: [] }
     await flushPromises()
     expect(w.findComponent(MediaGrid).props('canMove')).toBe(true)
     expect(w.findComponent(MediaSelectionToolbar).props('canMoveFiles')).toBe(true)
@@ -1859,8 +1863,12 @@ describe('MediaLibraryView', () => {
     // since nothing removed the ghost id. Surgical removal (not a wholesale clearSelection()) is
     // used here because the user's OTHER selected items are still perfectly valid -- each test
     // below asserts a sibling id survives, not just that the acted-upon id is gone.
+    // Selected ids must be listed to survive a reload, so these tests list the sibling as well.
+    const twoRows = [...rows, { ...rows[0], id: 'other', fileName: 'o.png' }]
+
     it('removes just the deleted file from the selection when onDeleted fires (a sibling id survives)', async () => {
-      makeListMock([{ data: rows, total: 1 }, { data: [], total: 0 }])
+      useAuthStore().user = { id: 'u9', isSuperAdmin: true, permissions: {} } as CurrentUser
+      makeListMock([{ data: twoRows, total: 2 }, { data: [twoRows[1]], total: 1 }])
       const w = mountView()
       await flushPromises()
       // Opens the detail dialog on f1, which is what sets `selected.value` that onDeleted reads.
@@ -1873,8 +1881,8 @@ describe('MediaLibraryView', () => {
     })
 
     it('removes just the restored file from the selection when onRestore succeeds (a sibling id survives)', async () => {
-      seedUser({ delete: true })
-      makeListMock([{ data: rows, total: 1 }, { data: rows, total: 1 }, { data: [], total: 0 }])
+      useAuthStore().user = { id: 'u9', isSuperAdmin: true, permissions: {} } as CurrentUser
+      makeListMock([{ data: twoRows, total: 2 }, { data: twoRows, total: 2 }, { data: [twoRows[1]], total: 1 }])
       vi.spyOn(filesApi, 'restore').mockResolvedValue()
       const w = mountView()
       await flushPromises()
@@ -1890,8 +1898,8 @@ describe('MediaLibraryView', () => {
     })
 
     it('removes just the purged file from the selection when onPurge succeeds (a sibling id survives)', async () => {
-      seedUser({ delete: true })
-      makeListMock([{ data: rows, total: 1 }, { data: [], total: 0 }])
+      useAuthStore().user = { id: 'u9', isSuperAdmin: true, permissions: {} } as CurrentUser
+      makeListMock([{ data: twoRows, total: 2 }, { data: [twoRows[1]], total: 1 }])
       vi.spyOn(filesApi, 'remove').mockResolvedValue()
       confirmRequire.mockResolvedValueOnce(true)
       const w = mountView()
@@ -1904,8 +1912,9 @@ describe('MediaLibraryView', () => {
     })
 
     it('removes just the removed folder from the selection when onRemoveFolder succeeds (a sibling id survives)', async () => {
+      useAuthStore().user = { id: 'u9', isSuperAdmin: true, permissions: {} } as CurrentUser
       const target: FolderRow = { id: 'a', name: 'A', parentId: null }
-      makeListMock([{ data: rows, total: 1 }], [target])
+      makeListMock([{ data: twoRows, total: 2 }], [target, { id: 'other', name: 'O', parentId: null }])
       vi.spyOn(itemsApi, 'remove').mockResolvedValue()
       confirmRequire.mockResolvedValueOnce(true)
       const w = mountView()
@@ -1918,7 +1927,8 @@ describe('MediaLibraryView', () => {
     })
 
     it('removes just the removed file from the selection when onRemoveFile succeeds (a sibling id survives)', async () => {
-      makeListMock([{ data: rows, total: 1 }, { data: [], total: 0 }])
+      useAuthStore().user = { id: 'u9', isSuperAdmin: true, permissions: {} } as CurrentUser
+      makeListMock([{ data: twoRows, total: 2 }, { data: [twoRows[1]], total: 1 }])
       vi.spyOn(filesApi, 'remove').mockResolvedValue()
       confirmRequire.mockResolvedValueOnce(true)
       const w = mountView()
@@ -2012,7 +2022,8 @@ describe('MediaLibraryView select mode', () => {
       expect(w.find('[role=checkbox]').exists()).toBe(false)
       await tapSelect(w)
       expect(w.findAll('[role=checkbox]').length).toBeGreaterThan(0)
-      expect(w.find('.media-selection-toolbar').exists()).toBe(false)
+      expect(w.get('.media-selection-toolbar').text()).toContain('0 selected')
+      expect(w.get('[data-test=selection-move]').attributes('disabled')).toBeDefined()
     })
 
     it('keeps the focus where it is', async () => {
@@ -2068,6 +2079,7 @@ describe('MediaLibraryView select mode', () => {
       await flushPromises()
       await w.get('[data-test=selection-clear]').trigger('click')
       await flushPromises()
+      await new Promise((r) => setTimeout(r, 5))
       expect(vmOf(w).selecting).toBe(false)
       expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
       expect(document.activeElement).toBe(button(w).element)
@@ -2134,6 +2146,199 @@ describe('MediaLibraryView select mode', () => {
       expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
       expect(vmOf(w).selecting).toBe(true)
       expect(button(w).attributes('aria-pressed')).toBe('true')
+    })
+  })
+})
+
+describe('MediaLibraryView select mode, the toolbar and a focused item', () => {
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)))
+  function rect(top: number, bottom: number): DOMRect {
+    return { top, bottom, left: 0, right: 10, width: 10, height: bottom - top, x: 0, y: top, toJSON: () => undefined }
+  }
+
+  it.each([
+    { itemTop: 50, scrolled: -58 },
+    { itemTop: 200, scrolled: undefined },
+  ])('scrolls an item at $itemTop clear of the toolbar', async ({ itemTop, scrolled }) => {
+    vi.restoreAllMocks()
+    setActivePinia(createPinia())
+    seedUser({ write: true })
+    makeListMock([{ data: rows, total: 1 }], [])
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined)
+    const w = mount(MediaLibraryView, { attachTo: document.body, global: { plugins: [i18n], stubs, renderStubDefaultSlot: true } })
+    await flushPromises()
+    await w.get('[data-test=select-mode]').trigger('click')
+    await flushPromises()
+    const tile = w.get('.media-tile').element as HTMLElement
+    vi.spyOn(w.get('.media-toolbar-stick').element, 'getBoundingClientRect').mockReturnValue(rect(56, 100))
+    vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue(rect(itemTop, itemTop + 40))
+    tile.focus()
+    await frame()
+    if (scrolled === undefined) expect(scrollBy).not.toHaveBeenCalled()
+    else expect(scrollBy).toHaveBeenCalledWith(0, scrolled)
+    w.unmount()
+  })
+})
+
+describe('MediaLibraryView select mode, what is listed and what is selected', () => {
+  type Vm = {
+    selection: MovePayload; selecting: boolean; load: () => Promise<void>; onSearchInput: (v: string) => void
+    onCreateFolder: (name: string) => Promise<void>
+    onDropOn: (target: string | null, payload: MovePayload) => Promise<void>
+    onMoveSubmit: (id: string | null) => void; movePayload: MovePayload; moveDialogOpen: boolean
+  }
+  const vmOf = (w: ReturnType<typeof mountView>) => w.vm as unknown as Vm
+  const other = [{ id: 'g1', fileName: 'g.png', contentType: 'image/png', size: 1, width: 1, height: 1, createdAt: '2026-07-01T00:00:00Z' }]
+  const button = (w: ReturnType<typeof mountView>) => w.get('[data-test=select-mode]')
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+    confirmRequire.mockReset(); confirmRequire.mockResolvedValue(true)
+    toastAdd.mockReset()
+    vi.spyOn(itemsApi, 'update').mockResolvedValue({})
+    seedUser({ write: true, delete: true })
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined)
+  })
+
+  it('drops a selected file that the next listing no longer holds', async () => {
+    makeListMock([{ data: rows, total: 1 }, { data: other, total: 1 }])
+    const w = mountView()
+    await flushPromises()
+    vmOf(w).selection = { files: ['f1'], folders: [] }
+    await vmOf(w).load()
+    await flushPromises()
+    expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
+  })
+
+  it('keeps a selected file the next listing still holds', async () => {
+    makeListMock([{ data: rows, total: 1 }, { data: rows, total: 1 }])
+    const w = mountView()
+    await flushPromises()
+    vmOf(w).selection = { files: ['f1'], folders: [] }
+    await vmOf(w).load()
+    await flushPromises()
+    expect(vmOf(w).selection).toEqual({ files: ['f1'], folders: [] })
+  })
+
+  it('drops a tile picked while a search was still loading', async () => {
+    makeListMock([{ data: rows, total: 1 }, { data: other, total: 1 }])
+    const w = mountView()
+    await flushPromises()
+    vi.useFakeTimers()
+    try {
+      vmOf(w).onSearchInput('g')
+      w.findComponent(MediaGrid).vm.$emit('toggleSelect', 'file', 'f1')
+      await vi.advanceTimersByTimeAsync(400)
+    } finally { vi.useRealTimers() }
+    await flushPromises()
+    expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
+  })
+
+  it('drops a selected folder the next folder list no longer holds', async () => {
+    let folders: FolderRow[] = [{ id: 'a', name: 'A', parentId: null }, { id: 'b', name: 'B', parentId: null }]
+    vi.spyOn(itemsApi, 'list').mockImplementation((collection: string) => Promise.resolve(
+      (collection === 'mediaFolder' ? { data: folders, total: folders.length } : { data: rows, total: 1 }) as never))
+    vi.spyOn(itemsApi, 'create').mockResolvedValue({} as never)
+    useAuthStore().user = { id: 'u1', isSuperAdmin: true, permissions: {} } as CurrentUser
+    const w = mountView()
+    await flushPromises()
+    vmOf(w).selection = { files: [], folders: ['a', 'b'] }
+    folders = [{ id: 'b', name: 'B', parentId: null }]
+    await vmOf(w).onCreateFolder('x')
+    await flushPromises()
+    expect(vmOf(w).selection).toEqual({ files: [], folders: ['b'] })
+  })
+
+  describe('a drop that carries the selection', () => {
+    it.each([true, false])('ends the mode and clears the selection (mode on: %s)', async (modeOn) => {
+      makeListMock([{ data: rows, total: 1 }])
+      const w = mountView()
+      await flushPromises()
+      if (modeOn) await button(w).trigger('click')
+      vmOf(w).selection = { files: ['f1'], folders: [] }
+      await vmOf(w).onDropOn('d1', { files: ['f1'], folders: [] })
+      await flushPromises()
+      expect(vmOf(w).selecting).toBe(false)
+      expect(vmOf(w).selection).toEqual({ files: [], folders: [] })
+    })
+
+    it('leaves the selection alone when the drop carried something else', async () => {
+      makeListMock([{ data: rows, total: 1 }])
+      const w = mountView()
+      await flushPromises()
+      await button(w).trigger('click')
+      vmOf(w).selection = { files: ['f1'], folders: [] }
+      await vmOf(w).onDropOn('d1', { files: ['zz'], folders: [] })
+      await flushPromises()
+      expect(vmOf(w).selecting).toBe(true)
+    })
+  })
+
+  describe('a partly failed move', () => {
+    const many = [1, 2, 3].map((n) => ({ ...rows[0], id: `f${n}`, fileName: `${n}.png` }))
+    it('says how many moved, how many failed and why', async () => {
+      makeListMock([{ data: many, total: 3 }])
+      vi.mocked(itemsApi.update).mockRejectedValueOnce(new Error('File is locked'))
+      const w = mountView()
+      await flushPromises()
+      await vmOf(w).onDropOn('d1', { files: ['f1', 'f2', 'f3'], folders: [] })
+      await flushPromises()
+      expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'Moved 2, 1 failed: File is locked' }))
+    })
+
+    it('keeps the server message when every write failed', async () => {
+      makeListMock([{ data: many, total: 3 }])
+      vi.mocked(itemsApi.update).mockRejectedValue(new Error('File is locked'))
+      const w = mountView()
+      await flushPromises()
+      await vmOf(w).onDropOn('d1', { files: ['f1', 'f2'], folders: [] })
+      await flushPromises()
+      expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'File is locked' }))
+    })
+  })
+
+  describe('the focus when the mode ends', () => {
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    const settle = async () => { await flushPromises(); await new Promise((r) => setTimeout(r, 5)) }
+    async function attached() {
+      makeListMock([{ data: rows, total: 1 }])
+      const w = mount(MediaLibraryView, { attachTo: document.body, global: { plugins: [i18n], stubs, renderStubDefaultSlot: true } })
+      await flushPromises()
+      await w.get('[data-test=select-mode]').trigger('click')
+      w.findComponent(MediaGrid).vm.$emit('toggleSelect', 'file', 'f1')
+      await flushPromises()
+      return w
+    }
+
+    it('goes to the Select button after Escape removed the focused checkbox', async () => {
+      const w = await attached()
+      ;(w.get('[role=checkbox]').element as HTMLElement).focus()
+      escape()
+      await settle()
+      expect(document.activeElement).toBe(w.get('[data-test=select-mode]').element)
+      w.unmount()
+    })
+
+    it('goes to the Select button after a move removed the focused Move to… button', async () => {
+      const w = await attached()
+      ;(w.get('[data-test=selection-move]').element as HTMLElement).focus()
+      vmOf(w).onMoveSubmit('a')
+      await settle()
+      expect(document.activeElement).toBe(w.get('[data-test=select-mode]').element)
+      w.unmount()
+    })
+
+    it('leaves the focus alone when it is somewhere that stays', async () => {
+      const w = await attached()
+      const search = document.createElement('button')
+      document.body.append(search)
+      search.focus()
+      vmOf(w).onMoveSubmit('a')
+      await settle()
+      expect(document.activeElement).toBe(search)
+      search.remove()
+      w.unmount()
     })
   })
 })

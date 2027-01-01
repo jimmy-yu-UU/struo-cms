@@ -59,6 +59,10 @@ const picking = computed(() => props.selecting && !props.selectable && !props.mu
 const showChecks = computed(() => (picking.value || hasSelection.value) && props.canMove === true)
 // In the mode a file the user may not move is greyed and ignores a tap.
 const unavailable = computed(() => picking.value && !props.canMove)
+// The tile is a toggle while picking: a screen reader hears whether it is selected.
+function pressed(id: string): 'true' | 'false' | undefined {
+  return picking.value && props.canMove ? String(isPicked(id)) as 'true' | 'false' : undefined
+}
 // The real guard against adding a file to the batch selection without the write grant that
 // already gates dragging it -- reachable from both the checkbox and the ctrl/shift-click path
 // above, not just whichever one happens to be rendered. Same reasoning as MediaContextMenu's own
@@ -111,6 +115,7 @@ defineExpose({ toggleBatchSelect })
           class="media-tile w-full rounded-xl border border-border hover:border-primary"
           :class="{ 'is-selected outline-2 -outline-offset-1 outline-primary': isSelected(f.id), 'is-unavailable': unavailable }"
           :aria-disabled="unavailable ? 'true' : undefined"
+          :aria-pressed="pressed(f.id)"
           @click="onClick($event, f.id)"
           @contextmenu.stop
           @pointerdown.stop
@@ -125,14 +130,17 @@ defineExpose({ toggleBatchSelect })
         class="media-tile w-full rounded-xl border border-border hover:border-primary"
         :class="{ 'is-selected outline-2 -outline-offset-1 outline-primary': isSelected(f.id), 'is-unavailable': unavailable }"
         :aria-disabled="unavailable ? 'true' : undefined"
+        :aria-pressed="pressed(f.id)"
         @click="onClick($event, f.id)"
       >
         <FileThumbnail :file="f" />
         <span class="media-tile__name">{{ f.fileName }}</span>
       </button>
       <!-- A sibling of the tile button, not a child of it, so a checkbox click never bubbles
-           into the tile's own onClick and needs no .stop. -->
-      <div v-if="showChecks" class="media-tile__check absolute left-1 top-1">
+           into the tile's own onClick and needs no .stop. A tap on the padding around the
+           checkbox toggles too (.self: a tap on the checkbox itself is its own). -->
+      <div v-if="showChecks" class="media-tile__check absolute left-1 top-1"
+           @click.self="toggleBatchSelect(f.id)">
         <Checkbox
           :model-value="isPicked(f.id)"
           :aria-label="`${f.fileName}${$t('fields.namePairSeparator')}${$t('media.selectItem')}`"

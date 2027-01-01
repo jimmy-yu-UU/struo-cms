@@ -322,6 +322,7 @@ export default {
     moveFailed: 'Move failed',
     moveSkippedCycle: '{n} folder(s) skipped: a folder cannot be moved into itself',
     moved: 'Moved {n} item(s)',
+    movePartial: 'Moved {moved} item(s), {failed} failed: {reason}',
     moveTo: 'Move to…',
     moveDescription: 'Choose a destination folder to move the selected item(s) into.',
     moveRoot: 'Root',

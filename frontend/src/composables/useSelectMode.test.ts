@@ -36,6 +36,21 @@ describe('useSelectMode', () => {
     expect(clear).toHaveBeenCalledTimes(1)
   })
 
+  it('calls afterEnd once the mode ended', () => {
+    const afterEnd = vi.fn()
+    const available = ref(true)
+    const Host = defineComponent({
+      setup() {
+        const mode = useSelectMode({ available, clear: () => undefined, blocked: () => false, afterEnd })
+        mode.toggle()
+        mode.end()
+        return () => h('div')
+      },
+    })
+    mount(Host)
+    expect(afterEnd).toHaveBeenCalledTimes(1)
+  })
+
   it('end() leaves the mode and clears the selection', () => {
     const { mode, clear } = setup()
     mode.toggle()

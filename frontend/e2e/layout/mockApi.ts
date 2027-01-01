@@ -43,6 +43,9 @@ export type MockHandle = {
   readonly updates: Array<{ target: string; body: unknown }>
 }
 
+// Where files and folders were moved to, so the lists answer with what a person would see after a move.
+type Placement = { files: Map<string, string | null>; folders: Map<string, string | null> }
+
 const ONE_PIXEL_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
@@ -54,6 +57,7 @@ type Context = {
   method: string
   body: unknown
   updates: MockHandle['updates']
+  placed: Placement
 }
 
 function ok(route: Route, data: unknown, meta?: Json): Promise<void> {
@@ -115,14 +119,23 @@ function appConfig(): Json {
   }
 }
 
-function itemList(name: string, long: boolean): Json[] | undefined {
+function placedFolders(placed: Placement): Json[] {
+  return folders().map((f) => {
+    const parentId = placed.folders.has(String(f.id)) ? placed.folders.get(String(f.id)) : f.parentId
+    return { ...f, parentId, parent: parentId ? { id: parentId } : null }
+  })
+}
+
+function itemList(name: string, long: boolean, placed: Placement): Json[] | undefined {
   switch (name) {
     case PRODUCTS:
       return [1, 2, 3].map((n) => product(n, long))
     case 'file':
       return files(long)
+        .filter((f) => !placed.files.get(String(f.id)))
+        .map((f) => ({ ...f, folderId: placed.files.get(String(f.id)) ?? f.folderId }))
     case 'mediaFolder':
-      return folders()
+      return placedFolders(placed)
     case 'user':
       return [1, 2].map((n) => ({ id: guid(n), version: 1, name: `User ${n}`, email: `user${n}@example.com` }))
     case CATEGORIES:
@@ -155,11 +168,14 @@ function itemsAnswer(ctx: Context, segments: string[], route: Route): Promise<vo
   const long = ctx.options.longContent
   if (ctx.method === 'PUT' && segments.length === 3 && (name === 'file' || name === 'mediaFolder')) {
     ctx.updates.push({ target: `${name}/${id}`, body: ctx.body })
+    const { folderId, parentId } = (ctx.body ?? {}) as { folderId?: string | null; parentId?: string | null }
+    if (name === 'file' && folderId !== undefined) ctx.placed.files.set(id, folderId)
+    if (name === 'mediaFolder' && parentId !== undefined) ctx.placed.folders.set(id, parentId)
     return ok(route, { ...(ctx.body as Json), id }, { version: 2 })
   }
   if (ctx.method !== 'GET') return undefined
   if (segments.length === 2) {
-    const rows = itemList(name, long)
+    const rows = itemList(name, long, ctx.placed)
     return rows ? ok(route, rows, { total: rows.length, version: 1 }) : undefined
   }
   if (segments.length === 3) {
@@ -249,6 +265,7 @@ export async function mockApi(page: Page, given: MockOptions = {}, origin?: stri
   const options = { ...DEFAULTS, ...given }
   const unmatched: string[] = []
   const updates: MockHandle['updates'] = []
+  const placed: Placement = { files: new Map(), folders: new Map() }
   await page.addInitScript((locale) => {
     try {
       localStorage.setItem('struo.uiLocale', locale)
@@ -263,7 +280,7 @@ export async function mockApi(page: Page, given: MockOptions = {}, origin?: stri
       unmatched.push(`other origin: ${request.url()}`)
       return route.fulfill({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'Wrong origin' } } })
     }
-    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request), updates }
+    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request), updates, placed }
     const done = answer(ctx, route)
     if (done) return done
     unmatched.push(`${ctx.method} ${ctx.path}`)

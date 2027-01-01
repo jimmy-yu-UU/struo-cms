@@ -58,6 +58,10 @@ const showChecks = computed(() => props.selecting || hasSelection.value)
 // In the mode an item the user may not move is greyed and ignores a tap.
 const filesUnavailable = computed(() => props.selecting && !props.canMoveFiles)
 const foldersUnavailable = computed(() => props.selecting && !props.canMoveFolders)
+// The name button is a toggle while selecting: a screen reader hears whether the row is selected.
+function pressed(unavailable: boolean, picked: boolean): 'true' | 'false' | undefined {
+  return props.selecting && !unavailable ? String(picked) as 'true' | 'false' : undefined
+}
 function isPickedFile(id: string): boolean { return props.selection.files.includes(id) }
 function isPickedFolder(id: string): boolean { return props.selection.folders.includes(id) }
 // The real guards -- reachable from both the checkbox and the ctrl/shift-click row click below,
@@ -212,6 +216,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
               class="media-list__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               :title="d.name"
               :aria-disabled="foldersUnavailable ? 'true' : undefined"
+              :aria-pressed="pressed(foldersUnavailable, isPickedFolder(d.id))"
               @click.stop="onFolderRowClick($event, d.id)"
             >
               {{ d.name }}
@@ -275,6 +280,7 @@ defineExpose({ toggleFileSelect, toggleFolderSelect })
               class="media-list__open focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               :title="f.fileName"
               :aria-disabled="filesUnavailable ? 'true' : undefined"
+              :aria-pressed="pressed(filesUnavailable, isPickedFile(f.id))"
               @click.stop="onFileRowClick($event, f.id)"
             >
               {{ f.fileName }}

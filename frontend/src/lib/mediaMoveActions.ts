@@ -5,6 +5,18 @@ import type { FolderRow } from './folderTree'
 
 export type MoveResult = { moved: number; skipped: number }
 
+/** Some writes went through and some were refused; the message is the first refusal's reason. */
+export class PartialMoveError extends Error {
+  readonly moved: number
+  readonly failed: number
+  constructor(moved: number, failed: number, reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason))
+    this.name = 'PartialMoveError'
+    this.moved = moved
+    this.failed = failed
+  }
+}
+
 /**
  * Re-parents every item in `payload` under `targetFolderId` (null = root).
  *
@@ -28,7 +40,11 @@ export async function performMove(
 
   const settled = await Promise.allSettled(writes)
   const failure = settled.find((s) => s.status === 'rejected')
-  if (failure?.status === 'rejected') throw failure.reason
+  if (failure?.status === 'rejected') {
+    const failed = settled.filter((s) => s.status === 'rejected').length
+    if (failed === writes.length) throw failure.reason
+    throw new PartialMoveError(writes.length - failed, failed, failure.reason)
+  }
 
   return { moved: writes.length, skipped }
 }

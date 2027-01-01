@@ -322,6 +322,7 @@ export default {
     moveFailed: '移動失敗',
     moveSkippedCycle: '已略過 {n} 個資料夾：資料夾不能移動到自己底下',
     moved: '已移動 {n} 個項目',
+    movePartial: '已移動 {moved} 個項目，{failed} 個失敗：{reason}',
     moveTo: '移動至…',
     moveDescription: '選擇要將所選項目移動到的目的資料夾。',
     moveRoot: '根目錄',

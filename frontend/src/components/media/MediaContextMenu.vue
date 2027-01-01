@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { ref } from 'vue'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
 } from '@/components/ui/context-menu'
@@ -39,12 +40,35 @@ function onMove(): void { if (!props.canMove) return; emit('move') }
 function onRename(): void { if (!props.canRename) return; emit('rename') }
 function onRemove(): void { if (!props.canDelete) return; emit('remove') }
 
+// A menu opened by a touch or pen press: some browsers send a click when that press is released,
+// and it would act on the item behind the menu (open it, or toggle it in the select mode). That one
+// click is swallowed. Any new press ends the wait, so a browser that sends no such click costs
+// the next tap nothing.
+const pressType = ref<string | null>(null)
+const swallowNextClick = ref(false)
+function onPress(ev: PointerEvent): void {
+  pressType.value = ev.pointerType
+  swallowNextClick.value = false
+}
+function onRelease(): void { pressType.value = null }
+function onOpenChange(open: boolean): void {
+  if (open && (pressType.value === 'touch' || pressType.value === 'pen')) swallowNextClick.value = true
+}
+function onClickCapture(ev: MouseEvent): void {
+  if (!swallowNextClick.value) return
+  swallowNextClick.value = false
+  ev.preventDefault()
+  ev.stopImmediatePropagation()
+}
+
 defineExpose({ onMove, onRename, onRemove })
 </script>
 
 <template>
-  <ContextMenu>
-    <ContextMenuTrigger as-child :disabled="disabled">
+  <ContextMenu @update:open="onOpenChange">
+    <ContextMenuTrigger as-child :disabled="disabled"
+                        @pointerdown="onPress" @pointerup="onRelease" @pointercancel="onRelease"
+                        @click.capture="onClickCapture">
       <slot />
     </ContextMenuTrigger>
     <ContextMenuContent>
