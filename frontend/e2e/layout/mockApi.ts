@@ -40,6 +40,8 @@ export type MockOptions = {
   longLabel?: boolean
   // Deleting an item fails with a long message without a break.
   rejectDelete?: boolean
+  // The permission tables of the role and user pages are answered after this many milliseconds.
+  slowPermissions?: number
 }
 
 export type MockHandle = {
@@ -60,6 +62,8 @@ const ONE_PIXEL_PNG = Buffer.from(
 type Context = {
   options: Required<MockOptions>
   path: string
+  // The `search` parameter of a list request, lower case; empty when there is none.
+  search: string
   method: string
   body: unknown
   updates: MockHandle['updates']
@@ -174,6 +178,9 @@ function itemOne(name: string, long: boolean): Json | undefined {
   }
 }
 
+// A search for files matches any part of a file name, in any case.
+const matchesSearch = (row: Json, search: string): boolean => search === '' || String(row.fileName).toLowerCase().includes(search)
+
 function itemsAnswer(ctx: Context, segments: string[], route: Route): Promise<void> | undefined {
   const [, name, id] = segments
   const long = ctx.options.longContent
@@ -186,7 +193,7 @@ function itemsAnswer(ctx: Context, segments: string[], route: Route): Promise<vo
   }
   if (ctx.method !== 'GET') return undefined
   if (segments.length === 2) {
-    const rows = itemList(name, long, ctx.placed)
+    const rows = itemList(name, long, ctx.placed)?.filter((row) => name !== 'file' || matchesSearch(row, ctx.search))
     return rows ? ok(route, rows, { total: rows.length, version: 1 }) : undefined
   }
   if (segments.length === 3) {
@@ -205,6 +212,9 @@ function revisionAnswer(ctx: Context, segments: string[], route: Route): Promise
   return ok(route, { ...revisions()[0], revisionNumber: Number(segments[4]), snapshot })
 }
 
+const afterDelay = (milliseconds: number, send: () => Promise<void>): Promise<void> =>
+  milliseconds > 0 ? new Promise<void>((resolve) => setTimeout(resolve, milliseconds)).then(send) : send()
+
 function accountAnswer(ctx: Context, segments: string[], route: Route): Promise<void> | undefined {
   const last = segments.at(-1)
   if (segments[0] === 'users' && last === 'access-token' && ctx.method === 'GET') {
@@ -214,10 +224,10 @@ function accountAnswer(ctx: Context, segments: string[], route: Route): Promise<
     return route.fulfill({ status: 204 })
   }
   if (segments[0] === 'users' && last === 'effective-permissions') {
-    return ok(route, { isSuperAdmin: false, permissions: { [PRODUCTS]: { read: true, write: true, delete: false } } })
+    return afterDelay(ctx.options.slowPermissions, () => ok(route, { isSuperAdmin: false, permissions: { [PRODUCTS]: { read: true, write: true, delete: false } } }))
   }
   if (segments[0] === 'roles' && last === 'permissions' && ctx.method === 'GET') {
-    return ok(route, [{ collection: PRODUCTS, canRead: true, canWrite: true, canDelete: false }])
+    return afterDelay(ctx.options.slowPermissions, () => ok(route, [{ collection: PRODUCTS, canRead: true, canWrite: true, canDelete: false }]))
   }
   if (segments.join('/') === 'login-locks/query' && ctx.method === 'POST') {
     const emails = (ctx.body as { emails?: string[] } | null)?.emails?.length ?? 0
@@ -279,6 +289,7 @@ const DEFAULTS: Required<MockOptions> = {
   rejectFields: [],
   longLabel: false,
   rejectDelete: false,
+  slowPermissions: 0,
 }
 
 // Answers every /api request from fixed data, so no API, database or password is needed. A request
@@ -305,7 +316,8 @@ export async function mockApi(page: Page, given: MockOptions = {}, origin?: stri
       unmatched.push(`other origin: ${request.url()}`)
       return route.fulfill({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'Wrong origin' } } })
     }
-    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request), updates, placed, session }
+    const url = new URL(request.url())
+    const ctx: Context = { options, path: url.pathname.slice('/api'.length), search: (url.searchParams.get('search') ?? '').trim().toLowerCase(), method: request.method(), body: jsonBody(request), updates, placed, session }
     const done = answer(ctx, route)
     if (done) return done
     unmatched.push(`${ctx.method} ${ctx.path}`)

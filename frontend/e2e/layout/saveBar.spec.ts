@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, sizeName, test, type Size } from './layoutTest'
+import { en } from './labels'
 import { openEdit as openEditor, openPage, sizeOf } from './helpers'
 import { EDIT, LIST } from './scenarios'
 import { ROLE_ID, USER_ID } from './mockData'
@@ -21,12 +22,22 @@ const rectOf = (locator: Locator): Promise<Box> =>
     return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }
   })
 
-// The page with its bar, stylesheets and fonts in; the content page also waits for its editor.
+// The last panel of the user and role pages is a permission table, and the user page ends with the
+// access token. Each comes from a request of its own, and the page is taller when it is in.
+async function expectPanelsIn(page: Page, url: string): Promise<void> {
+  if (url === ROLE_EDIT || url === USER_EDIT) {
+    await expect(page.getByRole('columnheader', { name: en.rbac.colDelete })).toBeVisible()
+  }
+  if (url === USER_EDIT) await expect(page.getByText(en.accessToken.neverUsed)).toBeVisible()
+}
+
+// The page with its bar, stylesheets, fonts and panels in; the content page also waits for its editor.
 async function openEdit(page: Page, url = EDIT): Promise<void> {
   if (url === EDIT) await openEditor(page)
   else await openPage(page, url)
   await expect(page.locator(BAR)).toBeVisible()
   await expect(page.getByRole('textbox').first()).toBeVisible()
+  await expectPanelsIn(page, url)
 }
 
 const scrollTo = (page: Page, where: 'top' | 'middle' | 'end'): Promise<void> =>
@@ -42,6 +53,32 @@ const answersAtCentre = (locator: Locator): Promise<boolean> =>
     const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
     return hit !== null && (el.contains(hit) || hit.contains(el))
   })
+
+// The last field and the lowest thing the page has (the last panel, the end of the relations) end above the
+// bar, and the bottom edge of each answers to itself, not to the bar.
+async function expectEndClearOfBar(page: Page, url: string): Promise<void> {
+  await openEdit(page, url)
+  await scrollTo(page, 'end')
+  const found = await page.evaluate(() => {
+    const inside = [...document.querySelectorAll('[data-slot=sidebar-inset] *')].filter((el) => !el.closest('[data-save-bar]') && el.getBoundingClientRect().height > 0)
+    const fields = inside.filter((el) => el.matches('input, textarea, [contenteditable=true], [role=combobox]') && getComputedStyle(el).visibility !== 'hidden')
+    const lowest = inside.reduce((a, b) => (b.getBoundingClientRect().bottom > a.getBoundingClientRect().bottom ? b : a))
+    const barTop = document.querySelector('[data-save-bar]')!.getBoundingClientRect().top
+    const measure = (el: Element | undefined) => {
+      if (!el) return null
+      const box = el.getBoundingClientRect()
+      const under = document.elementFromPoint(box.left + Math.min(box.width, 20) / 2 + 1, box.bottom - 2)
+      return { bottom: box.bottom, barTop, coveredByBar: under?.closest('[data-save-bar]') != null }
+    }
+    return { field: measure(fields.at(-1)), lowest: measure(lowest) }
+  })
+  for (const [what, m] of Object.entries(found)) {
+    expect.soft(m, `${url}: the ${what} exists`).not.toBeNull()
+    if (!m) continue
+    expect.soft(m.bottom, `${url}: the ${what} ends above the bar`).toBeLessThanOrEqual(m.barTop + 1)
+    expect.soft(m.coveredByBar, `${url}: the bottom edge of the ${what} is not under the bar`).toBe(false)
+  }
+}
 
 test.describe('the Save bar on phones', () => {
   for (const size of PHONES) {
@@ -96,31 +133,21 @@ test.describe('the Save bar on phones', () => {
 
       for (const [name, url] of [['edit', EDIT], ['user', USER_EDIT], ['role', ROLE_EDIT]]) {
         test(`the last field and the last panel of the ${name} page scroll fully clear of the bar`, async ({ page }) => {
-          await openEdit(page, url)
-          await scrollTo(page, 'end')
-          // The last field, and the lowest thing the page has (the last panel, the end of the relations):
-          // each ends above the bar, and its bottom edge answers to itself, not to the bar.
-          const found = await page.evaluate(() => {
-            const inside = [...document.querySelectorAll('[data-slot=sidebar-inset] *')].filter((el) => !el.closest('[data-save-bar]') && el.getBoundingClientRect().height > 0)
-            const fields = inside.filter((el) => el.matches('input, textarea, [contenteditable=true], [role=combobox]') && getComputedStyle(el).visibility !== 'hidden')
-            const lowest = inside.reduce((a, b) => (b.getBoundingClientRect().bottom > a.getBoundingClientRect().bottom ? b : a))
-            const barTop = document.querySelector('[data-save-bar]')!.getBoundingClientRect().top
-            const measure = (el: Element | undefined) => {
-              if (!el) return null
-              const box = el.getBoundingClientRect()
-              const under = document.elementFromPoint(box.left + Math.min(box.width, 20) / 2 + 1, box.bottom - 2)
-              return { bottom: box.bottom, barTop, coveredByBar: under?.closest('[data-save-bar]') != null }
-            }
-            return { field: measure(fields.at(-1)), lowest: measure(lowest) }
-          })
-          for (const [what, m] of Object.entries(found)) {
-            expect.soft(m, `${url}: the ${what} exists`).not.toBeNull()
-            if (!m) continue
-            expect.soft(m.bottom, `${url}: the ${what} ends above the bar`).toBeLessThanOrEqual(m.barTop + 1)
-            expect.soft(m.coveredByBar, `${url}: the bottom edge of the ${what} is not under the bar`).toBe(false)
-          }
+          await expectEndClearOfBar(page, url)
         })
       }
+
+      test.describe('with permission tables that arrive late', () => {
+        test.use({ mockOptions: { slowPermissions: 1200 } })
+
+        for (const [name, url] of [['user', USER_EDIT], ['role', ROLE_EDIT]]) {
+          test(`the ${name} page is complete when it is opened and still ends clear of the bar`, async ({ page }) => {
+            await openEdit(page, url)
+            await expect(page.getByRole('columnheader', { name: en.rbac.colDelete }), 'the permission table is in').toBeVisible({ timeout: 1 })
+            await expectEndClearOfBar(page, url)
+          })
+        }
+      })
 
       test('a field reached with Tab is covered by neither bar', async ({ page }) => {
         await openEdit(page)
@@ -338,7 +365,7 @@ test.describe('layers above the bar', () => {
     await expect(page.getByRole('dialog', { name: /revision history/i })).toBeHidden()
 
     await page.getByRole('button', { name: /open navigation menu/i }).click()
-    await expect(page.getByRole('dialog').getByText('Media Library')).toBeVisible()
+    await expect(page.getByRole('dialog').getByText(en.media.title)).toBeVisible()
     expect(await barCentre(), 'under the navigation drawer').toBe(false)
   })
 
