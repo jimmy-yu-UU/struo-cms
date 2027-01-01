@@ -16,8 +16,11 @@ import {
 } from './mockData'
 
 export type MockOptions = {
-  // Signed in unless false: /auth/me then answers 401, as on the login page.
+  // Signed in unless false: /auth/me then answers 401, as on the login page. A successful
+  // POST /auth/login signs the page in from then on.
   authenticated?: boolean
+  // POST /auth/login answers 401 UNAUTHORIZED instead of signing in.
+  loginFails?: boolean
   // Read-only permissions for every collection, for a user who is not a super-admin.
   readOnly?: boolean
   // Enabled content languages, 1 to 6.
@@ -61,6 +64,8 @@ type Context = {
   body: unknown
   updates: MockHandle['updates']
   placed: Placement
+  // Set by a successful sign-in.
+  session: { signedIn: boolean }
 }
 
 function ok(route: Route, data: unknown, meta?: Json): Promise<void> {
@@ -227,8 +232,15 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
   if (key === 'GET /config') return ok(route, appConfig())
   if (key === 'GET /languages') return ok(route, languages(ctx.options.contentLocales))
   if (key === 'GET /schema') return ok(route, schemaOf(ctx.options))
+  if (key === 'POST /auth/login') {
+    if (ctx.options.loginFails) {
+      return route.fulfill({ status: 401, json: { success: false, error: { code: 'UNAUTHORIZED', message: 'Invalid credentials.' } } })
+    }
+    ctx.session.signedIn = true
+    return ok(route, { id: SELF_ID })
+  }
   if (key === 'GET /auth/me') {
-    if (!ctx.options.authenticated) {
+    if (!ctx.options.authenticated && !ctx.session.signedIn) {
       return route.fulfill({ status: 401, json: { success: false, error: { code: 'UNAUTHENTICATED', message: 'Sign in' } } })
     }
     return ok(route, currentUser(ctx.options))
@@ -257,6 +269,7 @@ function jsonBody(request: Request): unknown {
 
 const DEFAULTS: Required<MockOptions> = {
   authenticated: true,
+  loginFails: false,
   readOnly: false,
   contentLocales: 6,
   uiLocale: 'en',
@@ -276,9 +289,11 @@ export async function mockApi(page: Page, given: MockOptions = {}, origin?: stri
   const unmatched: string[] = []
   const updates: MockHandle['updates'] = []
   const placed: Placement = { files: new Map(), folders: new Map() }
+  const session = { signedIn: false }
   await page.addInitScript((locale) => {
     try {
-      localStorage.setItem('struo.uiLocale', locale)
+      // Only the first page of a test: a language chosen in the page must survive a reload.
+      if (localStorage.getItem('struo.uiLocale') === null) localStorage.setItem('struo.uiLocale', locale)
     } catch {
       // about:blank has no storage; the app's own pages do.
     }
@@ -290,7 +305,7 @@ export async function mockApi(page: Page, given: MockOptions = {}, origin?: stri
       unmatched.push(`other origin: ${request.url()}`)
       return route.fulfill({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'Wrong origin' } } })
     }
-    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request), updates, placed }
+    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request), updates, placed, session }
     const done = answer(ctx, route)
     if (done) return done
     unmatched.push(`${ctx.method} ${ctx.path}`)

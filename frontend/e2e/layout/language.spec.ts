@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, type Size } from './layoutTest'
 
 const sizeOf = (width: number): Size => SIZES.find((s) => s.width === width) ?? SIZES[0]
@@ -123,5 +124,109 @@ test.describe('the boundary at 520 and 521px', () => {
     await page.keyboard.press('End')
     await page.keyboard.press('Home')
     await expect(page.getByRole('menuitem', { name: /change password/i })).toBeFocused()
+  })
+})
+
+// The login page has no account menu: its select is shown at every width, below the card.
+const box = async (locator: Locator) => (await locator.boundingBox())!
+
+async function expectBelowCardInsideWindow(page: Page, size: Size): Promise<void> {
+  const select = page.getByRole('combobox', { name: 'Interface language' })
+  await expect(select).toBeVisible()
+  await select.scrollIntoViewIfNeeded()
+  const card = await box(page.locator('.login-card'))
+  const control = await box(select)
+  expect(control.y, 'below the card').toBeGreaterThanOrEqual(card.y + card.height)
+  expect(control.x).toBeGreaterThanOrEqual(0)
+  expect(control.x + control.width).toBeLessThanOrEqual(size.width)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, 'the page does not scroll sideways').toBeLessThanOrEqual(0)
+  // The centre of the control answers to the control itself, not to something laid over it.
+  const covered = await select.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+    return !hit || !el.contains(hit)
+  })
+  expect(covered, 'nothing covers the control').toBe(false)
+}
+
+const signInAs = async (page: Page, button: string) => {
+  await page.getByLabel(/^(email|電子郵件)/i).fill('someone@example.com')
+  await page.locator('#lg-pw').fill('a-password')
+  await page.getByRole('button', { name: button, exact: true }).click()
+}
+
+const choose = async (page: Page, name: string) => {
+  await page.getByRole('combobox', { name: /Interface language|介面語言/ }).click()
+  await page.getByRole('option', { name }).click()
+}
+
+test.describe('the interface language on the login page', () => {
+  for (const size of SIZES) {
+    test.describe(sizeName(size), () => {
+      test.use({ size, mockOptions: { authenticated: false, loginFails: true } })
+
+      test('the control is reachable and clear of the card, also with a message shown', async ({ page }) => {
+        await page.goto('/login')
+        await expect(page.getByRole('button', { name: /Company Single Sign-On Provider/ })).toBeVisible()
+        await expectBelowCardInsideWindow(page, size)
+        await signInAs(page, 'Sign in')
+        await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
+        await expectBelowCardInsideWindow(page, size)
+        await page.getByRole('combobox', { name: 'Interface language' }).click()
+        await expect(page.getByRole('option', { name: '繁體中文' })).toBeVisible()
+        const list = await box(page.getByRole('listbox'))
+        expect(list.x).toBeGreaterThanOrEqual(-1)
+        expect(list.x + list.width).toBeLessThanOrEqual(size.width + 1)
+      })
+
+      test('a message changes language with the page and does not take the focus again', async ({ page }) => {
+        await page.goto('/login')
+        await signInAs(page, 'Sign in')
+        const alert = page.getByRole('alert')
+        await expect(alert).toBeFocused()
+        await choose(page, '繁體中文')
+        await expect(alert).toHaveText('電子郵件或密碼不正確。')
+        await expect(alert).not.toBeFocused()
+        await expect(page.getByLabel(/^電子郵件/)).toHaveValue('someone@example.com')
+        await expect(page.locator('#lg-pw')).toHaveValue('a-password')
+      })
+    })
+  }
+
+  test.describe('1280x800', () => {
+    test.use({ size: sizeOf(1280), mockOptions: { authenticated: false } })
+
+    test('the card stays in the middle of the window', async ({ page }) => {
+      await page.goto('/login')
+      await expect(page.getByRole('combobox', { name: 'Interface language' })).toBeVisible()
+      const card = await box(page.locator('.login-card'))
+      expect(Math.abs(card.y + card.height / 2 - 400)).toBeLessThanOrEqual(1)
+    })
+  })
+
+  test.describe('375x667', () => {
+    test.use({ size: sizeOf(375), mockOptions: { authenticated: false } })
+
+    test('Traditional Chinese applies at once, survives a reload and is the language after signing in', async ({ page }) => {
+      await page.goto('/login')
+      await choose(page, '繁體中文')
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
+      await expect(page.getByRole('button', { name: '登入', exact: true })).toBeVisible()
+      await page.reload()
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
+      await expect(page.getByRole('button', { name: '登入', exact: true })).toBeVisible()
+      await signInAs(page, '登入')
+      await expect(page.getByRole('heading', { name: '儀表板' }).first()).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
+    })
+
+    test('the control takes the focus after the form, and the email field keeps the autofocus', async ({ page }) => {
+      await page.goto('/login')
+      await expect(page.getByLabel(/^email/i)).toBeFocused()
+      await page.getByRole('button', { name: /Company Single Sign-On Provider/ }).focus()
+      await page.keyboard.press('Tab')
+      await expect(page.getByRole('combobox', { name: 'Interface language' })).toBeFocused()
+    })
   })
 })

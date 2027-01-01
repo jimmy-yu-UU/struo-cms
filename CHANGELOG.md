@@ -25,6 +25,8 @@ This version has no new migration and no breaking change.
   - The media library has a **Select** button: tap files and folders, then move them together.
     Ctrl, ⌘ and Shift clicks work as they did. The toolbar stays in view while the list scrolls.
   - The interface language can be changed from the account menu at 520px and below.
+  - The login page has an interface-language select below the card, at every width. A message on
+    screen changes language with the page, and what was typed stays.
   - Checkboxes, close buttons, sort buttons and other small controls answer to a larger area on
     devices with a touch screen. They look the same.
 - `pnpm e2e:layout` checks that every page and dialog it knows can be reached at seven window sizes, with

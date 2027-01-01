@@ -27,6 +27,9 @@ const isSignedOutCheck = (url: string, text: string): boolean => url.endsWith('/
 // A refused save or delete is answered with 400 or 422; the browser logs it as an error of its own.
 const isExpectedRejection = (url: string, text: string): boolean => url.includes('/api/items/') && /status of (400|422)/.test(text)
 
+// A refused sign-in is answered with 401; the browser logs it as an error of its own.
+const isRefusedSignIn = (url: string, text: string): boolean => url.endsWith('/api/auth/login') && text.includes('401')
+
 // Only what the admin itself logs counts: a browser extension or ad blocker logs its own requests.
 const isOwnMessage = (url: string, baseURL: string | undefined): boolean => {
   try {
@@ -67,7 +70,7 @@ export const test = base.extend<{ size: Size; mockOptions: MockOptions; mock: Mo
       page.on('pageerror', (error) => raised.push(`page error: ${error.message.slice(0, 120)}`))
       page.on('console', (message) => {
         const { url } = message.location()
-        if (message.type() === 'error' && isOwnMessage(url, baseURL) && !isSignedOutCheck(url, message.text()) && !isExpectedRejection(url, message.text())) {
+        if (message.type() === 'error' && isOwnMessage(url, baseURL) && !isSignedOutCheck(url, message.text()) && !isExpectedRejection(url, message.text()) && !isRefusedSignIn(url, message.text())) {
           raised.push(`console error: ${message.text().slice(0, 120)} (${url.slice(0, 120)})`)
         }
       })

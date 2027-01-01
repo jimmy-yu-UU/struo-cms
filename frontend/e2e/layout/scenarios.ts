@@ -86,6 +86,19 @@ const auth: Scenario[] = [
     ready: showing((page) => page.getByRole('button', { name: /^sign in$/i })),
     opened: (page) => page.getByRole('button', { name: /Company Single Sign-On Provider/ }),
   },
+  {
+    name: 'loginError',
+    url: '/login?error=external_login_failed',
+    ready: showing((page) => page.getByRole('alert')),
+    opened: (page) => page.getByRole('combobox', { name: 'Interface language' }),
+  },
+  {
+    name: 'loginLanguage',
+    url: '/login',
+    ready: showing((page) => page.getByRole('combobox', { name: 'Interface language' })),
+    open: (page, note) => press(page.getByRole('combobox', { name: 'Interface language' }), note),
+    opened: (page) => page.getByRole('option', { name: '繁體中文' }),
+  },
 ]
 
 const shell: Scenario[] = [

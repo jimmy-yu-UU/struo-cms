@@ -73,4 +73,13 @@ describe('UiLanguageSwitcher width', () => {
     const wrapper = mountSwitcher()
     expect(wrapper.find('[role="combobox"]').classes()).toContain('[@media(max-width:520px)]:hidden')
   })
+
+  it('is shown at every width when asked to', () => {
+    setActivePinia(createPinia())
+    const wrapper = mount(UiLanguageSwitcher, {
+      props: { always: true },
+      global: { plugins: [i18n], stubs: { teleport: true }, renderStubDefaultSlot: true },
+    })
+    expect(wrapper.find('[role="combobox"]').classes()).not.toContain('[@media(max-width:520px)]:hidden')
+  })
 })
