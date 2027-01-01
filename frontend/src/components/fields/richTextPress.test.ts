@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { resolvePressTarget, isTouchOrPen, placeSelection, focusEditorView, type PressSelectionEditor } from './richTextPress'
+import { resolvePressTarget, isTouchOrPen, placeSelection, type PressSelectionEditor } from './richTextPress'
 
 function build(): { root: HTMLElement; img: HTMLImageElement; cell: HTMLElement; p: HTMLElement; cellImg: HTMLImageElement } {
   const host = document.createElement('div')
@@ -39,20 +39,17 @@ describe('isTouchOrPen', () => {
 })
 
 describe('placeSelection', () => {
-  function fakeEditor(pos: number | null): { ed: PressSelectionEditor; focus: ReturnType<typeof vi.fn>; node: ReturnType<typeof vi.fn>; viewFocus: ReturnType<typeof vi.fn> } {
+  function fakeEditor(pos: number | null): { ed: PressSelectionEditor; focus: ReturnType<typeof vi.fn>; node: ReturnType<typeof vi.fn> } {
     const focus = vi.fn()
     const node = vi.fn()
-    const viewFocus = vi.fn()
     const ed: PressSelectionEditor = {
       view: {
         posAtCoords: () => (pos === null ? null : { pos }),
         posAtDOM: () => 7,
-        hasFocus: () => false,
-        focus: viewFocus,
       },
       commands: { focus, setNodeSelection: node },
     }
-    return { ed, focus, node, viewFocus }
+    return { ed, focus, node }
   }
 
   it('focuses the position under the pressed point for a table', () => {
@@ -61,20 +58,10 @@ describe('placeSelection', () => {
     expect(focus).toHaveBeenCalledWith(12)
   })
 
-  it('focuses the editor view before the focus command builds its transaction', () => {
-    const { ed, focus, viewFocus } = fakeEditor(12)
-    const order: string[] = []
-    viewFocus.mockImplementation(() => order.push('view'))
-    focus.mockImplementation(() => order.push('command'))
-    placeSelection(ed, { kind: 'table' }, { x: 3, y: 4 })
-    expect(order).toEqual(['view', 'command'])
-  })
-
   it('leaves the selection alone when no position resolves', () => {
-    const { ed, focus, viewFocus } = fakeEditor(null)
+    const { ed, focus } = fakeEditor(null)
     placeSelection(ed, { kind: 'table' }, { x: 3, y: 4 })
     expect(focus).not.toHaveBeenCalled()
-    expect(viewFocus).not.toHaveBeenCalled()
   })
 
   it('selects the image node for an image', () => {
@@ -82,14 +69,5 @@ describe('placeSelection', () => {
     const img = document.createElement('img')
     placeSelection(ed, { kind: 'image', img }, { x: 3, y: 4 })
     expect(node).toHaveBeenCalledWith(7)
-  })
-})
-
-describe('focusEditorView', () => {
-  it('focuses a view that has no focus and leaves a focused one alone', () => {
-    const focus = vi.fn()
-    focusEditorView({ hasFocus: () => false, focus })
-    focusEditorView({ hasFocus: () => true, focus })
-    expect(focus).toHaveBeenCalledTimes(1)
   })
 })

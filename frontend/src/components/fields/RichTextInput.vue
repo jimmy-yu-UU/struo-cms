@@ -33,7 +33,7 @@ import { HEADING_LEVELS, type HeadingLevel } from './richTextHeadings'
 import type { TableAction } from './richTextTableActions'
 import type { ImageAction } from './richTextImageActions'
 import {
-  resolvePressTarget, isTouchOrPen, placeSelection, focusEditorView, type PressTarget, type PressPoint,
+  resolvePressTarget, isTouchOrPen, placeSelection, type PressTarget, type PressPoint,
 } from './richTextPress'
 import { createDialogFocus } from './richTextDialogFocus'
 import { RichTextSlashExtension } from './richTextSlashExtension'
@@ -299,9 +299,16 @@ const editor = useEditor({
   // inside its own nextTick() after reparenting the editor's DOM, which would discard a
   // setEditable() call made any earlier.
   onCreate: ({ editor: created }) => {
-    if (!props.disabled) return
     suppressEmit = true
-    try { created.setEditable(false) } finally { suppressEmit = false }
+    try {
+      // The trailing-node plugin adds the paragraph after a final table, code block or image on the
+      // first transaction it sees. Without this it arrives inside the first command instead, and a
+      // command that holds its transaction across that change is rejected as mismatched (and a
+      // toolbar action on an untouched document silently does nothing). An empty transaction makes
+      // the paragraph exist before anybody acts.
+      created.view.dispatch(created.state.tr)
+      if (props.disabled) created.setEditable(false)
+    } finally { suppressEmit = false }
   },
 })
 
@@ -358,8 +365,6 @@ function onHeadingSelect(level: HeadingLevel | null): void {
 
 function onTableAction(action: TableAction): void {
   if (!editor.value) return
-  // See focusEditorView: the menu that ran this action holds the focus, not the editor.
-  focusEditorView(editor.value.view)
   const chain = editor.value.chain().focus()
   const commands: Record<TableAction, () => void> = {
     addRowBefore: () => chain.addRowBefore().run(),
@@ -401,6 +406,7 @@ function onTableSizeDialogOpenChange(open: boolean): void {
 const contextMenuTarget = ref<'table' | 'image' | null>(null)
 
 const contentRoot = ref<HTMLElement | null>(null)
+const contextMenuRef = ref<InstanceType<typeof RichTextContextMenu> | null>(null)
 
 // Runs in the CAPTURE phase on a wrapper that is a STRICT ANCESTOR of reka's own trigger element
 // (see the template below), and decides synchronously which menu the user gets.
@@ -444,6 +450,11 @@ let pendingPress: { hit: PressTarget; point: PressPoint } | null = null
 
 function onContentPointerDown(e: PointerEvent): void {
   if (!isTouchOrPen(e)) return
+  // A second finger neither arms nor disarms anything: the first finger's press is still the one.
+  if (!e.isPrimary) { e.stopPropagation(); return }
+  // Stopping the press hides it from reka's own outside-press listener, so an open menu is closed
+  // here; the press does nothing else.
+  if (contextMenuRef.value?.isOpen()) { e.stopPropagation(); contextMenuRef.value.close(); return }
   pendingPress = null
   const root = contentRoot.value
   const hit = root && editor.value ? resolvePressTarget(e.target, root) : null
@@ -451,6 +462,13 @@ function onContentPointerDown(e: PointerEvent): void {
   if (props.disabled) { contextMenuTarget.value = null; return }
   contextMenuTarget.value = hit.kind
   pendingPress = { hit, point: { x: e.clientX, y: e.clientY } }
+}
+
+// TipTap's image resize handles follow a finger (touchmove) but commit the new size only on
+// `mouseup`, which a touch drag never sends, so the size would never be stored. When a finger lifts
+// (or is taken over) while a handle is being dragged, the mouseup it waits for is sent for it.
+function finishTouchResize(): void {
+  if (contentRoot.value?.querySelector('[data-resize-state="true"]')) document.dispatchEvent(new MouseEvent('mouseup'))
 }
 
 function onContextMenuOpen(): void {
@@ -488,7 +506,6 @@ function onImageAction(action: ImageAction): void {
   if (!ed) return
   if (action === 'deleteImage') {
     // The context-menu handler above put a NodeSelection on the image, so this deletes that node.
-    focusEditorView(ed.view)
     ed.chain().focus().deleteSelection().run()
     return
   }
@@ -561,8 +578,9 @@ defineExpose({ editor, insertImage })
       <RichTextCommandButton v-for="cmd in TOOLBAR_AFTER_TABLE" :key="cmd.id" :command="cmd"
         :editor="editor" :disabled="disabled" @run="runCommand(cmd)" />
     </div>
-    <div ref="contentRoot" @contextmenu.capture="onContentContextMenu" @pointerdown.capture="onContentPointerDown">
-      <RichTextContextMenu :disabled="disabled" :target="contextMenuTarget"
+    <div ref="contentRoot" @contextmenu.capture="onContentContextMenu" @pointerdown.capture="onContentPointerDown"
+      @touchend.capture="finishTouchResize" @touchcancel.capture="finishTouchResize">
+      <RichTextContextMenu ref="contextMenuRef" :disabled="disabled" :target="contextMenuTarget"
         @table-action="onTableAction" @image-action="onImageAction" @open="onContextMenuOpen">
         <EditorContent class="rich-text__content min-h-32 overflow-x-auto p-2.5" :editor="editor"
           @click.self="editor?.chain().focus().run()" />

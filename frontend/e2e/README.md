@@ -103,7 +103,8 @@ of its scroller, with no scroll position that brings it into view. A hidden, ine
 sidebar open and folded, the folded sidebar (a rail of icons) at 1024×768 and 1280×400 with more collections
 than fit the window, and checks that the top bar stays at the top of a long page. `editorTouch.spec.ts` drives the rich text editor with touch: a held touch press on a table cell or an image
 opens its actions (with and without a `contextmenu` event), a press on text opens no menu, a touch scroll leaves the focus alone, and the
-table button lists the actions while the caret is in a table.
+table button lists the actions while the caret is in a table, an open menu is closed by the next touch, a second finger arms
+nothing, and a touch drag on an image handle commits the width.
 
 ## Artifacts
 

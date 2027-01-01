@@ -47,9 +47,10 @@ function editorOf(w: VueWrapper): Editor {
 }
 
 // Returns a spy on the event's stopPropagation: jsdom clears the event's own flag after dispatch.
-function press(type: string, el: Element, pointerType: string): ReturnType<typeof vi.spyOn> {
+function press(type: string, el: Element, pointerType: string, isPrimary = true): ReturnType<typeof vi.spyOn> {
   const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 5, clientY: 6 })
   Object.defineProperty(ev, 'pointerType', { value: pointerType })
+  Object.defineProperty(ev, 'isPrimary', { value: isPrimary })
   const stop = vi.spyOn(ev, 'stopPropagation')
   el.dispatchEvent(ev)
   return stop
@@ -136,6 +137,16 @@ describe('toolbar table actions', () => {
     w.unmount()
   })
 
+  it('closes the open popover when the field becomes disabled', async () => {
+    const w = await inTable()
+    await w.get('[data-cmd="table"]').trigger('click')
+    expect(w.get('[data-cmd="table"]').attributes('data-state')).toBe('open')
+    await w.setProps({ disabled: true })
+    await waitForEditorReactivity()
+    expect(w.get('[data-cmd="table"]').attributes('data-state')).toBe('closed')
+    w.unmount()
+  })
+
   it('offers no table actions in a disabled field', async () => {
     const w = await inTable(true)
     expect(w.get('[data-cmd="table"]').attributes('aria-label')).toBe('Table')
@@ -179,19 +190,20 @@ describe('toolbar image description button', () => {
   })
 })
 
-describe('actions run from a menu that holds the focus', () => {
-  it('focuses the editor view before a table action builds its transaction', async () => {
-    const w = mount(RichTextInput, { props: { modelValue: TABLE }, global: globalOpts, attachTo: document.body })
+describe('a document that ends in a block with no paragraph after it', () => {
+  const ENDS_IN_CODE = '<p>a</p><pre><code>code</code></pre>'
+
+  async function settle(): Promise<void> {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
     await flushPromises()
-    const ed = editorOf(w)
-    const order: string[] = []
-    vi.spyOn(ed.view, 'hasFocus').mockReturnValue(false)
-    vi.spyOn(ed.view, 'focus').mockImplementation(() => { order.push('view') })
-    const chain = ed.chain.bind(ed)
-    vi.spyOn(ed, 'chain').mockImplementation(() => { order.push('chain'); return chain() })
-    ed.commands.setTextSelection(cellPos(ed, 0))
-    w.findComponent(RichTextContextMenu).vm.$emit('tableAction', 'addRowAfter')
-    expect(order.slice(0, 2)).toEqual(['view', 'chain'])
+  }
+
+  it.each([false, true])('has its trailing paragraph from the start and emits nothing (disabled: %s)', async (disabled) => {
+    const w = mount(RichTextInput, { props: { modelValue: ENDS_IN_CODE, disabled }, global: globalOpts })
+    await settle()
+    expect(editorOf(w).state.doc.lastChild?.type.name).toBe('paragraph')
+    expect(w.emitted('update:modelValue')).toBeUndefined()
     w.unmount()
   })
 })
@@ -311,6 +323,98 @@ describe('long press', () => {
     w.findComponent(RichTextContextMenu).vm.$emit('open')
     expect(posAt).not.toHaveBeenCalled()
     expect(ed.state.selection.from).toBe(before)
+    w.unmount()
+  })
+})
+
+describe('a press while the menu is open or another finger is down', () => {
+  async function mountBoth(): Promise<VueWrapper> {
+    const w = mount(RichTextInput, {
+      props: { modelValue: `<p>text</p>${TABLE}` }, global: globalOpts, attachTo: document.body,
+    })
+    await flushPromises()
+    return w
+  }
+
+  async function openMenuOnCell(w: VueWrapper): Promise<void> {
+    w.get('.ProseMirror td').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await nextTick()
+    await nextTick()
+    await nextTick()
+    expect(isOpen(w)).toBe(true)
+  }
+
+  const isOpen = (w: VueWrapper): boolean =>
+    (w.findComponent(RichTextContextMenu).vm as unknown as { isOpen: () => boolean }).isOpen()
+
+  it.each([
+    ['text', '.ProseMirror > p'],
+    ['another cell', '.ProseMirror td:nth-child(2)'],
+  ])('closes the open menu on a touch press on %s, stops it and keeps the target and selection', async (_label, selector) => {
+    const w = await mountBoth()
+    await openMenuOnCell(w)
+    const ed = editorOf(w)
+    const before = ed.state.selection.from
+    const stop = press('pointerdown', w.get(selector).element, 'touch')
+    await nextTick()
+    expect(stop).toHaveBeenCalled()
+    expect(isOpen(w)).toBe(false)
+    expect(tableTarget(w)).toBe('table')
+    expect(ed.state.selection.from).toBe(before)
+    w.unmount()
+  })
+
+  it('leaves the first finger armed when a second finger goes down', async () => {
+    const w = await mountBoth()
+    const ed = editorOf(w)
+    const target = cellPos(ed, 3)
+    vi.spyOn(ed.view, 'posAtCoords').mockReturnValue({ pos: target, inside: -1, affinity: 0 })
+    press('pointerdown', w.get('.ProseMirror td').element, 'touch')
+    const stop = press('pointerdown', w.get('.ProseMirror > p').element, 'touch', false)
+    await nextTick()
+    expect(stop).toHaveBeenCalled()
+    expect(tableTarget(w)).toBe('table')
+    w.findComponent(RichTextContextMenu).vm.$emit('open')
+    expect(ed.state.selection.from).toBe(target)
+    w.unmount()
+  })
+
+  it('stops a second finger that is not on a cell or an image without arming anything', async () => {
+    const w = await mountBoth()
+    const stop = press('pointerdown', w.get('.ProseMirror td').element, 'touch', false)
+    await nextTick()
+    expect(stop).toHaveBeenCalled()
+    expect(tableTarget(w)).toBeNull()
+    w.unmount()
+  })
+})
+
+describe('a finger lifted after dragging an image handle', () => {
+  async function mountImage(): Promise<VueWrapper> {
+    const w = mount(RichTextInput, { props: { modelValue: IMG }, global: globalOpts, attachTo: document.body })
+    await flushPromises()
+    return w
+  }
+
+  it.each(['touchend', 'touchcancel'])('sends the mouseup the resize waits for on %s', async (type) => {
+    const w = await mountImage()
+    const container = w.get('[data-resize-container]').element as HTMLElement
+    container.dataset.resizeState = 'true'
+    const sent = vi.fn()
+    document.addEventListener('mouseup', sent)
+    container.dispatchEvent(new Event(type, { bubbles: true }))
+    document.removeEventListener('mouseup', sent)
+    expect(sent).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+
+  it('sends nothing when no handle is being dragged', async () => {
+    const w = await mountImage()
+    const sent = vi.fn()
+    document.addEventListener('mouseup', sent)
+    w.get('[data-resize-container]').element.dispatchEvent(new Event('touchend', { bubbles: true }))
+    document.removeEventListener('mouseup', sent)
+    expect(sent).not.toHaveBeenCalled()
     w.unmount()
   })
 })

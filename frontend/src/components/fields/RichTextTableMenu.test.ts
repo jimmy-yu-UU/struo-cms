@@ -131,6 +131,26 @@ describe('RichTextTableMenu', () => {
     })
   })
 
+  it('keeps showing the actions while it closes after an action, even when the caret leaves the table', async () => {
+    const w = mount(RichTextTableMenu, { props: { inTable: true }, ...opts })
+    await w.get('[data-cmd="table"]').trigger('click')
+    await w.get('[data-cmd="table-deleteTable"]').trigger('click')
+    await w.setProps({ inTable: false })
+    expect(w.find('[data-cell="1-1"]').exists()).toBe(false)
+    await w.get('[data-cmd="table"]').trigger('click')
+    expect(w.find('[data-cell="1-1"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('closes when it becomes disabled while open', async () => {
+    const w = mount(RichTextTableMenu, { props: { inTable: false }, ...opts })
+    await w.get('[data-cmd="table"]').trigger('click')
+    expect(w.get('[data-cmd="table"]').attributes('data-state')).toBe('open')
+    await w.setProps({ disabled: true })
+    expect(w.get('[data-cmd="table"]').attributes('data-state')).toBe('closed')
+    w.unmount()
+  })
+
   it('keeps the insert grid and the plain name when not in a table', async () => {
     const w = mount(RichTextTableMenu, { props: { inTable: false }, ...opts })
     expect(w.get('[data-cmd="table"]').attributes('aria-label')).toBe('Table')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type ComponentPublicInstance } from 'vue'
+import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Table } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -37,6 +37,15 @@ const actionEntries = computed(() => IN_TABLE_ACTIONS.map((action, i) => ({
   action,
   separated: DESTRUCTIVE_TABLE_ACTIONS.has(action) && !DESTRUCTIVE_TABLE_ACTIONS.has(IN_TABLE_ACTIONS[i - 1]!),
 })))
+
+// What the open popover shows. It follows `inTable` only while open: the list must not turn into the
+// insert grid during the moment it takes to close after an action that removed the table.
+const contentInTable = ref(props.inTable)
+watch(() => props.inTable, (value) => { if (open.value) contentInTable.value = value })
+watch(open, (isOpen) => { if (isOpen) contentInTable.value = props.inTable })
+// A popover that is open when the editor turns read-only must not stay usable.
+watch(() => props.disabled, (disabled) => { if (disabled) open.value = false })
+
 const triggerLabel = computed(() => t(props.inTable ? 'fields.richtext.tableActions' : 'fields.richtext.table'))
 
 // Set for the custom-size path and for a table action, checked and cleared by
@@ -84,7 +93,7 @@ function onPopoverCloseAutoFocus(event: Event): void {
       </Button>
     </PopoverTrigger>
     <PopoverContent class="max-h-(--reka-popover-content-available-height) overflow-y-auto flex w-auto flex-col gap-1 p-2" @close-auto-focus="onPopoverCloseAutoFocus">
-      <template v-if="inTable">
+      <template v-if="contentInTable">
         <template v-for="entry in actionEntries" :key="entry.action">
           <Separator v-if="entry.separated" class="my-1" />
           <button type="button" :data-cmd="`table-${entry.action}`"

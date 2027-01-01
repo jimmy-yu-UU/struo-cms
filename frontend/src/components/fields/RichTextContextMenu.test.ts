@@ -130,6 +130,17 @@ describe('RichTextContextMenu', () => {
     await w.find('.target').trigger('contextmenu')
     expect(w.emitted('open')).toHaveLength(1)
   })
+
+  it('reports whether it is open and closes on request', async () => {
+    w = build('table')
+    const vm = w.vm as unknown as { isOpen: () => boolean; close: () => void }
+    expect(vm.isOpen()).toBe(false)
+    await w.find('.target').trigger('contextmenu')
+    expect(vm.isOpen()).toBe(true)
+    vm.close()
+    await w.vm.$nextTick()
+    expect(vm.isOpen()).toBe(false)
+  })
 })
 
 // Mirrors RichTextInput.vue's real shape: a capture-phase listener on a STRICT ANCESTOR of reka's

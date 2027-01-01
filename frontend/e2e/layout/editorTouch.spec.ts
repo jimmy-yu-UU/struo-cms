@@ -21,14 +21,18 @@ async function openEdit(page: Page): Promise<void> {
 }
 
 // A touch pointer goes down on the element's middle and stays there; the page gets no `contextmenu`
-// event, as on iOS Safari. Returns the function that lifts it.
-async function pressDown(target: Locator): Promise<() => Promise<void>> {
+// event, as on iOS Safari. Returns the function that lifts it. A second finger has its own id and is
+// not the primary pointer.
+async function pressDown(target: Locator, finger = 0): Promise<() => Promise<void>> {
   await target.scrollIntoViewIfNeeded()
-  const fire = (type: string): Promise<void> => target.evaluate((el, eventType) => {
+  const fire = (type: string): Promise<void> => target.evaluate((el, [eventType, index]) => {
     const box = el.getBoundingClientRect()
-    const init = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
+    const init = {
+      bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 5 + Number(index), isPrimary: index === 0,
+      clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+    }
     el.dispatchEvent(new PointerEvent(eventType, init))
-  }, type)
+  }, [type, finger] as const)
   await fire('pointerdown')
   return () => fire('pointerup')
 }
@@ -233,5 +237,207 @@ test.describe('a real touch scroll', () => {
     expect(await page.evaluate(() => scrollY), 'the page scrolled').toBeGreaterThan(0)
     await expect(page.locator('[role=menu]')).toHaveCount(0)
     await expect(name).toBeFocused()
+  })
+})
+
+test.describe('a menu that is open', () => {
+  test.use({ size: sizeOf(375, 667) })
+
+  test('is closed by a touch on text, and the page answers afterwards', async ({ page }) => {
+    await openEdit(page)
+    const release = await pressDown(page.locator(`${CELL} h2`).first())
+    await expect(page.locator('[role=menu]')).toHaveCount(1)
+    await page.waitForTimeout(HOLD_MS)
+    await release()
+    await (await pressDown(page.locator(PARAGRAPH).first()))()
+    await expect(page.locator('[role=menu]')).toHaveCount(0)
+    await page.locator(PARAGRAPH).first().click()
+    await expect(page.locator('.ProseMirror')).toBeFocused()
+  })
+
+  test('is closed, not moved, by a press on another cell', async ({ page }) => {
+    await openEdit(page)
+    const release = await pressDown(page.locator(`${CELL} h2`).first())
+    await expect(page.locator('[role=menu]')).toHaveCount(1)
+    await page.waitForTimeout(HOLD_MS)
+    await release()
+    const other = page.locator('.ProseMirror td:has(h3)').first()
+    await pressDown(other)
+    await page.waitForTimeout(HOLD_MS)
+    await expect(page.locator('[role=menu]')).toHaveCount(0)
+  })
+})
+
+test.describe('two fingers', () => {
+  test.use({ size: sizeOf(375, 667) })
+
+  test('one on a cell and one on text: the cell still gets its menu, with every action', async ({ page }) => {
+    await openEdit(page)
+    const releaseCell = await pressDown(page.locator(`${CELL} h2`).first())
+    const releaseText = await pressDown(page.locator(PARAGRAPH).first(), 1)
+    await page.waitForTimeout(HOLD_MS)
+    await releaseText()
+    await releaseCell()
+    await expect(page.locator('[role=menu]')).toHaveCount(1)
+    expect(await menuItems(page)).toHaveLength(TABLE_ACTIONS)
+  })
+})
+
+test.describe('the popover after an action', () => {
+  test.use({ size: sizeOf(375, 667) })
+
+  test('never shows the insert grid while it closes after Delete table', async ({ page }) => {
+    await openEdit(page)
+    await page.locator(`${CELL} h2`).first().click()
+    await page.locator('[data-cmd=table]').first().click()
+    await expect(page.locator('[data-cmd=table-deleteTable]')).toBeVisible()
+    await page.evaluate(() => {
+      const seen: string[] = []
+      ;(window as unknown as { gridSeen: string[] }).gridSeen = seen
+      new MutationObserver(() => {
+        if (document.querySelector('[data-cell]')) seen.push('grid')
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    await page.locator('[data-cmd=table-deleteTable]').click()
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => (window as unknown as { gridSeen: string[] }).gridSeen)).toEqual([])
+  })
+})
+
+test.describe('several cells selected', () => {
+  test.use({ size: sizeOf(1280, 800) })
+
+  test('the toolbar deletes both columns, and undo brings them back', async ({ page }) => {
+    await openEdit(page)
+    // The second table of the body; it stays the second one while its columns come and go.
+    const table = page.locator('.ProseMirror table').nth(1)
+    const cells = table.locator('tr').first().locator('td')
+    await expect(cells).toHaveCount(3)
+    await cells.nth(0).scrollIntoViewIfNeeded()
+    const a = (await cells.nth(0).boundingBox())!
+    const b = (await cells.nth(1).boundingBox())!
+    await page.mouse.move(a.x + 10, a.y + a.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 10, b.y + b.height / 2, { steps: 5 })
+    await page.mouse.up()
+    await expect(table.locator('.selectedCell')).toHaveCount(2)
+    await page.locator('[data-cmd=table]').first().click()
+    await page.locator('[data-cmd=table-deleteColumn]').click()
+    await expect(cells).toHaveCount(1)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(cells).toHaveCount(3)
+  })
+})
+
+// A document that ends in a code block gets its trailing paragraph when the editor starts, so the
+// first command from the toolbar works. Android is sent as its user agent, as TipTap tells it apart
+// by that.
+const ANDROID = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+
+for (const android of [false, true]) {
+  test.describe(`the first toolbar action on an untouched document${android ? ' (Android)' : ''}`, () => {
+    test.use({ size: sizeOf(375, 667), ...(android ? { userAgent: ANDROID } : {}) })
+
+    test.beforeEach(async ({ page, browserName }) => {
+      test.skip(android && browserName !== 'chromium', 'The Android agent is Chromium')
+      await openEdit(page)
+      expect(await page.evaluate(() => document.querySelector('.ProseMirror')!.lastElementChild!.localName), 'the body ends in a paragraph from the start').toBe('p')
+    })
+
+    test('a heading', async ({ page }) => {
+      const before = await page.locator('.ProseMirror > h2').count()
+      await page.locator('[data-cmd=headings]').first().click()
+      await page.locator('[data-cmd=h2]').click()
+      await expect(page.locator('.ProseMirror > h2')).toHaveCount(before + 1)
+    })
+
+    test('a table', async ({ page }) => {
+      const before = await page.locator('.ProseMirror table').count()
+      await page.locator('[data-cmd=table]').first().click()
+      await page.locator('[data-cell="2-2"]').click()
+      await expect(page.locator('.ProseMirror table')).toHaveCount(before + 1)
+    })
+
+    test('an image', async ({ page }) => {
+      await page.locator('[data-cmd=image]').first().click()
+      await page.getByRole('dialog').locator('.media-tile').first().click()
+      await expect(page.locator('.ProseMirror img')).toHaveCount(1)
+    })
+
+    test('a link', async ({ page }) => {
+      await page.locator('[data-cmd=link]').first().click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+    })
+  })
+}
+
+test.describe('resizing an image with a finger', () => {
+  test.use({ size: sizeOf(375, 667) })
+
+  async function insertSizedImage(page: Page): Promise<void> {
+    await openEdit(page)
+    // The mock serves a one-pixel picture; give it a width a drag can change.
+    await page.addStyleTag({ content: '.ProseMirror img { width: 160px; }' })
+    await page.locator(PARAGRAPH).first().click()
+    await page.locator('[data-cmd=image]').first().click()
+    await page.getByRole('dialog').locator('.media-tile').first().click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.locator('.ProseMirror img').click()
+  }
+
+  // Touch-type events, for engines that cannot send real touch input: the handle is dragged 60px right.
+  async function dragHandleByTouchEvents(handle: Locator): Promise<void> {
+    await handle.evaluate(async (el) => {
+      const box = el.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      // Plain events carrying the touch lists: WebKit on a desktop has no Touch constructor.
+      const point = (dx: number): { clientX: number; clientY: number } => ({ clientX: x + dx, clientY: y })
+      const send = (type: string, dx: number, ended = false): void => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        const list = ended ? [] : [point(dx)]
+        Object.defineProperties(event, {
+          touches: { value: list }, targetTouches: { value: list }, changedTouches: { value: [point(dx)] },
+        })
+        el.dispatchEvent(event)
+      }
+      send('touchstart', 0)
+      for (let dx = 10; dx <= 60; dx += 10) {
+        send('touchmove', dx)
+        await new Promise((resolve) => { setTimeout(resolve, 16) })
+      }
+      send('touchend', 60, true)
+    })
+  }
+
+  async function dragHandleByRealTouch(page: Page, handle: Locator): Promise<void> {
+    const box = (await handle.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', dx: number): Promise<unknown> =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx, y }] })
+    await send('touchStart', 0)
+    for (let dx = 10; dx <= 60; dx += 10) {
+      await send('touchMove', dx)
+      await page.waitForTimeout(16)
+    }
+    await send('touchEnd', 0)
+  }
+
+  test('commits the width when the finger lifts', async ({ page, browserName }) => {
+    await insertSizedImage(page)
+    const img = page.locator('.ProseMirror img')
+    const before = (await img.boundingBox())!.width
+    const handle = page.locator('[data-resize-handle="bottom-right"]')
+    await expect(handle).toBeVisible()
+    if (browserName === 'chromium') await dragHandleByRealTouch(page, handle)
+    else await dragHandleByTouchEvents(handle)
+    // The stored value, not the screen: the document's own HTML carries the width once it is committed.
+    await expect.poll(
+      () => page.evaluate(() => (document.querySelector('.ProseMirror') as unknown as { editor: { getHTML: () => string } }).editor.getHTML()),
+      'the width is committed to the image',
+    ).toMatch(/<img[^>]* width="\d+"/)
+    expect((await img.boundingBox())!.width, 'the image is wider').toBeGreaterThan(before + 30)
   })
 })

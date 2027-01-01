@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
@@ -63,11 +63,16 @@ function runImage(action: ImageAction): void {
   emit('imageAction', action)
 }
 
-defineExpose({ runTable, runImage })
+// Held here so the owner can close a menu that its own capture-phase handlers hid the outside
+// press from (see RichTextInput's onContentPointerDown).
+const open = ref(false)
+watch(open, (isOpen) => { if (isOpen) emit('open') })
+
+defineExpose({ runTable, runImage, isOpen: () => open.value, close: () => { open.value = false } })
 </script>
 
 <template>
-  <ContextMenu @update:open="(isOpen: boolean) => { if (isOpen) emit('open') }">
+  <ContextMenu v-model:open="open">
     <!-- `disabled` restores the native browser menu and suppresses ours entirely. -->
     <ContextMenuTrigger :disabled="props.disabled" as-child>
       <slot />
