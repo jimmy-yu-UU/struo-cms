@@ -150,3 +150,27 @@ for (const width of [320, 375]) {
     })
   })
 }
+
+// Only the close button is given the large area: an ordinary icon button that sits in the dialog box
+// beside it keeps the area of a small control and takes no tap from the title or the field.
+test.describe('an icon button that is not the close button', () => {
+  test.use({ size: SIZES.find((size) => size.width === 375)! })
+
+  test('does not cover the dialog', async ({ page }) => {
+    const scenario = [AUTH_GROUP, ...GROUPS].flatMap((group) => group.scenarios).find((s) => s.name === 'mediaNewFolder')!
+    await open(page, scenario)
+    await expectCoarse(page)
+    const covered = await page.evaluate(() => {
+      const dialog = document.querySelector('[role=dialog]')!
+      const extra = document.createElement('button')
+      extra.type = 'button'
+      extra.innerHTML = '<svg width="16" height="16"></svg><span class="sr-only">More</span>'
+      dialog.prepend(extra)
+      const field = dialog.querySelector('input')!.getBoundingClientRect()
+      const title = dialog.querySelector('[data-slot$=title]')!.getBoundingClientRect()
+      const at = (r: DOMRect, fx: number) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height / 2)
+      return [0.1, 0.5, 0.9].flatMap((fx) => [at(field, fx), at(title, fx)]).filter((hit) => extra.contains(hit)).length
+    })
+    expect(covered, 'points of the title and the field that answer to the icon button').toBe(0)
+  })
+})

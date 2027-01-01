@@ -230,11 +230,13 @@
       position: relative;
     }
 
-    /* The close button of a dialog, alert dialog or sheet: a button directly in the box whose label is
-       for screen readers only. It keeps the absolute position its own classes give it; the area leans
-       toward the corner, away from the title. */
-    :is([role="dialog"], [role="alertdialog"]) > button:has(> .sr-only) {
+    /* The close button of a dialog, alert dialog or sheet: the last button directly in the box, with a
+       label for screen readers only. It keeps the absolute position its own classes give it (`relative`
+       here loses to that utility and only keeps the area inside any other button that matches); the
+       area leans toward the corner, away from the title. */
+    :is([role="dialog"], [role="alertdialog"]) > button:last-child:has(> .sr-only) {
       --touch-target: 2.5rem;
+      position: relative;
       --touch-x: 0.25rem;
       --touch-y: -0.25rem;
     }
@@ -248,7 +250,7 @@
 
     :is(
       [data-slot="checkbox"], [data-slot="radio-group-item"], [data-slot="switch"], [data-touch-target], [data-resize-handle],
-      :is([role="dialog"], [role="alertdialog"]) > button:has(> .sr-only)
+      :is([role="dialog"], [role="alertdialog"]) > button:last-child:has(> .sr-only)
     )::after {
       content: "";
       position: absolute;
