@@ -508,7 +508,7 @@ defineExpose({ editor, insertImage })
 </script>
 
 <template>
-  <div class="rich-text rounded-md border">
+  <div class="rich-text min-w-0 rounded-md border">
     <div v-if="editor" class="rich-text__toolbar flex flex-wrap gap-1 border-b p-1.5">
       <!--
         Three loops, not one: the heading, colour and table menus are their own components sitting
@@ -532,7 +532,7 @@ defineExpose({ editor, insertImage })
     <div ref="contentRoot" @contextmenu.capture="onContentContextMenu">
       <RichTextContextMenu :disabled="disabled" :target="contextMenuTarget"
         @table-action="onTableAction" @image-action="onImageAction">
-        <EditorContent class="rich-text__content min-h-32 p-2.5" :editor="editor"
+        <EditorContent class="rich-text__content min-h-32 overflow-x-auto p-2.5" :editor="editor"
           @click.self="editor?.chain().focus().run()" />
       </RichTextContextMenu>
     </div>

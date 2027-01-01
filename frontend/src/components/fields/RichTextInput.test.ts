@@ -129,6 +129,13 @@ describe('RichTextInput', () => {
     i18n.global.locale.value = 'en'
   })
 
+  it('shrinks with its column and scrolls wide content inside its own box', async () => {
+    const w = mount(RichTextInput, { props: { modelValue: '<p>abc</p>' }, global: globalOpts })
+    await flushPromises()
+    expect(w.get('.rich-text').classes()).toContain('min-w-0')
+    expect(w.get('.rich-text__content').classes()).toContain('overflow-x-auto')
+  })
+
   it("does not apply a javascript: URL through the toolbar's link dialog", async () => {
     const w = mount(RichTextInput, { props: { modelValue: '<p>abc</p>' }, global: globalOpts })
     await flushPromises()
