@@ -807,8 +807,9 @@ The admin works from 320px wide, by touch, mouse and keyboard.
 - No action depends only on hover, a right click or a modifier key. Give it a visible control as well.
 - A dialog that can be taller than the window uses `DialogScrollContent`. A popover takes
   `max-h-(--reka-popover-content-available-height)` and `overflow-y-auto`.
-- A page or dialog you add gets a scenario in `frontend/e2e/layout/scenarios.ts`.
-  `frontend/e2e/README.md` says how to run the suite.
+- A page or dialog you add to the template gets a scenario in `frontend/e2e/layout/scenarios.ts`. In a fork
+  that has its own pages, put them in a spec file of their own beside the core ones and leave `scenarios.ts`
+  alone. `frontend/e2e/README.md` says how to run the suite, what to adapt in a fork and how to remove it.
 
 ## Touch targets (frontend)
 
@@ -883,9 +884,10 @@ that no scenario opens needs a scenario.
   needs the Blog sample installed (`./struo sample:install`) and migrated first and is added to the config only while `e2e/sample/` exists.
   Both need a live API and database, not just a build. The `layout-chromium`, `layout-firefox` and `layout-webkit`
   projects (`pnpm e2e:layout`; the last two only with `E2E_ALL_BROWSERS=1`) run `e2e/layout/**` with every `/api`
-  request answered by a mock, so they need only a served build. CI's `e2e` job runs `core` against the
-  Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`), then the layout projects
-  against the same stack; `sample` is not run by CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
+  request answered by a mock, so they need only a served build; they exist while `e2e/layout/` does.
+  `pnpm e2e:typecheck` type-checks the specs of all three suites. CI's `e2e` job runs `core` in Chromium against the
+  Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); its `layout` job runs the layout
+  suite, one job per engine, against the admin image alone; `sample` is not run by CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
   a `docker` job (builds and smoke-tests the two container images and the Compose stack —
   the manual's chapter "Deployment", sections "The two container images" and "The local Compose
   stack") and two `sonar-*` jobs; none of these is a standing gate. The root `Dockerfile`'s floating

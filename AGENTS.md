@@ -537,10 +537,11 @@ to user-facing flows — locally it needs a live API and a migrated database (ru
 `./struo migrate` once, or set `Database:MigrateOnStartup=true` in local
 configuration; a local database built by v0.8.x CodeFirst needs `migrate:baseline` once instead), and
 it is not one of the four standing gates. `pnpm e2e:layout` runs the `layout-*` projects, which answer every `/api`
-request from a mock and so need no API, database or password: they open every page and dialog at phone, tablet and
-desktop widths and check that nothing is cut off (`layout-chromium` always; `E2E_ALL_BROWSERS=1` adds Firefox and
-WebKit). CI's `e2e` job runs the `core` project against the Compose stack, then the layout projects in all three
-browsers; the `sample` project is not run by CI.
+request from a mock and so need no API, database or password: they open the pages and dialogs their scenarios list
+at phone, tablet and desktop widths and check that nothing is cut off (`layout-chromium` always; `E2E_ALL_BROWSERS=1`
+adds Firefox and WebKit, and `--project=layout-webkit` runs one engine). `pnpm e2e:typecheck` type-checks the
+Playwright specs. CI's `e2e` job runs the `core` project in Chromium against the Compose stack; its `layout` job runs
+the layout suite, one job per engine, against the admin image alone; the `sample` project is not run by CI.
 
 ## Prohibitions
 

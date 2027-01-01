@@ -19,18 +19,20 @@ This version has no new migration and no breaking change.
 
 - The admin is usable on phones and tablets, from 320px wide, by touch, mouse or keyboard:
   - Save stays at the bottom of the screen on the create and edit pages below 768px.
-  - With the caret in a table, the editor's table button lists the row, column and delete actions. An
-    image description button appears while an image is selected. A long press on a table cell or an
-    image opens its menu, and images can be resized by touch.
+  - With the caret in a table, the editor's table button lists the table actions (rows, columns, delete)
+    instead of the insert grid, at every width. An **Edit alt text** button appears while an image is
+    selected. A long press on a table cell or an image opens its menu, and images can be resized by touch.
   - The media library has a **Select** button: tap files and folders, then move them together.
-    Ctrl, ⌘ and Shift clicks work as they did. The toolbar stays in view while the list scrolls.
+    Ctrl, ⌘ and Shift clicks work as they did. The selection toolbar stays in view while the list scrolls.
   - The interface language can be changed from the account menu at 520px and below.
-  - The login page has an interface-language select below the card, at every width. A message on
+  - The login page has an **Interface language** select below the card, at every width. A message on
     screen changes language with the page, and what was typed stays.
   - Checkboxes, close buttons, sort buttons and other small controls answer to a larger area on
     devices with a touch screen. They look the same.
 - `pnpm e2e:layout` checks that every page and dialog it knows can be reached at seven window sizes, with
-  a mocked API. CI runs it in Chromium, Firefox and WebKit after the `core` end-to-end tests.
+  a mocked API. CI runs it in a job of its own, `layout`: Chromium, Firefox and WebKit each get a job
+  that serves the admin image and needs no API or database. The `e2e` job runs the `core` tests in
+  Chromium only. `pnpm e2e:typecheck` type-checks the Playwright specs, which `pnpm build` leaves out.
 
 ### Changed
 
@@ -40,11 +42,13 @@ This version has no new migration and no breaking change.
   wrap or are cut with an ellipsis inside their own box, so the buttons beside them stay reachable.
 - The media library's list view hides type, size, dimensions and upload date when the list is
   narrower than 840px. They are in the file's detail dialog.
-- Changing between grid and list view in the media library clears the selection.
+- Changing between grid and list view in the media library clears the selection. A file or folder
+  that leaves the list, after a search for example, leaves the selection too.
 - A move that fails for some of the files says how many moved and how many failed.
 
 ### Fixed
 
+- The folded sidebar scrolls when the collections do not fit the window.
 - In Safari and on Android, the editor's toolbar did nothing on an untouched text that ends in a code
   block or a table.
 - A click on an image's resize handle without dragging stored the width the image had on that screen.

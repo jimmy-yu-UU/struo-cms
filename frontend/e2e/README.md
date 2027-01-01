@@ -9,8 +9,9 @@ Three suites, configured as separate Playwright projects (`playwright.config.ts`
   revisions and related flows. Requires the Blog sample installed first: run `./struo sample:install` and `./struo migrate`,
   then start the host. The config adds this project only while `e2e/sample/` exists.
 - **`layout-chromium`**, **`layout-firefox`**, **`layout-webkit`** (`pnpm e2e:layout`) — specs under
-  `e2e/layout/`: every page and dialog of the admin at phone, tablet and desktop widths, checked for
-  anything that is cut off or cannot be reached. See [Layout suite](#layout-suite).
+  `e2e/layout/`: the pages and dialogs its scenarios open, at phone, tablet and desktop widths, checked for
+  anything that is cut off or cannot be reached. The projects exist while that folder does.
+  See [Layout suite](#layout-suite).
 - **`pnpm e2e:all`** runs every project, one worker in total, so `core` and `sample` never run side by side.
 
 ## Prerequisites
@@ -80,9 +81,9 @@ run against `pnpm dev` on `http://localhost:5173`.
 ## Layout suite
 
 The layout projects answer every `/api` request from a mock (`e2e/layout/mockApi.ts`), so they need no API,
-database or password, only a served admin. A request the mock does not know, and any error the page raises,
-fails the test, as does an API request to another origin than the page. The data has long names, a wide table, six content languages and a long SSO provider
-name on purpose.
+database or password, only a served admin. A request the mock does not know, an API request to another origin
+than the page's, and any error the page raises fail the test. The data has long names, a wide table, six
+content languages and a long SSO provider name on purpose.
 
 Build and serve the admin, then run the suite from `frontend/`:
 
@@ -92,19 +93,68 @@ node_modules/.bin/vite preview --host 127.0.0.1 --port 5290 --strictPort &
 E2E_BASE_URL=http://127.0.0.1:5290 pnpm e2e:layout
 ```
 
-`layout-chromium` always runs; set `E2E_ALL_BROWSERS=1` to add Firefox and WebKit. Unlike `core`, the
-layout projects run several workers at once (`pnpm e2e:all` does not).
+`layout-chromium` always runs; set `E2E_ALL_BROWSERS=1` to add Firefox and WebKit. To run one engine, name it:
 
-Each test is one width (320×640, 375×667, 667×375, 768×1024, 1024×768 or 1280×800) and one group of
-pages, so a failure names the engine, the width and the scenario. `reach()` in `e2e/layout/reach.ts` lists what a
-person could not reach: a page wider than the window, a dialog or menu outside it, a control or heading cut off
-by the window or by a box that hides its overflow, a scroller squeezed to nothing, a control before the start
-of its scroller, with no scroll position that brings it into view. A hidden, inert or one-pixel box, and a flat box marked closed, is left out. `reach.spec.ts` checks `reach()` itself on small pages. `structure.spec.ts` adds the list at 1440×900 with the
-sidebar open and folded, the folded sidebar (a rail of icons) at 1024×768 and 1280×400 with more collections
-than fit the window, and checks that the top bar stays at the top of a long page. `touch.spec.ts` runs the touch sizes only and lists every button, checkbox, radio, switch and image resize handle whose hit area (found with `elementFromPoint` around its centre) is smaller than 24 px, or 40 px for the close button of a dialog, or whose centre or inner points answer to something else. It also checks that a close button's area leaves the title and the first field alone. `TOUCH_REPORT=<file prefix>` writes what each case found. `language.spec.ts` checks that exactly one of the two interface-language controls (the top bar's select above 520px, the account menu's radio group at 520px and below) is available at every width, and that the menu stays inside a 320px window with a long list of long names. It also checks the login page's own select: reachable at every width, clear of the card with a message shown, a message that changes language without taking the focus, and a chosen language that survives a reload and applies after signing in. `saveBar.spec.ts` checks the bar that holds Save below 768px: it answers at every scroll position, the end of each page (last field, last panel, a page with messages) clears it, a field reached with Tab is covered by neither bar, dialogs, drawers and popovers are above it, a toast never overlaps it, no ancestor breaks its `position: fixed`, and there is no bar or reserved space without write permission or once the page is left. From 768px it checks that Save stays in the header. `editorTouch.spec.ts` drives the rich text editor with touch: a held touch press on a table cell or an image
-opens its actions (with and without a `contextmenu` event), a press on text opens no menu, a touch scroll leaves the focus alone, and the
-table button lists the actions while the caret is in a table, an open menu is closed by the next touch, a second finger arms
-nothing, and a touch drag on an image handle commits the width.
+```bash
+E2E_ALL_BROWSERS=1 E2E_BASE_URL=http://127.0.0.1:5290 pnpm e2e:layout --project=layout-webkit
+```
+
+Unlike `core`, the layout projects run several workers side by side (`pnpm e2e:all` does not).
+
+`pnpm e2e:typecheck` type-checks every spec, the layout ones included. `pnpm build` leaves them out.
+
+### What a test is
+
+A test is one size and one group of pages, so a failure names the engine, the size and the scenario. The
+sizes are 320×640, 375×667, 667×375, 768×1024, 820×1180, 1024×768 and 1280×800. The first six have touch.
+
+`reach()` in `e2e/layout/reach.ts` lists what a person could not reach: a page wider than the window, a
+dialog or menu outside it, a control or heading cut off by the window or by a box that hides its overflow,
+a scroller squeezed to nothing, a control before the start of its scroller with no scroll position that
+brings it into view. A hidden, inert or one-pixel box is left out, and so is a flat box marked closed.
+
+`TOUCH_REPORT=<file prefix>` writes what each case of `touch.spec.ts` found.
+
+### The specs
+
+| File | What it checks |
+| --- | --- |
+| `layout.spec.ts` | Every scenario of `scenarios.ts` at every size, with `reach()`. |
+| `reach.spec.ts` | `reach()` itself, on small pages. |
+| `structure.spec.ts` | The list at 1440×900 with the sidebar open and folded. The folded sidebar at 1024×768 and 1280×400 with more collections than fit. The top bar stays at the top of a long page. |
+| `touch.spec.ts` | At the touch sizes: every button, checkbox, radio, switch and image resize handle whose hit area is under 24 px (40 px for a dialog's close button) or answers to something else. A close button leaves the title and the first field alone. |
+| `language.spec.ts` | One interface-language control is available at every width. The account menu's list fits a 320px window. The login page's select is reachable, clear of the card, keeps the focus, and its choice survives a reload. |
+| `saveBar.spec.ts` | Below 768px the bar that holds Save answers at every scroll position and the end of each page clears it. From 768px Save stays in the header. |
+| `content.spec.ts` | The edit page and the list: a refused save, long titles, the language tabs, a focused field, the editor's menus, the loading veil. |
+| `media.spec.ts` | The media list at each size, dialogs and paths with long names, and selecting without a keyboard. |
+| `editorTouch.spec.ts` | The rich text editor by touch: a long press on a table cell or an image, a touch scroll, a second finger, resizing an image. |
+
+The other files are not specs: `layoutTest.ts` (the test fixture and the sizes), `mockApi.ts` and
+`mockData.ts`, `scenarios.ts` (the pages and dialogs `layout.spec.ts` opens), `helpers.ts` (open a page,
+the sidebar state, a size by width), `labels.ts` (the build's English labels and interface languages),
+`reach.ts` and `touchProbe.ts`.
+
+### In a fork
+
+Your own pages get their own spec file beside the core ones, for example `e2e/layout/orders.spec.ts`. Leave
+`scenarios.ts` as it is. The file imports `test` and `expect` from `layoutTest.ts`, so the mock, the sizes
+and the error checks apply. `reach()` checks a page that is open, `openPage()` and `sizeOf()` open it at a
+size, and `mockOptions` changes what the mock answers. An answer for a collection of yours goes into
+`mockApi.ts`.
+
+What to adapt:
+
+- A request your admin makes at every start that the mock does not know fails each test and is named in the
+  list of unmatched requests. Give it an answer in `mockApi.ts`.
+- Interface languages come from the build's own list (`src/locales/index.ts`). With one language the language
+  cases are skipped and say why. If the default language is not English, set it with `mockOptions.uiLocale`
+  and change the browser locale in `playwright.config.ts`.
+- The locators that name a label read it from the English catalog. A label you change there changes them too.
+
+To remove the suite, delete `e2e/layout/`. The config then defines no layout project, and the other projects
+are as they were. Also delete `scripts/runLayoutSuite.ts`, its test `tests/runLayoutSuite.test.ts`, the
+`e2e:layout` script, and the `layout` job in `.github/workflows/ci.yml` (it ends green without the
+folder). `pnpm e2e:layout` without the folder prints that the suite is missing.
 
 ## Artifacts
 
@@ -115,5 +165,6 @@ and should not be committed.
 
 [Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) covers all four test layers (backend, admin SPA
 unit, E2E, and the schema contract) and which of them CI runs. CI's `e2e` job runs the `core` project
-against the Compose stack, then the layout projects in all three browsers; the `sample` project is not run by CI.
+in Chromium against the Compose stack. Its `layout` job runs the layout suite, one job per engine, against the
+admin image alone. The `sample` project is not run by CI.
 A fork that deletes the installed sample files also deletes this directory's `sample/` specs.
