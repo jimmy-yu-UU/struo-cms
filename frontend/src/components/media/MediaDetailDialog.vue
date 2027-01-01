@@ -446,7 +446,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
       (modifier set, class group), and a bare max-w-* only loses to another bare max-w-*.
       max-[960px]:max-w-[95vw] caps the dialog at 95vw below a 960px viewport.
     -->
-    <DialogScrollContent class="max-w-[min(78vw,1100px)] max-[960px]:max-w-[95vw]">
+    <DialogScrollContent class="grid-cols-[minmax(0,1fr)] max-w-[min(78vw,1100px)] max-[960px]:max-w-[95vw]">
       <DialogHeader>
         <DialogTitle>{{ $t('media.detailTitle') }}</DialogTitle>
         <!--
@@ -477,6 +477,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
             v-if="localeOptions.length > 1"
             type="single"
             variant="outline"
+            class="max-w-full justify-start overflow-x-auto"
             :model-value="activeLocale"
             @update:model-value="onLocaleToggle"
           >
@@ -572,16 +573,16 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
 </template>
 
 <style scoped>
-.md-grid { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
-.md-left { display: grid; gap: 10px; align-content: start; }
+.md-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
+.md-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .md-preview {
   border: 1px solid var(--border);
   background: var(--surface-2); padding: 10px; display: flex; align-items: center; justify-content: center;
   min-height: 200px; overflow: hidden;
 }
 .md-preview img { max-width: 100%; max-height: 260px; object-fit: contain; }
-.md-fields { display: grid; gap: 12px; align-content: start; }
-.md-field { display: grid; gap: 4px; }
+.md-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.md-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .md-field > span, .md-field > label { font-size: .8rem; font-weight: 500; }
 .md-kv { display: flex; justify-content: space-between; gap: 12px; font-size: .85rem; }
 .md-kv b { color: var(--fg); font-weight: 600; }
@@ -590,5 +591,5 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
 .md-unsaved { color: var(--warn); }
 .md-conflict { margin: 0; font-size: .85rem; }
 .md-error { margin: 0; color: var(--danger); font-size: .85rem; }
-@media (max-width: 640px) { .md-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .md-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
