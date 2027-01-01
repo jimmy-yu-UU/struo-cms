@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button'
 import { selectionCount } from '../../lib/mediaSelection'
 import type { MovePayload } from '../../lib/mediaMove'
 
-// The selection toolbar: shown only while the shared batch selection (owned by
-// MediaLibraryView, the same MovePayload passed to MediaGrid/MediaFolderCards/MediaFileList) is
-// non-empty. Renders the count, a Move to… trigger onto the existing move dialog (via the same
+// The selection toolbar: shown while the shared batch selection (owned by MediaLibraryView, the same
+// MovePayload passed to MediaGrid/MediaFolderCards/MediaFileList) is non-empty, and for the whole of the
+// select mode. Renders the count, a Move to… trigger onto the existing move dialog (via the same
 // `requestMove` event name MediaGrid/MediaFolderCards/MediaFileList already use for their own
-// context-menu "Move to…" entries, so the view wires this the exact same way), and a clear button.
+// context-menu "Move to…" entries, so the view wires this the exact same way), and a last button that
+// ends the selection: "Exit selection" while the mode is on, "Clear selection" otherwise.
 const props = defineProps<{
   selection: MovePayload
   // The select mode is on: the toolbar is there from its start, with nothing selected yet.
@@ -65,7 +66,7 @@ defineExpose({ onMove })
       {{ t('media.moveTo') }}
     </Button>
     <Button type="button" variant="ghost" size="sm" data-test="selection-clear" @click="emit('clear')">
-      {{ t('media.selectionClear') }}
+      {{ t(selecting ? 'media.selectionExit' : 'media.selectionClear') }}
     </Button>
   </div>
 </template>

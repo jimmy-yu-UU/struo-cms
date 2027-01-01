@@ -40,7 +40,7 @@ const i18n = createI18n({
     moved: 'Moved {n} item(s)', moveTo: 'Move to…', moveRoot: 'Root', moveSubmit: 'Move',
     menuOpen: 'Open', menuMove: 'Move to…', menuRename: 'Rename', menuDelete: 'Delete',
     menuNewFolder: 'New folder', menuUpload: 'Upload',
-    selectionCount: '{n} selected', selectionClear: 'Clear selection', selectMode: 'Select', movePartial: 'Moved {moved}, {failed} failed: {reason}',
+    selectionCount: '{n} selected', selectionClear: 'Clear selection', selectionExit: 'Exit selection', selectMode: 'Select', movePartial: 'Moved {moved}, {failed} failed: {reason}',
   }, common: { loading: 'Loading…' }, collectionList: {
     range: 'Showing {from}–{to} of {total}', active: 'Active', trash: 'Trash',
     restore: 'Restore', purge: 'Delete permanently', trashNotice: 'You are viewing the trash.',

@@ -335,6 +335,7 @@ export default {
     menuUpload: '上傳檔案',
     selectionCount: '已選 {n} 項',
     selectionClear: '清除選取',
+    selectionExit: '結束選取',
     selectItem: '選取',
     selectMode: '選取',
   },

@@ -7,11 +7,11 @@ import type { MovePayload } from '../../lib/mediaMove'
 const i18n = createI18n({
   legacy: false, locale: 'en', fallbackLocale: 'en',
   messages: { en: { media: {
-    selectionCount: '{n} selected', selectionClear: 'Clear selection', moveTo: 'Move to…',
+    selectionCount: '{n} selected', selectionClear: 'Clear selection', selectionExit: 'Exit selection', moveTo: 'Move to…',
   } } },
 })
 
-function mountToolbar(props: { selection: MovePayload; canMoveFiles: boolean; canMoveFolders: boolean }) {
+function mountToolbar(props: { selection: MovePayload; selecting?: boolean; canMoveFiles: boolean; canMoveFolders: boolean }) {
   return mount(MediaSelectionToolbar, { props, global: { plugins: [i18n] } })
 }
 
@@ -30,6 +30,16 @@ describe('MediaSelectionToolbar', () => {
     const w = mountToolbar({ selection: { files: ['f1'], folders: [] }, canMoveFiles: true, canMoveFolders: true })
     await w.find('[data-test="selection-clear"]').trigger('click')
     expect(w.emitted('clear')).toHaveLength(1)
+  })
+
+  it('reads Clear selection while the mode is off and Exit selection while it is on, and ends with either', async () => {
+    const off = mountToolbar({ selection: { files: ['f1'], folders: [] }, canMoveFiles: true, canMoveFolders: true })
+    expect(off.find('[data-test="selection-clear"]').text()).toBe('Clear selection')
+    const on = mountToolbar({ selection: { files: [], folders: [] }, selecting: true, canMoveFiles: true, canMoveFolders: true })
+    const exit = on.find('[data-test="selection-clear"]')
+    expect(exit.text()).toBe('Exit selection')
+    await exit.trigger('click')
+    expect(on.emitted('clear')).toHaveLength(1)
   })
 
   it('emits requestMove with the whole selection when Move to… is clicked and both grants are present', async () => {

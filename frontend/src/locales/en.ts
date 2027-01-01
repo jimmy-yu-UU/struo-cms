@@ -335,6 +335,7 @@ export default {
     menuUpload: 'Upload',
     selectionCount: '{n} selected',
     selectionClear: 'Clear selection',
+    selectionExit: 'Exit selection',
     selectItem: 'Select',
     selectMode: 'Select',
   },
