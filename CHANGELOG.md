@@ -49,6 +49,8 @@ This version has no new migration and no breaking change.
 ### Fixed
 
 - The folded sidebar scrolls when the collections do not fit the window.
+- A sign-in that fails while the interface-language list is open shows its message as soon as the list
+  closes, and the message takes the focus so that a screen reader announces it.
 - In Safari and on Android, the editor's toolbar did nothing on an untouched text that ends in a code
   block or a table.
 - A click on an image's resize handle without dragging stored the width the image had on that screen.
