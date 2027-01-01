@@ -691,6 +691,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
 .error { color: var(--danger); font-size: 0.9rem; margin: 0 0 12px; }
 .empty { text-align: center; padding: 40px 0; }
 .media-crumb { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; flex-wrap: wrap; }
+.media-crumb > * { min-width: 0; overflow-wrap: anywhere; }
 .media-crumb__link { border: 0; background: none; padding: 2px 4px; cursor: pointer; font: inherit; }
 .media-crumb__link:hover { text-decoration: underline; }
 .media-crumb__link[data-dropping='true'] { outline: 2px solid var(--primary); outline-offset: 1px; }
