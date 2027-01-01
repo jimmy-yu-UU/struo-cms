@@ -18,6 +18,9 @@ const props = defineProps<{ disabled?: boolean; target: 'table' | 'image' | null
 const emit = defineEmits<{
   (e: 'tableAction', action: TableAction): void
   (e: 'imageAction', action: ImageAction): void
+  // The menu has just opened, from a right click or a long press. A long press carries no
+  // `contextmenu` event on every platform, so the caller places the selection on this.
+  (e: 'open'): void
 }>()
 
 const { t } = useI18n()
@@ -64,7 +67,7 @@ defineExpose({ runTable, runImage })
 </script>
 
 <template>
-  <ContextMenu>
+  <ContextMenu @update:open="(isOpen: boolean) => { if (isOpen) emit('open') }">
     <!-- `disabled` restores the native browser menu and suppresses ours entirely. -->
     <ContextMenuTrigger :disabled="props.disabled" as-child>
       <slot />

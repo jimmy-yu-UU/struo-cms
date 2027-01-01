@@ -498,7 +498,7 @@ export default {
       altDialogTitle: '替代文字',
       altDialogDescription: '為螢幕閱讀器描述這張圖片，或留空以標示為裝飾性圖片。',
       altLabel: '替代文字',
-      table: '表格',
+      table: '表格', tableActions: '表格操作',
       addRowBefore: '在上方插入列', addRowAfter: '在下方插入列',
       addColumnBefore: '在左方插入欄', addColumnAfter: '在右方插入欄',
       deleteRow: '刪除列', deleteColumn: '刪除欄',

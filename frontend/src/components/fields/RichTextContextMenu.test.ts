@@ -123,6 +123,13 @@ describe('RichTextContextMenu', () => {
     expect(w.findAll('[data-cmd]')).toHaveLength(0)
     expect(w.find('[role="separator"]').exists()).toBe(false)
   })
+
+  it('emits open when the menu opens, and not for a closed menu', async () => {
+    w = build('table')
+    expect(w.emitted('open')).toBeUndefined()
+    await w.find('.target').trigger('contextmenu')
+    expect(w.emitted('open')).toHaveLength(1)
+  })
 })
 
 // Mirrors RichTextInput.vue's real shape: a capture-phase listener on a STRICT ANCESTOR of reka's

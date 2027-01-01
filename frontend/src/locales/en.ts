@@ -500,7 +500,7 @@ export default {
       altDialogTitle: 'Alt text',
       altDialogDescription: 'Describe this image for screen readers, or leave it empty to mark it as decorative.',
       altLabel: 'Alt text',
-      table: 'Table',
+      table: 'Table', tableActions: 'Table actions',
       addRowBefore: 'Add row above', addRowAfter: 'Add row below',
       addColumnBefore: 'Add column left', addColumnAfter: 'Add column right',
       deleteRow: 'Delete row', deleteColumn: 'Delete column',

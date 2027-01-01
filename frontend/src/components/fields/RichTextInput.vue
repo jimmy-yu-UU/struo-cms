@@ -2,6 +2,7 @@
 import { ref, watch, onBeforeUnmount, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEditor, EditorContent, type Editor } from '@tiptap/vue-3'
+import { Captions } from '@lucide/vue'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
@@ -13,6 +14,7 @@ import Superscript from '@tiptap/extension-superscript'
 import { Placeholder } from '@tiptap/extensions'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import MediaGrid from '../media/MediaGrid.vue'
 import RichTextBubbleMenu from './RichTextBubbleMenu.vue'
 import RichTextCommandButton from './RichTextCommandButton.vue'
@@ -28,8 +30,11 @@ import {
   type RichTextCommand, type RichTextCommandContext,
 } from './richTextCommands'
 import { HEADING_LEVELS, type HeadingLevel } from './richTextHeadings'
-import { isInEditorTable, type TableAction } from './richTextTableActions'
-import { isEditorImage, type ImageAction } from './richTextImageActions'
+import type { TableAction } from './richTextTableActions'
+import type { ImageAction } from './richTextImageActions'
+import {
+  resolvePressTarget, isTouchOrPen, placeSelection, focusEditorView, type PressTarget, type PressPoint,
+} from './richTextPress'
 import { createDialogFocus } from './richTextDialogFocus'
 import { RichTextSlashExtension } from './richTextSlashExtension'
 import type { FileRow } from '../media/FileThumbnail.vue'
@@ -353,6 +358,8 @@ function onHeadingSelect(level: HeadingLevel | null): void {
 
 function onTableAction(action: TableAction): void {
   if (!editor.value) return
+  // See focusEditorView: the menu that ran this action holds the focus, not the editor.
+  focusEditorView(editor.value.view)
   const chain = editor.value.chain().focus()
   const commands: Record<TableAction, () => void> = {
     addRowBefore: () => chain.addRowBefore().run(),
@@ -410,38 +417,56 @@ const contentRoot = ref<HTMLElement | null>(null)
 // is to flush a pending IME composition -- an accepted trade for a possibly-stale native menu
 // mid-composition.
 //
-// The image check runs BEFORE the table check, and the order is load-bearing: `<td><img></td>` is
-// legal content and isInEditorTable would match it too, so the reverse order misroutes a click on
-// the image to the table menu.
+// Which menu a press gets is decided by resolvePressTarget, which the touch handler below shares.
 function onContentContextMenu(e: MouseEvent): void {
+  // A long press can fire both this event and reka's own press timer; this path places the
+  // selection now, so the timer's later open has nothing left to place.
+  pendingPress = null
   const root = contentRoot.value
   const ed = editor.value
-  if (!root || !ed) { e.stopPropagation(); contextMenuTarget.value = null; return }
-
-  const img = isEditorImage(e.target, root)
-  if (img) {
-    if (props.disabled) { contextMenuTarget.value = null; return }
-    // posAtDOM, not posAtCoords like the table branch below: this handler already holds the <img>,
-    // so the position needs no layout. The <img> is never the node view's own `dom` (that is the
-    // [data-resize-container] wrapper) but it is that container's first descendant, so offset 0
-    // resolves to the position immediately before the image node -- which is what
-    // setNodeSelection needs.
-    contextMenuTarget.value = 'image'
-    ed.commands.setNodeSelection(ed.view.posAtDOM(img, 0))
-    return
-  }
-
-  if (!isInEditorTable(e.target, root)) { e.stopPropagation(); contextMenuTarget.value = null; return }
+  const hit = root && ed ? resolvePressTarget(e.target, root) : null
+  if (!hit) { e.stopPropagation(); contextMenuTarget.value = null; return }
   // Both disabled branches clear `target` rather than leaving it, so a read-only field can never
   // keep an action list armed from an earlier right-click made while it was still editable.
   if (props.disabled) { contextMenuTarget.value = null; return }
-  // Commands act on the current selection, so a right-click on a cell the caret is not in would
-  // otherwise apply to wherever the caret happens to be. posAtCoords needs real layout to resolve
-  // accurate coordinates, and jsdom lays nothing out -- this line needs a live browser check, not a
-  // jsdom test, to confirm the resolved position really does land in the cell under the cursor.
-  const at = ed.view.posAtCoords({ left: e.clientX, top: e.clientY })
-  if (at) ed.commands.focus(at.pos)
-  contextMenuTarget.value = 'table'
+  contextMenuTarget.value = hit.kind
+  if (ed) placeSelection(ed, hit, { x: e.clientX, y: e.clientY })
+}
+
+// A touch or pen press is what starts reka's long-press timer, and iOS Safari sends no
+// `contextmenu` at all, so the menu's content is decided here as well. A press anywhere that has no
+// menu is stopped before reka sees it: no timer runs, no empty menu opens, and the browser's own
+// long-press text selection is left alone.
+//
+// The press itself moves no selection and takes no focus, so scrolling with a finger over the text
+// does not disturb the caret. The selection is placed when the menu opens (onContextMenuOpen).
+let pendingPress: { hit: PressTarget; point: PressPoint } | null = null
+
+function onContentPointerDown(e: PointerEvent): void {
+  if (!isTouchOrPen(e)) return
+  pendingPress = null
+  const root = contentRoot.value
+  const hit = root && editor.value ? resolvePressTarget(e.target, root) : null
+  if (!hit) { e.stopPropagation(); contextMenuTarget.value = null; return }
+  if (props.disabled) { contextMenuTarget.value = null; return }
+  contextMenuTarget.value = hit.kind
+  pendingPress = { hit, point: { x: e.clientX, y: e.clientY } }
+}
+
+function onContextMenuOpen(): void {
+  const press = pendingPress
+  pendingPress = null
+  if (press && editor.value) placeSelection(editor.value, press.hit, press.point)
+}
+
+// Read while rendering, so the toolbar follows the selection (tiptap's editor state is reactive).
+function caretInTable(): boolean {
+  return !props.disabled && !!editor.value?.isActive('table')
+}
+
+function imageSelected(): boolean {
+  const ed = editor.value
+  return !props.disabled && !!ed && selectedNodeOf(ed)?.type.name === 'image'
 }
 
 const imageAltDialogOpen = ref(false)
@@ -463,6 +488,7 @@ function onImageAction(action: ImageAction): void {
   if (!ed) return
   if (action === 'deleteImage') {
     // The context-menu handler above put a NodeSelection on the image, so this deletes that node.
+    focusEditorView(ed.view)
     ed.chain().focus().deleteSelection().run()
     return
   }
@@ -525,13 +551,19 @@ defineExpose({ editor, insertImage })
         :active-color="(editor.getAttributes('textStyle').color as string | undefined) ?? null"
         @pick="(c: string) => editor!.chain().focus().setColor(c).run()"
         @clear="editor!.chain().focus().unsetColor().run()" />
-      <RichTextTableMenu :disabled="disabled" @insert="onTableInsert" @custom-size="openTableSizeDialog" />
+      <RichTextTableMenu :disabled="disabled" :in-table="caretInTable()" @insert="onTableInsert"
+        @custom-size="openTableSizeDialog" @table-action="onTableAction" />
+      <Button v-if="imageSelected()" type="button" variant="ghost" size="icon" data-cmd="imageAlt"
+        :aria-label="t('fields.richtext.editAlt')" :title="t('fields.richtext.editAlt')"
+        @click="onImageAction('editAlt')">
+        <Captions />
+      </Button>
       <RichTextCommandButton v-for="cmd in TOOLBAR_AFTER_TABLE" :key="cmd.id" :command="cmd"
         :editor="editor" :disabled="disabled" @run="runCommand(cmd)" />
     </div>
-    <div ref="contentRoot" @contextmenu.capture="onContentContextMenu">
+    <div ref="contentRoot" @contextmenu.capture="onContentContextMenu" @pointerdown.capture="onContentPointerDown">
       <RichTextContextMenu :disabled="disabled" :target="contextMenuTarget"
-        @table-action="onTableAction" @image-action="onImageAction">
+        @table-action="onTableAction" @image-action="onImageAction" @open="onContextMenuOpen">
         <EditorContent class="rich-text__content min-h-32 overflow-x-auto p-2.5" :editor="editor"
           @click.self="editor?.chain().focus().run()" />
       </RichTextContextMenu>
