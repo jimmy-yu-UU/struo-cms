@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted, useId } from 'vue'
 import { Folder, Pencil, Trash2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -45,6 +45,10 @@ function onCardClick(ev: MouseEvent, id: string): void {
   if (props.selecting || ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleBatchSelect(id); return }
   emit('open', id)
 }
+// One id per list and folder, so that two lists on a page never share one.
+const uid = useId()
+const checkId = (id: string): string => `${uid}-check-${id}`
+
 function isPicked(id: string): boolean {
   return props.selection.folders.includes(id)
 }
@@ -132,10 +136,11 @@ defineExpose({ toggleBatchSelect })
            @dragover.prevent="onDragOver($event, f.id)"
            @dragleave="onDragLeave"
            @drop.prevent="onDrop($event, f.id)">
-        <label v-if="showChecks">
+        <label v-if="showChecks" :for="checkId(f.id)" class="relative">
+          <span class="sr-only">{{ selectLabel(f.name, $t) }}</span>
           <Checkbox
+            :id="checkId(f.id)"
             :model-value="isPicked(f.id)"
-            :aria-label="selectLabel(f.name, $t)"
             @update:model-value="toggleBatchSelect(f.id)"
           />
         </label>

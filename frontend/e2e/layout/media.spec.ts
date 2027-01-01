@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { guid, LONG_FOLDER_NAME } from './mockData'
-import { nextFrames, scrollSettled, setSidebar } from './helpers'
+import { nextFrames, scrollSettled, setSidebar, sizeOf } from './helpers'
 import { en, HAS_TRADITIONAL_CHINESE } from './labels'
 
 // The name the list leaves for itself: with the detail columns shown at least this much, otherwise
@@ -237,6 +237,30 @@ test.describe('selecting without a keyboard', () => {
     await page.keyboard.press('Escape')
     await expect(selectButton(page)).toHaveAttribute('aria-pressed', 'false')
     await expect(page.locator('.media-selection-toolbar')).toHaveCount(0)
+  })
+})
+
+test.describe('the checkbox of a folder card', () => {
+  test.use({ size: sizeOf(1280) })
+
+  test('leaves the card draggable, toggles once from its padding and adds no overflow', async ({ page, mock, browserName }) => {
+    // Playwright's mouse does not start a native drag in WebKit, with or without the checkboxes.
+    test.skip(browserName === 'webkit', 'no native drag in WebKit')
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    const cards = page.locator('.folder-card')
+    await cards.nth(1).locator('.folder-card__name').dragTo(cards.nth(0))
+    await expect.poll(() => mock.updates.length, 'a drag without checkboxes moves the folder').toBe(1)
+    await selectButton(page).click()
+    await page.locator('.folder-card label').first().click({ position: { x: 1, y: 1 } })
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await expect(page.getByRole('dialog'), 'a tap on the padding opens nothing').toHaveCount(0)
+    await page.locator('.folder-card label').first().click({ position: { x: 1, y: 1 } })
+    await expect(page.getByText('0 selected')).toBeVisible()
+    const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+    expect(widths.scroll, 'the page is as wide as the window').toBe(widths.client)
+    await cards.nth(2).locator('.folder-card__name').dragTo(cards.nth(0))
+    await expect.poll(() => mock.updates.length, 'a drag with checkboxes shown moves the folder').toBe(2)
   })
 })
 

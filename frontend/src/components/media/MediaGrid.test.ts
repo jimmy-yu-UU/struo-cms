@@ -304,8 +304,8 @@ describe('MediaGrid selecting', () => {
     const w = mountGrid({ selecting: true, canMove: true })
     const boxes = w.findAll('[role="checkbox"]')
     expect(boxes).toHaveLength(2)
-    expect(boxes[0].attributes('aria-label')).toContain('a.png')
-    expect(boxes[1].attributes('aria-label')).toContain('b.png')
+    expect(w.get(`label[for="${boxes[0].attributes('id')}"]`).text()).toContain('a.png')
+    expect(w.get(`label[for="${boxes[1].attributes('id')}"]`).text()).toContain('b.png')
   })
 
   it('shows no checkbox while it is off and nothing is selected', () => {

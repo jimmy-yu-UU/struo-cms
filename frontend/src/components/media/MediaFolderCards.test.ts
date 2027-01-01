@@ -401,7 +401,7 @@ describe('MediaFolderCards selecting', () => {
     const w = mountCards(false, { selecting: true, canMove: true })
     const boxes = w.findAll('[role="checkbox"]')
     expect(boxes).toHaveLength(2)
-    expect(boxes[0].attributes('aria-label')).toContain('Alpha')
+    expect(w.get(`label[for="${boxes[0].attributes('id')}"]`).text()).toContain('Alpha')
   })
 
   it('toggles the folder on a tap of the card or of its open control, and never opens it', async () => {

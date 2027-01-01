@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import FileThumbnail, { type FileRow } from './FileThumbnail.vue'
 import MediaContextMenu from './MediaContextMenu.vue'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -51,6 +51,10 @@ function isSelected(id: string): boolean {
     ? !!props.selectedIds?.includes(id)
     : props.selectable === true && props.selectedId === id
 }
+// One id per grid and item, so that two grids on a page never share one.
+const uid = useId()
+const checkId = (id: string): string => `${uid}-check-${id}`
+
 function isPicked(id: string): boolean {
   return props.selection.files.includes(id)
 }
@@ -139,10 +143,11 @@ defineExpose({ toggleBatchSelect })
       <!-- A sibling of the tile button, not a child of it, so a checkbox click never bubbles
            into the tile's own onClick and needs no .stop. The label passes a tap on the padding
            around the checkbox to the checkbox itself. -->
-      <label v-if="showChecks" class="media-tile__check absolute left-1 top-1">
+      <label v-if="showChecks" :for="checkId(f.id)" class="media-tile__check absolute left-1 top-1">
+        <span class="sr-only">{{ f.fileName }}{{ $t('fields.namePairSeparator') }}{{ $t('media.selectItem') }}</span>
         <Checkbox
+          :id="checkId(f.id)"
           :model-value="isPicked(f.id)"
-          :aria-label="`${f.fileName}${$t('fields.namePairSeparator')}${$t('media.selectItem')}`"
           @update:model-value="toggleBatchSelect(f.id)"
         />
       </label>
