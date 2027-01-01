@@ -32,7 +32,8 @@ This version has no new migration and no breaking change.
 - `pnpm e2e:layout` checks that every page and dialog it knows can be reached at seven window sizes, with
   a mocked API. CI runs it in a job of its own, `layout`: Chromium, Firefox and WebKit each get a job
   that serves the admin image and needs no API or database. The `e2e` job runs the `core` tests in
-  Chromium only. `pnpm e2e:typecheck` type-checks the `core` and `layout` Playwright specs (not `e2e/sample`), which `pnpm build` leaves out.
+  Chromium only. `pnpm e2e:typecheck` type-checks the `core` and `layout` Playwright specs (not
+  `e2e/sample`), which `pnpm build` leaves out.
 
 ### Changed
 
@@ -49,8 +50,6 @@ This version has no new migration and no breaking change.
 ### Fixed
 
 - The folded sidebar scrolls when the collections do not fit the window.
-- A sign-in that fails while the interface-language list is open shows its message as soon as the list
-  closes, and the message takes the focus so that a screen reader announces it.
 - In Safari and on Android, the editor's toolbar did nothing on an untouched text that ends in a code
   block or a table.
 - A click on an image's resize handle without dragging stored the width the image had on that screen.
