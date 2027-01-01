@@ -139,6 +139,23 @@ export async function settled(page: Page): Promise<void> {
 }
 
 // One line per thing the current page does not let a person reach; empty when all is reachable.
+// The stylesheets that did not load. `link.sheet` is set even when the request failed, so the rules
+// are read: a sheet that failed has none, or cannot be read. A page measured without its styles
+// gives findings that mean nothing.
+export function unloadedStylesheets(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')]
+      .filter((link) => {
+        try {
+          return !link.sheet || link.sheet.cssRules.length === 0
+        } catch {
+          return true
+        }
+      })
+      .map((link) => link.href),
+  )
+}
+
 export async function reach(page: Page): Promise<string[]> {
   await settled(page)
   return page.evaluate(findUnreachable)

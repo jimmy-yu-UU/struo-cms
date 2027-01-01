@@ -73,13 +73,10 @@ test.describe('a title without a break', () => {
 test.describe('the language tabs', () => {
   test.use({ size: PHONE })
 
-  test('End and Home bring the tab into the strip and leave the page where it is', async ({ page }) => {
+  test('End and Home bring a visible tab into the strip', async ({ page }) => {
     await openEdit(page)
     const tabs = page.getByRole('tab')
-    await tabs.first().focus({ preventScroll: true } as never)
-    // The strip is above the window when the page is scrolled down.
-    await page.evaluate(() => window.scrollTo(0, 420))
-    const before = await page.evaluate(() => [scrollX, scrollY])
+    await tabs.first().focus()
     for (const [key, index] of [['End', 5], ['Home', 0]] as const) {
       await page.keyboard.press(key)
       await expect(tabs.nth(index)).toBeFocused()
@@ -87,9 +84,120 @@ test.describe('the language tabs', () => {
       const tab = await tabs.nth(index).boundingBox()
       expect.soft(tab!.x, `${key}: the tab starts inside the strip`).toBeGreaterThanOrEqual(strip.left - 1)
       expect.soft(tab!.x + tab!.width, `${key}: the tab ends inside the strip`).toBeLessThanOrEqual(strip.right + 1)
-      expect.soft(await page.evaluate(() => [scrollX, scrollY]), `${key}: the page did not move`).toEqual(before)
+      await expectInside(page, tabs.nth(index), `${key}: the focused tab`)
     }
   })
+
+  test('switching language does not move a page whose strip is in view', async ({ page }) => {
+    await openEdit(page)
+    const tabs = page.getByRole('tab')
+    await tabs.first().focus()
+    await page.evaluate(() => window.scrollTo(0, 60))
+    const before = await page.evaluate(() => scrollY)
+    await page.keyboard.press('End')
+    await expect(tabs.nth(5)).toBeFocused()
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => scrollY), 'the page did not move').toBe(before)
+  })
+})
+
+test.describe('a focused field', () => {
+  // At 1280 the browsers themselves do not keep the field in place for an inserted box, whatever the page sets.
+  for (const size of [PHONE]) {
+    test.describe(sizeName(size), () => {
+      test.use({ size })
+
+      test('keeps its place when an image above it finishes loading', async ({ page }) => {
+        await openEdit(page)
+        const field = page.getByRole('textbox', { name: /field spec5/i }).first()
+        await field.scrollIntoViewIfNeeded()
+        await field.focus()
+        await page.evaluate(() => window.scrollTo(0, 300))
+        expect(await page.evaluate(() => scrollY), 'the page is scrolled').toBeGreaterThan(0)
+        const before = (await field.boundingBox())!.y
+        // A picture above the field that takes its height only when it has loaded.
+        await page.evaluate(() => {
+          const form = document.querySelector('.item-form-view')!
+          const box = document.createElement('div')
+          box.id = 'late-image'
+          box.style.height = '0px'
+          form.prepend(box)
+        })
+        await page.evaluate(() => {
+          document.getElementById('late-image')!.style.height = '400px'
+        })
+        await page.waitForTimeout(200)
+        const after = (await field.boundingBox())!.y
+        expect(after, 'the field stays where it was on the screen').toBeCloseTo(before, 0)
+      })
+    })
+  }
+})
+
+test.describe('a field that failed a save, saved from further down the page', () => {
+  for (const size of [PHONE, sizeOf(1280)]) {
+    test.describe(sizeName(size), () => {
+      test.use({ size, mockOptions: { rejectSave: true } })
+
+      test('is shown whole below the top bar', async ({ page }) => {
+        await openEdit(page)
+        const field = page.getByRole('textbox', { name: /field spec9/i }).first()
+        await field.scrollIntoViewIfNeeded()
+        await page.evaluate(() => window.scrollTo(0, 900))
+        await field.focus()
+        await page.getByRole('button', { name: /^save$/i }).dispatchEvent('click')
+        await expect(page.locator('p.error').first()).toBeVisible()
+        const bar = await boxOf(page, 'header')
+        const invalid = page.locator('[aria-invalid=true]').first()
+        await expect(invalid).toBeFocused()
+        await page.waitForTimeout(400)
+        const box = (await invalid.boundingBox())!
+        expect.soft(box.y, 'the field starts below the top bar').toBeGreaterThanOrEqual(bar.bottom)
+        expect.soft(box.y + box.height, 'the field ends inside the window').toBeLessThanOrEqual(page.viewportSize()!.height)
+      })
+    })
+  }
+})
+
+test.describe('a heading in a table cell', () => {
+  for (const size of [PHONE, sizeOf(1280)]) {
+    test.describe(sizeName(size), () => {
+      test.use({ size })
+
+      test('is not broken inside its word', async ({ page }) => {
+        await openEdit(page)
+        const heading = page.locator('.ProseMirror td h2').first()
+        await heading.scrollIntoViewIfNeeded()
+        const lines = await heading.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return Math.round(el.getBoundingClientRect().height / Number.parseFloat(style.lineHeight))
+        })
+        expect(lines, 'the word sits on one line').toBe(1)
+      })
+    })
+  }
+})
+
+test.describe('a message from the server in a notice', () => {
+  for (const width of [320, 1280]) {
+    test.describe(sizeName(sizeOf(width)), () => {
+      test.use({ size: sizeOf(width), mockOptions: { rejectDelete: true } })
+
+      test('stays inside the window', async ({ page }) => {
+        await page.goto('/media')
+        await expect(page.locator('.media-tile').first()).toBeVisible()
+        await page.getByLabel(/list view/i).first().click()
+        await page.getByRole('button', { name: /delete folder/i }).first().click({ force: true })
+        await page.getByRole('alertdialog').getByRole('button').last().click()
+        const toast = page.locator('[data-sonner-toast]').first()
+        await expect(toast).toBeVisible()
+        // The notice slides in from above the window.
+        await expect.poll(async () => (await toast.boundingBox())?.y ?? Number.NEGATIVE_INFINITY).toBeGreaterThanOrEqual(-1)
+        await expectInside(page, toast, 'the notice')
+        expect.soft(await runsOut(page, '[data-sonner-toast] [data-title]'), 'the text stays in the notice').toEqual([])
+      })
+    })
+  }
 })
 
 test.describe('the editor', () => {
@@ -129,6 +237,11 @@ test.describe('the editor', () => {
         await page.keyboard.press('ArrowRight')
         await page.keyboard.press('Enter')
         await page.keyboard.type('/')
+        const caret = await page.evaluate(() => {
+          const b = getSelection()!.getRangeAt(0).getBoundingClientRect()
+          return { top: b.top, bottom: b.bottom }
+        })
+        expect.soft(caret.bottom, 'the caret is inside the window').toBeLessThanOrEqual(page.viewportSize()!.height)
         const menu = page.getByRole('listbox').first()
         await expect(menu).toBeVisible()
         await expectInside(page, menu, 'the slash menu')

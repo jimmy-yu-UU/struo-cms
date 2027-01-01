@@ -133,9 +133,12 @@ export function extraCollections(count: number): Json[] {
 
 const SIX_COLUMN_TABLE = `<table><tbody><tr>${'<td><p>Specification</p></td>'.repeat(6)}</tr></tbody></table>`
 
+// Headings in cells, one of them next to a long unbroken value.
+const HEADING_TABLE = `<table><tbody><tr><td><h2>Measurement</h2></td><td><h3>Specification</h3></td><td><p>${LONG_URL}</p></td></tr></tbody></table>`
+
 function richBody(long: boolean): string {
   if (!long) return '<p>Short text</p>'
-  return `<p>${LONG_URL}</p>${SIX_COLUMN_TABLE}${LONG_CODE_BLOCK}`
+  return `<p>${LONG_URL}</p>${SIX_COLUMN_TABLE}${HEADING_TABLE}${LONG_CODE_BLOCK}`
 }
 
 export function product(n: number, long: boolean): Json {
@@ -167,12 +170,15 @@ export function product(n: number, long: boolean): Json {
   }
 }
 
+export const WORD_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+const FILE_TYPES = ['text/plain', 'image/png', 'text/plain', WORD_TYPE]
+
 export function files(long: boolean): Json[] {
-  return [1, 2, 3].map((n) => ({
+  return [1, 2, 3, 4].map((n) => ({
     id: guid(n),
     version: 1,
     fileName: fileName(n, long),
-    contentType: n === 2 ? 'image/png' : 'text/plain',
+    contentType: FILE_TYPES[n - 1],
     size: 1024 * n,
     width: n === 2 ? 1 : null,
     height: n === 2 ? 1 : null,
@@ -185,6 +191,7 @@ export function files(long: boolean): Json[] {
 
 function fileName(n: number, long: boolean): string {
   if (n === 1) return long ? `${'Long_file_name_'.repeat(8)}.pdf` : 'report.pdf'
+  if (n === 4) return 'contract.docx'
   return n === 2 ? 'photo.png' : 'notes.txt'
 }
 

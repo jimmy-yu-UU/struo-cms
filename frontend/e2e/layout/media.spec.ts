@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, SIZES, sizeName, test } from './layoutTest'
+import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
 import { LONG_FOLDER_NAME } from './mockData'
 
 // The name the list leaves for itself: with the detail columns shown at least this much, otherwise
@@ -22,9 +22,14 @@ async function setSidebar(page: Page, state: 'expanded' | 'collapsed'): Promise<
   await expect(sidebar).toHaveAttribute('data-state', state)
 }
 
-const WIDTHS = [375, 768, 820, 1024, 1280]
-for (const width of WIDTHS) {
-  const size = SIZES.find((s) => s.width === width)!
+// 1193 and 1440 leave the list wide enough for the detail columns with the sidebar open.
+const SIZES_TESTED: Size[] = [
+  ...[375, 768, 820, 1024, 1280].map((w) => SIZES.find((s) => s.width === w)!),
+  { width: 1193, height: 800, touch: false },
+  WIDE,
+]
+for (const size of SIZES_TESTED) {
+  const width = size.width
   // The desktop sidebar can be folded away; below it is a drawer.
   const states = width > 768 ? (['expanded', 'collapsed'] as const) : ([undefined] as const)
   for (const state of states) {
@@ -110,6 +115,27 @@ test.describe('a confirmation with a long name', () => {
         }
         const widths = await dialog.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
         expect.soft(widths.scroll, 'the text stays inside the dialog').toBeLessThanOrEqual(widths.client)
+      })
+    })
+  }
+})
+
+test.describe('inside a folder with a long name', () => {
+  for (const width of [375, 1280]) {
+    test.describe(sizeName(SIZES.find((s) => s.width === width)!), () => {
+      test.use({ size: SIZES.find((s) => s.width === width)! })
+
+      test('the path stays inside the window', async ({ page }) => {
+        await page.goto('/media')
+        await expect(page.locator('.media-tile').first()).toBeVisible()
+        await page.getByRole('button', { name: new RegExp(LONG_FOLDER_NAME.slice(0, 20)) }).first().click()
+        const crumb = page.locator('.media-crumb')
+        await expect(crumb.getByText(LONG_FOLDER_NAME)).toBeVisible()
+        const box = (await crumb.boundingBox())!
+        const window = page.viewportSize()!
+        expect.soft(box.x + box.width, 'the path ends inside the window').toBeLessThanOrEqual(window.width)
+        const inner = await crumb.evaluate((el) => [...el.children].map((c) => c.getBoundingClientRect().right))
+        expect.soft(Math.max(...inner), 'every part of the path ends inside the window').toBeLessThanOrEqual(window.width)
       })
     })
   }

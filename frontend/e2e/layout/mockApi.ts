@@ -32,6 +32,8 @@ export type MockOptions = {
   rejectSave?: boolean
   // The products collection has a label without a break.
   longLabel?: boolean
+  // Deleting an item fails with a long message without a break.
+  rejectDelete?: boolean
 }
 
 export type MockHandle = {
@@ -57,6 +59,10 @@ function schemaOf(options: Required<MockOptions>): Json[] {
 
 const LONG_LABEL = 'Catalogue_of_products_'.repeat(5)
 const LONG_MESSAGE = 'The_value_is_refused_because_'.repeat(5)
+
+function refusedDelete(route: Route): Promise<void> {
+  return route.fulfill({ status: 400, json: { success: false, error: { code: 'BAD_REQUEST', message: LONG_MESSAGE } } })
+}
 
 function rejection(route: Route): Promise<void> {
   return route.fulfill({
@@ -198,6 +204,7 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
     return route.fulfill({ status: 200, contentType: 'image/png', body: ONE_PIXEL_PNG })
   }
   if (ctx.method === 'PUT' && ctx.options.rejectSave && segments[0] === 'items' && segments[1] === PRODUCTS) return rejection(route)
+  if (ctx.method === 'DELETE' && ctx.options.rejectDelete && segments[0] === 'items') return refusedDelete(route)
   if (segments[0] === 'items') return revisionAnswer(ctx, segments, route) ?? itemsAnswer(ctx, segments, route)
   return accountAnswer(ctx, segments, route)
 }
@@ -220,6 +227,7 @@ const DEFAULTS: Required<MockOptions> = {
   longContent: true,
   rejectSave: false,
   longLabel: false,
+  rejectDelete: false,
 }
 
 // Answers every /api request from fixed data, so no API, database or password is needed. A request

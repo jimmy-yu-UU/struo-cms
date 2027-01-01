@@ -24,8 +24,8 @@ export const sizeName = (size: Size): string => `${size.width}x${size.height}`
 // that message is expected.
 const isSignedOutCheck = (url: string, text: string): boolean => url.endsWith('/api/auth/me') && text.includes('401')
 
-// A refused save is answered with 422; the browser logs it as an error of its own.
-const isExpectedRejection = (url: string, text: string): boolean => url.includes('/api/items/') && text.includes('status of 422')
+// A refused save or delete is answered with 400 or 422; the browser logs it as an error of its own.
+const isExpectedRejection = (url: string, text: string): boolean => url.includes('/api/items/') && /status of (400|422)/.test(text)
 
 // Only what the admin itself logs counts: a browser extension or ad blocker logs its own requests.
 const isOwnMessage = (url: string, baseURL: string | undefined): boolean => {

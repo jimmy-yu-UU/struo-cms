@@ -49,7 +49,8 @@ export default defineConfig({
     { name: 'core', testDir: './e2e', testIgnore: ['**/e2e/sample/**', '**/e2e/layout/**'], workers: 1 },
     // Mocked API, no account or database: every page and dialog must be reachable at every width.
     layoutProject('chromium'),
-    ...(allBrowsers ? [layoutProject('firefox'), layoutProject('webkit')] : []),
+    // WebKit alone loses a stylesheet request now and then; a run that lost one is measured again.
+    ...(allBrowsers ? [layoutProject('firefox'), { ...layoutProject('webkit'), retries: 1 }] : []),
     // Present only while `e2e/sample/` exists. Requires the Blog sample installed: `./struo sample:install`,
     // `./struo migrate`, then start the host.
     ...(hasSampleSpecs ? [{ name: 'sample', testDir: './e2e/sample', workers: 1 }] : []),

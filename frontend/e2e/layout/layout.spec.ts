@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test } from './layoutTest'
-import { reach } from './reach'
+import { reach, unloadedStylesheets } from './reach'
 import { AUTH_GROUP, GROUPS, type Scenario } from './scenarios'
 
 const DRAWER_MAX_WIDTH = 768
@@ -14,6 +14,8 @@ async function measure(page: Page, scenario: Scenario): Promise<string[]> {
     await page.goto('about:blank')
     await page.goto(scenario.url)
     await scenario.ready(page)
+    const unloaded = await unloadedStylesheets(page)
+    if (unloaded.length > 0) return [`stylesheet did not load: ${unloaded.join(' ')}`]
     await scenario.open?.(page, (problem) => notes.push(problem))
     await expect(scenario.opened(page)).toBeVisible()
   } catch (error) {

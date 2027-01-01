@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { reach } from './reach'
+import { reach, unloadedStylesheets } from './reach'
 
 // `reach` is the yardstick of the layout suite, so it is checked on small pages whose answer is known.
 test.use({ viewport: { width: 400, height: 300 } })
@@ -156,5 +156,27 @@ test.describe('reach accepts', () => {
       rtl.scrollLeft = -450
     })
     expect(await reach(page)).toEqual([])
+  })
+})
+
+test.describe('unloadedStylesheets', () => {
+  // The page and its stylesheet share an origin, as the admin's do.
+  const html = '<head><link rel="stylesheet" href="/site.css"></head><body>x</body>'
+  const serve = async (page: Page, css: (route: import('@playwright/test').Route) => Promise<void>) => {
+    await page.route('http://styles.test/**', (route) =>
+      route.request().url().endsWith('/site.css') ? css(route) : route.fulfill({ contentType: 'text/html', body: html }),
+    )
+    await page.goto('http://styles.test/page').catch(() => undefined)
+  }
+
+  test('lists a stylesheet whose request failed', async ({ page }) => {
+    await serve(page, (route) => route.abort())
+    expect(await unloadedStylesheets(page)).toEqual(['http://styles.test/site.css'])
+  })
+
+  test('lists nothing when the stylesheet loaded', async ({ page }) => {
+    await serve(page, (route) => route.fulfill({ contentType: 'text/css', body: 'body { color: red }' }))
+    await page.waitForLoadState('load')
+    expect(await unloadedStylesheets(page)).toEqual([])
   })
 })
