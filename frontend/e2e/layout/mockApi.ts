@@ -39,6 +39,8 @@ export type MockOptions = {
 export type MockHandle = {
   // Every /api request the mock had no answer for; a test asserts this stays empty.
   readonly unmatched: string[]
+  // The updates of a file or a folder the page sent, in order: `PUT <collection>/<id>` and the body.
+  readonly updates: Array<{ target: string; body: unknown }>
 }
 
 const ONE_PIXEL_PNG = Buffer.from(
@@ -46,7 +48,13 @@ const ONE_PIXEL_PNG = Buffer.from(
   'base64',
 )
 
-type Context = { options: Required<MockOptions>; path: string; method: string; body: unknown }
+type Context = {
+  options: Required<MockOptions>
+  path: string
+  method: string
+  body: unknown
+  updates: MockHandle['updates']
+}
 
 function ok(route: Route, data: unknown, meta?: Json): Promise<void> {
   return route.fulfill({ status: 200, json: { success: true, data, meta } })
@@ -145,6 +153,10 @@ function itemOne(name: string, long: boolean): Json | undefined {
 function itemsAnswer(ctx: Context, segments: string[], route: Route): Promise<void> | undefined {
   const [, name, id] = segments
   const long = ctx.options.longContent
+  if (ctx.method === 'PUT' && segments.length === 3 && (name === 'file' || name === 'mediaFolder')) {
+    ctx.updates.push({ target: `${name}/${id}`, body: ctx.body })
+    return ok(route, { ...(ctx.body as Json), id }, { version: 2 })
+  }
   if (ctx.method !== 'GET') return undefined
   if (segments.length === 2) {
     const rows = itemList(name, long)
@@ -236,6 +248,7 @@ const DEFAULTS: Required<MockOptions> = {
 export async function mockApi(page: Page, given: MockOptions = {}, origin?: string): Promise<MockHandle> {
   const options = { ...DEFAULTS, ...given }
   const unmatched: string[] = []
+  const updates: MockHandle['updates'] = []
   await page.addInitScript((locale) => {
     try {
       localStorage.setItem('struo.uiLocale', locale)
@@ -250,11 +263,11 @@ export async function mockApi(page: Page, given: MockOptions = {}, origin?: stri
       unmatched.push(`other origin: ${request.url()}`)
       return route.fulfill({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'Wrong origin' } } })
     }
-    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request) }
+    const ctx: Context = { options, path: new URL(request.url()).pathname.slice('/api'.length), method: request.method(), body: jsonBody(request), updates }
     const done = answer(ctx, route)
     if (done) return done
     unmatched.push(`${ctx.method} ${ctx.path}`)
     return route.fulfill({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'No mock' } } })
   })
-  return { unmatched }
+  return { unmatched, updates }
 }

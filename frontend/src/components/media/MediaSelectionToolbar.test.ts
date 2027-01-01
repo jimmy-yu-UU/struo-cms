@@ -64,4 +64,9 @@ describe('MediaSelectionToolbar', () => {
     const w = mountToolbar({ selection: { files: ['f1'], folders: ['d1'] }, canMoveFiles: true, canMoveFolders: true })
     expect(w.find('[data-test="selection-move"]').attributes('disabled')).toBeUndefined()
   })
+
+  it('wraps its controls when the window is narrow', () => {
+    const w = mountToolbar({ selection: { files: ['f1'], folders: [] }, canMoveFiles: true, canMoveFolders: true })
+    expect(w.get('.media-selection-toolbar').classes()).toContain('flex-wrap')
+  })
 })

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { FolderPlus, Upload, Trash2, Undo2, ChevronRight, LayoutGrid, List } from '@lucide/vue'
+import { FolderPlus, Upload, Trash2, Undo2, ChevronRight, LayoutGrid, List, ListChecks } from '@lucide/vue'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Toggle } from '@/components/ui/toggle'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import DataTablePagination from '@/components/data/DataTablePagination.vue'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -32,6 +33,7 @@ import { MEDIA_FOLDER_COLLECTION } from '../lib/frameworkCollections'
 import { purgeConfirm, deleteConfirm } from '../lib/deleteAction'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
+import { useSelectMode } from '@/composables/useSelectMode'
 import { ApiError } from '../api/apiClient'
 import { performMove } from '../lib/mediaMoveActions'
 import { isNoOpMove, type MovePayload } from '../lib/mediaMove'
@@ -105,6 +107,23 @@ const canMoveFiles = computed(() => canWrite.value && canReadFolders.value)
 const canManageFolders = computed(() => canReadFolders.value && auth.canWrite(MEDIA_FOLDER_COLLECTION))
 const canDeleteFolders = computed(() => canReadFolders.value && auth.canDelete(MEDIA_FOLDER_COLLECTION))
 const searchActive = computed(() => search.value.trim().length > 0)
+
+// Selection mode: items are selected with a tap instead of Ctrl/Shift-click. It is offered in the
+// active list to a user who can move files or folders, and ends with the selection.
+const canSelect = computed(() => mode.value === 'active' && (canMoveFiles.value || canManageFolders.value))
+const { selecting, toggle: toggleSelecting, end: endSelecting } = useSelectMode({
+  available: canSelect,
+  clear: clearSelection,
+  // Escape belongs to a dialog while one is open.
+  blocked: () => selected.value !== null || moveDialogOpen.value || createOpen.value || uploadOpen.value || renameTarget.value !== null,
+})
+const root = ref<HTMLElement | null>(null)
+// Clear selection also leaves the mode; its button is gone by then, so the focus goes to the
+// button that brought the mode in.
+function onClearSelection(): void {
+  endSelecting()
+  void nextTick(() => root.value?.querySelector<HTMLElement>('[data-test=select-mode]')?.focus())
+}
 // The trash is a flat recycle bin across all folders (mirrors CollectionListView's trash mode
 // which also drops per-collection scoping) -- folder cards/breadcrumbs don't apply there.
 const visibleFolders = computed(() =>
@@ -176,7 +195,7 @@ function onModeToggle(value: unknown): void {
   if (value === 'active' || value === 'trash') setMode(value)
 }
 function onViewToggle(value: unknown): void {
-  if (value === 'grid' || value === 'list') view.value = value
+  if ((value === 'grid' || value === 'list') && value !== view.value) { clearSelection(); view.value = value }
 }
 // These two reload `files.value` exactly like search/page/mode already
 // do, so a stale selection surviving one of them is not just staleness -- it is a SILENT SUCCESS
@@ -372,7 +391,7 @@ async function onDropOn(targetFolderId: string | null, payload: MovePayload): Pr
 // single-item context-menu move funnel through it -- and after either one, the current
 // `selection`'s ids may have left the listing once the dialog's move settles and reloads.
 function onMoveSubmit(targetFolderId: string | null): void {
-  clearSelection()
+  endSelecting()
   void onDropOn(targetFolderId, movePayload.value)
 }
 
@@ -430,11 +449,11 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
   goToBreadcrumb, onCreateFolder, onRenameFolder, onRemoveFolder, createOpen, renameTarget,
   mode, setMode, onModeToggle, onViewToggle, view, showTrashSwitch, onRestore, onPurge,
   onDropOn, moveDialogOpen, movePayload, onMoveSubmit, onRequestMove, onRemoveFile,
-  selection, clearSelection, onToggleSelect })
+  selection, clearSelection, onToggleSelect, selecting })
 </script>
 
 <template>
-  <section class="media-library">
+  <section ref="root" class="media-library">
     <PageHeader :title="t('media.title')" :caption="totalKnown ? t('media.count', { n: total }) : undefined">
       <template #actions>
         <Button v-if="canManageFolders" type="button" variant="outline" :disabled="creatingFolder" @click="createOpen = true">
@@ -450,6 +469,17 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
 
     <ListToolbar :search-value="search" :search-placeholder="t('media.searchPlaceholder')" @search="onSearchInput">
       <template #filters>
+        <Toggle
+          v-if="canSelect"
+          variant="outline"
+          data-test="select-mode"
+          :model-value="selecting"
+          @update:model-value="toggleSelecting()"
+        >
+          <ListChecks class="size-4" aria-hidden="true" />
+          {{ t('media.selectMode') }}
+        </Toggle>
+
         <ToggleGroup
           v-if="showTrashSwitch"
           type="single"
@@ -501,7 +531,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
     <MediaSelectionToolbar
       v-if="mode === 'active'"
       :selection="selection" :can-move-files="canMoveFiles" :can-move-folders="canManageFolders"
-      @request-move="onRequestMove" @clear="clearSelection"
+      @request-move="onRequestMove" @clear="onClearSelection"
     />
 
     <p
@@ -570,7 +600,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
         <MediaFolderCards v-if="mode === 'active' && view === 'grid'" :folders="visibleFolders"
                           :can-manage="canManageFolders || canDeleteFolders" :can-move="canManageFolders"
                           :can-rename="canManageFolders" :can-delete="canDeleteFolders"
-                          :selection="selection"
+                          :selection="selection" :selecting="selecting"
                           @open="enterFolder" @rename="renameTarget = $event" @remove="onRemoveFolder"
                           @drop-on="onDropOn" @request-move="onRequestMove" @toggle-select="onToggleSelect" />
 
@@ -580,7 +610,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
              same reasoning as why search mode needs no special-casing here either. -->
         <MediaGrid
           v-if="view === 'grid'" :files="files" :can-move="canMoveFiles" :can-delete="canDelete"
-          :trash-mode="mode === 'trash'" :selection="selection"
+          :trash-mode="mode === 'trash'" :selection="selection" :selecting="selecting"
           @open="openDetail" @request-move="onRequestMove" @remove="onRemoveFile"
           @toggle-select="onToggleSelect"
         >
@@ -614,6 +644,7 @@ defineExpose({ load, reload, onType, onSort, onPageChange, onPageSizeChange, onS
           :can-delete-files="canDelete"
           :trash-mode="mode === 'trash'"
           :selection="selection"
+          :selecting="selecting"
           @open="openDetail"
           @open-folder="enterFolder"
           @rename-folder="renameTarget = $event"

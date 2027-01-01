@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test, WIDE, type Size } from './layoutTest'
-import { LONG_FOLDER_NAME } from './mockData'
+import { guid, LONG_FOLDER_NAME } from './mockData'
 
 // The name the list leaves for itself: with the detail columns shown at least this much, otherwise
 // at least the smaller amount.
@@ -140,3 +140,84 @@ test.describe('inside a folder with a long name', () => {
     })
   }
 })
+
+const PHONE = SIZES.find((s) => s.width === 375)!
+const selectButton = (page: Page) => page.getByRole('button', { name: 'Select', exact: true })
+
+test.describe('selecting without a keyboard', () => {
+  test.use({ size: PHONE })
+
+  test('tap Select, tap two files and a folder, move them: the mode is over', async ({ page, mock }) => {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await selectButton(page).tap()
+    await expect(selectButton(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('checkbox').first()).toBeVisible()
+
+    await page.locator('.media-tile').nth(0).tap()
+    await page.locator('.media-tile').nth(1).tap()
+    await page.locator('.folder-card').nth(0).tap()
+    await expect(page.getByText('3 selected')).toBeVisible()
+    await expect(page.getByRole('dialog'), 'a tap opened nothing').toHaveCount(0)
+
+    await page.locator('[data-test=selection-move]').tap()
+    await page.locator(`[data-test=move-option][data-folder-id="${guid(101)}"]`).tap()
+
+    await expect.poll(() => mock.updates.length).toBe(3)
+    expect(mock.updates.map((u) => u.target).sort()).toEqual([`file/${guid(1)}`, `file/${guid(2)}`, `mediaFolder/${guid(100)}`])
+    await expect(selectButton(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await expect(page.locator('.media-selection-toolbar')).toHaveCount(0)
+  })
+
+  test('a tap on a file in list view selects it and opens nothing', async ({ page }) => {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await page.getByLabel(/list view/i).first().tap()
+    await selectButton(page).tap()
+    await page.locator('.media-list__row').last().tap()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('Escape leaves the mode', async ({ page }) => {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await selectButton(page).tap()
+    await page.locator('.media-tile').first().tap()
+    await page.keyboard.press('Escape')
+    await expect(selectButton(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('.media-selection-toolbar')).toHaveCount(0)
+  })
+})
+
+for (const width of [320, 375]) {
+  test.describe(`the selection toolbar at ${width}`, () => {
+    test.use({ size: SIZES.find((s) => s.width === width)!, mockOptions: { uiLocale: 'zh-TW' } })
+
+    test('wraps inside the window', async ({ page }) => {
+      await page.goto('/media')
+      await expect(page.locator('.media-tile').first()).toBeVisible()
+      await page.getByRole('button', { name: '選取', exact: true }).tap()
+      await page.locator('.media-tile').first().tap()
+      const toolbar = page.locator('.media-selection-toolbar')
+      await expect(toolbar).toBeVisible()
+      const fit = await toolbar.evaluate((el) => {
+        const window = document.documentElement.clientWidth
+        const box = el.getBoundingClientRect()
+        return {
+          window,
+          right: box.right,
+          left: box.left,
+          parts: [...el.children].map((c) => c.getBoundingClientRect().right),
+          page: document.documentElement.scrollWidth,
+        }
+      })
+      expect.soft(fit.left, 'the toolbar starts inside the window').toBeGreaterThanOrEqual(0)
+      expect.soft(fit.right, 'the toolbar ends inside the window').toBeLessThanOrEqual(fit.window)
+      expect.soft(Math.max(...fit.parts), 'every control ends inside the window').toBeLessThanOrEqual(fit.window)
+      expect.soft(fit.page, 'the page is as wide as the window').toBe(fit.window)
+    })
+  })
+}
+

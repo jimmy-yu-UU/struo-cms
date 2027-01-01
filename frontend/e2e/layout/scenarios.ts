@@ -40,6 +40,7 @@ const dialog = (name: RegExp | string) => (page: Page) => page.getByRole('dialog
 const menu = (page: Page) => page.getByRole('menu')
 const command = (page: Page, cmd: string, note: Note) => press(page.locator(`[data-cmd=${cmd}]`).first(), note)
 const firstTile = (page: Page) => page.locator('.media-tile').first()
+const selectButton = (page: Page) => page.getByRole('button', { name: 'Select', exact: true })
 
 // The page is ready when every one of these is shown.
 const showing =
@@ -251,6 +252,27 @@ const media: Scenario[] = [
     url: '/media',
     ready: tiles,
     open: selectFirstTile,
+    opened: (page) => page.getByText(/1 selected/i),
+  },
+  {
+    name: 'mediaSelectMode',
+    url: '/media',
+    ready: tiles,
+    open: async (page, note) => {
+      await press(selectButton(page), note)
+      await press(firstTile(page), note)
+    },
+    opened: (page) => page.getByText(/1 selected/i),
+  },
+  {
+    name: 'mediaSelectModeList',
+    url: '/media',
+    ready: tiles,
+    open: async (page, note) => {
+      await press(page.getByLabel(/list view/i).first(), note)
+      await press(selectButton(page), note)
+      await press(page.locator('.media-list__row .media-list__open').last(), note)
+    },
     opened: (page) => page.getByText(/1 selected/i),
   },
   {

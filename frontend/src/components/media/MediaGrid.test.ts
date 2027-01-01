@@ -298,3 +298,74 @@ describe('MediaGrid', () => {
     })
   })
 })
+
+describe('MediaGrid selecting', () => {
+  it('shows a checkbox named after each file before anything is selected', () => {
+    const w = mountGrid({ selecting: true, canMove: true })
+    const boxes = w.findAll('[role="checkbox"]')
+    expect(boxes).toHaveLength(2)
+    expect(boxes[0].attributes('aria-label')).toContain('a.png')
+    expect(boxes[1].attributes('aria-label')).toContain('b.png')
+  })
+
+  it('shows no checkbox while it is off and nothing is selected', () => {
+    expect(mountGrid({ canMove: true }).find('[role="checkbox"]').exists()).toBe(false)
+  })
+
+  it('toggles the file on a tap and does not open it', async () => {
+    const w = mountGrid({ selecting: true, canMove: true })
+    await w.findAll('.media-tile')[1].trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['file', 'f2']])
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('toggles on a tap of the preview and of the name', async () => {
+    const w = mountGrid({ selecting: true, canMove: true })
+    await w.findAll('.media-tile')[0].find('.media-tile__name').trigger('click')
+    await w.findAll('.media-tile')[0].find('.file-thumb').trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['file', 'f1'], ['file', 'f1']])
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('does nothing on a tap of a file that cannot be moved, and marks it unavailable', async () => {
+    const w = mountGrid({ selecting: true, canMove: false })
+    const tile = w.findAll('.media-tile')[0]
+    expect(tile.attributes('aria-disabled')).toBe('true')
+    expect(tile.classes()).toContain('is-unavailable')
+    await tile.trigger('click')
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('leaves tiles available while it is off', () => {
+    const tile = mountGrid({ canMove: false }).findAll('.media-tile')[0]
+    expect(tile.attributes('aria-disabled')).toBeUndefined()
+    expect(tile.classes()).not.toContain('is-unavailable')
+  })
+
+  it('opens the file on a plain click while it is off', async () => {
+    const w = mountGrid({ canMove: true })
+    await w.findAll('.media-tile')[0].trigger('click')
+    expect(w.emitted('open')?.[0]).toEqual(['f1'])
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])('a %o click toggles in both states', async (mods) => {
+    for (const selecting of [false, true]) {
+      const w = mountGrid({ selecting, canMove: true })
+      await w.findAll('.media-tile')[0].trigger('click', mods)
+      expect(w.emitted('toggleSelect')).toEqual([['file', 'f1']])
+      expect(w.emitted('open')).toBeUndefined()
+    }
+  })
+
+  it('does not change a picker', async () => {
+    const single = mountGrid({ selectable: true, selecting: true, canMove: true })
+    await single.findAll('.media-tile')[0].trigger('click')
+    expect(single.emitted('select')?.[0]).toEqual(['f1'])
+    expect(single.emitted('toggleSelect')).toBeUndefined()
+    const multi = mountGrid({ multiple: true, selectedIds: [], selecting: true, canMove: true })
+    await multi.findAll('.media-tile')[0].trigger('click')
+    expect(multi.emitted('toggle')?.[0]).toEqual(['f1'])
+    expect(multi.emitted('toggleSelect')).toBeUndefined()
+  })
+})

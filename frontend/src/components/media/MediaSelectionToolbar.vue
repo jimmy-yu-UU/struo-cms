@@ -55,7 +55,7 @@ defineExpose({ onMove })
        generate no rule at all -- see MediaContextMenu.vue's own comment on the analogous
        text-destructive-foreground trap. bg-card + border-border matches TheTopbar's own panel
        styling (border-b border-border bg-card). -->
-  <div v-if="count > 0" class="media-selection-toolbar flex items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2 mb-3">
+  <div v-if="count > 0" class="media-selection-toolbar flex flex-wrap items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2 mb-3">
     <span class="text-sm">{{ t('media.selectionCount', { n: count }) }}</span>
     <Button type="button" size="sm" data-test="selection-move" :disabled="!canMove" @click="onMove">
       {{ t('media.moveTo') }}

@@ -335,6 +335,7 @@ export default {
     selectionCount: '{n} selected',
     selectionClear: 'Clear selection',
     selectItem: 'Select',
+    selectMode: 'Select',
   },
   revisions: {
     title: 'Revision history',

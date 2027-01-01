@@ -395,3 +395,47 @@ describe('MediaFolderCards', () => {
     })
   })
 })
+
+describe('MediaFolderCards selecting', () => {
+  it('shows a checkbox named after each folder before anything is selected', () => {
+    const w = mountCards(false, { selecting: true, canMove: true })
+    const boxes = w.findAll('[role="checkbox"]')
+    expect(boxes).toHaveLength(2)
+    expect(boxes[0].attributes('aria-label')).toContain('Alpha')
+  })
+
+  it('toggles the folder on a tap of the card or of its open control, and never opens it', async () => {
+    const w = mountCards(false, { selecting: true, canMove: true })
+    await w.findAll('.folder-card')[0].trigger('click')
+    await w.findAll('.folder-card')[1].find('.folder-card__open').trigger('click')
+    await w.findAll('.folder-card')[1].find('.folder-card__name').trigger('click')
+    expect(w.emitted('toggleSelect')).toEqual([['folder', 'a'], ['folder', 'b'], ['folder', 'b']])
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('does nothing on a tap of a folder that cannot be moved, and marks it unavailable', async () => {
+    const w = mountCards(false, { selecting: true, canMove: false })
+    const card = w.findAll('.folder-card')[0]
+    expect(card.attributes('aria-disabled')).toBe('true')
+    expect(card.classes()).toContain('is-unavailable')
+    await card.trigger('click')
+    expect(w.emitted('toggleSelect')).toBeUndefined()
+    expect(w.emitted('open')).toBeUndefined()
+  })
+
+  it('opens the folder on a plain click while it is off', async () => {
+    const w = mountCards(false, { canMove: true })
+    await w.findAll('.folder-card')[0].trigger('click')
+    expect(w.emitted('open')?.[0]).toEqual(['a'])
+    expect(w.findAll('.folder-card')[0].attributes('aria-disabled')).toBeUndefined()
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])('a %o click toggles in both states', async (mods) => {
+    for (const selecting of [false, true]) {
+      const w = mountCards(false, { selecting, canMove: true })
+      await w.findAll('.folder-card')[0].trigger('click', mods)
+      expect(w.emitted('toggleSelect')).toEqual([['folder', 'a']])
+      expect(w.emitted('open')).toBeUndefined()
+    }
+  })
+})
