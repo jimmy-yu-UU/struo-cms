@@ -849,13 +849,15 @@ that carries `cursor-pointer` and can be disabled supplies its own disabled curs
   above states: it lives in `frontend/tests/`, not next to a source file, and runs under Vitest's
   `node` environment rather than `jsdom` (a `// @vitest-environment node` pragma, needed to read the
   snapshot file from disk without Vite's dev-server URL rewriting getting in the way).
-- **E2E** (Playwright, `frontend/playwright.config.ts`): two projects — `core` (`pnpm e2e`) runs
-  framework-only specs under `frontend/e2e/` (excluding `e2e/sample/**`) against the shipped
+- **E2E** (Playwright, `frontend/playwright.config.ts`): `core` (`pnpm e2e`) runs
+  framework-only specs under `frontend/e2e/` (excluding `e2e/sample/**` and `e2e/layout/**`) against the shipped
   template with zero content collections; `sample` (`pnpm e2e:sample`) runs `e2e/sample/**` and
   needs the Blog sample installed (`./struo sample:install`) and migrated first and is added to the config only while `e2e/sample/` exists.
-  Both need a live API and database, not just a build. CI's `e2e` job runs `core` against the
-  Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`); `sample` is not run by
-  CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
+  Both need a live API and database, not just a build. The `layout-chromium`, `layout-firefox` and `layout-webkit`
+  projects (`pnpm e2e:layout`; the last two only with `E2E_ALL_BROWSERS=1`) run `e2e/layout/**` with every `/api`
+  request answered by a mock, so they need only a served build. CI's `e2e` job runs `core` against the
+  Compose stack (`E2E_BASE_URL` and `E2E_API` both `http://localhost:8080`), then the layout projects
+  against the same stack; `sample` is not run by CI. See `AGENTS.md`, "Verification", for the four standing gates CI also runs. `ci.yml` also runs
   a `docker` job (builds and smoke-tests the two container images and the Compose stack —
   the manual's chapter "Deployment", sections "The two container images" and "The local Compose
   stack") and two `sonar-*` jobs; none of these is a standing gate. The root `Dockerfile`'s floating

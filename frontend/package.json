@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test --project=core",
     "e2e:sample": "playwright test --project=sample",
+    "e2e:layout": "playwright test --project=layout-*",
     "e2e:all": "playwright test"
   },
   "dependencies": {

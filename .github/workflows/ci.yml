@@ -294,8 +294,10 @@ jobs:
   # Runs the Playwright `core` project against the Compose stack, the same stack the
   # `docker` job smoke-tests: the admin SPA on port 8080 serves the built assets and
   # proxies /api to the API, so the browser and the specs' API calls share one origin
-  # and one cookie jar. The `sample` project stays out: it needs the Blog sample installed
-  # (`./struo sample:install`), which the shipped template is not.
+  # and one cookie jar. The layout projects then run in Chromium, Firefox and WebKit against
+  # the same admin: they answer every /api request from a mock, so they see the admin with the
+  # headers nginx sends and need no account. The `sample` project stays out: it needs the Blog
+  # sample installed (`./struo sample:install`), which the shipped template is not.
   #
   # The job is independent of `docker`; it builds its own images through Compose. It needs
   # no secret: the admin password is random per run and only the specs and the stack see it.
@@ -317,13 +319,13 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
-      # --ignore-scripts for the same reason as in the frontend job; Playwright's browser is
+      # --ignore-scripts for the same reason as in the frontend job; Playwright's browsers are
       # installed explicitly in the next step, not by a postinstall.
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      # Installs the Chromium build that belongs to the locked @playwright/test version,
-      # plus the system libraries it needs.
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: Run the core e2e project against the compose stack
+      # Installs the browser builds that belong to the locked @playwright/test version,
+      # plus the system libraries they need.
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Run the core and layout e2e projects against the compose stack
         working-directory: .
         run: |
           STRUO_ADMIN_PASSWORD="$(openssl rand -hex 16)"
@@ -334,6 +336,9 @@ jobs:
             E2E_BASE_URL=http://localhost:8080 E2E_API=http://localhost:8080 \
             E2E_PASSWORD="$STRUO_ADMIN_PASSWORD" \
             pnpm e2e --reporter=list,html --trace=retain-on-failure)
+          (cd frontend && PLAYWRIGHT_HTML_OPEN=never E2E_ALL_BROWSERS=1 \
+            E2E_BASE_URL=http://localhost:8080 \
+            pnpm e2e:layout --reporter=list,html --trace=retain-on-failure)
       - name: Upload the Playwright report and failure traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

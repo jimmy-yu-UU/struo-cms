@@ -1,18 +1,21 @@
 # E2E tests (Playwright)
 
-Two suites, configured as separate Playwright projects (`playwright.config.ts`):
+Three suites, configured as separate Playwright projects (`playwright.config.ts`):
 
-- **`core`** (`pnpm e2e`) — framework-only specs under `e2e/` (excluding `e2e/sample/**`): auth, login
+- **`core`** (`pnpm e2e`) — framework-only specs under `e2e/` (excluding `e2e/sample/**` and `e2e/layout/**`): auth, login
   lock, media, media folders, media soft-delete, roles, settings. No content collections required;
   green on a default checkout.
 - **`sample`** (`pnpm e2e:sample`) — specs under `e2e/sample/`: collections, items CRUD, relations,
   revisions and related flows. Requires the Blog sample installed first: run `./struo sample:install` and `./struo migrate`,
   then start the host. The config adds this project only while `e2e/sample/` exists.
-- **`pnpm e2e:all`** runs both projects.
+- **`layout-chromium`**, **`layout-firefox`**, **`layout-webkit`** (`pnpm e2e:layout`) — specs under
+  `e2e/layout/`: every page and dialog of the admin at phone, tablet and desktop widths, checked for
+  anything that is cut off or cannot be reached. See [Layout suite](#layout-suite).
+- **`pnpm e2e:all`** runs every project.
 
 ## Prerequisites
 
-Both suites need, at minimum:
+`core` and `sample` need, at minimum:
 
 - The API running and reachable at the base URL the specs call (default
   `http://localhost:5221`, the `http` launch profile's `applicationUrl`; override with `E2E_API` — this
@@ -74,6 +77,28 @@ E2E_BASE_URL=http://localhost:8080 E2E_API=http://localhost:8080 E2E_PASSWORD=yo
 `E2E_PASSWORD` is the compose stack's `STRUO_ADMIN_PASSWORD`. With `E2E_BASE_URL` unset, the specs
 run against `pnpm dev` on `http://localhost:5173`.
 
+## Layout suite
+
+The layout projects answer every `/api` request from a mock (`e2e/layout/mockApi.ts`), so they need no API,
+database or password, only a served admin. A request the mock does not know fails the test. The data has
+long names, a wide table, six content languages and a long SSO provider name on purpose.
+
+Build and serve the admin, then run the suite from `frontend/`:
+
+```bash
+node_modules/.bin/vite build
+node_modules/.bin/vite preview --host 127.0.0.1 --port 5290 --strictPort &
+E2E_BASE_URL=http://127.0.0.1:5290 pnpm e2e:layout
+```
+
+`layout-chromium` always runs; set `E2E_ALL_BROWSERS=1` to add Firefox and WebKit. Unlike `core`, the
+layout projects run several workers at once.
+
+Each test is one width (320×640, 375×667, 667×375, 768×1024, 1024×768 or 1280×800) and one group of
+pages, so a failure names the engine, the width and the scenario. `reach()` in `e2e/layout/reach.ts` lists what a
+person could not reach: a page wider than the window, a dialog or menu outside it, a button or heading cut off
+with no scroller. `reach.spec.ts` checks `reach()` itself on small pages.
+
 ## Artifacts
 
 Playwright writes `test-results/` and `playwright-report/` on failures/traces; these are gitignored
@@ -83,5 +108,5 @@ and should not be committed.
 
 [Chapter 22](https://jimmy-yu-uu.github.io/struo-cms-official-site/guide/22-testing) covers all four test layers (backend, admin SPA
 unit, E2E, and the schema contract) and which of them CI runs. CI's `e2e` job runs the `core` project
-against the Compose stack; the `sample` project is not run by CI.
+against the Compose stack, then the layout projects in all three browsers; the `sample` project is not run by CI.
 A fork that deletes the installed sample files also deletes this directory's `sample/` specs.
