@@ -35,7 +35,11 @@ const emit = defineEmits<{
 
 const droppingId = ref<string | null>(null)
 
+// The checkbox and the label around it toggle the folder by themselves.
+const isCheckboxClick = (ev: MouseEvent): boolean => ev.target instanceof Element && ev.target.closest('label, [data-slot=checkbox]') !== null
+
 function onCardClick(ev: MouseEvent, id: string): void {
+  if (isCheckboxClick(ev)) return
   // Ctrl/⌘-click and Shift-click enter/extend the batch selection instead of opening, and so does
   // any click in selection mode.
   if (props.selecting || ev.ctrlKey || ev.metaKey || ev.shiftKey) { toggleBatchSelect(id); return }
@@ -128,13 +132,13 @@ defineExpose({ toggleBatchSelect })
            @dragover.prevent="onDragOver($event, f.id)"
            @dragleave="onDragLeave"
            @drop.prevent="onDrop($event, f.id)">
-        <span v-if="showChecks" @click.stop>
+        <label v-if="showChecks">
           <Checkbox
             :model-value="isPicked(f.id)"
             :aria-label="selectLabel(f.name, $t)"
             @update:model-value="toggleBatchSelect(f.id)"
           />
-        </span>
+        </label>
         <!-- A small control around the icon, not the name: Firefox does not start a drag of the
              draggable card from a pointer-down on a button, so the name stays plain text. A click
              on it bubbles to the card's handler, which serves every pointer click on the card. -->

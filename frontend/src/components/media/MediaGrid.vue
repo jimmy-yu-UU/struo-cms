@@ -137,16 +137,15 @@ defineExpose({ toggleBatchSelect })
         <span class="media-tile__name">{{ f.fileName }}</span>
       </button>
       <!-- A sibling of the tile button, not a child of it, so a checkbox click never bubbles
-           into the tile's own onClick and needs no .stop. A tap on the padding around the
-           checkbox toggles too (.self: a tap on the checkbox itself is its own). -->
-      <div v-if="showChecks" class="media-tile__check absolute left-1 top-1"
-           @click.self="toggleBatchSelect(f.id)">
+           into the tile's own onClick and needs no .stop. The label passes a tap on the padding
+           around the checkbox to the checkbox itself. -->
+      <label v-if="showChecks" class="media-tile__check absolute left-1 top-1">
         <Checkbox
           :model-value="isPicked(f.id)"
           :aria-label="`${f.fileName}${$t('fields.namePairSeparator')}${$t('media.selectItem')}`"
           @update:model-value="toggleBatchSelect(f.id)"
         />
-      </div>
+      </label>
       <div v-if="$slots.actions" class="media-tile__actions absolute right-1 top-1 flex gap-1">
         <slot name="actions" :file="f" />
       </div>

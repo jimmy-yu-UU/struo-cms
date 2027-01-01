@@ -421,14 +421,16 @@ async function onDropOn(targetFolderId: string | null, payload: MovePayload): Pr
     if (moved > 0)
       toast.add({ severity: 'success', summary: t('media.moved', { n: moved }), life: 2500 })
   } catch (e) {
-    const summary = e instanceof PartialMoveError
-      ? t('media.movePartial', { moved: e.moved, failed: e.failed, reason: e.message })
-      : e instanceof Error ? e.message : t('media.moveFailed')
-    toast.add({ severity: 'error', summary, life: 5000 })
+    toast.add({ severity: 'error', summary: moveFailureMessage(e), life: 5000 })
   } finally {
     await loadFolders()
     await loadClampingToLastValidPage()
   }
+}
+
+function moveFailureMessage(e: unknown): string {
+  if (e instanceof PartialMoveError) return t('media.movePartial', { moved: e.moved, failed: e.failed, reason: e.message })
+  return e instanceof Error ? e.message : t('media.moveFailed')
 }
 
 // Routes the move-to dialog's choice through the same perform/toast/reload path as a drag-drop,

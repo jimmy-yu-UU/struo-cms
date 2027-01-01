@@ -44,23 +44,16 @@ describe('useFocusClearOfBar', () => {
     scrollIntoView.mockReset()
   })
 
-  it('scrolls a focused element that sits under the bar to just above it', () => {
+  it.each([
+    { name: 'scrolls a focused element that sits under the bar to just above it', id: 'under', rect: undefined, scrolls: true },
+    { name: 'leaves an element above the bar alone', id: 'above', rect: undefined, scrolls: false },
+    { name: 'leaves an element taller than the room above the bar alone', id: 'under', rect: box(100, 700), scrolls: false },
+  ])('$name', ({ id, rect, scrolls }) => {
     mountPage('fixed')
-    focus('under')
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
-  })
-
-  it('leaves an element above the bar alone', () => {
-    mountPage('fixed')
-    focus('above')
-    expect(scrollIntoView).not.toHaveBeenCalled()
-  })
-
-  it('leaves an element taller than the room above the bar alone', () => {
-    mountPage('fixed')
-    vi.spyOn(document.getElementById('under')!, 'getBoundingClientRect').mockReturnValue(box(100, 700))
-    focus('under')
-    expect(scrollIntoView).not.toHaveBeenCalled()
+    if (rect) vi.spyOn(document.getElementById(id)!, 'getBoundingClientRect').mockReturnValue(rect)
+    focus(id)
+    if (scrolls) expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    else expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   describe('while a press is in progress', () => {
