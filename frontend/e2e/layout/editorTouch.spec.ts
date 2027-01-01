@@ -475,4 +475,52 @@ test.describe('resizing an image with a finger', () => {
     expect(await storedHtml(page), 'no width stored').not.toMatch(/<img[^>]* width=/)
     expect((await img.boundingBox())!.width, 'the image keeps its size').toBeCloseTo(before, 0)
   })
+
+  test.describe('an image stored wider than its column', () => {
+    const STORED_WIDTH = 600
+
+    async function insertWideImage(page: Page): Promise<void> {
+      await openEdit(page)
+      // The column is narrower than the stored width, so the image is shown at the column's width.
+      await page.addStyleTag({ content: `.ProseMirror img { width: ${STORED_WIDTH}px; max-width: 100%; }` })
+      await page.locator(PARAGRAPH).first().click()
+      await page.locator('[data-cmd=image]').first().click()
+      await page.getByRole('dialog').locator('.media-tile').first().click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await page.locator('.ProseMirror img').click()
+      await page.evaluate((width) => {
+        const { editor } = document.querySelector('.ProseMirror') as unknown as { editor: { commands: { updateAttributes: (name: string, attrs: object) => boolean } } }
+        editor.commands.updateAttributes('image', { width })
+      }, STORED_WIDTH)
+      await expect.poll(() => storedHtml(page)).toContain(`width="${STORED_WIDTH}"`)
+    }
+
+    async function dragHandle(page: Page, dx: number): Promise<void> {
+      await page.locator('[data-resize-handle="bottom-right"]').evaluate((el, move) => {
+        const box = el.getBoundingClientRect()
+        const x = box.left + box.width / 2
+        const y = box.top + box.height / 2
+        el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: x, clientY: y }))
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: x + move, clientY: y }))
+        document.dispatchEvent(new MouseEvent('mouseup'))
+      }, dx)
+    }
+
+    const storedWidth = async (page: Page): Promise<number> =>
+      Number(/<img[^>]* width="(\d+)"/.exec(await storedHtml(page))?.[1])
+
+    test('keeps its stored width when the handle is dragged outward', async ({ page }) => {
+      await insertWideImage(page)
+      await dragHandle(page, 60)
+      await expect(page.locator('[data-resize-container]')).toHaveAttribute('data-resize-state', 'false')
+      expect(await storedWidth(page)).toBe(STORED_WIDTH)
+    })
+
+    test('stores a smaller width when the handle is dragged inward by 80px', async ({ page }) => {
+      await insertWideImage(page)
+      await dragHandle(page, -80)
+      await expect(page.locator('[data-resize-container]')).toHaveAttribute('data-resize-state', 'false')
+      expect(await storedWidth(page)).toBeLessThan(STORED_WIDTH)
+    })
+  })
 })
