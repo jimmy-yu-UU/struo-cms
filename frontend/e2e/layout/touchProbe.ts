@@ -4,23 +4,28 @@ import type { Page } from '@playwright/test'
 export const MIN_TARGET = 24
 export const MIN_CLOSE_TARGET = 40
 
+// The layers that lie over the page: dialogs, menus, popovers, and the editor's slash menu (a listbox that is
+// not part of a popover). Only the top one is measured while it is open: what it covers is not reachable.
+const LAYERS = '[role=dialog],[role=alertdialog],[role=menu],[data-reka-popper-content-wrapper],[role=listbox]:not([data-reka-popper-content-wrapper] *)'
+const CONTROLS = [
+  'button', '[role=button]', '[role=checkbox]', '[role=radio]', '[role=switch]', '[role=menuitemcheckbox]',
+  'input[type=checkbox]', 'input[type=radio]', '[data-resize-handle]',
+].join(',')
+
 // Runs inside the page, so it uses nothing from this module. For every control a person could tap,
 // follows `elementFromPoint` outward from its centre along both axes and measures how far the
 // control answers. A label that activates the control counts as part of it. Returns one entry per
 // control that answers less than it should, or whose own centre answers to something else.
-function findSmallTargets({ minTarget, minClose }: { minTarget: number; minClose: number }): string[] {
+function findSmallTargets({ minTarget, minClose, layerSelector, controlSelector }: { minTarget: number; minClose: number; layerSelector: string; controlSelector: string }): string[] {
   const SEARCH = 60
   const layers = [
-    ...document.querySelectorAll('[role=dialog],[role=alertdialog],[role=menu],[data-reka-popper-content-wrapper]'),
+    ...document.querySelectorAll(layerSelector),
   ].filter((el) => {
     const box = el.getBoundingClientRect()
     return box.width > 1 && box.height > 1 && getComputedStyle(el).visibility !== 'hidden'
   })
   const root: ParentNode = layers.at(-1) ?? document
-  const selector = [
-    'button', '[role=button]', '[role=checkbox]', '[role=radio]', '[role=switch]', '[role=menuitemcheckbox]',
-    'input[type=checkbox]', 'input[type=radio]', '[data-resize-handle]',
-  ].join(',')
+  const selector = controlSelector
 
   const describe = (el: Element): string => {
     const name = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('title') || '').trim().replaceAll(/\s+/g, ' ').slice(0, 24)
@@ -85,7 +90,41 @@ function findSmallTargets({ minTarget, minClose }: { minTarget: number; minClose
 }
 
 export function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(findSmallTargets, { minTarget: MIN_TARGET, minClose: MIN_CLOSE_TARGET }).then((list) => [...new Set(list)])
+  return page.evaluate(findSmallTargets, { minTarget: MIN_TARGET, minClose: MIN_CLOSE_TARGET, layerSelector: LAYERS, controlSelector: CONTROLS }).then((list) => [...new Set(list)])
+}
+
+// Runs inside the page. Resolves once the fonts are loaded, no finite animation runs and the boxes of the
+// layers and controls, and the scroll position, are the same on three frames in a row: the page is in its end
+// state, not between two. Gives up with the state it last saw, so a page that never settles is a failure.
+function untilLayoutHolds({ layers, controls, frames, limit }: { layers: string; controls: string; frames: number; limit: number }): Promise<string> {
+  const snapshot = (): string => {
+    const boxes = [...document.querySelectorAll(`${layers},${controls}`)].map((el) => {
+      const b = el.getBoundingClientRect()
+      return `${el.localName}:${Math.round(b.left * 10)},${Math.round(b.top * 10)},${Math.round(b.width * 10)},${Math.round(b.height * 10)}`
+    })
+    const running = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && a.playState === 'running').length
+    return `${scrollX},${scrollY};animations ${running};${boxes.join('|')}`
+  }
+  return new Promise((resolve) => {
+    let previous = ''
+    let same = 0
+    let count = 0
+    const tick = (): void => {
+      const now = snapshot()
+      same = now === previous && now.includes('animations 0;') ? same + 1 : 0
+      previous = now
+      if (same >= frames) return resolve('')
+      if (++count > limit) return resolve(`the page did not settle: ${now.slice(0, 300)}`)
+      requestAnimationFrame(tick)
+    }
+    document.fonts.ready.then(() => requestAnimationFrame(tick))
+  })
+}
+
+// Waits for the end state before the page is measured; fails, naming the state, when there is none.
+export async function untilSettled(page: Page): Promise<void> {
+  const problem = await page.evaluate(untilLayoutHolds, { layers: LAYERS, controls: CONTROLS, frames: 3, limit: 600 })
+  if (problem) throw new Error(problem)
 }
 
 // Which coarse-pointer queries the engine answers for this page: the primary pointer (the image

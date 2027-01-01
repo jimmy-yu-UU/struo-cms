@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, SIZES, sizeName, test } from './layoutTest'
-import { settled } from './reach'
+import { settled, unloadedStylesheets } from './reach'
 import { AUTH_GROUP, EDIT, GROUPS, type Scenario } from './scenarios'
-import { closeConflicts, coarseQueries, smallTargets } from './touchProbe'
+import { closeConflicts, coarseQueries, smallTargets, untilSettled } from './touchProbe'
 
 // Every control a finger can reach answers to an area a finger can hit, and its own centre answers
 // to it. Only touch screens are measured: the larger area exists for `pointer: coarse` alone.
@@ -20,6 +20,9 @@ async function open(page: Page, scenario: Scenario): Promise<void> {
   await scenario.open?.(page, () => undefined)
   await expect(scenario.opened(page)).toBeVisible()
   await settled(page)
+  // A page measured without its styles gives findings that mean nothing; say which file is missing.
+  expect(await unloadedStylesheets(page), 'every stylesheet loaded').toEqual([])
+  await untilSettled(page)
 }
 
 // The larger areas exist for a coarse pointer only (`any-pointer: coarse`; the image handles need
