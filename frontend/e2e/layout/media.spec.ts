@@ -1,0 +1,116 @@
+import type { Page } from '@playwright/test'
+import { expect, SIZES, sizeName, test } from './layoutTest'
+import { LONG_FOLDER_NAME } from './mockData'
+
+// The name the list leaves for itself: with the detail columns shown at least this much, otherwise
+// at least the smaller amount.
+const NAME_WITH_DETAILS = 200
+const NAME_WITHOUT_DETAILS = 120
+
+async function openListView(page: Page): Promise<void> {
+  await page.goto('/media')
+  await expect(page.locator('.media-tile').first()).toBeVisible()
+  await page.getByLabel(/list view/i).first().click()
+  await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible()
+}
+
+async function setSidebar(page: Page, state: 'expanded' | 'collapsed'): Promise<void> {
+  const sidebar = page.locator('[data-slot=sidebar][data-state]').first()
+  if ((await sidebar.getAttribute('data-state')) !== state) {
+    await page.getByRole('button', { name: /open navigation menu/i }).click()
+  }
+  await expect(sidebar).toHaveAttribute('data-state', state)
+}
+
+const WIDTHS = [375, 768, 820, 1024, 1280]
+for (const width of WIDTHS) {
+  const size = SIZES.find((s) => s.width === width)!
+  // The desktop sidebar can be folded away; below it is a drawer.
+  const states = width > 768 ? (['expanded', 'collapsed'] as const) : ([undefined] as const)
+  for (const state of states) {
+    test.describe(`${sizeName(size)} media list${state ? `, sidebar ${state}` : ''}`, () => {
+      test.use({ size })
+
+      test('leaves the name a useful width and keeps the actions in the window', async ({ page }) => {
+        await openListView(page)
+        if (state) await setSidebar(page, state)
+        const info = await page.evaluate(() => {
+          const shown = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none'
+          const name = document.querySelector('td.media-list__name')!.getBoundingClientRect()
+          const actions = document.querySelector('td.media-list__actions')!.getBoundingClientRect()
+          return {
+            details: shown(document.querySelector('th.media-list__extra')),
+            name: name.width,
+            actionsRight: actions.right,
+            actionsLeft: actions.left,
+            window: document.documentElement.clientWidth,
+            page: document.documentElement.scrollWidth,
+          }
+        })
+        expect.soft(info.name, 'width of the name').toBeGreaterThanOrEqual(info.details ? NAME_WITH_DETAILS : NAME_WITHOUT_DETAILS)
+        expect.soft(info.actionsLeft, 'the actions start inside the window').toBeGreaterThanOrEqual(0)
+        expect.soft(info.actionsRight, 'the actions end inside the window').toBeLessThanOrEqual(info.window)
+        expect.soft(info.page, 'the page is as wide as the window').toBe(info.window)
+      })
+    })
+  }
+}
+
+test.describe('a folder name without a break', () => {
+  test.use({ size: SIZES.find((s) => s.width === 375)! })
+
+  test('is cut with an ellipsis in the move dialog and carries its full name', async ({ page }) => {
+    await page.goto('/media')
+    await expect(page.locator('.media-tile').first()).toBeVisible()
+    await page.locator('.media-tile').first().click({ modifiers: ['ControlOrMeta'] })
+    await page.locator('[data-test=selection-move]').click()
+    const option = page.locator(`[data-test=move-option][title="${LONG_FOLDER_NAME}"]`)
+    await expect(option, 'the option names the folder in full').toBeVisible()
+    const ellipsis = await option.evaluate((el) => {
+      const label = el.querySelector('[data-part=label], span, .truncate') ?? el
+      return { overflow: getComputedStyle(label).textOverflow, fits: el.scrollWidth <= el.clientWidth + 1 }
+    })
+    expect.soft(ellipsis.overflow, 'the name ends in an ellipsis').toBe('ellipsis')
+    expect.soft(ellipsis.fits, 'the name fits its button').toBe(true)
+  })
+})
+
+test.describe('the file details dialog', () => {
+  test.use({ size: SIZES.find((s) => s.width === 375)! })
+
+  test('scrolls only its language strip, not the whole dialog', async ({ page }) => {
+    await page.goto('/media')
+    await page.locator('.media-tile').first().click()
+    const dialog = page.getByRole('dialog', { name: /file details/i })
+    await expect(dialog.getByLabel(/alt text/i)).toBeVisible()
+    const widths = await dialog.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+    expect.soft(widths.scroll, 'the dialog has nothing to scroll sideways').toBeLessThanOrEqual(widths.client)
+    const strip = dialog.locator('[data-slot=toggle-group]').first()
+    await expect(strip).toBeVisible()
+    expect.soft(await strip.evaluate((el) => getComputedStyle(el).overflowX), 'the strip scrolls').toMatch(/auto|scroll/)
+  })
+})
+
+test.describe('a confirmation with a long name', () => {
+  for (const width of [375, 1280]) {
+    test.describe(sizeName(SIZES.find((s) => s.width === width)!), () => {
+      test.use({ size: SIZES.find((s) => s.width === width)! })
+
+      test('keeps its buttons and text inside the dialog', async ({ page }) => {
+        await openListView(page)
+        await page.getByRole('button', { name: /delete folder/i }).first().click()
+        const dialog = page.getByRole('alertdialog')
+        await expect(dialog).toBeVisible()
+        const frame = await dialog.boundingBox()
+        for (const button of await dialog.getByRole('button').all()) {
+          const box = await button.boundingBox()
+          const name = (await button.innerText()).trim()
+          expect.soft(box!.x, `${name} starts inside the dialog`).toBeGreaterThanOrEqual(frame!.x - 1)
+          expect.soft(box!.x + box!.width, `${name} ends inside the dialog`).toBeLessThanOrEqual(frame!.x + frame!.width + 1)
+        }
+        const widths = await dialog.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+        expect.soft(widths.scroll, 'the text stays inside the dialog').toBeLessThanOrEqual(widths.client)
+      })
+    })
+  }
+})

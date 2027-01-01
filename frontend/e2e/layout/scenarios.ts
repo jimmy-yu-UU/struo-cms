@@ -216,6 +216,16 @@ const media: Scenario[] = [
     opened: (page) => page.getByRole('columnheader', { name: 'Name' }),
   },
   {
+    name: 'confirmDeleteFolder',
+    url: '/media',
+    ready: tiles,
+    open: async (page, note) => {
+      await press(page.getByLabel(/list view/i).first(), note)
+      await press(page.getByRole('button', { name: /delete folder/i }).first(), note)
+    },
+    opened: (page) => page.getByRole('alertdialog'),
+  },
+  {
     name: 'mediaDetail',
     url: '/media',
     ready: tiles,

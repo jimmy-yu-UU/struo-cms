@@ -188,12 +188,15 @@ function fileName(n: number, long: boolean): string {
   return n === 2 ? 'photo.png' : 'notes.txt'
 }
 
+// A folder name without a break, as a pasted path or identifier is.
+export const LONG_FOLDER_NAME = 'Long_folder_name_'.repeat(8)
+
 // Fourteen top-level folders and two levels below the first of them.
 export function folders(): Json[] {
   const top = Array.from({ length: 14 }, (_, i) => ({
     id: guid(100 + i),
     version: 1,
-    name: `Folder with quite a long name ${i + 1}`,
+    name: i === 0 ? LONG_FOLDER_NAME : `Folder with quite a long name ${i + 1}`,
     parentId: null,
     parent: null,
   }))

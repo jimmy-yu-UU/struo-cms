@@ -55,7 +55,8 @@ async function expectListFits(page: Page, size: Size): Promise<void> {
 // With this many collections the navigation is taller than either of the two windows below.
 const MANY_COLLECTIONS = 30
 
-for (const size of [SIZES[4], SHORT]) {
+const FOLDED_SIZES = [SIZES.find((s) => s.width === 1024) ?? SIZES[0], SHORT]
+for (const size of FOLDED_SIZES) {
   test.describe(`${sizeName(size)} folded sidebar`, () => {
     test.use({ size, mockOptions: { extraCollections: MANY_COLLECTIONS } })
 

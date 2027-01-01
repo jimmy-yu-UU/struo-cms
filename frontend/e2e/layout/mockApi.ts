@@ -27,6 +27,11 @@ export type MockOptions = {
   extraCollections?: number
   // Long names, JSON lines, table cells and URLs in the content. On by default.
   longContent?: boolean
+  // Saving an item is refused, with an error on the sixth language, one on a field without input and
+  // a long message without a break.
+  rejectSave?: boolean
+  // The products collection has a label without a break.
+  longLabel?: boolean
 }
 
 export type MockHandle = {
@@ -46,7 +51,28 @@ function ok(route: Route, data: unknown, meta?: Json): Promise<void> {
 }
 
 function schemaOf(options: Required<MockOptions>): Json[] {
-  return [...SCHEMA, ...extraCollections(options.extraCollections)]
+  const base = options.longLabel ? SCHEMA.map((c) => (c.name === PRODUCTS ? { ...c, label: LONG_LABEL } : c)) : SCHEMA
+  return [...base, ...extraCollections(options.extraCollections)]
+}
+
+const LONG_LABEL = 'Catalogue_of_products_'.repeat(5)
+const LONG_MESSAGE = 'The_value_is_refused_because_'.repeat(5)
+
+function rejection(route: Route): Promise<void> {
+  return route.fulfill({
+    status: 422,
+    json: {
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: LONG_MESSAGE,
+        details: [
+          { field: 'name', locale: 'es', message: LONG_MESSAGE, kind: 'invalid' },
+          { field: 'unknown_field', message: LONG_MESSAGE, kind: 'invalid' },
+        ],
+      },
+    },
+  })
 }
 
 function grants(options: Required<MockOptions>): Record<string, Json> {
@@ -171,6 +197,7 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
   if (segments[0] === 'files' && segments[2] === 'content') {
     return route.fulfill({ status: 200, contentType: 'image/png', body: ONE_PIXEL_PNG })
   }
+  if (ctx.method === 'PUT' && ctx.options.rejectSave && segments[0] === 'items' && segments[1] === PRODUCTS) return rejection(route)
   if (segments[0] === 'items') return revisionAnswer(ctx, segments, route) ?? itemsAnswer(ctx, segments, route)
   return accountAnswer(ctx, segments, route)
 }
@@ -191,6 +218,8 @@ const DEFAULTS: Required<MockOptions> = {
   uiLocale: 'en',
   extraCollections: 0,
   longContent: true,
+  rejectSave: false,
+  longLabel: false,
 }
 
 // Answers every /api request from fixed data, so no API, database or password is needed. A request

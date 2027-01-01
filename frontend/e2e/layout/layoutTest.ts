@@ -10,6 +10,7 @@ export const SIZES: Size[] = [
   { width: 375, height: 667, touch: true },
   { width: 667, height: 375, touch: true },
   { width: 768, height: 1024, touch: true },
+  { width: 820, height: 1180, touch: true },
   { width: 1024, height: 768, touch: true },
   { width: 1280, height: 800, touch: false },
 ]
@@ -22,6 +23,9 @@ export const sizeName = (size: Size): string => `${size.width}x${size.height}`
 // The login page asks /auth/me whether anybody is signed in and gets a 401, which the browser logs;
 // that message is expected.
 const isSignedOutCheck = (url: string, text: string): boolean => url.endsWith('/api/auth/me') && text.includes('401')
+
+// A refused save is answered with 422; the browser logs it as an error of its own.
+const isExpectedRejection = (url: string, text: string): boolean => url.includes('/api/items/') && text.includes('status of 422')
 
 // Only what the admin itself logs counts: a browser extension or ad blocker logs its own requests.
 const isOwnMessage = (url: string, baseURL: string | undefined): boolean => {
@@ -63,7 +67,7 @@ export const test = base.extend<{ size: Size; mockOptions: MockOptions; mock: Mo
       page.on('pageerror', (error) => raised.push(`page error: ${error.message.slice(0, 120)}`))
       page.on('console', (message) => {
         const { url } = message.location()
-        if (message.type() === 'error' && isOwnMessage(url, baseURL) && !isSignedOutCheck(url, message.text())) {
+        if (message.type() === 'error' && isOwnMessage(url, baseURL) && !isSignedOutCheck(url, message.text()) && !isExpectedRejection(url, message.text())) {
           raised.push(`console error: ${message.text().slice(0, 120)} (${url.slice(0, 120)})`)
         }
       })
