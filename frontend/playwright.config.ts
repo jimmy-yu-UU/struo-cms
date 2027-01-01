@@ -6,6 +6,10 @@ import { defineConfig } from '@playwright/test'
 const sampleSpecsDir = fileURLToPath(new URL('./e2e/sample', import.meta.url))
 const hasSampleSpecs = existsSync(sampleSpecsDir)
 
+// Likewise for the layout suite: without `e2e/layout/` there are no layout projects and nothing else changes.
+const layoutSpecsDir = fileURLToPath(new URL('./e2e/layout', import.meta.url))
+const hasLayoutSpecs = existsSync(layoutSpecsDir)
+
 // Set E2E_BASE_URL to run against an already-deployed stack (e.g. the compose admin at
 // http://localhost:8080); no dev server is started then. Unset, the specs run against `pnpm dev`.
 const externalBaseURL = process.env.E2E_BASE_URL
@@ -47,10 +51,12 @@ export default defineConfig({
   projects: [
     // Framework-only: runs against the default template, no content collections required.
     { name: 'core', testDir: './e2e', testIgnore: ['**/e2e/sample/**', '**/e2e/layout/**'], workers: 1 },
-    // Mocked API, no account or database: every page and dialog must be reachable at every width.
-    layoutProject('chromium'),
-    // WebKit alone loses a stylesheet request now and then; a run that lost one is measured again.
-    ...(allBrowsers ? [layoutProject('firefox'), { ...layoutProject('webkit'), retries: 1 }] : []),
+    // Mocked API, no account or database: the pages and dialogs its scenarios open must be reachable at
+    // every width. WebKit has one retry: a request the engine drops under load (a stylesheet or a font)
+    // fails the test that saw it, and the second run measures the page again. A failure that repeats is real.
+    ...(hasLayoutSpecs
+      ? [layoutProject('chromium'), ...(allBrowsers ? [layoutProject('firefox'), { ...layoutProject('webkit'), retries: 1 }] : [])]
+      : []),
     // Present only while `e2e/sample/` exists. Requires the Blog sample installed: `./struo sample:install`,
     // `./struo migrate`, then start the host.
     ...(hasSampleSpecs ? [{ name: 'sample', testDir: './e2e/sample', workers: 1 }] : []),
