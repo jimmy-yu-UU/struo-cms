@@ -108,7 +108,7 @@ defineExpose({ choose })
         -->
         <DialogDescription>{{ t('media.moveDescription') }}</DialogDescription>
       </DialogHeader>
-      <ul class="move-option-list grid max-h-[60vh] gap-1 overflow-y-auto">
+      <ul class="move-option-list grid grid-cols-[minmax(0,1fr)] max-h-[60vh] gap-1 overflow-y-auto">
         <li v-for="opt in options" :key="opt.id ?? '__root__'">
           <Button
             type="button"
@@ -119,9 +119,10 @@ defineExpose({ choose })
             :style="{ paddingLeft: `${8 + opt.depth * 16}px` }"
             :disabled="opt.disabled"
             :aria-label="`${opt.label} — ${t('media.moveSubmit')}`"
+            :title="opt.label"
             @click="choose(opt)"
           >
-            {{ opt.label }}
+            <span class="truncate">{{ opt.label }}</span>
           </Button>
         </li>
       </ul>
