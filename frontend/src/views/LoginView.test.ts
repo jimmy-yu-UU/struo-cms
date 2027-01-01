@@ -288,6 +288,12 @@ describe('LoginView', () => {
     expect(wrapper.find('[role="separator"]').exists()).toBe(false)
   })
 
+  it('lets a long SSO provider name wrap inside the card', () => {
+    setProviders(MS)
+    const sso = mountLogin().get('[data-test="sso"]')
+    expect(sso.classes()).toEqual(expect.arrayContaining(['h-auto', 'min-h-9', 'whitespace-normal']))
+  })
+
   it('shows the SSO button and navigates on click when oidc is enabled', async () => {
     setProviders(MS)
     const original = window.location

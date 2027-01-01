@@ -189,13 +189,13 @@ function onSso(providerId: string) {
 
         <template v-if="oidcProviders.length > 0">
           <div class="divider text-muted-foreground" role="separator" :aria-label="t('login.or')">{{ t('login.or') }}</div>
-          <div class="grid gap-2">
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
             <Button
               v-for="provider in oidcProviders"
               :key="provider.id"
               type="button"
               variant="secondary"
-              class="sso-btn w-full"
+              class="sso-btn h-auto min-h-9 w-full whitespace-normal"
               data-test="sso"
               :data-provider="provider.id"
               @click="onSso(provider.id)"
@@ -222,6 +222,7 @@ function onSso(providerId: string) {
   width: min(420px, 100%);
   padding: 40px 36px 32px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 26px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -240,10 +241,12 @@ function onSso(providerId: string) {
 }
 .login-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .divider {
