@@ -98,6 +98,9 @@ const dimensions = computed(() => {
   const h = raw.value?.height as number | undefined
   return w && h ? `${w}×${h}` : '—'
 })
+const typeText = computed(() =>
+  typeof raw.value?.contentType === 'string' && raw.value.contentType !== '' ? raw.value.contentType : '—',
+)
 const sizeText = computed(() =>
   typeof raw.value?.size === 'number' ? formatFileSize(raw.value.size as number) : '—',
 )
@@ -502,6 +505,7 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
               @update:model-value="setField('alt', String($event ?? ''))"
             />
           </label>
+          <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colType') }}</span><b class="md-kv-value" :title="typeText">{{ typeText }}</b></div>
           <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colDimensions') }}</span><b>{{ dimensions }}</b></div>
           <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colSize') }}</span><b>{{ sizeText }}</b></div>
           <div class="md-kv"><span class="text-muted-foreground">{{ $t('media.colUploaded') }}</span><b>{{ uploadedText }}</b></div>
@@ -586,6 +590,8 @@ defineExpose({ model, conflict, onSave, onDelete, onCopyUrl, activeLocale, setFi
 .md-field > span, .md-field > label { font-size: .8rem; font-weight: 500; }
 .md-kv { display: flex; justify-content: space-between; gap: 12px; font-size: .85rem; }
 .md-kv b { color: var(--fg); font-weight: 600; }
+.md-kv > span { flex-shrink: 0; }
+.md-kv-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-url { display: flex; gap: 6px; align-items: center; }
 .md-hint { display: block; margin: 0; font-size: .75rem; }
 .md-unsaved { color: var(--warn); }
