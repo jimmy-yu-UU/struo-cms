@@ -68,6 +68,24 @@ public class CorsAndCookieTests
     }
 
     [Fact]
+    public async Task Cors_enabled_response_exposes_the_headers_the_admin_reads()
+    {
+        using var factory = new CorsApiFactory();
+        var client = factory.CreateClient();
+
+        var allowed = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        allowed.Headers.Add("Origin", Origin);
+        var allowedResp = await client.SendAsync(allowed);
+        var exposed = string.Join(",", allowedResp.Headers.GetValues("Access-Control-Expose-Headers"));
+        exposed.Should().Contain("Content-Disposition").And.Contain("Retry-After");
+
+        var other = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        other.Headers.Add("Origin", "https://other.example.test");
+        var otherResp = await client.SendAsync(other);
+        otherResp.Headers.Contains("Access-Control-Expose-Headers").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Cors_enabled_login_sets_samesite_lax_secure_cookie()
     {
         using var factory = new CorsApiFactory();

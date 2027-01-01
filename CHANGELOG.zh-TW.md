@@ -1,5 +1,20 @@
 # 版本紀錄
 
+## 1.3.0 — 尚未發布
+
+這一版沒有新的 migration，也沒有破壞性變更。
+
+### 新增
+
+- fork 自己的按鈕現在可以下載檔案。`apiClient.getFile(path)` 會向回傳檔案內容的端點取檔，
+  結果是 `{ blob, fileName }`；`@/lib/saveFile` 的 `saveFile(file, fallbackName)` 負責觸發瀏覽器下載。
+  請求失敗時和 `apiClient` 的其他方法一樣丟出 `ApiError`；回傳 204，或是沒有 `Content-Disposition`
+  的 HTML 頁面，都會被視為非預期的回應。`/files/{id}/content` 不要用 `getFile`：開啟
+  `Struo:Files:PresignedRedirect` 且儲存服務能簽發網址時，它會轉址到儲存服務，瀏覽器可能因為儲存服務的
+  CORS 規則或後台的 Content-Security-Policy 而擋下這次轉址。
+- 設定了 `Struo:Cors:AllowedOrigins` 時，API 會對這些來源公開 `Content-Disposition` 與 `Retry-After`
+  標頭，讓放在其他來源的後台讀得到下載檔的檔名，以及被限流時該等多久。
+
 ## 1.2.0 — 2027-01-01
 
 這一版沒有新的 migration，也沒有破壞性變更。

@@ -91,7 +91,7 @@ const isLiteral = (t: Token | undefined): boolean =>
 
 // ---- rules --------------------------------------------------------------------------------------
 
-const REQUEST_METHODS = new Set(['get', 'getRaw', 'post', 'postForm', 'put', 'putForm', 'putEnveloped', 'delete', 'urlFor'])
+const REQUEST_METHODS = new Set(['get', 'getRaw', 'getFile', 'post', 'postForm', 'put', 'putForm', 'putEnveloped', 'delete', 'urlFor'])
 const OPENERS = new Set([ts.SyntaxKind.OpenParenToken, ts.SyntaxKind.OpenBracketToken, ts.SyntaxKind.OpenBraceToken])
 const CLOSERS = new Set([ts.SyntaxKind.CloseParenToken, ts.SyntaxKind.CloseBracketToken, ts.SyntaxKind.CloseBraceToken])
 
@@ -219,9 +219,11 @@ describe('API paths are built in one place', () => {
   })
 })
 
-// The public methods of a class that hand a path to this.request(method, path, ...): methods and arrow-function
-// properties whose body calls it, with the position of the parameter that is passed as the path. A path that is not
-// one of the method's own parameters has position -1.
+const PATH_CALLEES = new Set(['request', 'send'])
+
+// The public methods of a class that hand a path to this.request(method, path, ...) or this.send(method, path, ...):
+// methods and arrow-function properties whose body calls one, with the position of the parameter that is passed as
+// the path. A path that is not one of the method's own parameters has position -1.
 type PathMethod = { name: string; pathParameter: number }
 
 function pathMethodsOf(text: string, className: string): PathMethod[] {
@@ -231,7 +233,7 @@ function pathMethodsOf(text: string, className: string): PathMethod[] {
     const calls: ts.CallExpression[] = []
     const visit = (n: ts.Node): void => {
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
-        && n.expression.expression.kind === ts.SyntaxKind.ThisKeyword && n.expression.name.text === 'request') calls.push(n)
+        && n.expression.expression.kind === ts.SyntaxKind.ThisKeyword && PATH_CALLEES.has(n.expression.name.text)) calls.push(n)
       ts.forEachChild(n, visit)
     }
     visit(node)
@@ -265,9 +267,10 @@ function pathMethodsOf(text: string, className: string): PathMethod[] {
 const apiClientSource = (): string => readFileSync(join(SRC, 'api/apiClient.ts'), 'utf8')
 
 describe('every request path goes through apiPath', () => {
-  it('every public ApiClient method that passes a path to request() is one the path check reads, by its first parameter', () => {
+  it('every public ApiClient method that passes a path to request() or send() is one the path check reads, by its first parameter', () => {
     const methods = pathMethodsOf(apiClientSource(), 'ApiClient')
     expect(methods.map((m) => m.name)).toContain('putEnveloped')
+    expect(methods.map((m) => m.name)).toContain('getFile')
     expect(methods.filter((m) => !REQUEST_METHODS.has(m.name)).map((m) => m.name)).toEqual([])
     expect(methods.filter((m) => m.pathParameter !== 0).map((m) => m.name)).toEqual([])
   })
@@ -280,12 +283,14 @@ describe('every request path goes through apiPath', () => {
       arrow = (where: string) => this.request('GET', where)
       literal() { return this.request('GET', '/x') }
       other(path: string) { return path }
+      download(where: string) { return this.send('GET', where) }
     }`
     expect(pathMethodsOf(sample, 'C')).toEqual([
       { name: 'patch', pathParameter: 0 },
       { name: 'swapped', pathParameter: 1 },
       { name: 'arrow', pathParameter: 0 },
       { name: 'literal', pathParameter: -1 },
+      { name: 'download', pathParameter: 0 },
     ])
   })
 
