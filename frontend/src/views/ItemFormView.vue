@@ -4,6 +4,7 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate, type Rout
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useExtensionActions } from '@/composables/useExtensionActions'
+import { useFocusClearOfBar } from '@/composables/useFocusClearOfBar'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, History } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -823,6 +824,9 @@ function onOpenHistory(): void {
   if (!extensionBusy.value) showHistory.value = true
 }
 
+const saveBar = ref<HTMLElement | null>(null)
+useFocusClearOfBar(saveBar)
+
 onMounted(init)
 defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onRevertConflict, revertConflict, showHistory, model, errors, serverError, itemLoadError, notFound, loading, conflict, guardLeave })
 </script>
@@ -882,8 +886,18 @@ defineExpose({ init, onSubmit, onDelete, onCancel, reloadLatest, onReverted, onR
                   :aria-describedby="deleteDescribedBy" @click="onDelete">
             {{ t('itemForm.delete') }}
           </Button>
-          <Button v-if="canWrite" type="button" :disabled="formBusy || matrixSaving || lockedBySuperAdmin" :title="lockedHint"
-                  :aria-describedby="lockedBySuperAdmin ? LOCKED_NOTE_ID : undefined" @click="onSubmit">{{ saveLabel }}</Button>
+          <!-- The page's one Save button. From 768px the wrapper has no box of its own and Save sits in the
+               header; below it the wrapper is a bar pinned to the bottom of the screen (tokens.css reserves
+               its height while it exists). It keeps its place in the DOM and the tab order. -->
+          <div
+            v-if="canWrite"
+            ref="saveBar"
+            data-save-bar
+            class="md:contents max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:flex max-md:h-[calc(var(--save-bar-height)+env(safe-area-inset-bottom))] max-md:items-center max-md:border-t max-md:bg-card max-md:px-4 max-md:pb-[env(safe-area-inset-bottom)]"
+          >
+            <Button type="button" class="max-md:w-full" :disabled="formBusy || matrixSaving || lockedBySuperAdmin" :title="lockedHint"
+                    :aria-describedby="lockedBySuperAdmin ? LOCKED_NOTE_ID : undefined" @click="onSubmit">{{ saveLabel }}</Button>
+          </div>
         </template>
       </PageHeader>
 

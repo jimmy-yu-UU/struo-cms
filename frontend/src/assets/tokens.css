@@ -20,6 +20,8 @@
 :root {
   /* The height of the sticky top bar; the page keeps a focused or revealed element below it. */
   --topbar-height: 3.5rem;
+  /* The bar that holds Save on the create and edit pages below 768px, without the bottom safe area. */
+  --save-bar-height: 3.75rem;
   --background: #ffffff;
   --foreground: #111827;
   --card: #ffffff;
@@ -158,6 +160,17 @@
 @layer base {
   html {
     scroll-padding-top: calc(var(--topbar-height) + 1rem);
+  }
+
+  /* While a page has its Save bar (pinned to the bottom below 768px) the end of the page stays clear of it
+     and a focused or revealed element stops above it. The rules apply only while the bar is in the page. */
+  @media (width < 48rem) {
+    html:has([data-save-bar]) {
+      scroll-padding-bottom: calc(var(--save-bar-height) + env(safe-area-inset-bottom) + 1rem);
+    }
+    body:has([data-save-bar]) {
+      padding-bottom: calc(var(--save-bar-height) + env(safe-area-inset-bottom));
+    }
   }
 
   /* Tailwind v4's preflight is `border: 0 solid` with NO colour (v3 defaulted every bare border

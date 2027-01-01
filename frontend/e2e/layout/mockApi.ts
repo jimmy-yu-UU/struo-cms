@@ -201,6 +201,9 @@ function accountAnswer(ctx: Context, segments: string[], route: Route): Promise<
   if (segments[0] === 'users' && last === 'access-token' && ctx.method === 'GET') {
     return ok(route, { hasToken: true, createdAt: '2027-01-01T10:00:00Z', lastUsedAt: null })
   }
+  if (segments[0] === 'users' && last === 'access-token' && ctx.method === 'DELETE') {
+    return route.fulfill({ status: 204 })
+  }
   if (segments[0] === 'users' && last === 'effective-permissions') {
     return ok(route, { isSuperAdmin: false, permissions: { [PRODUCTS]: { read: true, write: true, delete: false } } })
   }

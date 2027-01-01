@@ -70,6 +70,11 @@ async function openHistory(page: Page, note: Note): Promise<void> {
   await page.locator('.rev-item').first().waitFor()
 }
 
+// The end of a long page, where the Save bar of the narrow layouts sits over what the page ends with.
+async function scrollToEnd(page: Page): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+}
+
 async function selectFirstTile(page: Page): Promise<void> {
   await firstTile(page).click({ modifiers: ['ControlOrMeta'] })
 }
@@ -148,6 +153,7 @@ const list: Scenario[] = [
 const edit: Scenario[] = [
   { name: 'create', url: `${LIST}/new`, ready: editorReady, opened: saveButton },
   { name: 'edit', url: EDIT, ready: editLoaded, opened: saveButton },
+  { name: 'editEnd', url: EDIT, ready: editLoaded, open: scrollToEnd, opened: saveButton },
   {
     name: 'history',
     url: EDIT,
@@ -261,6 +267,20 @@ const edit: Scenario[] = [
     url: `/collections/user/${USER_ID}`,
     ready: showing((page) => page.getByRole('textbox').first(), (page) => page.getByText(/issued/i).first()),
     opened: (page) => page.getByText('API access token').first(),
+  },
+  {
+    name: 'userEditEnd',
+    url: `/collections/user/${USER_ID}`,
+    ready: showing((page) => page.getByRole('textbox').first(), (page) => page.getByText(/issued/i).first()),
+    open: scrollToEnd,
+    opened: saveButton,
+  },
+  {
+    name: 'roleEditEnd',
+    url: `/collections/role/${ROLE_ID}`,
+    ready: showing((page) => page.getByRole('textbox').first(), (page) => page.getByRole('checkbox').first()),
+    open: scrollToEnd,
+    opened: saveButton,
   },
 ]
 
