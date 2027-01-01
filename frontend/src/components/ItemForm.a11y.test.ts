@@ -248,3 +248,17 @@ describe('ItemForm focus on validation errors', () => {
     expect(document.activeElement).toBe(labelTarget(w, 'status'))
   })
 })
+
+describe('ItemForm failed save: the message is brought into view', () => {
+  it('scrolls the message of the field that took focus to the nearest edge', async () => {
+    const meta: CollectionMeta = { name: 'a', label: 'A', relations: [], fields: [field('n', { interface: 'number', label: 'N' })] }
+    const w = mountForm(meta, emptyModel(), { errors: { n: MESSAGE } })
+    await settle()
+    const scroll = vi.fn()
+    const message = w.get('[data-field-key="n"] [role="alert"]').element
+    message.scrollIntoView = scroll
+    await reveal(w)
+    expect(document.activeElement).toBe(labelTarget(w, 'n'))
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'nearest' }))
+  })
+})

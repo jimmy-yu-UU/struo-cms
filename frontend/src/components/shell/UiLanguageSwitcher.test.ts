@@ -71,6 +71,6 @@ describe('UiLanguageSwitcher width', () => {
   it('is hidden at 520px and below, where the account menu offers the choice', () => {
     setActivePinia(createPinia())
     const wrapper = mountSwitcher()
-    expect(wrapper.find('[role="combobox"]').classes()).toContain('max-[520px]:hidden')
+    expect(wrapper.find('[role="combobox"]').classes()).toContain('[@media(max-width:520px)]:hidden')
   })
 })

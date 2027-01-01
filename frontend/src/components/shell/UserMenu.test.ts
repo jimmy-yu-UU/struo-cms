@@ -213,8 +213,27 @@ describe('UserMenu', () => {
   })
 })
 
+// jsdom's matchMedia answers false to everything; this one answers for the phone-width query and can change.
+type Listener = (event: { matches: boolean }) => void
+function controlPhoneWidth(initial: boolean): (matches: boolean) => void {
+  let matches = initial
+  const listeners = new Set<Listener>()
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    get matches() { return query === PHONE_QUERY && matches },
+    media: query,
+    addEventListener: (_: string, fn: Listener) => listeners.add(fn),
+    removeEventListener: (_: string, fn: Listener) => listeners.delete(fn),
+    addListener: (fn: Listener) => listeners.add(fn),
+    removeListener: (fn: Listener) => listeners.delete(fn),
+  }) as unknown as MediaQueryList)
+  return (next) => { matches = next; listeners.forEach((fn) => fn({ matches })) }
+}
+const PHONE_QUERY = '(max-width: 520px)'
+
 describe('UserMenu interface language', () => {
+  let setPhone: (matches: boolean) => void
   beforeEach(() => {
+    setPhone = controlPhoneWidth(true)
     setActivePinia(createPinia())
     vi.clearAllMocks()
     localStorage.clear()
@@ -234,11 +253,24 @@ describe('UserMenu interface language', () => {
     expect(wrapper.text()).toContain('介面語言')
   })
 
-  it('is visible at 520px and below only, the top-bar select taking over from 521px', async () => {
+  it('is not rendered above 520px, where the top-bar select is the control', async () => {
+    setPhone(false)
     const wrapper = mountMenu()
     await openMenu(wrapper)
-    const classes = wrapper.find('[data-slot="ui-language-menu"]').classes()
-    expect(classes).toContain('min-[521px]:hidden')
+    expect(wrapper.find('[data-slot="ui-language-menu"]').exists()).toBe(false)
+    expect(wrapper.findAll('[role="menuitemradio"]')).toHaveLength(0)
+  })
+
+  it('follows a resize across the boundary with the menu open', async () => {
+    const wrapper = mountMenu()
+    await openMenu(wrapper)
+    expect(wrapper.findAll('[role="menuitemradio"]')).toHaveLength(2)
+    setPhone(false)
+    await flushPromises()
+    expect(wrapper.findAll('[role="menuitemradio"]')).toHaveLength(0)
+    setPhone(true)
+    await flushPromises()
+    expect(wrapper.findAll('[role="menuitemradio"]')).toHaveLength(2)
   })
 
   it('choosing a language calls uiLocale.set and changes the catalog', async () => {

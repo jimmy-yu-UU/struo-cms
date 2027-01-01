@@ -45,6 +45,7 @@ import { fileContentDisplayUrl, absolutizeImageSrc, normalizeForStorage } from '
 import { debounce } from '../../lib/debounce'
 import { createLatestWins } from '../../lib/latestWins'
 import { toFileRows } from '../../lib/toFileRow'
+import { scrollClearance } from '../../lib/scrollClearance'
 
 defineOptions({ name: 'RichTextInput' })
 
@@ -234,7 +235,7 @@ const editor = useEditor({
   // stays full width for its border/toolbar while the content measure caps well short of it,
   // leaving the padded box wider than the editable — the @click.self handler below hands a
   // click landing in that gap off to the editor instead of leaving it dead.
-  editorProps: { attributes: editorAttributes() },
+  editorProps: { attributes: editorAttributes(), scrollThreshold: scrollClearance, scrollMargin: scrollClearance },
   extensions: [
     StarterKit.configure({ heading: { levels: [...HEADING_LEVELS] }, underline: false, link: false }),
     // HTMLAttributes.target/rel: null, not omitted -- the Link extension's own upstream defaults
@@ -335,7 +336,7 @@ watch(locale, () => {
 })
 
 watch(() => [props.id, props.ariaInvalid, props.ariaDescribedby], () => {
-  editor.value?.setOptions({ editorProps: { attributes: editorAttributes() } })
+  editor.value?.setOptions({ editorProps: { attributes: editorAttributes(), scrollThreshold: scrollClearance, scrollMargin: scrollClearance } })
 })
 
 // Keep the editor in sync with external model changes without clobbering the cursor.

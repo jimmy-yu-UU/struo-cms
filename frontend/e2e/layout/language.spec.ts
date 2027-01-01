@@ -91,3 +91,37 @@ test.describe('1024x768', () => {
     }
   })
 })
+
+test.describe('the boundary at 520 and 521px', () => {
+  test.use({ size: { width: 521, height: 800, touch: false } })
+
+  const available = async (page: import('@playwright/test').Page) => {
+    const select = await page.getByRole('combobox', { name: 'Interface language' }).isVisible()
+    await page.getByRole('button', { name: /account menu/i }).click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    const radios = await page.getByRole('menuitemradio').count()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toBeHidden()
+    return { select, radios }
+  }
+
+  test('exactly one control at 521 and at 520, also after a resize', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: /account menu/i })).toBeVisible()
+    expect(await available(page)).toEqual({ select: true, radios: 0 })
+    await page.setViewportSize({ width: 520, height: 800 })
+    expect(await available(page)).toEqual({ select: false, radios: 2 })
+    await page.setViewportSize({ width: 521, height: 800 })
+    expect(await available(page)).toEqual({ select: true, radios: 0 })
+  })
+
+  test('Home moves to the first item of the account menu', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: /account menu/i }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Home')
+    await expect(page.getByRole('menuitem', { name: /change password/i })).toBeFocused()
+  })
+})

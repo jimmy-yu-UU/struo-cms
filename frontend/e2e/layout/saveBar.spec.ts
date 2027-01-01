@@ -227,6 +227,93 @@ test.describe('a refused save on phones', () => {
   }
 })
 
+// The bar covers the lower part of a control near the end of the window. A press there must still reach
+// the control: the page does not scroll between press and release.
+const MOUSE_WINDOW: Size = { width: 700, height: 700, touch: false }
+
+test.describe('a press on a control half under the bar', () => {
+  for (const [how, size] of [['mouse', MOUSE_WINDOW], ['touch', sizeOf(375)]] as const) {
+    test.describe(`${how} at ${sizeName(size)}`, () => {
+      test.use({ size })
+
+      test('toggles it and the page does not move', async ({ page }) => {
+        await openEdit(page)
+        const box = page.getByRole('checkbox').first()
+        await box.scrollIntoViewIfNeeded()
+        // Scroll until the control's centre is on the bar's top edge: its upper half shows, its lower half is covered.
+        await page.evaluate(() => {
+          const centre = document.querySelectorAll('[role=checkbox]')[0].getBoundingClientRect()
+          const barTop = document.querySelector('[data-save-bar]')!.getBoundingClientRect().top
+          window.scrollBy(0, centre.top + centre.height / 2 - barTop)
+        })
+        const at = await box.evaluate((el) => {
+          const b = el.getBoundingClientRect()
+          return { x: b.left + b.width / 2, y: b.top + b.height / 4, centre: b.top + b.height / 2, barTop: document.querySelector('[data-save-bar]')!.getBoundingClientRect().top, scrollY: window.scrollY }
+        })
+        expect(Math.abs(at.centre - at.barTop), 'half of the control is under the bar').toBeLessThan(3)
+        const before = await box.getAttribute('aria-checked')
+        if (how === 'touch') await page.touchscreen.tap(at.x, at.y)
+        else await page.mouse.click(at.x, at.y)
+        await expect(box).not.toHaveAttribute('aria-checked', before ?? '')
+        expect(await page.evaluate(() => window.scrollY)).toBe(at.scrollY)
+      })
+    })
+  }
+})
+
+test.describe('the caret in the editor', () => {
+  test.use({ size: sizeOf(375) })
+
+  test('stays above the bar after Enter at the end of the text', async ({ page }) => {
+    await openEdit(page)
+    const editor = page.locator('.ProseMirror').first()
+    await editor.scrollIntoViewIfNeeded()
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+End')
+    // Bring the end of the text to just above the bar, then add lines below it.
+    await page.evaluate(() => {
+      const last = document.querySelector('.ProseMirror')!.lastElementChild!.getBoundingClientRect()
+      const barTop = document.querySelector('[data-save-bar]')!.getBoundingClientRect().top
+      window.scrollBy(0, last.bottom - barTop + 4)
+    })
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Enter')
+      await expect.poll(() => page.evaluate(() => {
+        const node = getSelection()!.anchorNode
+        const line = (node instanceof Element ? node : node!.parentElement)!.closest('p, li, h1, h2, h3, td')!.getBoundingClientRect()
+        const barTop = document.querySelector('[data-save-bar]')!.getBoundingClientRect().top
+        const topBar = document.querySelector('header.sticky')!.getBoundingClientRect().bottom
+        return line.bottom <= barTop + 1 && line.top >= topBar - 1
+      }), 'the new line is between the two bars').toBe(true)
+    }
+  })
+})
+
+test.describe('the message of a refused field', () => {
+  for (const [size, field] of PHONES.flatMap((s) => ['num', 'body', 'json', 'spec11'].map((f) => [s, f] as const))) {
+    test.describe(`${sizeName(size)} ${field}`, () => {
+      test.use({ size, mockOptions: { rejectSave: true, rejectFields: [field] } })
+
+      test('is visible between the two bars', async ({ page }) => {
+        await openEdit(page)
+        // The editor loads lazily; a save before it is there cannot focus it.
+        await expect(page.locator('[contenteditable=true]').first()).toBeVisible()
+        await page.locator(BAR).getByRole('button', { name: /^save$/i }).click()
+        const message = page.locator(`[data-field-key="${field}"] [role=alert]`).first()
+        await expect(message).toBeVisible()
+        await expect.poll(async () => {
+          const box = await rectOf(message)
+          const bar = await rectOf(page.locator(BAR))
+          const top = await rectOf(page.locator(TOPBAR))
+          const between = box.top >= top.bottom - 1 && box.bottom <= bar.top + 1
+          return between ? 'between the bars' : `message ${box.top | 0}-${box.bottom | 0}, top bar ends ${top.bottom | 0}, Save bar starts ${bar.top | 0}`
+        }, 'the message is between the top bar and the Save bar').toBe('between the bars')
+        expect(await page.evaluate(() => document.activeElement?.closest('[data-field-key]')?.getAttribute('data-field-key'))).toBe(field)
+      })
+    })
+  }
+})
+
 test.describe('layers above the bar', () => {
   test.use({ size: sizeOf(375) })
 

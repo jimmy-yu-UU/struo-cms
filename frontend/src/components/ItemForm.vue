@@ -158,12 +158,28 @@ function findFieldWrapper(key: string): Element | undefined {
   return [...wrappers].find((el) => el.dataset.fieldKey === key)
 }
 
+// The message can sit below the control, behind the Save bar; it wins over the top of a tall field. The rich
+// text editor scrolls its caret into view on a later frame (more than one when the page is busy), which would
+// undo a single scroll, so the message is brought in again for a few frames. It is a no-op once it is visible.
+const REVEAL_FRAMES = 8
+function revealMessage(wrapper: Element | undefined): void {
+  const message = wrapper?.querySelector('[role="alert"]')
+  if (!message) return
+  let frames = REVEAL_FRAMES
+  const bringIn = (): void => {
+    message.scrollIntoView({ block: 'nearest' })
+    if (--frames > 0) requestAnimationFrame(bringIn)
+  }
+  requestAnimationFrame(bringIn)
+}
+
 // Focuses the control of the field with this key and returns true when one took focus. A wrapper
 // that is not rendered, or that has no focusable control (a read-only field), returns false.
 function focusField(key: string): boolean {
   const wrapper = findFieldWrapper(key)
   const target = wrapper ? focusTarget(wrapper) : null
   target?.focus()
+  if (target) revealMessage(wrapper)
   return target !== null
 }
 

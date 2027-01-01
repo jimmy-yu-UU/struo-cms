@@ -31,6 +31,8 @@ export type MockOptions = {
   // Saving an item is refused, with an error on the sixth language, one on a field without input and
   // a long message without a break.
   rejectSave?: boolean
+  // Fields that a refused save names, each with a message of its own, instead of the default ones.
+  rejectFields?: string[]
   // The products collection has a label without a break.
   longLabel?: boolean
   // Deleting an item fails with a long message without a break.
@@ -77,7 +79,7 @@ function refusedDelete(route: Route): Promise<void> {
   return route.fulfill({ status: 400, json: { success: false, error: { code: 'BAD_REQUEST', message: LONG_MESSAGE } } })
 }
 
-function rejection(route: Route): Promise<void> {
+function rejection(route: Route, fields: string[]): Promise<void> {
   return route.fulfill({
     status: 422,
     json: {
@@ -85,10 +87,12 @@ function rejection(route: Route): Promise<void> {
       error: {
         code: 'VALIDATION_ERROR',
         message: LONG_MESSAGE,
-        details: [
-          { field: 'name', locale: 'es', message: LONG_MESSAGE, kind: 'invalid' },
-          { field: 'unknown_field', message: LONG_MESSAGE, kind: 'invalid' },
-        ],
+        details: fields.length > 0
+          ? fields.map((field) => ({ field, message: `The ${field} field is refused.`, kind: 'invalid' }))
+          : [
+              { field: 'name', locale: 'es', message: LONG_MESSAGE, kind: 'invalid' },
+              { field: 'unknown_field', message: LONG_MESSAGE, kind: 'invalid' },
+            ],
       },
     },
   })
@@ -236,7 +240,7 @@ function answer(ctx: Context, route: Route): Promise<void> | undefined {
   if (segments[0] === 'files' && segments[2] === 'content') {
     return route.fulfill({ status: 200, contentType: 'image/png', body: ONE_PIXEL_PNG })
   }
-  if (ctx.method === 'PUT' && ctx.options.rejectSave && segments[0] === 'items' && segments[1] === PRODUCTS) return rejection(route)
+  if (ctx.method === 'PUT' && ctx.options.rejectSave && segments[0] === 'items' && segments[1] === PRODUCTS) return rejection(route, ctx.options.rejectFields)
   if (ctx.method === 'DELETE' && ctx.options.rejectDelete && segments[0] === 'items') return refusedDelete(route)
   if (segments[0] === 'items') return revisionAnswer(ctx, segments, route) ?? itemsAnswer(ctx, segments, route)
   return accountAnswer(ctx, segments, route)
@@ -259,6 +263,7 @@ const DEFAULTS: Required<MockOptions> = {
   extraCollections: 0,
   longContent: true,
   rejectSave: false,
+  rejectFields: [],
   longLabel: false,
   rejectDelete: false,
 }

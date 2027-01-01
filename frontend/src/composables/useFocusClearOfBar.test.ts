@@ -32,6 +32,7 @@ function mountPage(barPosition: 'fixed' | 'static') {
   }
 }
 
+const press = (id: string, type: string) => document.getElementById(id)!.dispatchEvent(new Event(type, { bubbles: true }))
 const focus = (id: string) => document.getElementById(id)!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
 
 describe('useFocusClearOfBar', () => {
@@ -60,6 +61,39 @@ describe('useFocusClearOfBar', () => {
     vi.spyOn(document.getElementById('under')!, 'getBoundingClientRect').mockReturnValue(box(100, 700))
     focus('under')
     expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  describe('while a press is in progress', () => {
+    it.each(['pointerdown', 'mousedown'])('a focus after %s is left alone, so the press is not lost', (type) => {
+      mountPage('fixed')
+      press('under', type)
+      focus('under')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    })
+
+    it.each(['click', 'keydown', 'pointercancel'])('%s ends the press', (type) => {
+      mountPage('fixed')
+      press('under', 'pointerdown')
+      press('above', type)
+      focus('under')
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    })
+
+    it.each(['pointerup', 'mouseup'])('%s ends it after the focus that follows', (type) => {
+      vi.useFakeTimers()
+      try {
+        mountPage('fixed')
+        press('under', 'pointerdown')
+        press('under', type)
+        focus('under')
+        expect(scrollIntoView).not.toHaveBeenCalled()
+        vi.runAllTimers()
+        focus('under')
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   it('leaves the bar and what is in it alone', () => {

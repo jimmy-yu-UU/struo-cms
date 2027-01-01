@@ -10,9 +10,9 @@ const { options, switchable, current, choose } = useUiLanguageOptions()
 <template>
   <!-- One enabled locale means nothing to switch; the control is omitted entirely.
        Hidden at 520px and below by a utility on the trigger; UserMenu offers the same choice
-       from 521px down, so exactly one of the two is displayed at any width. -->
+       at 520px and below, so exactly one of the two is available at any width. -->
   <Select v-if="switchable" :model-value="current" @update:model-value="choose">
-    <SelectTrigger class="w-36 max-[520px]:hidden" :aria-label="t('lang.label')">
+    <SelectTrigger class="w-36 [@media(max-width:520px)]:hidden" :aria-label="t('lang.label')">
       <SelectValue />
     </SelectTrigger>
     <SelectContent>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMediaQuery } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { KeyRound, LogOut, User } from '@lucide/vue'
 import {
@@ -18,6 +19,9 @@ const { t } = useI18n()
 
 const { options: languageOptions, switchable: languageSwitchable, current: currentLanguage, choose: chooseLanguage } =
   useUiLanguageOptions()
+
+// The top bar's language select is hidden at this width and below; the menu offers the choice instead.
+const phoneWidth = useMediaQuery('(max-width: 520px)')
 
 const passwordDialogOpen = ref(false)
 
@@ -67,9 +71,10 @@ async function onLogout(): Promise<void> {
         </span>
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
-      <!-- Phones only: the top bar's language select is hidden at 520px and below, so the same
-           choice is offered here. Exactly one of the two is displayed at any width. -->
-      <div v-if="languageSwitchable" data-slot="ui-language-menu" class="min-[521px]:hidden">
+      <!-- 520px and below only: the top bar's language select is hidden there, so the same choice is
+           offered here. Rendered (not hidden) so that above 520px it takes no part in the menu's keyboard
+           order; exactly one of the two controls is available at any width. -->
+      <div v-if="languageSwitchable && phoneWidth" data-slot="ui-language-menu">
         <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">
           {{ t('lang.label') }}
         </DropdownMenuLabel>
